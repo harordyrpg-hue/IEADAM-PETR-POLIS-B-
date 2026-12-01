@@ -771,3 +771,51 @@ export interface BaptismRegistration {
   updatedByName?: string;
 }
 
+// ==========================================
+// CONFRA FIRE — INSCRIÇÕES JOVENS (FORMULÁRIO PÚBLICO + PAINEL ADMIN)
+// ==========================================
+export type ConfraFireFormStatus = 'aberto' | 'pausado' | 'encerrado';
+
+export type ConfraFirePaymentStatus = 'pending' | 'paid';
+
+export interface ConfraFireSettings {
+  id: string; // 'default'
+  eventName: string; // 'CONFRA FIRE'
+  subtitle: string;
+  status: ConfraFireFormStatus;
+  pixKey: string; // 'fireegeracao@gmail.com'
+  whatsappNumber: string; // '559281968573'
+  leaderName: string; // 'Líder Emilly'
+  contributionValue: number; // Valor padrão sugerido para o caixa (R$)
+  eventDate?: string;
+  eventLocation?: string;
+  pausedMessage?: string;
+  closedMessage?: string;
+  updatedByUid?: string;
+  updatedByName?: string;
+  updatedAt: string;
+}
+
+export interface ConfraFireRegistration {
+  id: string;
+  registrationCode: string; // e.g. 'CF-2026-ABCD'
+  fullName: string;
+  phone: string;
+  birthDate: string; // YYYY-MM-DD
+  age: number;
+  cellName?: string;
+  isMinor: boolean;
+  guardianName?: string;
+  guardianPhone?: string;
+  paymentStatus: ConfraFirePaymentStatus; // 'pending' | 'paid'
+  paidAmount: number;
+  paidConfirmedAt?: string | null;
+  confirmedByAdminUid?: string | null;
+  confirmedByAdminName?: string | null;
+  checkedIn: boolean;
+  checkInAt?: string | null;
+  checkedInByName?: string | null;
+  qrCodeData: string;
+  createdAt: string;
+  updatedAt: string;
+}

@@ -380,6 +380,54 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["fullName", "birthDate", "gender", "phone", "congregation", "status"]
+    },
+    "ConfraFireSettings": {
+      "title": "ConfraFireSettings",
+      "description": "Configuration, Pix key, WhatsApp contact, contribution value and status for CONFRA FIRE form",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "eventName": { "type": "string", "maxLength": 120 },
+        "subtitle": { "type": "string", "maxLength": 200 },
+        "status": { "type": "string", "enum": ["aberto", "pausado", "encerrado"] },
+        "pixKey": { "type": "string", "maxLength": 150 },
+        "whatsappNumber": { "type": "string", "maxLength": 30 },
+        "leaderName": { "type": "string", "maxLength": 100 },
+        "contributionValue": { "type": "number" },
+        "eventDate": { "type": "string", "maxLength": 30 },
+        "eventLocation": { "type": "string", "maxLength": 200 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["eventName", "status", "pixKey"]
+    },
+    "ConfraFireRegistration": {
+      "title": "ConfraFireRegistration",
+      "description": "CONFRA FIRE youth event registration record with age calculation, minor guardian info, Pix payment confirmation, and QR check-in",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "registrationCode": { "type": "string", "maxLength": 64 },
+        "fullName": { "type": "string", "maxLength": 180 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "birthDate": { "type": "string", "maxLength": 20 },
+        "age": { "type": "number" },
+        "cellName": { "type": "string", "maxLength": 100 },
+        "isMinor": { "type": "boolean" },
+        "guardianName": { "type": "string", "maxLength": 180 },
+        "guardianPhone": { "type": "string", "maxLength": 40 },
+        "paymentStatus": { "type": "string", "enum": ["pending", "paid"] },
+        "paidAmount": { "type": "number" },
+        "paidConfirmedAt": { "type": "string", "format": "date-time" },
+        "confirmedByAdminUid": { "type": "string", "maxLength": 128 },
+        "confirmedByAdminName": { "type": "string", "maxLength": 120 },
+        "checkedIn": { "type": "boolean" },
+        "checkInAt": { "type": "string", "format": "date-time" },
+        "checkedInByName": { "type": "string", "maxLength": 120 },
+        "qrCodeData": { "type": "string", "maxLength": 2000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["registrationCode", "fullName", "phone", "birthDate", "age", "isMinor", "paymentStatus"]
     }
   },
   "firestore": {
@@ -482,6 +530,14 @@
     "/baptism_registrations/{registrationId}": {
       "schema": { "$ref": "#/entities/BaptismRegistration" },
       "description": "Baptism candidate registrations and secretary administrative records"
+    },
+    "/confra_settings/{docId}": {
+      "schema": { "$ref": "#/entities/ConfraFireSettings" },
+      "description": "CONFRA FIRE form status, Pix key, WhatsApp link and contribution value settings"
+    },
+    "/confra_registrations/{registrationId}": {
+      "schema": { "$ref": "#/entities/ConfraFireRegistration" },
+      "description": "CONFRA FIRE youth public registrations, payment confirmation status, and QR check-in"
     }
   }
 }

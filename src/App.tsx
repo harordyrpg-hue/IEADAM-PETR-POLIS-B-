@@ -23,6 +23,12 @@ const PublicEventRegistrationPage = lazy(() =>
   }))
 );
 
+const PublicConfraFirePage = lazy(() =>
+  import('./components/public/PublicConfraFirePage.js').then((m) => ({
+    default: m.PublicConfraFirePage,
+  }))
+);
+
 const AuthenticatedShell = lazy(() => import('./components/layout/AuthenticatedShell.js'));
 
 const PageLoadingFallback: React.FC = () => (
@@ -159,15 +165,53 @@ const getPublicEventRouteId = (): string | null => {
   return null;
 };
 
+const checkIsConfraFireRoute = () => {
+  if (typeof window === 'undefined') return false;
+  try {
+    const path = window.location.pathname.toLowerCase();
+    const hash = window.location.hash.toLowerCase();
+    const searchParams = new URLSearchParams(window.location.search);
+
+    if (
+      path === '/confrafire' ||
+      path.startsWith('/confrafire') ||
+      path === '/confra-fire' ||
+      path.startsWith('/confra-fire')
+    ) {
+      return true;
+    }
+    if (
+      hash === '#confrafire' ||
+      hash.startsWith('#confrafire') ||
+      hash === '#confra-fire' ||
+      hash.startsWith('#confra-fire')
+    ) {
+      return true;
+    }
+    if (
+      searchParams.has('confrafire') ||
+      searchParams.has('confra-fire') ||
+      searchParams.get('tab') === 'confrafire' ||
+      searchParams.get('view') === 'confrafire' ||
+      searchParams.get('page') === 'confrafire'
+    ) {
+      return true;
+    }
+  } catch {}
+  return false;
+};
+
 export default function App() {
   const [isBaptismPage, setIsBaptismPage] = useState(checkIsBaptismRoute);
   const [isChurchPage, setIsChurchPage] = useState(checkIsChurchRoute);
+  const [isConfraFirePage, setIsConfraFirePage] = useState(checkIsConfraFireRoute);
   const [publicEventId, setPublicEventId] = useState<string | null>(getPublicEventRouteId);
 
   useEffect(() => {
     const handleRouteCheck = () => {
       setIsBaptismPage(checkIsBaptismRoute());
       setIsChurchPage(checkIsChurchRoute());
+      setIsConfraFirePage(checkIsConfraFireRoute());
       setPublicEventId(getPublicEventRouteId());
     };
 
@@ -182,7 +226,9 @@ export default function App() {
   return (
     <AppErrorBoundary>
       <Suspense fallback={<PageLoadingFallback />}>
-        {isBaptismPage ? (
+        {isConfraFirePage ? (
+          <PublicConfraFirePage />
+        ) : isBaptismPage ? (
           <PublicBaptismPage />
         ) : isChurchPage ? (
           <PublicChurchPage />

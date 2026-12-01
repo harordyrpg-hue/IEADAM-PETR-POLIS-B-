@@ -84,6 +84,10 @@ import {
   BaptismFormStatus,
   BaptismRegistration,
   BaptismRegistrationStatus,
+  ConfraFireFormStatus,
+  ConfraFirePaymentStatus,
+  ConfraFireSettings,
+  ConfraFireRegistration,
 } from '../types.js';
 import { createFileThumbnail } from '../utils/thumbnail.js';
 import {
@@ -310,6 +314,8 @@ const MIRRORED_COLLECTIONS = new Set([
   'attendance_calls',
   'baptism_settings',
   'baptism_registrations',
+  'confra_settings',
+  'confra_registrations',
 ]);
 
 async function fetchServerCollection<T>(col: string): Promise<T[]> {
@@ -5680,4 +5686,240 @@ export const api = {
 
     return createdMember;
   },
+
+  // ==========================================
+  // CONFRA FIRE — FORMULÁRIO PÚBLICO + PAINEL ADMIN
+  // ==========================================
+  getDefaultConfraFireSettings(): ConfraFireSettings {
+    return {
+      id: 'default',
+      eventName: 'CONFRA FIRE',
+      subtitle: 'Confraternização de Jovens · Geração Fire',
+      status: 'aberto',
+      pixKey: 'fireegeracao@gmail.com',
+      whatsappNumber: '559281968573',
+      leaderName: 'Líder Emilly',
+      contributionValue: 0,
+      eventDate: '2026-12-12',
+      eventLocation: 'IEADAM Petrópolis B',
+      pausedMessage:
+        'As inscrições para a CONFRA FIRE estão temporariamente pausadas. Aguarde a reabertura com a equipe.',
+      closedMessage:
+        'As inscrições para esta edição da CONFRA FIRE foram encerradas pela organização.',
+      updatedAt: new Date().toISOString(),
+    };
+  },
+
+  async getConfraFireSettings(): Promise<ConfraFireSettings> {
+    const defaults = api.getDefaultConfraFireSettings();
+    const withTimeout = <T,>(promise: Promise<T>, ms: number): Promise<T | null> =>
+      Promise.race([
+        promise,
+        new Promise<null>((resolve) => setTimeout(() => resolve(null), ms)),
+      ]);
+
+    try {
+      const serverPromise = fetchServerDoc<ConfraFireSettings>('confra_settings', 'default').catch(() => null);
+      const fbPromise = getDocById<ConfraFireSettings>('confra_settings', 'default').catch(() => null);
+
+      const existing = await withTimeout(fbPromise, 2500);
+      if (existing) {
+        return { ...defaults, ...existing };
+      }
+
+      const srv = await withTimeout(serverPromise, 1500);
+      return srv ? { ...defaults, ...srv } : defaults;
+    } catch {
+      return defaults;
+    }
+  },
+
+  subscribeConfraFireSettings(callback: (settings: ConfraFireSettings) => void): () => void {
+    const defaults = api.getDefaultConfraFireSettings();
+    return subscribeCollection<ConfraFireSettings>('confra_settings', (items) => {
+      const found = items.find((i) => i.id === 'default') || items[0];
+      callback(found ? { ...defaults, ...found } : defaults);
+    });
+  },
+
+  async updateConfraFireSettings(
+    updates: Partial<ConfraFireSettings>
+  ): Promise<ConfraFireSettings> {
+    const effective = api.getEffectiveUser();
+    const current = await api.getConfraFireSettings();
+    const next: ConfraFireSettings = {
+      ...current,
+      ...updates,
+      id: 'default',
+      updatedByUid: effective.uid,
+      updatedByName: effective.displayName,
+      updatedAt: new Date().toISOString(),
+    };
+    await setDocById('confra_settings', 'default', next, true);
+    return next;
+  },
+
+  async submitConfraFireRegistration(input: {
+    fullName: string;
+    phone: string;
+    birthDate: string;
+    age: number;
+    cellName: string;
+    isMinor: boolean;
+    guardianName?: string;
+    guardianPhone?: string;
+    allowWhenClosedByAdmin?: boolean;
+  }): Promise<ConfraFireRegistration> {
+    const settings = await api.getConfraFireSettings();
+    if (!input.allowWhenClosedByAdmin && settings.status !== 'aberto') {
+      throw new Error(
+        settings.status === 'pausado'
+          ? settings.pausedMessage || 'As inscrições estão temporariamente pausadas.'
+          : settings.closedMessage || 'As inscrições foram encerradas no momento.'
+      );
+    }
+
+    const now = new Date().toISOString();
+    const year = new Date().getFullYear();
+    const rand = Math.random().toString(36).substring(2, 6).toUpperCase();
+    const id = `cf_${Date.now()}_${rand.toLowerCase()}`;
+    const registrationCode = `CF-${year}-${rand}`;
+    const safeCellName = input.cellName.trim().slice(0, 100);
+
+    const qrCodeData = JSON.stringify({
+      codigo: registrationCode,
+      evento: 'CONFRA FIRE',
+      nome: input.fullName.trim(),
+      telefone: input.phone.trim(),
+      nascimento: input.birthDate.trim(),
+      idade: input.age,
+      celula: safeCellName,
+      menor: input.isMinor,
+      responsavel: input.isMinor ? input.guardianName?.trim() || '' : '',
+      telResponsavel: input.isMinor ? input.guardianPhone?.trim() || '' : '',
+    });
+
+    const record: ConfraFireRegistration = {
+      id,
+      registrationCode,
+      fullName: input.fullName.trim().slice(0, 180),
+      phone: input.phone.trim().slice(0, 40),
+      birthDate: input.birthDate.trim().slice(0, 20),
+      age: Number(input.age) || 0,
+      cellName: safeCellName,
+      isMinor: Boolean(input.isMinor),
+      guardianName: input.isMinor ? (input.guardianName?.trim() || '').slice(0, 180) : '',
+      guardianPhone: input.isMinor ? (input.guardianPhone?.trim() || '').slice(0, 40) : '',
+      paymentStatus: 'pending',
+      paidAmount: 0,
+      paidConfirmedAt: null,
+      confirmedByAdminUid: null,
+      confirmedByAdminName: null,
+      checkedIn: false,
+      checkInAt: null,
+      checkedInByName: null,
+      qrCodeData,
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    try {
+      await Promise.race([
+        setDocById('confra_registrations', id, record),
+        new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error('FIRESTORE_WRITE_TIMEOUT')), 7000)
+        ),
+      ]);
+      return record;
+    } catch (err: any) {
+      const msg = String(err?.message || '');
+      if (msg.includes('permission') || msg.includes('PERMISSION_DENIED')) {
+        throw err;
+      }
+      await putServerDoc('confra_registrations', id, { ...record, localOnly: true }, false);
+      return { ...record, localOnly: true } as ConfraFireRegistration;
+    }
+  },
+
+  subscribeConfraFireRegistrations(
+    callback: (list: ConfraFireRegistration[]) => void
+  ): () => void {
+    return subscribeCollection<ConfraFireRegistration>('confra_registrations', (items) => {
+      const sorted = [...items].sort(
+        (a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()
+      );
+      callback(sorted);
+    });
+  },
+
+  subscribeSingleConfraFireRegistration(
+    idOrCode: string,
+    callback: (reg: ConfraFireRegistration | null) => void
+  ): () => void {
+    return subscribeCollection<ConfraFireRegistration>('confra_registrations', (items) => {
+      const match = items.find(
+        (r) => r.id === idOrCode || r.registrationCode === idOrCode
+      );
+      callback(match || null);
+    });
+  },
+
+  async confirmConfraFirePayment(
+    id: string,
+    amount: number,
+    adminUser?: { uid?: string; name?: string }
+  ): Promise<void> {
+    const effective = api.getEffectiveUser();
+    const now = new Date().toISOString();
+    await updateDocById('confra_registrations', id, {
+      paymentStatus: 'paid',
+      paidAmount: Math.max(0, Number(amount) || 0),
+      paidConfirmedAt: now,
+      confirmedByAdminUid: adminUser?.uid || effective.uid,
+      confirmedByAdminName: adminUser?.name || effective.displayName,
+      updatedAt: now,
+    });
+  },
+
+  async revertConfraFirePayment(id: string): Promise<void> {
+    const now = new Date().toISOString();
+    await updateDocById('confra_registrations', id, {
+      paymentStatus: 'pending',
+      paidAmount: 0,
+      paidConfirmedAt: null,
+      confirmedByAdminUid: null,
+      confirmedByAdminName: null,
+      updatedAt: now,
+    });
+  },
+
+  async toggleConfraFireCheckIn(
+    id: string,
+    checkedIn: boolean,
+    adminUser?: { uid?: string; name?: string }
+  ): Promise<void> {
+    const effective = api.getEffectiveUser();
+    const now = new Date().toISOString();
+    await updateDocById('confra_registrations', id, {
+      checkedIn,
+      checkInAt: checkedIn ? now : null,
+      checkedInByName: checkedIn ? adminUser?.name || effective.displayName : null,
+      updatedAt: now,
+    });
+  },
+
+  async deleteConfraFireRegistration(id: string, fullName?: string): Promise<void> {
+    const effective = api.getEffectiveUser();
+    await deleteDocById('confra_registrations', id);
+    await api.addActivity({
+      userId: effective.uid,
+      userName: effective.displayName,
+      action: 'delete_confra_registration',
+      actionLabel: 'Excluiu inscrição CONFRA FIRE',
+      targetType: 'public_event',
+      targetName: fullName || id,
+      details: 'Registro removido no painel CONFRA FIRE',
+    }).catch(() => {});
+  },
 };
+

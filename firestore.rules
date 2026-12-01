@@ -152,5 +152,16 @@ service cloud.firestore {
       allow read: if true;
       allow write: if true;
     }
+
+    // 8. CONFRA FIRE - Public Youth Registration Form & Admin Payment/Cashbox Metrics
+    match /confra_settings/{docId} {
+      allow read: if true;
+      allow write: if true;
+    }
+
+    match /confra_registrations/{registrationId} {
+      allow read: if true;
+      allow write: if true;
+    }
   }
 }

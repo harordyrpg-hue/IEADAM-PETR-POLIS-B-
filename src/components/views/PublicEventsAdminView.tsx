@@ -44,6 +44,7 @@ import {
   ArrowDownLeft,
   ScanLine,
   UserCheck,
+  Flame,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext.js';
 import {
@@ -56,6 +57,7 @@ import {
 import { api } from '../../services/api.js';
 import { exportRegistrationTicketPDF, formatDateBR } from '../../utils/registrationTicketPdf.js';
 import { QrCheckInScannerModal } from '../events/QrCheckInScannerModal.js';
+import { ConfraFireAdminPanel } from './ConfraFireAdminPanel.js';
 import { jsPDF } from 'jspdf';
 import { buildPublicUrl, copyTextSafely } from '../../utils/publicUrl.js';
 
@@ -69,6 +71,8 @@ export const PublicEventsAdminView: React.FC = () => {
     openExternalUrl,
   } = useApp();
 
+  const [activeSection, setActiveSection] = useState<'events' | 'confrafire'>('events');
+  const [confraTotalCount, setConfraTotalCount] = useState(0);
   const [events, setEvents] = useState<PublicRegistrationEvent[]>([]);
   const [eventSummaries, setEventSummaries] = useState<Record<string, EventRegistrationsSummary>>({});
   const [loading, setLoading] = useState(true);
@@ -143,9 +147,13 @@ export const PublicEventsAdminView: React.FC = () => {
     const unsubSummary = api.subscribeAllEventRegistrationsSummary((summaryMap) => {
       setEventSummaries(summaryMap);
     });
+    const unsubConfra = api.subscribeConfraFireRegistrations((list) => {
+      setConfraTotalCount(list.length);
+    });
     return () => {
       unsubEvents();
       unsubSummary();
+      unsubConfra();
     };
   }, []);
 
@@ -965,30 +973,68 @@ export const PublicEventsAdminView: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-2 shrink-0 flex-wrap">
-          <button
-            type="button"
-            onClick={() => handleOpenQrScanner()}
-            className="flex items-center gap-1.5 px-3.5 min-h-[40px] bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded-xl transition-colors active:scale-95 touch-manipulation cursor-pointer whitespace-nowrap shrink-0"
-          >
-            <ScanLine className="w-4 h-4" />
-            <span>Leitor QR</span>
-          </button>
+          {activeSection === 'events' && (
+            <>
+              <button
+                type="button"
+                onClick={() => handleOpenQrScanner()}
+                className="flex items-center gap-1.5 px-3.5 min-h-[40px] bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded-xl transition-colors active:scale-95 touch-manipulation cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <ScanLine className="w-4 h-4" />
+                <span>Leitor QR</span>
+              </button>
 
-          <button
-            onClick={() => {
-              resetFormBuilder();
-              setIsEventModalOpen(true);
-            }}
-            className="flex items-center gap-1.5 px-3.5 min-h-[40px] bg-amber-400 hover:bg-amber-300 text-neutral-950 text-xs font-bold rounded-xl transition-colors active:scale-95 touch-manipulation cursor-pointer whitespace-nowrap shrink-0"
-          >
-            <Plus className="w-4 h-4 stroke-[2.5]" />
-            <span>Novo Evento</span>
-          </button>
+              <button
+                onClick={() => {
+                  resetFormBuilder();
+                  setIsEventModalOpen(true);
+                }}
+                className="flex items-center gap-1.5 px-3.5 min-h-[40px] bg-amber-400 hover:bg-amber-300 text-neutral-950 text-xs font-bold rounded-xl transition-colors active:scale-95 touch-manipulation cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <Plus className="w-4 h-4 stroke-[2.5]" />
+                <span>Novo Evento</span>
+              </button>
+            </>
+          )}
         </div>
       </div>
 
-      {/* 2. Main View Mode: Attendees View OR Events List */}
-      {selectedEventForAttendees ? (
+      {/* Section Switcher: Eventos Gerais vs CONFRA FIRE (Separado) */}
+      <nav
+        aria-label="Seções de Eventos e Inscrições"
+        className="inline-flex items-center gap-1 p-1 bg-neutral-900 border border-neutral-800 rounded-xl"
+      >
+        <button
+          type="button"
+          onClick={() => setActiveSection('events')}
+          className={`px-4 min-h-[38px] rounded-lg text-xs font-semibold flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
+            activeSection === 'events'
+              ? 'bg-amber-400 text-neutral-950 font-bold'
+              : 'text-neutral-300 hover:text-white hover:bg-neutral-800'
+          }`}
+        >
+          <Calendar className="w-3.5 h-3.5" />
+          <span>Eventos Gerais ({events.length})</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveSection('confrafire')}
+          className={`px-4 min-h-[38px] rounded-lg text-xs font-semibold flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
+            activeSection === 'confrafire'
+              ? 'bg-orange-500 text-neutral-950 font-bold'
+              : 'text-neutral-300 hover:text-white hover:bg-neutral-800'
+          }`}
+        >
+          <Flame className="w-3.5 h-3.5" />
+          <span>CONFRA FIRE ({confraTotalCount})</span>
+        </button>
+      </nav>
+
+      {/* 2. Main View Mode: CONFRA FIRE Panel OR General Events */}
+      {activeSection === 'confrafire' ? (
+        <ConfraFireAdminPanel />
+      ) : selectedEventForAttendees ? (
         <div className="space-y-5">
           {/* Back button and title with event switcher */}
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3.5 p-4 bg-neutral-900 border border-neutral-800 rounded-2xl">

@@ -48,4 +48,56 @@
   background: rgba(150, 150, 150, 0.45);
 }
 
+/* CONFRA FIRE — Youth Pixel Gamer Aesthetic */
+.font-pixel {
+  font-family: 'Silkscreen', 'JetBrains Mono', monospace;
+}
 
+@keyframes confra-pixel-float {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+@keyframes confra-pixel-bob {
+  0%, 100% {
+    transform: translateY(0px) rotate(-2deg);
+  }
+  50% {
+    transform: translateY(-4px) rotate(2deg);
+  }
+}
+
+@keyframes confra-pool-shimmer {
+  0%, 100% {
+    transform: translateX(0px);
+    opacity: 0.85;
+  }
+  50% {
+    transform: translateX(6px);
+    opacity: 1;
+  }
+}
+
+.animate-confra-float {
+  animation: confra-pixel-float 3.2s steps(6, end) infinite;
+}
+
+.animate-confra-bob {
+  animation: confra-pixel-bob 2.8s steps(4, end) infinite;
+}
+
+.animate-confra-pool {
+  animation: confra-pool-shimmer 2.4s steps(4, end) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-confra-float,
+  .animate-confra-bob,
+  .animate-confra-pool {
+    animation: none;
+  }
+}
