@@ -58,8 +58,8 @@ export async function exportConfraFireReceiptPDF(
   const isPaid = registration.paymentStatus === 'paid';
   const contributionLabel = isPaid ? 'Contribuição Paga' : 'Contribuição Pendente';
   const pixKey = settings?.pixKey || 'fireegeracao@gmail.com';
-  const leaderName = settings?.leaderName || 'Líder Emilly';
-  const waNumberDisplay = '+55 92 8196-8573';
+  const leaderName = settings?.leaderName || 'Líder Rayssa';
+  const waNumberDisplay = '+55 92 9447-2324';
 
   // 1. Vibrant Youth Header Bar (Fire Orange + Pool Cyan Accent Strip)
   doc.setFillColor(255, 107, 26); // Fire Orange

@@ -315,9 +315,10 @@ export const PublicConfraFirePage: React.FC = () => {
   // ==========================================
   if (submittedRecord && submittedRecord.fullName) {
     const pixKey = settings.pixKey || 'fireegeracao@gmail.com';
-    const waDigits = (settings.whatsappNumber || '559281968573').replace(/\D/g, '');
+    const waDigits = (settings.whatsappNumber || '559294472324').replace(/\D/g, '');
+    const waLeader = settings.leaderName || 'Líder Rayssa';
     const waText = encodeURIComponent(
-      `Olá ${settings.leaderName || 'Líder Emilly'}! Fiz minha inscrição no evento CONFRA FIRE.\nNome: ${submittedRecord.fullName}\nCódigo: ${submittedRecord.registrationCode}\nSegue o comprovante da minha contribuição!`
+      `Olá ${waLeader}! Fiz minha inscrição no evento CONFRA FIRE.\nNome: ${submittedRecord.fullName}\nCódigo: ${submittedRecord.registrationCode}\nSegue o comprovante da minha contribuição!`
     );
     const waHref = `https://wa.me/${waDigits}?text=${waText}`;
 
@@ -484,8 +485,8 @@ export const PublicConfraFirePage: React.FC = () => {
                 <span>Enviar Comprovante no WhatsApp</span>
               </a>
               <div className="text-center text-xs text-slate-600 font-medium">
-                {settings.leaderName || 'Líder Emilly'} ·{' '}
-                <span className="font-mono-numbers">+55 92 8196-8573</span>
+                {waLeader} ·{' '}
+                <span className="font-mono-numbers">+55 92 9447-2324</span>
               </div>
             </div>
 

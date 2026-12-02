@@ -784,8 +784,8 @@ export interface ConfraFireSettings {
   subtitle: string;
   status: ConfraFireFormStatus;
   pixKey: string; // 'fireegeracao@gmail.com'
-  whatsappNumber: string; // '559281968573'
-  leaderName: string; // 'Líder Emilly'
+  whatsappNumber: string; // '559294472324'
+  leaderName: string; // 'Líder Rayssa'
   contributionValue: number; // Valor padrão sugerido para o caixa (R$)
   eventDate?: string;
   eventLocation?: string;

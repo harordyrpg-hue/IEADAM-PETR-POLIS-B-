@@ -5697,8 +5697,8 @@ export const api = {
       subtitle: 'Confraternização de Jovens · Geração Fire',
       status: 'aberto',
       pixKey: 'fireegeracao@gmail.com',
-      whatsappNumber: '559281968573',
-      leaderName: 'Líder Emilly',
+      whatsappNumber: '559294472324',
+      leaderName: 'Líder Rayssa',
       contributionValue: 0,
       eventDate: '2026-12-12',
       eventLocation: 'IEADAM Petrópolis B',
@@ -5712,6 +5712,18 @@ export const api = {
 
   async getConfraFireSettings(): Promise<ConfraFireSettings> {
     const defaults = api.getDefaultConfraFireSettings();
+    const normalize = (doc?: ConfraFireSettings | null): ConfraFireSettings => {
+      if (!doc) return defaults;
+      const merged = { ...defaults, ...doc };
+      if (!merged.whatsappNumber || merged.whatsappNumber === '559281968573') {
+        merged.whatsappNumber = defaults.whatsappNumber;
+      }
+      if (!merged.leaderName || merged.leaderName === 'Líder Emilly') {
+        merged.leaderName = defaults.leaderName;
+      }
+      return merged;
+    };
+
     const withTimeout = <T,>(promise: Promise<T>, ms: number): Promise<T | null> =>
       Promise.race([
         promise,
@@ -5724,11 +5736,11 @@ export const api = {
 
       const existing = await withTimeout(fbPromise, 2500);
       if (existing) {
-        return { ...defaults, ...existing };
+        return normalize(existing);
       }
 
       const srv = await withTimeout(serverPromise, 1500);
-      return srv ? { ...defaults, ...srv } : defaults;
+      return normalize(srv);
     } catch {
       return defaults;
     }
@@ -5738,7 +5750,18 @@ export const api = {
     const defaults = api.getDefaultConfraFireSettings();
     return subscribeCollection<ConfraFireSettings>('confra_settings', (items) => {
       const found = items.find((i) => i.id === 'default') || items[0];
-      callback(found ? { ...defaults, ...found } : defaults);
+      if (!found) {
+        callback(defaults);
+        return;
+      }
+      const merged = { ...defaults, ...found };
+      if (!merged.whatsappNumber || merged.whatsappNumber === '559281968573') {
+        merged.whatsappNumber = defaults.whatsappNumber;
+      }
+      if (!merged.leaderName || merged.leaderName === 'Líder Emilly') {
+        merged.leaderName = defaults.leaderName;
+      }
+      callback(merged);
     });
   },
 
