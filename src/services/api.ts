@@ -5956,9 +5956,9 @@ export const api = {
   getDefaultMediaSurveySettings(): MediaSurveySettings {
     return {
       id: 'default',
-      title: 'Pesquisa de sugestão e melhorias do ministério de mídia e criatividade',
+      title: 'Pesquisa para melhoria da equipe de mídia',
       guidance:
-        'São perguntas rápidas para que a equipe de mídia possa melhorar, responder com sinceridade e dar sugestões e ideias que possam melhorar a equipe.',
+        'Esta pesquisa reúne perguntas rápidas para avaliarmos o trabalho do ministério e identificarmos oportunidades de evolução. Pedimos que você responda com sinceridade e compartilhe sugestões, críticas construtivas e novas ideias — cada contribuição é fundamental para fortalecermos e aprimorarmos ainda mais a equipe de mídia.',
       status: 'aberto',
       pausedMessage:
         'A pesquisa está temporariamente pausada. Em breve voltaremos a receber respostas.',
@@ -5970,6 +5970,24 @@ export const api = {
 
   async getMediaSurveySettings(): Promise<MediaSurveySettings> {
     const defaults = api.getDefaultMediaSurveySettings();
+    const normalize = (raw?: MediaSurveySettings | null): MediaSurveySettings => {
+      if (!raw) return defaults;
+      const merged = { ...defaults, ...raw };
+      if (
+        !merged.title ||
+        merged.title === 'Pesquisa de sugestão e melhorias do ministério de mídia e criatividade'
+      ) {
+        merged.title = defaults.title;
+      }
+      if (
+        !merged.guidance ||
+        merged.guidance.startsWith('São perguntas rápidas para que a equipe de mídia possa melhorar')
+      ) {
+        merged.guidance = defaults.guidance;
+      }
+      return merged;
+    };
+
     const withTimeout = <T,>(promise: Promise<T>, ms: number): Promise<T | null> =>
       Promise.race([
         promise,
@@ -5988,11 +6006,11 @@ export const api = {
 
       const existing = await withTimeout(fbPromise, 2500);
       if (existing) {
-        return { ...defaults, ...existing };
+        return normalize(existing);
       }
 
       const srv = await withTimeout(serverPromise, 1500);
-      return srv ? { ...defaults, ...srv } : defaults;
+      return normalize(srv);
     } catch {
       return defaults;
     }
@@ -6008,7 +6026,20 @@ export const api = {
         callback(defaults);
         return;
       }
-      callback({ ...defaults, ...found });
+      const merged = { ...defaults, ...found };
+      if (
+        !merged.title ||
+        merged.title === 'Pesquisa de sugestão e melhorias do ministério de mídia e criatividade'
+      ) {
+        merged.title = defaults.title;
+      }
+      if (
+        !merged.guidance ||
+        merged.guidance.startsWith('São perguntas rápidas para que a equipe de mídia possa melhorar')
+      ) {
+        merged.guidance = defaults.guidance;
+      }
+      callback(merged);
     });
   },
 

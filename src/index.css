@@ -29,6 +29,39 @@
   font-variant-numeric: tabular-nums;
 }
 
+.font-editorial {
+  font-family: 'Fraunces', Georgia, serif;
+}
+
+/* Smooth editorial slider thumb */
+input[type='range'].studio-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 9999px;
+  background: #ffffff;
+  border: 2.5px solid #09090b;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.22);
+  cursor: grab;
+  transition: transform 0.15s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+input[type='range'].studio-range::-webkit-slider-thumb:active {
+  cursor: grabbing;
+  transform: scale(1.1);
+}
+
+input[type='range'].studio-range::-moz-range-thumb {
+  width: 22px;
+  height: 22px;
+  border-radius: 9999px;
+  background: #ffffff;
+  border: 2.5px solid #09090b;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.22);
+  cursor: grab;
+}
+
 /* Custom subtle scrollbars */
 ::-webkit-scrollbar {
   width: 6px;
@@ -94,10 +127,72 @@
   animation: confra-pool-shimmer 2.4s steps(4, end) infinite;
 }
 
+@keyframes survey-pixel-wave {
+  0%, 100% {
+    transform: rotate(-8deg);
+  }
+  50% {
+    transform: rotate(14deg);
+  }
+}
+
+@keyframes survey-pixel-flash {
+  0%, 66%, 100% {
+    opacity: 0;
+    transform: scale(0.75);
+  }
+  70% {
+    opacity: 1;
+    transform: scale(1.12);
+  }
+  78% {
+    opacity: 0.25;
+    transform: scale(0.95);
+  }
+  84% {
+    opacity: 0.9;
+    transform: scale(1.05);
+  }
+  92% {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+}
+
+@keyframes survey-pixel-photo {
+  0%, 70% {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  78%, 94% {
+    opacity: 1;
+    transform: translateY(-4px);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+
+.animate-pixel-wave {
+  animation: survey-pixel-wave 0.9s steps(3, end) infinite;
+}
+
+.animate-pixel-flash {
+  animation: survey-pixel-flash 3s steps(4, end) infinite;
+}
+
+.animate-pixel-photo {
+  animation: survey-pixel-photo 3s steps(4, end) infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-confra-float,
   .animate-confra-bob,
-  .animate-confra-pool {
+  .animate-confra-pool,
+  .animate-pixel-wave,
+  .animate-pixel-flash,
+  .animate-pixel-photo {
     animation: none;
   }
 }
