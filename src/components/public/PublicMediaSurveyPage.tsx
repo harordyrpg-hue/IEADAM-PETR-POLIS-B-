@@ -24,6 +24,8 @@ import {
   StudioTimelineEditIcon,
 } from './MediaSurveyVectorArt.js';
 import { PixelWorshipMediaStrip } from './PixelWorshipMediaStrip.js';
+import { PixelPreachingPhotoStrip } from './PixelPreachingPhotoStrip.js';
+import { PixelYouthFireStrip } from './PixelYouthFireStrip.js';
 import { PixelPhotographerScene } from './PixelPhotographerScene.js';
 
 const SESSION_KEY = 'ptb_media_survey_last_response_v1';
@@ -482,8 +484,14 @@ export const PublicMediaSurveyPage: React.FC = () => {
           </h1>
         </div>
 
-        {/* Pixel Animated Strip Divider: Worship & Media Photography Relay */}
-        <PixelWorshipMediaStrip className="w-full" />
+        {/* Pixel Animated Strip Divider customized per page */}
+        {step === 0 ? (
+          <PixelWorshipMediaStrip className="w-full" />
+        ) : step === 1 ? (
+          <PixelPreachingPhotoStrip className="w-full" />
+        ) : (
+          <PixelYouthFireStrip className="w-full" />
+        )}
 
         {step === 0 && (
           /* ==========================================
