@@ -186,13 +186,57 @@ input[type='range'].studio-range::-moz-range-thumb {
   animation: survey-pixel-photo 3s steps(4, end) infinite;
 }
 
+@keyframes studio-smooth-float {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+@keyframes studio-smooth-bob {
+  0%, 100% {
+    transform: translateY(0px) rotate(-3deg);
+  }
+  50% {
+    transform: translateY(-4px) rotate(3deg);
+  }
+}
+
+@keyframes studio-strip-pulse {
+  0%, 100% {
+    transform: translateX(0px);
+    opacity: 0.9;
+  }
+  50% {
+    transform: translateX(8px);
+    opacity: 1;
+  }
+}
+
+.animate-studio-float {
+  animation: studio-smooth-float 3.2s ease-in-out infinite;
+}
+
+.animate-studio-bob {
+  animation: studio-smooth-bob 2.8s ease-in-out infinite;
+}
+
+.animate-studio-strip {
+  animation: studio-strip-pulse 3s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-confra-float,
   .animate-confra-bob,
   .animate-confra-pool,
   .animate-pixel-wave,
   .animate-pixel-flash,
-  .animate-pixel-photo {
+  .animate-pixel-photo,
+  .animate-studio-float,
+  .animate-studio-bob,
+  .animate-studio-strip {
     animation: none;
   }
 }
