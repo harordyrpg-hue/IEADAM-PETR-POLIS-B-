@@ -17,13 +17,13 @@ import { MediaSurveyResponse, MediaSurveySettings } from '../../types.js';
 import { api } from '../../services/api.js';
 import {
   MediaSurveyAnimatedBackdrop,
-  StudioAnimatedRibbon,
-  StudioApertureIcon,
+  StudioBroadcastLightIcon,
   StudioCameraIcon,
-  StudioClapperIcon,
-  StudioCreativeSparkIcon,
-  StudioMicIcon,
+  StudioDesignTabletIcon,
+  StudioGimbalRigIcon,
+  StudioTimelineEditIcon,
 } from './MediaSurveyVectorArt.js';
+import { PixelWorshipMediaStrip } from './PixelWorshipMediaStrip.js';
 import { PixelPhotographerScene } from './PixelPhotographerScene.js';
 
 const SESSION_KEY = 'ptb_media_survey_last_response_v1';
@@ -365,7 +365,7 @@ export const PublicMediaSurveyPage: React.FC = () => {
               {isPaused ? settings.pausedMessage : settings.closedMessage}
             </p>
           </div>
-          <StudioAnimatedRibbon className="w-full h-6" />
+          <PixelWorshipMediaStrip className="w-full" />
         </div>
       </div>
     );
@@ -387,13 +387,13 @@ export const PublicMediaSurveyPage: React.FC = () => {
           <div className="bg-gradient-to-br from-[#FFFBEB] via-[#EEF2FF] to-[#E0F2FE] px-5 sm:px-7 pt-6 pb-5 border-b-2 border-indigo-200 text-center">
             <div className="flex items-center justify-center gap-4 mb-3">
               <div className="animate-studio-bob">
-                <StudioCameraIcon className="w-11 h-9" />
+                <StudioGimbalRigIcon className="w-11 h-11" />
               </div>
               <div className="animate-studio-float">
-                <StudioApertureIcon className="w-12 h-12" />
+                <StudioTimelineEditIcon className="w-11 h-11" />
               </div>
               <div className="animate-studio-bob" style={{ animationDelay: '0.5s' }}>
-                <StudioClapperIcon className="w-10 h-10" />
+                <StudioDesignTabletIcon className="w-10 h-10" />
               </div>
             </div>
 
@@ -411,12 +411,13 @@ export const PublicMediaSurveyPage: React.FC = () => {
             </p>
           </div>
 
-          <StudioAnimatedRibbon className="w-full h-6" />
-
-          {/* Pixel Art Animated Scene Requested by User (Waving Person + Photographer Taking Photo) */}
-          <PixelPhotographerScene className="w-full h-auto block" />
+          <PixelWorshipMediaStrip className="w-full" />
 
           <div className="p-5 sm:p-7 space-y-5">
+            {/* Pixel Art Animated Scene Requested by User (Waving Person + Photographer Taking Photo) */}
+            <div className="rounded-xl border-2 border-indigo-200 overflow-hidden shadow-xs">
+              <PixelPhotographerScene className="w-full h-auto block" />
+            </div>
             {/* Summary Card */}
             <div className="bg-indigo-50/75 border-2 border-indigo-200 rounded-xl p-4 sm:p-5 space-y-3">
               <div className="flex items-center justify-between gap-2 border-b border-indigo-200 pb-2.5">
@@ -493,28 +494,25 @@ export const PublicMediaSurveyPage: React.FC = () => {
       <MediaSurveyAnimatedBackdrop />
 
       <div className="relative z-10 w-full max-w-xl bg-white border-2 border-indigo-600 rounded-2xl shadow-[6px_6px_0px_0px_#F59E0B] overflow-hidden">
-        {/* Animated Media Hero Header (Identical geometry & energy to Confra Fire, zero pixel) */}
+        {/* Animated Media Hero Header */}
         <div className="bg-gradient-to-br from-[#FFFBEB] via-[#EEF2FF] to-[#E0F2FE] px-5 sm:px-7 pt-6 pb-5 border-b-2 border-indigo-200">
-          {/* Animated Media Icons Row */}
+          {/* New Animated Media Icons Row */}
           <div className="flex items-center justify-between gap-2 mb-4">
             <div className="flex items-center gap-2.5">
               <div className="animate-studio-float">
-                <StudioCameraIcon className="w-11 h-9" />
+                <StudioGimbalRigIcon className="w-10 h-10" />
               </div>
               <div className="animate-studio-bob">
-                <StudioApertureIcon className="w-9 h-9" />
+                <StudioTimelineEditIcon className="w-10 h-10" />
               </div>
             </div>
 
             <div className="flex items-center gap-2.5">
               <div className="animate-studio-bob" style={{ animationDelay: '0.4s' }}>
-                <StudioClapperIcon className="w-9 h-9" />
+                <StudioBroadcastLightIcon className="w-9 h-9" />
               </div>
-              <div className="animate-studio-float" style={{ animationDelay: '0.7s' }}>
-                <StudioMicIcon className="w-8 h-8" />
-              </div>
-              <div className="animate-studio-bob" style={{ animationDelay: '1s' }}>
-                <StudioCreativeSparkIcon className="w-8 h-8" />
+              <div className="animate-studio-float" style={{ animationDelay: '0.8s' }}>
+                <StudioDesignTabletIcon className="w-9 h-9" />
               </div>
             </div>
           </div>
@@ -534,8 +532,8 @@ export const PublicMediaSurveyPage: React.FC = () => {
           </h1>
         </div>
 
-        {/* Animated Color Studio Ribbon Divider (Replaces PixelPoolStrip cleanly) */}
-        <StudioAnimatedRibbon className="w-full h-6" />
+        {/* Pixel Animated Strip Divider: Worship & Media Photography Relay */}
+        <PixelWorshipMediaStrip className="w-full" />
 
         {step === 0 && (
           /* ==========================================

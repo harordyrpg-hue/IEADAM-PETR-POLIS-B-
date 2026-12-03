@@ -5,7 +5,124 @@ interface VectorProps {
 }
 
 /**
- * Premium DSLR Camera Vector Icon (Smooth high-precision SVG, zero pixel art)
+ * Cinema Stabilizer / Gimbal Rig Icon
+ */
+export const StudioGimbalRigIcon: React.FC<VectorProps> = ({ className = 'w-11 h-11' }) => (
+  <svg
+    viewBox="0 0 48 48"
+    fill="none"
+    xmlns="http://www.w3.org/2000/svg"
+    className={className}
+    aria-hidden="true"
+  >
+    {/* Top Cinema Handle */}
+    <path
+      d="M16 12H32C33.1 12 34 12.9 34 14V16H30V15H18V19H15V13C15 12.4 15.4 12 16 12Z"
+      fill="#334155"
+    />
+    {/* External Monitor */}
+    <rect x="27" y="7" width="11" height="7" rx="1.5" fill="#0F172A" stroke="#6366F1" strokeWidth="1.4" />
+    <rect x="29" y="9" width="7" height="3" rx="0.5" fill="#38BDF8" opacity="0.85" />
+    {/* Mirrorless Camera on Rig */}
+    <rect x="11" y="18" width="24" height="15" rx="4" fill="#0F172A" />
+    <circle cx="22" cy="25.5" r="5.8" fill="#1E1B4B" stroke="#94A3B8" strokeWidth="1.8" />
+    <circle cx="22" cy="25.5" r="3.2" fill="#38BDF8" />
+    <circle cx="20.6" cy="24" r="1.1" fill="#FFFFFF" opacity="0.9" />
+    {/* Stabilizer Gimbal Arm & Grip */}
+    <path
+      d="M35 23H38C39.7 23 41 24.3 41 26V32C41 33.7 39.7 35 38 35H24V43"
+      stroke="#4F46E5"
+      strokeWidth="2.8"
+      strokeLinecap="round"
+    />
+    <rect x="21" y="37" width="6" height="8" rx="2.5" fill="#F59E0B" />
+  </svg>
+);
+
+/**
+ * Video Editing & Color Grading Timeline Icon
+ */
+export const StudioTimelineEditIcon: React.FC<VectorProps> = ({ className = 'w-11 h-11' }) => (
+  <svg
+    viewBox="0 0 48 48"
+    fill="none"
+    xmlns="http://www.w3.org/2000/svg"
+    className={className}
+    aria-hidden="true"
+  >
+    <rect x="4" y="8" width="40" height="27" rx="4.5" fill="#0F172A" stroke="#6366F1" strokeWidth="1.8" />
+    {/* Preview Canvas */}
+    <rect x="8" y="12" width="18" height="11" rx="2" fill="#1E293B" />
+    <path d="M15 15L21 17.5L15 20V15Z" fill="#F59E0B" />
+    {/* Color Grading Wheels */}
+    <circle cx="33" cy="17.5" r="4.5" stroke="#38BDF8" strokeWidth="2" />
+    <circle cx="33" cy="17.5" r="1.5" fill="#F59E0B" />
+    {/* Timeline Tracks */}
+    <rect x="8" y="26" width="14" height="2.6" rx="1.3" fill="#4F46E5" />
+    <rect x="24" y="26" width="16" height="2.6" rx="1.3" fill="#38BDF8" />
+    <rect x="11" y="30" width="22" height="2.6" rx="1.3" fill="#F59E0B" />
+    {/* Monitor Stand */}
+    <line x1="24" y1="35" x2="24" y2="41" stroke="#334155" strokeWidth="3" strokeLinecap="round" />
+    <line x1="17" y1="41" x2="31" y2="41" stroke="#334155" strokeWidth="2.8" strokeLinecap="round" />
+  </svg>
+);
+
+/**
+ * Studio LED Ring / Broadcast Light Icon
+ */
+export const StudioBroadcastLightIcon: React.FC<VectorProps> = ({ className = 'w-10 h-10' }) => (
+  <svg
+    viewBox="0 0 44 44"
+    fill="none"
+    xmlns="http://www.w3.org/2000/svg"
+    className={className}
+    aria-hidden="true"
+  >
+    {/* Broadcast Signal Arcs */}
+    <path d="M32 9C34.5 11.5 36 14.8 36 18.5" stroke="#4F46E5" strokeWidth="2" strokeLinecap="round" />
+    <path d="M12 9C9.5 11.5 8 14.8 8 18.5" stroke="#4F46E5" strokeWidth="2" strokeLinecap="round" />
+    {/* Ring Light Halo */}
+    <circle cx="22" cy="18" r="10.5" fill="#FFFBEB" stroke="#F59E0B" strokeWidth="3.2" />
+    <circle cx="22" cy="18" r="4.5" fill="#0F172A" />
+    <circle cx="20.8" cy="16.8" r="1.2" fill="#38BDF8" />
+    {/* Tripod Stand */}
+    <line x1="22" y1="29" x2="22" y2="39" stroke="#334155" strokeWidth="2.5" strokeLinecap="round" />
+    <line x1="22" y1="34" x2="15" y2="40" stroke="#334155" strokeWidth="2.2" strokeLinecap="round" />
+    <line x1="22" y1="34" x2="29" y2="40" stroke="#334155" strokeWidth="2.2" strokeLinecap="round" />
+  </svg>
+);
+
+/**
+ * Graphic Design Tablet & Stylus Icon
+ */
+export const StudioDesignTabletIcon: React.FC<VectorProps> = ({ className = 'w-10 h-10' }) => (
+  <svg
+    viewBox="0 0 46 46"
+    fill="none"
+    xmlns="http://www.w3.org/2000/svg"
+    className={className}
+    aria-hidden="true"
+  >
+    <rect x="5" y="10" width="32" height="25" rx="4.5" fill="#1E293B" stroke="#4F46E5" strokeWidth="1.8" />
+    <rect x="11" y="14" width="22" height="17" rx="2" fill="#FFFFFF" />
+    {/* Bezier Art Curve */}
+    <path d="M14 26C17 17 24 28 30 18" stroke="#4F46E5" strokeWidth="2" strokeLinecap="round" />
+    <circle cx="14" cy="26" r="1.6" fill="#F59E0B" />
+    <circle cx="30" cy="18" r="1.6" fill="#F59E0B" />
+    {/* Side Express Keys */}
+    <circle cx="8" cy="18" r="1.1" fill="#94A3B8" />
+    <circle cx="8" cy="22.5" r="1.1" fill="#94A3B8" />
+    <circle cx="8" cy="27" r="1.1" fill="#94A3B8" />
+    {/* Stylus Pen */}
+    <g transform="rotate(-32 36 24)">
+      <rect x="34" y="10" width="4" height="22" rx="2" fill="#F59E0B" stroke="#0F172A" strokeWidth="1.2" />
+      <path d="M34.5 31L36 35.5L37.5 31H34.5Z" fill="#0F172A" />
+    </g>
+  </svg>
+);
+
+/**
+ * Legacy Camera Mark (used in loading screen & fallback)
  */
 export const StudioCameraIcon: React.FC<VectorProps> = ({ className = 'w-11 h-9' }) => (
   <svg
@@ -15,191 +132,49 @@ export const StudioCameraIcon: React.FC<VectorProps> = ({ className = 'w-11 h-9'
     className={className}
     aria-hidden="true"
   >
-    <defs>
-      <linearGradient id="camBodyV2" x1="8" y1="10" x2="56" y2="48" gradientUnits="userSpaceOnUse">
-        <stop offset="0%" stopColor="#1E293B" />
-        <stop offset="100%" stopColor="#0F172A" />
-      </linearGradient>
-      <linearGradient id="camLensV2" x1="22" y1="18" x2="42" y2="38" gradientUnits="userSpaceOnUse">
-        <stop offset="0%" stopColor="#38BDF8" />
-        <stop offset="50%" stopColor="#6366F1" />
-        <stop offset="100%" stopColor="#312E81" />
-      </linearGradient>
-    </defs>
     <path
       d="M21 11L24.5 5.5C25.2 4.4 26.4 3.7 27.7 3.7H36.3C37.6 3.7 38.8 4.4 39.5 5.5L43 11H21Z"
       fill="#334155"
     />
     <rect x="11" y="7.5" width="7" height="3.5" rx="1.75" fill="#F59E0B" />
-    <rect x="4" y="11" width="56" height="36" rx="9" fill="url(#camBodyV2)" />
+    <rect x="4" y="11" width="56" height="36" rx="9" fill="#0F172A" />
     <rect x="6" y="13" width="52" height="32" rx="7.5" stroke="#475569" strokeWidth="1.2" />
-    <rect x="8.5" y="17" width="5" height="24" rx="2.5" fill="#334155" />
     <circle cx="32" cy="29" r="13.5" fill="#020617" stroke="#94A3B8" strokeWidth="2.2" />
-    <circle cx="32" cy="29" r="10.2" fill="#1E1B4B" stroke="#818CF8" strokeWidth="1.4" />
-    <circle cx="32" cy="29" r="7.4" fill="url(#camLensV2)" />
-    <circle cx="32" cy="29" r="3.2" fill="#0F172A" opacity="0.65" />
+    <circle cx="32" cy="29" r="7.4" fill="#38BDF8" />
     <circle cx="28.6" cy="25.6" r="2.2" fill="#FFFFFF" opacity="0.85" />
-    <circle cx="35.2" cy="32.2" r="1" fill="#BAE6FD" opacity="0.7" />
     <circle cx="51" cy="18.5" r="2.3" fill="#F43F5E" />
   </svg>
 );
 
 /**
- * Sleek Lens Aperture Emblem
- */
-export const StudioApertureIcon: React.FC<VectorProps> = ({ className = 'w-10 h-10' }) => (
-  <svg
-    viewBox="0 0 48 48"
-    fill="none"
-    xmlns="http://www.w3.org/2000/svg"
-    className={className}
-    aria-hidden="true"
-  >
-    <defs>
-      <linearGradient id="apertureGradV2" x1="4" y1="4" x2="44" y2="44" gradientUnits="userSpaceOnUse">
-        <stop offset="0%" stopColor="#4F46E5" />
-        <stop offset="55%" stopColor="#0284C7" />
-        <stop offset="100%" stopColor="#F59E0B" />
-      </linearGradient>
-    </defs>
-    <circle cx="24" cy="24" r="21" fill="#FFFFFF" stroke="url(#apertureGradV2)" strokeWidth="2.8" />
-    <circle cx="24" cy="24" r="15.5" stroke="#CBD5E1" strokeWidth="1.2" strokeDasharray="3 3" />
-    <path d="M24 9L29.5 19H18.5L24 9Z" fill="#4F46E5" opacity="0.85" />
-    <path d="M37 16.5L29.5 26L25 18L37 16.5Z" fill="#0284C7" opacity="0.85" />
-    <path d="M37 31.5L24.5 29L29 21L37 31.5Z" fill="#F59E0B" opacity="0.9" />
-    <path d="M24 39L18.5 29H29.5L24 39Z" fill="#4F46E5" opacity="0.85" />
-    <path d="M11 31.5L18.5 22L23 30L11 31.5Z" fill="#0EA5E9" opacity="0.85" />
-    <path d="M11 16.5L23.5 19L19 27L11 16.5Z" fill="#F59E0B" opacity="0.9" />
-    <circle cx="24" cy="24" r="5" fill="#FFFFFF" stroke="#0F172A" strokeWidth="1.8" />
-  </svg>
-);
-
-/**
- * Cinema Clapperboard Vector Icon
- */
-export const StudioClapperIcon: React.FC<VectorProps> = ({ className = 'w-10 h-10' }) => (
-  <svg
-    viewBox="0 0 52 52"
-    fill="none"
-    xmlns="http://www.w3.org/2000/svg"
-    className={className}
-    aria-hidden="true"
-  >
-    <g transform="rotate(-10 8 18)">
-      <rect x="7" y="10" width="38" height="8" rx="2.2" fill="#1E293B" />
-      <path d="M12 10L16 18H21L17 10H12Z" fill="#F59E0B" />
-      <path d="M23 10L27 18H32L28 10H23Z" fill="#F59E0B" />
-      <path d="M34 10L38 18H43L39 10H34Z" fill="#F59E0B" />
-    </g>
-    <rect x="7" y="20" width="38" height="24" rx="4" fill="#0F172A" />
-    <rect x="9" y="22" width="34" height="20" rx="2.5" stroke="#475569" strokeWidth="1" />
-    <path d="M22.5 26.8L32.5 32L22.5 37.2V26.8Z" fill="#38BDF8" />
-  </svg>
-);
-
-/**
- * Creative Spark / Media Palette Vector Icon
- */
-export const StudioCreativeSparkIcon: React.FC<VectorProps> = ({ className = 'w-9 h-9' }) => (
-  <svg
-    viewBox="0 0 44 44"
-    fill="none"
-    xmlns="http://www.w3.org/2000/svg"
-    className={className}
-    aria-hidden="true"
-  >
-    <rect x="3" y="3" width="38" height="38" rx="12" fill="#FFFBEB" stroke="#F59E0B" strokeWidth="2" />
-    <path
-      d="M22 9L24.9 17.1L33 20L24.9 22.9L22 31L19.1 22.9L11 20L19.1 17.1L22 9Z"
-      fill="#F59E0B"
-    />
-    <circle cx="31.5" cy="12.5" r="2" fill="#4F46E5" />
-    <circle cx="12.5" cy="30.5" r="1.6" fill="#0284C7" />
-  </svg>
-);
-
-/**
- * Studio Microphone / Audio Wave Vector Icon
- */
-export const StudioMicIcon: React.FC<VectorProps> = ({ className = 'w-9 h-9' }) => (
-  <svg
-    viewBox="0 0 44 44"
-    fill="none"
-    xmlns="http://www.w3.org/2000/svg"
-    className={className}
-    aria-hidden="true"
-  >
-    <rect x="16" y="6" width="12" height="20" rx="6" fill="#1E293B" stroke="#4F46E5" strokeWidth="2" />
-    <line x1="19" y1="12" x2="25" y2="12" stroke="#38BDF8" strokeWidth="1.6" strokeLinecap="round" />
-    <line x1="19" y1="16" x2="25" y2="16" stroke="#38BDF8" strokeWidth="1.6" strokeLinecap="round" />
-    <path
-      d="M11 21C11 27.1 15.9 32 22 32C28.1 32 33 27.1 33 21"
-      stroke="#0F172A"
-      strokeWidth="2.4"
-      strokeLinecap="round"
-    />
-    <line x1="22" y1="32" x2="22" y2="38" stroke="#0F172A" strokeWidth="2.4" strokeLinecap="round" />
-    <line x1="16" y1="38" x2="28" y2="38" stroke="#F59E0B" strokeWidth="2.6" strokeLinecap="round" />
-  </svg>
-);
-
-/**
- * Animated Studio Color & Filmstrip Divider (Mirrors Confra Fire's Pool Strip Divider, tailored to Media & Creativity)
- */
-export const StudioAnimatedRibbon: React.FC<VectorProps> = ({ className = 'w-full h-6' }) => (
-  <div
-    className={`relative bg-gradient-to-r from-indigo-600 via-sky-500 to-amber-500 border-y-2 border-indigo-200 overflow-hidden flex items-center justify-around px-3 ${className}`}
-    aria-hidden="true"
-  >
-    <div className="animate-studio-strip flex items-center justify-around w-full gap-3">
-      <span className="w-8 h-1.5 rounded-full bg-white/85" />
-      <span className="w-3 h-1.5 rounded-full bg-amber-200" />
-      <span className="w-10 h-1.5 rounded-full bg-white/75" />
-      <span className="w-4 h-1.5 rounded-full bg-sky-100" />
-      <span className="w-8 h-1.5 rounded-full bg-white/85" />
-      <span className="w-3 h-1.5 rounded-full bg-amber-200" />
-      <span className="w-10 h-1.5 rounded-full bg-white/75 hidden sm:inline-block" />
-    </div>
-  </div>
-);
-
-/**
- * Bright Light Animated Backdrop with Floating Non-Pixel Media Vectors (Mirrors ConfraFirePixelBackdrop)
+ * Bright Light Animated Backdrop with New Floating Media Vectors
  */
 export const MediaSurveyAnimatedBackdrop: React.FC = () => (
   <div className="fixed inset-0 pointer-events-none overflow-hidden z-0" aria-hidden="true">
-    {/* Soft ambient light studio glows */}
     <div className="absolute -top-24 -left-24 w-80 h-80 rounded-full bg-indigo-300/30 blur-3xl" />
     <div className="absolute top-1/3 -right-24 w-72 h-72 rounded-full bg-amber-300/30 blur-3xl" />
     <div className="absolute -bottom-24 left-1/3 w-80 h-80 rounded-full bg-sky-300/30 blur-3xl" />
 
-    {/* Floating animated media icons on light backdrop */}
     <div className="hidden md:block absolute top-12 left-8 lg:left-16 animate-studio-float opacity-75">
-      <StudioCameraIcon className="w-14 h-11" />
+      <StudioGimbalRigIcon className="w-12 h-12" />
     </div>
     <div
       className="hidden md:block absolute top-20 right-10 lg:right-20 animate-studio-bob opacity-75"
       style={{ animationDelay: '0.5s' }}
     >
-      <StudioApertureIcon className="w-12 h-12" />
+      <StudioTimelineEditIcon className="w-12 h-12" />
     </div>
     <div
       className="hidden md:block absolute bottom-20 left-10 lg:left-20 animate-studio-bob opacity-70"
       style={{ animationDelay: '1.1s' }}
     >
-      <StudioClapperIcon className="w-12 h-12" />
+      <StudioBroadcastLightIcon className="w-11 h-11" />
     </div>
     <div
       className="hidden md:block absolute bottom-16 right-10 lg:right-24 animate-studio-float opacity-75"
       style={{ animationDelay: '0.8s' }}
     >
-      <StudioCreativeSparkIcon className="w-11 h-11" />
-    </div>
-    <div
-      className="hidden xl:block absolute top-1/2 left-10 animate-studio-float opacity-55"
-      style={{ animationDelay: '1.5s' }}
-    >
-      <StudioMicIcon className="w-10 h-10" />
+      <StudioDesignTabletIcon className="w-11 h-11" />
     </div>
   </div>
 );
