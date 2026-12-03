@@ -228,3 +228,184 @@ export const ConfraFirePixelBackdrop: React.FC = () => (
     </div>
   </div>
 );
+
+/**
+ * Crisp 8-bit Pixel Photo Camera (Evento de Fotos)
+ */
+export const PixelCamera: React.FC<SpriteProps> = ({ className = 'w-11 h-9' }) => (
+  <svg
+    viewBox="0 0 18 14"
+    shapeRendering="crispEdges"
+    className={className}
+    aria-hidden="true"
+  >
+    {/* Top shutter button & viewfinder bump */}
+    <rect x="2" y="1" width="3" height="2" fill="#FF6B1A" />
+    <rect x="6" y="0" width="6" height="3" fill="#0F172A" />
+    <rect x="7" y="1" width="4" height="1" fill="#38BDF8" />
+    {/* Camera body */}
+    <rect x="1" y="3" width="16" height="10" fill="#0F172A" />
+    <rect x="2" y="4" width="14" height="8" fill="#1E293B" />
+    {/* Accent cyan stripe */}
+    <rect x="2" y="4" width="14" height="2" fill="#0891B2" />
+    {/* Lens */}
+    <rect x="6" y="5" width="6" height="6" fill="#0F172A" />
+    <rect x="7" y="6" width="4" height="4" fill="#22D3EE" />
+    <rect x="8" y="7" width="2" height="2" fill="#0F172A" />
+    <rect x="7" y="6" width="1" height="1" fill="#FFFFFF" />
+    {/* Flash */}
+    <rect x="13" y="5" width="2" height="2" fill="#FACC15" />
+  </svg>
+);
+
+/**
+ * Crisp 8-bit Pixel Star
+ */
+export const PixelStar: React.FC<SpriteProps> = ({ className = 'w-8 h-8' }) => (
+  <svg
+    viewBox="0 0 12 12"
+    shapeRendering="crispEdges"
+    className={className}
+    aria-hidden="true"
+  >
+    <rect x="5" y="0" width="2" height="12" fill="#FACC15" />
+    <rect x="0" y="4" width="12" height="2" fill="#FACC15" />
+    <rect x="3" y="2" width="6" height="6" fill="#FACC15" />
+    <rect x="2" y="6" width="8" height="3" fill="#F59E0B" />
+    <rect x="2" y="9" width="2" height="2" fill="#F59E0B" />
+    <rect x="8" y="9" width="2" height="2" fill="#F59E0B" />
+    <rect x="5" y="4" width="2" height="2" fill="#FEF9C3" />
+  </svg>
+);
+
+/**
+ * Crisp 8-bit Pixel Heart
+ */
+export const PixelHeart: React.FC<SpriteProps> = ({ className = 'w-8 h-7' }) => (
+  <svg
+    viewBox="0 0 12 10"
+    shapeRendering="crispEdges"
+    className={className}
+    aria-hidden="true"
+  >
+    <rect x="2" y="1" width="3" height="2" fill="#F43F5E" />
+    <rect x="7" y="1" width="3" height="2" fill="#F43F5E" />
+    <rect x="1" y="2" width="10" height="3" fill="#F43F5E" />
+    <rect x="2" y="5" width="8" height="2" fill="#E11D48" />
+    <rect x="4" y="7" width="4" height="2" fill="#E11D48" />
+    <rect x="5" y="9" width="2" height="1" fill="#BE123C" />
+    <rect x="2" y="2" width="2" height="1" fill="#FDA4AF" />
+  </svg>
+);
+
+/**
+ * Crisp 8-bit Pixel Lightning Spark
+ */
+export const PixelSpark: React.FC<SpriteProps> = ({ className = 'w-7 h-9' }) => (
+  <svg
+    viewBox="0 0 10 14"
+    shapeRendering="crispEdges"
+    className={className}
+    aria-hidden="true"
+  >
+    <rect x="5" y="0" width="4" height="3" fill="#FACC15" />
+    <rect x="3" y="3" width="4" height="3" fill="#FACC15" />
+    <rect x="1" y="6" width="8" height="2" fill="#FEF08A" />
+    <rect x="4" y="8" width="4" height="3" fill="#F59E0B" />
+    <rect x="2" y="11" width="3" height="3" fill="#EA580C" />
+  </svg>
+);
+
+/**
+ * Enriched CONFRA FIRE Pixel Backdrop with Extra Pixel Icons for the Photo Booth
+ */
+export const ConfraPhotoExpandedBackdrop: React.FC = () => (
+  <div
+    className="pointer-events-none fixed inset-0 overflow-hidden select-none"
+    aria-hidden="true"
+  >
+    {/* Sunny arcade grid */}
+    <div
+      className="absolute inset-0 opacity-45"
+      style={{
+        backgroundImage:
+          'linear-gradient(to right, rgba(6,182,212,0.18) 1px, transparent 1px), linear-gradient(to bottom, rgba(6,182,212,0.18) 1px, transparent 1px)',
+        backgroundSize: '26px 26px',
+      }}
+    />
+
+    {/* Floating arcade & photo pixel icons */}
+    <div className="hidden sm:block absolute top-8 left-[5%] opacity-90 animate-confra-float">
+      <PixelCamera className="w-14 h-11" />
+    </div>
+
+    <div
+      className="hidden lg:block absolute top-28 left-[11%] opacity-85 animate-confra-bob"
+      style={{ animationDelay: '0.3s' }}
+    >
+      <PixelFlame className="w-9 h-11" />
+    </div>
+
+    <div
+      className="hidden sm:block absolute top-10 right-[5%] opacity-90 animate-confra-bob"
+      style={{ animationDelay: '0.4s' }}
+    >
+      <PixelEmojiSmiley className="w-11 h-11" />
+    </div>
+
+    <div
+      className="hidden lg:block absolute top-32 right-[12%] opacity-85 animate-confra-float"
+      style={{ animationDelay: '0.9s' }}
+    >
+      <PixelStar className="w-9 h-9" />
+    </div>
+
+    <div
+      className="hidden md:block absolute top-1/2 left-[4%] -translate-y-1/2 opacity-85 animate-confra-bob"
+      style={{ animationDelay: '0.6s' }}
+    >
+      <PixelGamepad className="w-12 h-9" />
+    </div>
+
+    <div
+      className="hidden md:block absolute top-1/2 right-[4%] -translate-y-1/2 opacity-85 animate-confra-float"
+      style={{ animationDelay: '1.2s' }}
+    >
+      <PixelSpark className="w-8 h-10" />
+    </div>
+
+    <div
+      className="hidden md:block absolute bottom-24 left-[7%] opacity-85 animate-confra-bob"
+      style={{ animationDelay: '0.8s' }}
+    >
+      <PixelSunglasses className="w-14 h-7" />
+    </div>
+
+    <div
+      className="hidden lg:block absolute bottom-36 left-[15%] opacity-80 animate-confra-float"
+      style={{ animationDelay: '0.5s' }}
+    >
+      <PixelHeart className="w-8 h-7" />
+    </div>
+
+    <div
+      className="hidden md:block absolute bottom-24 right-[7%] opacity-90 animate-confra-float"
+      style={{ animationDelay: '1.1s' }}
+    >
+      <PixelFlame className="w-10 h-12" />
+    </div>
+
+    <div
+      className="hidden lg:block absolute bottom-40 right-[15%] opacity-85 animate-confra-bob"
+      style={{ animationDelay: '1.4s' }}
+    >
+      <PixelTrophy className="w-10 h-10" />
+    </div>
+
+    {/* Bottom pixel pool water strip */}
+    <div className="absolute bottom-0 left-0 right-0 opacity-80 animate-confra-pool">
+      <PixelPoolStrip className="w-full h-8 sm:h-10" />
+    </div>
+  </div>
+);
+

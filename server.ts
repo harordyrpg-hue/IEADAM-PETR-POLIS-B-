@@ -1678,6 +1678,64 @@ app.get('/api/files/:id/download', async (req, res) => {
   }
 });
 
+// Atomic counter endpoint for CONFRA FIRE #SomosFire2026 photo booth clicks
+app.post('/api/photo-event/hit', async (req, res) => {
+  const action = req.body?.action;
+  const design = req.body?.design;
+  const localOnly = Boolean(req.body?.localOnly);
+  const docId = 'confrafire_2026';
+
+  if (action !== 'start' && action !== 'download') {
+    return res.status(400).json({ error: 'Ação inválida.' });
+  }
+
+  try {
+    const now = new Date().toISOString();
+    const updated = await localStore.withLock((db) => {
+      const existing = db.confra_photo_events[docId] || {
+        id: docId,
+        eventName: 'CONFRA FIRE · #SomosFire2026',
+        hashtag: '#SomosFire2026',
+        status: 'aberto',
+        startClicks: 0,
+        downloadClicks: 0,
+        design1Downloads: 0,
+        design2Downloads: 0,
+        updatedAt: now,
+      };
+      const next = {
+        ...existing,
+        id: docId,
+        startClicks:
+          action === 'start'
+            ? (Number(existing.startClicks) || 0) + 1
+            : Number(existing.startClicks) || 0,
+        downloadClicks:
+          action === 'download'
+            ? (Number(existing.downloadClicks) || 0) + 1
+            : Number(existing.downloadClicks) || 0,
+        design1Downloads:
+          action === 'download' && design === 'design1'
+            ? (Number(existing.design1Downloads) || 0) + 1
+            : Number(existing.design1Downloads) || 0,
+        design2Downloads:
+          action === 'download' && design === 'design2'
+            ? (Number(existing.design2Downloads) || 0) + 1
+            : Number(existing.design2Downloads) || 0,
+        localOnly,
+        updatedAt: now,
+      };
+      db.confra_photo_events[docId] = next;
+      return next;
+    });
+
+    localStore.broadcastChange('confra_photo_events');
+    return res.json({ item: updated });
+  } catch (err: any) {
+    return res.status(500).json({ error: err?.message || 'Erro ao registrar métrica.' });
+  }
+});
+
 // Basic health check endpoint
 app.get('/api/health', (_req, res) => {
   res.json({

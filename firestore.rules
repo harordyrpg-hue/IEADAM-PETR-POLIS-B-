@@ -174,5 +174,38 @@ service cloud.firestore {
       allow read: if true;
       allow write: if true;
     }
+
+    // 10. CONFRA FIRE Photo Booth (#SomosFire2026) — Public Read & Atomic Click Counters + Admin Status
+    function isValidPhotoEventId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidConfraPhotoEvent(data) {
+      return data.keys().hasAll(['id', 'status', 'startClicks', 'downloadClicks']) &&
+        data.keys().hasOnly([
+          'id', 'eventName', 'hashtag', 'status', 'startClicks', 'downloadClicks',
+          'design1Downloads', 'design2Downloads', 'pausedMessage', 'closedMessage',
+          'updatedByUid', 'updatedByName', 'updatedAt'
+        ]) &&
+        data.id is string && data.id.size() <= 128 &&
+        data.status in ['aberto', 'pausado', 'encerrado'] &&
+        data.startClicks is number && data.startClicks >= 0 &&
+        data.downloadClicks is number && data.downloadClicks >= 0 &&
+        (!('design1Downloads' in data) || (data.design1Downloads is number && data.design1Downloads >= 0)) &&
+        (!('design2Downloads' in data) || (data.design2Downloads is number && data.design2Downloads >= 0)) &&
+        (!('eventName' in data) || (data.eventName is string && data.eventName.size() <= 200)) &&
+        (!('hashtag' in data) || (data.hashtag is string && data.hashtag.size() <= 80)) &&
+        (!('pausedMessage' in data) || (data.pausedMessage is string && data.pausedMessage.size() <= 1000)) &&
+        (!('closedMessage' in data) || (data.closedMessage is string && data.closedMessage.size() <= 1000)) &&
+        (!('updatedByUid' in data) || (data.updatedByUid is string && data.updatedByUid.size() <= 128)) &&
+        (!('updatedByName' in data) || (data.updatedByName is string && data.updatedByName.size() <= 120)) &&
+        (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 64));
+    }
+
+    match /confra_photo_events/{eventId} {
+      allow read: if true;
+      allow create, update: if isValidPhotoEventId(eventId) && isValidConfraPhotoEvent(request.resource.data);
+      allow delete: if false;
+    }
   }
 }

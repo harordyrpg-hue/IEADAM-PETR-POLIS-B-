@@ -91,6 +91,9 @@ import {
   MediaSurveyFormStatus,
   MediaSurveySettings,
   MediaSurveyResponse,
+  ConfraPhotoEventStatus,
+  ConfraPhotoDesignId,
+  ConfraPhotoEventState,
 } from '../types.js';
 import { createFileThumbnail } from '../utils/thumbnail.js';
 import {
@@ -321,6 +324,7 @@ const MIRRORED_COLLECTIONS = new Set([
   'confra_registrations',
   'media_survey_settings',
   'media_survey_responses',
+  'confra_photo_events',
 ]);
 
 async function fetchServerCollection<T>(col: string): Promise<T[]> {
@@ -6153,6 +6157,190 @@ export const api = {
         details: 'Resposta removida no painel Pesquisa de Mídia',
       })
       .catch(() => {});
+  },
+
+  // ==========================================
+  // EVENTO DE FOTOS — CONFRA FIRE (#SomosFire2026)
+  // ==========================================
+  getDefaultConfraPhotoEventState(): ConfraPhotoEventState {
+    return {
+      id: 'confrafire_2026',
+      eventName: 'CONFRA FIRE · #SomosFire2026',
+      hashtag: '#SomosFire2026',
+      status: 'aberto',
+      startClicks: 0,
+      downloadClicks: 0,
+      design1Downloads: 0,
+      design2Downloads: 0,
+      pausedMessage:
+        'A cabine de fotos do CONFRA FIRE está temporariamente pausada. Volte em instantes!',
+      closedMessage:
+        'Esta edição do Evento de Fotos CONFRA FIRE #SomosFire2026 foi encerrada pela equipe de mídia.',
+      updatedAt: new Date().toISOString(),
+    };
+  },
+
+  async getConfraPhotoEventState(): Promise<ConfraPhotoEventState> {
+    const defaults = api.getDefaultConfraPhotoEventState();
+    const docId = 'confrafire_2026';
+    const withTimeout = <T,>(promise: Promise<T>, ms: number): Promise<T | null> =>
+      Promise.race([
+        promise,
+        new Promise<null>((resolve) => setTimeout(() => resolve(null), ms)),
+      ]);
+
+    try {
+      const serverPromise = fetchServerDoc<ConfraPhotoEventState>(
+        'confra_photo_events',
+        docId
+      ).catch(() => null);
+      const fbPromise = getDocById<ConfraPhotoEventState>(
+        'confra_photo_events',
+        docId
+      ).catch(() => null);
+
+      const existing = await withTimeout(fbPromise, 2500);
+      if (existing) {
+        return { ...defaults, ...existing };
+      }
+      const srv = await withTimeout(serverPromise, 1500);
+      return srv ? { ...defaults, ...srv } : defaults;
+    } catch {
+      return defaults;
+    }
+  },
+
+  subscribeConfraPhotoEventState(
+    callback: (state: ConfraPhotoEventState) => void
+  ): () => void {
+    const defaults = api.getDefaultConfraPhotoEventState();
+    return subscribeCollection<ConfraPhotoEventState>('confra_photo_events', (items) => {
+      const found = items.find((i) => i.id === 'confrafire_2026') || items[0];
+      callback(found ? { ...defaults, ...found } : defaults);
+    });
+  },
+
+  async updateConfraPhotoEventState(
+    updates: Partial<ConfraPhotoEventState>
+  ): Promise<ConfraPhotoEventState> {
+    const effective = api.getEffectiveUser();
+    const current = await api.getConfraPhotoEventState();
+    const next: ConfraPhotoEventState = {
+      ...current,
+      ...updates,
+      id: 'confrafire_2026',
+      startClicks: Math.max(0, Number(updates.startClicks ?? current.startClicks) || 0),
+      downloadClicks: Math.max(0, Number(updates.downloadClicks ?? current.downloadClicks) || 0),
+      design1Downloads: Math.max(0, Number(updates.design1Downloads ?? current.design1Downloads) || 0),
+      design2Downloads: Math.max(0, Number(updates.design2Downloads ?? current.design2Downloads) || 0),
+      updatedByUid: effective.uid,
+      updatedByName: effective.displayName,
+      updatedAt: new Date().toISOString(),
+    };
+    await setDocById('confra_photo_events', 'confrafire_2026', next, true);
+    return next;
+  },
+
+  async recordConfraPhotoStartClick(): Promise<void> {
+    const docId = 'confrafire_2026';
+    const now = new Date().toISOString();
+    const defaults = api.getDefaultConfraPhotoEventState();
+    let syncedToFirestore = false;
+
+    try {
+      await Promise.race([
+        runTransaction(db, async (tx) => {
+          const refDoc = doc(db, 'confra_photo_events', docId);
+          const snap = await tx.get(refDoc);
+          if (!snap.exists()) {
+            tx.set(refDoc, {
+              id: docId,
+              eventName: defaults.eventName,
+              hashtag: defaults.hashtag,
+              status: defaults.status,
+              startClicks: 1,
+              downloadClicks: 0,
+              design1Downloads: 0,
+              design2Downloads: 0,
+              updatedAt: now,
+            });
+          } else {
+            const cur = snap.data() as Partial<ConfraPhotoEventState>;
+            tx.update(refDoc, {
+              startClicks: (Number(cur.startClicks) || 0) + 1,
+              updatedAt: now,
+            });
+          }
+        }),
+        new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error('FIRESTORE_WRITE_TIMEOUT')), 5000)
+        ),
+      ]);
+      syncedToFirestore = true;
+    } catch (err) {
+      console.warn('[PhotoEvent] Start counter fallback to local server:', err);
+    }
+
+    await fetch('/api/photo-event/hit', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'start', localOnly: !syncedToFirestore }),
+    }).catch(() => {});
+  },
+
+  async recordConfraPhotoDownloadClick(design: ConfraPhotoDesignId): Promise<void> {
+    const docId = 'confrafire_2026';
+    const now = new Date().toISOString();
+    const defaults = api.getDefaultConfraPhotoEventState();
+    let syncedToFirestore = false;
+
+    try {
+      await Promise.race([
+        runTransaction(db, async (tx) => {
+          const refDoc = doc(db, 'confra_photo_events', docId);
+          const snap = await tx.get(refDoc);
+          if (!snap.exists()) {
+            tx.set(refDoc, {
+              id: docId,
+              eventName: defaults.eventName,
+              hashtag: defaults.hashtag,
+              status: defaults.status,
+              startClicks: 1,
+              downloadClicks: 1,
+              design1Downloads: design === 'design1' ? 1 : 0,
+              design2Downloads: design === 'design2' ? 1 : 0,
+              updatedAt: now,
+            });
+          } else {
+            const cur = snap.data() as Partial<ConfraPhotoEventState>;
+            tx.update(refDoc, {
+              downloadClicks: (Number(cur.downloadClicks) || 0) + 1,
+              design1Downloads:
+                (Number(cur.design1Downloads) || 0) + (design === 'design1' ? 1 : 0),
+              design2Downloads:
+                (Number(cur.design2Downloads) || 0) + (design === 'design2' ? 1 : 0),
+              updatedAt: now,
+            });
+          }
+        }),
+        new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error('FIRESTORE_WRITE_TIMEOUT')), 5000)
+        ),
+      ]);
+      syncedToFirestore = true;
+    } catch (err) {
+      console.warn('[PhotoEvent] Download counter fallback to local server:', err);
+    }
+
+    await fetch('/api/photo-event/hit', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'download',
+        design,
+        localOnly: !syncedToFirestore,
+      }),
+    }).catch(() => {});
   },
 };
 

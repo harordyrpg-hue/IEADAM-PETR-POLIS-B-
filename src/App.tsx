@@ -35,6 +35,12 @@ const PublicMediaSurveyPage = lazy(() =>
   }))
 );
 
+const PublicConfraPhotoPage = lazy(() =>
+  import('./components/public/PublicConfraPhotoPage.js').then((m) => ({
+    default: m.PublicConfraPhotoPage,
+  }))
+);
+
 const AuthenticatedShell = lazy(() => import('./components/layout/AuthenticatedShell.js'));
 
 const PageLoadingFallback: React.FC = () => (
@@ -232,11 +238,37 @@ const checkIsMediaSurveyRoute = () => {
   return false;
 };
 
+const checkIsConfraPhotoRoute = () => {
+  if (typeof window === 'undefined') return false;
+  try {
+    const path = window.location.pathname.toLowerCase();
+    const hash = window.location.hash.toLowerCase();
+    const searchParams = new URLSearchParams(window.location.search);
+
+    if (path === '/fotos' || path.startsWith('/fotos')) {
+      return true;
+    }
+    if (hash === '#fotos' || hash.startsWith('#fotos')) {
+      return true;
+    }
+    if (
+      searchParams.has('fotos') ||
+      searchParams.get('tab') === 'fotos' ||
+      searchParams.get('view') === 'fotos' ||
+      searchParams.get('page') === 'fotos'
+    ) {
+      return true;
+    }
+  } catch {}
+  return false;
+};
+
 export default function App() {
   const [isBaptismPage, setIsBaptismPage] = useState(checkIsBaptismRoute);
   const [isChurchPage, setIsChurchPage] = useState(checkIsChurchRoute);
   const [isConfraFirePage, setIsConfraFirePage] = useState(checkIsConfraFireRoute);
   const [isMediaSurveyPage, setIsMediaSurveyPage] = useState(checkIsMediaSurveyRoute);
+  const [isConfraPhotoPage, setIsConfraPhotoPage] = useState(checkIsConfraPhotoRoute);
   const [publicEventId, setPublicEventId] = useState<string | null>(getPublicEventRouteId);
 
   useEffect(() => {
@@ -245,6 +277,7 @@ export default function App() {
       setIsChurchPage(checkIsChurchRoute());
       setIsConfraFirePage(checkIsConfraFireRoute());
       setIsMediaSurveyPage(checkIsMediaSurveyRoute());
+      setIsConfraPhotoPage(checkIsConfraPhotoRoute());
       setPublicEventId(getPublicEventRouteId());
     };
 
@@ -259,7 +292,9 @@ export default function App() {
   return (
     <AppErrorBoundary>
       <Suspense fallback={<PageLoadingFallback />}>
-        {isMediaSurveyPage ? (
+        {isConfraPhotoPage ? (
+          <PublicConfraPhotoPage />
+        ) : isMediaSurveyPage ? (
           <PublicMediaSurveyPage />
         ) : isConfraFirePage ? (
           <PublicConfraFirePage />

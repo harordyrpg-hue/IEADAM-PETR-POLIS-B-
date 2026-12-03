@@ -33,6 +33,7 @@ export const ALLOWED_COLLECTIONS = new Set([
   'confra_registrations',
   'media_survey_settings',
   'media_survey_responses',
+  'confra_photo_events',
 ]);
 
 export interface StoredUserRecord {

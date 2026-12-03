@@ -853,3 +853,26 @@ export interface MediaSurveyResponse {
   createdAt: string;
   updatedAt: string;
 }
+
+// ==========================================
+// EVENTO DE FOTOS — CONFRA FIRE (#SomosFire2026)
+// ==========================================
+export type ConfraPhotoEventStatus = 'aberto' | 'pausado' | 'encerrado';
+export type ConfraPhotoDesignId = 'design1' | 'design2';
+
+export interface ConfraPhotoEventState {
+  id: string; // 'confrafire_2026'
+  eventName: string;
+  hashtag: string;
+  status: ConfraPhotoEventStatus;
+  startClicks: number;
+  downloadClicks: number;
+  design1Downloads: number;
+  design2Downloads: number;
+  pausedMessage?: string;
+  closedMessage?: string;
+  updatedByUid?: string;
+  updatedByName?: string;
+  updatedAt: string;
+}
+

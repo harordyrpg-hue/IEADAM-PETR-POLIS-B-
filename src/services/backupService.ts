@@ -50,6 +50,7 @@ export const BACKUP_COLLECTIONS = [
   'confra_registrations',
   'media_survey_settings',
   'media_survey_responses',
+  'confra_photo_events',
   'file_data',
 ] as const;
 
