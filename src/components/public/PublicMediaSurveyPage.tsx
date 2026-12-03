@@ -375,86 +375,36 @@ export const PublicMediaSurveyPage: React.FC = () => {
   const formGuidance = settings.guidance || DEFAULT_ORIENTATION_TEXT;
 
   // ==========================================
-  // 2. TELA DE AGRADECIMENTO (COM ANIMAÇÃO PIXEL)
+  // 2. TELA DE AGRADECIMENTO (SOMENTE TEXTO E ANIMAÇÃO DO FOTÓGRAFO)
   // ==========================================
   if (step === 3 && submittedResponse) {
     return (
-      <div className="relative min-h-screen min-h-[100dvh] bg-gradient-to-b from-[#EFF6FF] via-[#F5F3FF] to-[#FFFBEB] text-slate-900 pt-5 pb-[max(3rem,env(safe-area-inset-bottom))] sm:py-10 px-4 flex flex-col items-center justify-center overflow-x-hidden">
-        <MediaSurveyAnimatedBackdrop />
-
-        <div className="relative z-10 w-full max-w-xl bg-white border-2 border-indigo-600 rounded-2xl shadow-[6px_6px_0px_0px_#F59E0B] overflow-hidden">
-          {/* Animated Media Header (same format as Confra Fire confirmation) */}
-          <div className="bg-gradient-to-br from-[#FFFBEB] via-[#EEF2FF] to-[#E0F2FE] px-5 sm:px-7 pt-6 pb-5 border-b-2 border-indigo-200 text-center">
-            <div className="flex items-center justify-center gap-4 mb-3">
-              <div className="animate-studio-bob">
-                <StudioGimbalRigIcon className="w-11 h-11" />
-              </div>
-              <div className="animate-studio-float">
-                <StudioTimelineEditIcon className="w-11 h-11" />
-              </div>
-              <div className="animate-studio-bob" style={{ animationDelay: '0.5s' }}>
-                <StudioDesignTabletIcon className="w-10 h-10" />
-              </div>
-            </div>
-
-            <div className="inline-flex items-center gap-2 text-xs font-bold text-emerald-700 mb-1.5">
-              <CheckCircle2 className="w-4 h-4 shrink-0" />
-              <span>Pesquisa enviada com sucesso</span>
-            </div>
-
-            <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 leading-snug text-balance">
-              Muito obrigado pela sua participação!
-            </h1>
-
-            <p className="text-sm text-indigo-800 mt-1.5 font-bold">
-              {submittedResponse.respondentName}
-            </p>
-          </div>
-
-          <PixelWorshipMediaStrip className="w-full" />
-
-          <div className="p-5 sm:p-7 space-y-5">
-            {/* Pixel Art Animated Scene Requested by User (Waving Person + Photographer Taking Photo) */}
-            <div className="rounded-xl border-2 border-indigo-200 overflow-hidden shadow-xs">
-              <PixelPhotographerScene className="w-full h-auto block" />
-            </div>
-            {/* Summary Card */}
-            <div className="bg-indigo-50/75 border-2 border-indigo-200 rounded-xl p-4 sm:p-5 space-y-3">
-              <div className="flex items-center justify-between gap-2 border-b border-indigo-200 pb-2.5">
-                <span className="text-[11px] font-bold text-indigo-700 uppercase tracking-wider">
-                  Protocolo da Pesquisa
-                </span>
-                <span className="font-mono-numbers text-sm font-extrabold text-amber-600">
-                  {submittedResponse.responseCode}
-                </span>
+      <div className="min-h-screen min-h-[100dvh] bg-gradient-to-b from-[#EFF6FF] via-[#F5F3FF] to-[#FFFBEB] text-slate-900 pt-5 pb-[max(3rem,env(safe-area-inset-bottom))] sm:py-10 px-4 flex flex-col items-center justify-center overflow-x-hidden">
+        <div className="w-full max-w-xl bg-white border-2 border-indigo-600 rounded-2xl shadow-[6px_6px_0px_0px_#F59E0B] overflow-hidden">
+          <div className="p-5 sm:p-7 space-y-5 text-center">
+            <div className="space-y-2">
+              <div className="inline-flex items-center gap-2 text-xs font-bold text-emerald-700">
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+                <span>Pesquisa enviada com sucesso</span>
               </div>
 
-              <p className="text-sm text-slate-700 leading-relaxed">
+              <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 leading-snug text-balance">
+                Muito obrigado pela sua participação!
+              </h1>
+
+              <p className="text-sm text-indigo-700 font-bold">
+                {submittedResponse.respondentName}
+              </p>
+
+              <p className="text-sm text-slate-600 leading-relaxed max-w-md mx-auto pt-1">
                 Todas as suas sugestões, avaliações e ideias foram registradas e enviadas para a{' '}
                 <strong className="text-slate-900">Equipe de Mídia e Criatividade</strong>.
               </p>
+            </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
-                <div className="bg-white border-2 border-indigo-200 rounded-xl p-3">
-                  <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                    Desempenho (4 meses)
-                  </div>
-                  <div className="font-mono-numbers text-xl font-extrabold text-indigo-700 mt-0.5">
-                    {submittedResponse.performanceScore}{' '}
-                    <span className="text-xs font-semibold text-slate-400">/ 10</span>
-                  </div>
-                </div>
-
-                <div className="bg-white border-2 border-amber-200 rounded-xl p-3">
-                  <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                    Necessidade de Melhoria
-                  </div>
-                  <div className="font-mono-numbers text-xl font-extrabold text-amber-600 mt-0.5">
-                    {submittedResponse.improvementNeedScore}{' '}
-                    <span className="text-xs font-semibold text-slate-400">/ 10</span>
-                  </div>
-                </div>
-              </div>
+            {/* Solo Pixel Photographer: waves first, then snaps photo with flash */}
+            <div className="rounded-xl border-2 border-indigo-200 overflow-hidden shadow-xs">
+              <PixelPhotographerScene className="w-full h-auto block" />
             </div>
 
             {/* Footer & Credits */}
