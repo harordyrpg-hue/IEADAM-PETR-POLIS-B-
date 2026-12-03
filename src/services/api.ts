@@ -88,6 +88,9 @@ import {
   ConfraFirePaymentStatus,
   ConfraFireSettings,
   ConfraFireRegistration,
+  MediaSurveyFormStatus,
+  MediaSurveySettings,
+  MediaSurveyResponse,
 } from '../types.js';
 import { createFileThumbnail } from '../utils/thumbnail.js';
 import {
@@ -316,6 +319,8 @@ const MIRRORED_COLLECTIONS = new Set([
   'baptism_registrations',
   'confra_settings',
   'confra_registrations',
+  'media_survey_settings',
+  'media_survey_responses',
 ]);
 
 async function fetchServerCollection<T>(col: string): Promise<T[]> {
@@ -5943,6 +5948,180 @@ export const api = {
       targetName: fullName || id,
       details: 'Registro removido no painel CONFRA FIRE',
     }).catch(() => {});
+  },
+
+  // ==========================================
+  // PESQUISA — MINISTÉRIO DE MÍDIA E CRIATIVIDADE
+  // ==========================================
+  getDefaultMediaSurveySettings(): MediaSurveySettings {
+    return {
+      id: 'default',
+      title: 'Pesquisa de sugestão e melhorias do ministério de mídia e criatividade',
+      guidance:
+        'São perguntas rápidas para que a equipe de mídia possa melhorar, responder com sinceridade e dar sugestões e ideias que possam melhorar a equipe.',
+      status: 'aberto',
+      pausedMessage:
+        'A pesquisa está temporariamente pausada. Em breve voltaremos a receber respostas.',
+      closedMessage:
+        'Esta edição da pesquisa do Ministério de Mídia e Criatividade já foi encerrada.',
+      updatedAt: new Date().toISOString(),
+    };
+  },
+
+  async getMediaSurveySettings(): Promise<MediaSurveySettings> {
+    const defaults = api.getDefaultMediaSurveySettings();
+    const withTimeout = <T,>(promise: Promise<T>, ms: number): Promise<T | null> =>
+      Promise.race([
+        promise,
+        new Promise<null>((resolve) => setTimeout(() => resolve(null), ms)),
+      ]);
+
+    try {
+      const serverPromise = fetchServerDoc<MediaSurveySettings>(
+        'media_survey_settings',
+        'default'
+      ).catch(() => null);
+      const fbPromise = getDocById<MediaSurveySettings>(
+        'media_survey_settings',
+        'default'
+      ).catch(() => null);
+
+      const existing = await withTimeout(fbPromise, 2500);
+      if (existing) {
+        return { ...defaults, ...existing };
+      }
+
+      const srv = await withTimeout(serverPromise, 1500);
+      return srv ? { ...defaults, ...srv } : defaults;
+    } catch {
+      return defaults;
+    }
+  },
+
+  subscribeMediaSurveySettings(
+    callback: (settings: MediaSurveySettings) => void
+  ): () => void {
+    const defaults = api.getDefaultMediaSurveySettings();
+    return subscribeCollection<MediaSurveySettings>('media_survey_settings', (items) => {
+      const found = items.find((i) => i.id === 'default') || items[0];
+      if (!found) {
+        callback(defaults);
+        return;
+      }
+      callback({ ...defaults, ...found });
+    });
+  },
+
+  async updateMediaSurveySettings(
+    updates: Partial<MediaSurveySettings>
+  ): Promise<MediaSurveySettings> {
+    const effective = api.getEffectiveUser();
+    const current = await api.getMediaSurveySettings();
+    const next: MediaSurveySettings = {
+      ...current,
+      ...updates,
+      id: 'default',
+      title: (updates.title ?? current.title).trim().slice(0, 200),
+      guidance: (updates.guidance ?? current.guidance).trim().slice(0, 1000),
+      pausedMessage: (updates.pausedMessage ?? current.pausedMessage ?? '').trim().slice(0, 1000),
+      closedMessage: (updates.closedMessage ?? current.closedMessage ?? '').trim().slice(0, 1000),
+      updatedByUid: effective.uid,
+      updatedByName: effective.displayName,
+      updatedAt: new Date().toISOString(),
+    };
+    await setDocById('media_survey_settings', 'default', next, true);
+    return next;
+  },
+
+  async submitMediaSurveyResponse(input: {
+    respondentName: string;
+    whatsapp: string;
+    performanceScore: number;
+    improvementNeedScore: number;
+    likedWork: string;
+    suggestedActivities: string;
+    whatToAdd: string;
+    whatToImprove: string;
+    suggestionsAndIdeas: string;
+    allowWhenClosedByAdmin?: boolean;
+  }): Promise<MediaSurveyResponse> {
+    const settings = await api.getMediaSurveySettings();
+    if (!input.allowWhenClosedByAdmin && settings.status !== 'aberto') {
+      throw new Error(
+        settings.status === 'pausado'
+          ? settings.pausedMessage || 'A pesquisa está temporariamente pausada.'
+          : settings.closedMessage || 'Esta pesquisa já foi encerrada.'
+      );
+    }
+
+    const now = new Date().toISOString();
+    const year = new Date().getFullYear();
+    const rand = Math.random().toString(36).substring(2, 6).toUpperCase();
+    const id = `pq_${Date.now()}_${rand.toLowerCase()}`;
+    const responseCode = `PQ-${year}-${rand}`;
+
+    const clampScore = (val: number) =>
+      Math.min(10, Math.max(1, Math.round(Number(val) || 1)));
+
+    const record: MediaSurveyResponse = {
+      id,
+      responseCode,
+      respondentName: input.respondentName.trim().slice(0, 180),
+      whatsapp: input.whatsapp.trim().slice(0, 40),
+      performanceScore: clampScore(input.performanceScore),
+      improvementNeedScore: clampScore(input.improvementNeedScore),
+      likedWork: input.likedWork.trim().slice(0, 3000),
+      suggestedActivities: input.suggestedActivities.trim().slice(0, 3000),
+      whatToAdd: input.whatToAdd.trim().slice(0, 3000),
+      whatToImprove: input.whatToImprove.trim().slice(0, 3000),
+      suggestionsAndIdeas: input.suggestionsAndIdeas.trim().slice(0, 4000),
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    try {
+      await Promise.race([
+        setDocById('media_survey_responses', id, record),
+        new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error('FIRESTORE_WRITE_TIMEOUT')), 7000)
+        ),
+      ]);
+      return record;
+    } catch (err: any) {
+      const msg = String(err?.message || '');
+      if (msg.includes('permission') || msg.includes('PERMISSION_DENIED')) {
+        throw err;
+      }
+      await putServerDoc('media_survey_responses', id, { ...record, localOnly: true }, false);
+      return { ...record, localOnly: true } as MediaSurveyResponse;
+    }
+  },
+
+  subscribeMediaSurveyResponses(
+    callback: (list: MediaSurveyResponse[]) => void
+  ): () => void {
+    return subscribeCollection<MediaSurveyResponse>('media_survey_responses', (items) => {
+      const sorted = [...items].sort(
+        (a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()
+      );
+      callback(sorted);
+    });
+  },
+
+  async deleteMediaSurveyResponse(id: string, respondentName?: string): Promise<void> {
+    const effective = api.getEffectiveUser();
+    await deleteDocById('media_survey_responses', id);
+    await api
+      .addActivity({
+        userId: effective.uid,
+        userName: effective.displayName,
+        action: 'delete_media_survey_response',
+        actionLabel: 'Excluiu resposta da Pesquisa de Mídia',
+        targetType: 'public_event',
+        targetName: respondentName || id,
+        details: 'Resposta removida no painel Pesquisa de Mídia',
+      })
+      .catch(() => {});
   },
 };
 

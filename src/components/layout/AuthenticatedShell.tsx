@@ -33,6 +33,7 @@ import { StorageTransmissionView } from '../views/StorageTransmissionView.js';
 import { ProfileView } from '../views/ProfileView.js';
 import { PublicEventsAdminView } from '../views/PublicEventsAdminView.js';
 import { SecretariatView } from '../views/SecretariatView.js';
+import { MediaSurveyAdminView } from '../views/MediaSurveyAdminView.js';
 import { PublicEventRegistrationPage } from '../public/PublicEventRegistrationPage.js';
 import { LoginView } from '../auth/LoginView.js';
 import { isSecretariaRole, sanitizeTabForUser } from '../../utils/accessControl.js';
@@ -412,6 +413,8 @@ const MainLayout: React.FC = () => {
         return <SecretariatView initialSubTab="finances" />;
       case 'registrations':
         return <PublicEventsAdminView />;
+      case 'survey':
+        return <MediaSurveyAdminView />;
       case 'attendance':
         return <SecretariatView initialSubTab="attendance" />;
       default:

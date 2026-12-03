@@ -31,6 +31,8 @@ export const ALLOWED_COLLECTIONS = new Set([
   'baptism_registrations',
   'confra_settings',
   'confra_registrations',
+  'media_survey_settings',
+  'media_survey_responses',
 ]);
 
 export interface StoredUserRecord {

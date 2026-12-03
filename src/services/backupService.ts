@@ -48,6 +48,8 @@ export const BACKUP_COLLECTIONS = [
   'baptism_registrations',
   'confra_settings',
   'confra_registrations',
+  'media_survey_settings',
+  'media_survey_responses',
   'file_data',
 ] as const;
 

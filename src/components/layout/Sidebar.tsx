@@ -26,6 +26,7 @@ import {
   User as UserIcon,
   QrCode,
   Briefcase,
+  ClipboardList,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext.js';
 import { ViewTab } from '../../types.js';
@@ -93,6 +94,7 @@ export const Sidebar: React.FC = () => {
         { id: 'secretariat', label: 'Secretaria', icon: Briefcase },
         { id: 'schedule', label: 'Agenda & Escalas', icon: CalendarDays, badge: pendingTasksCount },
         { id: 'registrations', label: 'Eventos & Inscrições', icon: QrCode },
+        { id: 'survey', label: 'Pesquisa', icon: ClipboardList },
         { id: 'files', label: 'Meus arquivos', icon: FolderOpen, badge: storageStats?.counts.totalFiles },
         {
           id: 'storage',

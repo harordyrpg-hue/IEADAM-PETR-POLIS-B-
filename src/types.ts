@@ -197,7 +197,8 @@ export type ViewTab =
   | 'finances'
   | 'registrations'
   | 'attendance'
-  | 'secretariat';
+  | 'secretariat'
+  | 'survey';
 
 export interface ChurchLeadershipMember {
   id: string;
@@ -816,6 +817,39 @@ export interface ConfraFireRegistration {
   checkInAt?: string | null;
   checkedInByName?: string | null;
   qrCodeData: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+// ==========================================
+// PESQUISA — MINISTÉRIO DE MÍDIA E CRIATIVIDADE
+// ==========================================
+export type MediaSurveyFormStatus = 'aberto' | 'pausado' | 'encerrado';
+
+export interface MediaSurveySettings {
+  id: string; // 'default'
+  title: string;
+  guidance: string;
+  status: MediaSurveyFormStatus;
+  pausedMessage?: string;
+  closedMessage?: string;
+  updatedByUid?: string;
+  updatedByName?: string;
+  updatedAt: string;
+}
+
+export interface MediaSurveyResponse {
+  id: string;
+  responseCode: string; // e.g. 'PQ-2026-XXXX'
+  respondentName: string;
+  whatsapp: string;
+  performanceScore: number; // 1..10
+  improvementNeedScore: number; // 1..10
+  likedWork: string;
+  suggestedActivities: string;
+  whatToAdd: string;
+  whatToImprove: string;
+  suggestionsAndIdeas: string;
   createdAt: string;
   updatedAt: string;
 }

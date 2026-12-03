@@ -29,6 +29,12 @@ const PublicConfraFirePage = lazy(() =>
   }))
 );
 
+const PublicMediaSurveyPage = lazy(() =>
+  import('./components/public/PublicMediaSurveyPage.js').then((m) => ({
+    default: m.PublicMediaSurveyPage,
+  }))
+);
+
 const AuthenticatedShell = lazy(() => import('./components/layout/AuthenticatedShell.js'));
 
 const PageLoadingFallback: React.FC = () => (
@@ -201,10 +207,36 @@ const checkIsConfraFireRoute = () => {
   return false;
 };
 
+const checkIsMediaSurveyRoute = () => {
+  if (typeof window === 'undefined') return false;
+  try {
+    const path = window.location.pathname.toLowerCase();
+    const hash = window.location.hash.toLowerCase();
+    const searchParams = new URLSearchParams(window.location.search);
+
+    if (path === '/pesquisa' || path.startsWith('/pesquisa')) {
+      return true;
+    }
+    if (hash === '#pesquisa' || hash.startsWith('#pesquisa')) {
+      return true;
+    }
+    if (
+      searchParams.has('pesquisa') ||
+      searchParams.get('tab') === 'pesquisa' ||
+      searchParams.get('view') === 'pesquisa' ||
+      searchParams.get('page') === 'pesquisa'
+    ) {
+      return true;
+    }
+  } catch {}
+  return false;
+};
+
 export default function App() {
   const [isBaptismPage, setIsBaptismPage] = useState(checkIsBaptismRoute);
   const [isChurchPage, setIsChurchPage] = useState(checkIsChurchRoute);
   const [isConfraFirePage, setIsConfraFirePage] = useState(checkIsConfraFireRoute);
+  const [isMediaSurveyPage, setIsMediaSurveyPage] = useState(checkIsMediaSurveyRoute);
   const [publicEventId, setPublicEventId] = useState<string | null>(getPublicEventRouteId);
 
   useEffect(() => {
@@ -212,6 +244,7 @@ export default function App() {
       setIsBaptismPage(checkIsBaptismRoute());
       setIsChurchPage(checkIsChurchRoute());
       setIsConfraFirePage(checkIsConfraFireRoute());
+      setIsMediaSurveyPage(checkIsMediaSurveyRoute());
       setPublicEventId(getPublicEventRouteId());
     };
 
@@ -226,7 +259,9 @@ export default function App() {
   return (
     <AppErrorBoundary>
       <Suspense fallback={<PageLoadingFallback />}>
-        {isConfraFirePage ? (
+        {isMediaSurveyPage ? (
+          <PublicMediaSurveyPage />
+        ) : isConfraFirePage ? (
           <PublicConfraFirePage />
         ) : isBaptismPage ? (
           <PublicBaptismPage />

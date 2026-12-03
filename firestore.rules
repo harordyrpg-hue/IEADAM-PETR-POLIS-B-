@@ -163,5 +163,16 @@ service cloud.firestore {
       allow read: if true;
       allow write: if true;
     }
+
+    // 9. Media & Creativity Ministry Survey (Public submission + Admin metrics)
+    match /media_survey_settings/{docId} {
+      allow read: if true;
+      allow write: if true;
+    }
+
+    match /media_survey_responses/{responseId} {
+      allow read: if true;
+      allow write: if true;
+    }
   }
 }

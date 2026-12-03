@@ -428,6 +428,41 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["registrationCode", "fullName", "phone", "birthDate", "age", "isMinor", "paymentStatus"]
+    },
+    "MediaSurveySettings": {
+      "title": "MediaSurveySettings",
+      "description": "Configuration and availability status for the public Media & Creativity improvement survey",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "title": { "type": "string", "maxLength": 200 },
+        "guidance": { "type": "string", "maxLength": 1000 },
+        "status": { "type": "string", "enum": ["aberto", "pausado", "encerrado"] },
+        "pausedMessage": { "type": "string", "maxLength": 1000 },
+        "closedMessage": { "type": "string", "maxLength": 1000 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "status"]
+    },
+    "MediaSurveyResponse": {
+      "title": "MediaSurveyResponse",
+      "description": "Public respondent feedback and suggestions for the Media and Creativity Ministry",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "responseCode": { "type": "string", "maxLength": 64 },
+        "respondentName": { "type": "string", "maxLength": 180 },
+        "whatsapp": { "type": "string", "maxLength": 40 },
+        "performanceScore": { "type": "number" },
+        "improvementNeedScore": { "type": "number" },
+        "likedWork": { "type": "string", "maxLength": 3000 },
+        "suggestedActivities": { "type": "string", "maxLength": 3000 },
+        "whatToAdd": { "type": "string", "maxLength": 3000 },
+        "whatToImprove": { "type": "string", "maxLength": 3000 },
+        "suggestionsAndIdeas": { "type": "string", "maxLength": 4000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["responseCode", "respondentName", "whatsapp", "performanceScore", "improvementNeedScore"]
     }
   },
   "firestore": {
@@ -538,6 +573,14 @@
     "/confra_registrations/{registrationId}": {
       "schema": { "$ref": "#/entities/ConfraFireRegistration" },
       "description": "CONFRA FIRE youth public registrations, payment confirmation status, and QR check-in"
+    },
+    "/media_survey_settings/{docId}": {
+      "schema": { "$ref": "#/entities/MediaSurveySettings" },
+      "description": "Media and Creativity survey availability and presentation settings"
+    },
+    "/media_survey_responses/{responseId}": {
+      "schema": { "$ref": "#/entities/MediaSurveyResponse" },
+      "description": "Public responses submitted to the Media and Creativity survey"
     }
   }
 }
