@@ -47,6 +47,12 @@ const PublicChristmasAnimationPage = lazy(() =>
   }))
 );
 
+const PublicDavidDreamPage = lazy(() =>
+  import('./components/public/PublicDavidDreamPage.js').then((m) => ({
+    default: m.PublicDavidDreamPage,
+  }))
+);
+
 const AuthenticatedShell = lazy(() => import('./components/layout/AuthenticatedShell.js'));
 
 const PageLoadingFallback: React.FC = () => (
@@ -295,6 +301,43 @@ const checkIsChristmasAnimationRoute = () => {
   return false;
 };
 
+const checkIsDavidDreamRoute = () => {
+  if (typeof window === 'undefined') return false;
+  try {
+    const path = window.location.pathname.toLowerCase();
+    const hash = window.location.hash.toLowerCase();
+    const searchParams = new URLSearchParams(window.location.search);
+
+    if (
+      path === '/sonho' ||
+      path.startsWith('/sonho') ||
+      path === '/david' ||
+      path.startsWith('/david')
+    ) {
+      return true;
+    }
+    if (
+      hash === '#sonho' ||
+      hash.startsWith('#sonho') ||
+      hash === '#david' ||
+      hash.startsWith('#david')
+    ) {
+      return true;
+    }
+    if (
+      searchParams.has('sonho') ||
+      searchParams.get('david') === 'sonho' ||
+      searchParams.get('animacao') === 'sonho' ||
+      searchParams.get('tab') === 'sonho' ||
+      searchParams.get('view') === 'sonho' ||
+      searchParams.get('page') === 'sonho'
+    ) {
+      return true;
+    }
+  } catch {}
+  return false;
+};
+
 export default function App() {
   const [isBaptismPage, setIsBaptismPage] = useState(checkIsBaptismRoute);
   const [isChurchPage, setIsChurchPage] = useState(checkIsChurchRoute);
@@ -304,6 +347,7 @@ export default function App() {
   const [isChristmasAnimationPage, setIsChristmasAnimationPage] = useState(
     checkIsChristmasAnimationRoute
   );
+  const [isDavidDreamPage, setIsDavidDreamPage] = useState(checkIsDavidDreamRoute);
   const [publicEventId, setPublicEventId] = useState<string | null>(getPublicEventRouteId);
 
   useEffect(() => {
@@ -314,6 +358,7 @@ export default function App() {
       setIsMediaSurveyPage(checkIsMediaSurveyRoute());
       setIsConfraPhotoPage(checkIsConfraPhotoRoute());
       setIsChristmasAnimationPage(checkIsChristmasAnimationRoute());
+      setIsDavidDreamPage(checkIsDavidDreamRoute());
       setPublicEventId(getPublicEventRouteId());
     };
 
@@ -328,7 +373,9 @@ export default function App() {
   return (
     <AppErrorBoundary>
       <Suspense fallback={<PageLoadingFallback />}>
-        {isChristmasAnimationPage ? (
+        {isDavidDreamPage ? (
+          <PublicDavidDreamPage />
+        ) : isChristmasAnimationPage ? (
           <PublicChristmasAnimationPage />
         ) : isConfraPhotoPage ? (
           <PublicConfraPhotoPage />

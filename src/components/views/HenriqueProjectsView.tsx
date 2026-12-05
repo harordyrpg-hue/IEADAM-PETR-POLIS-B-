@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
   CheckCircle2,
@@ -8,6 +8,7 @@ import {
   Copy,
   Download,
   ExternalLink,
+  Eye,
   FileSpreadsheet,
   Lock,
   Mic,
@@ -37,6 +38,11 @@ import {
   isRunningOnDevPreviewOrigin,
 } from '../../utils/publicUrl.js';
 import { NARRATION_TRACK_CATALOG } from '../public/christmas/storyData.js';
+import {
+  DAVID_PIXEL_H,
+  DAVID_PIXEL_W,
+  renderDavidDreamPixelScene,
+} from '../public/david/davidDreamScene.js';
 
 const STATUS_META: Record<ChristmasAnimationStatus, { label: string; textClass: string }> = {
   aberto: { label: 'Aberto ao público', textClass: 'text-emerald-400' },
@@ -57,8 +63,75 @@ function formatDateTimeBR(iso?: string | null): string {
   });
 }
 
+const DavidDreamPreviewCanvas: React.FC = () => {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const frameRef = useRef<number>(0);
+
+  useEffect(() => {
+    let rafId = 0;
+    let lastTick = 0;
+
+    const loop = (now: number) => {
+      if (now - lastTick >= 33) {
+        lastTick = now;
+        frameRef.current += 1;
+        const canvas = canvasRef.current;
+        if (canvas) {
+          const ctx = canvas.getContext('2d');
+          if (ctx) {
+            renderDavidDreamPixelScene(ctx, frameRef.current);
+          }
+        }
+      }
+      rafId = window.requestAnimationFrame(loop);
+    };
+
+    rafId = window.requestAnimationFrame(loop);
+    return () => window.cancelAnimationFrame(rafId);
+  }, []);
+
+  return (
+    <div className="space-y-3">
+      <div
+        className="relative overflow-hidden bg-[#030408] rounded-xl"
+        style={{
+          border: '3px solid #030408',
+          boxShadow: 'inset 0 0 0 2px #4c5694, 0 0 0 2px #030408',
+        }}
+      >
+        <div className="relative aspect-[16/9] w-full overflow-hidden">
+          <canvas
+            ref={canvasRef}
+            width={DAVID_PIXEL_W}
+            height={DAVID_PIXEL_H}
+            className="w-full h-full object-cover select-none"
+            style={{ imageRendering: 'pixelated' }}
+          />
+        </div>
+      </div>
+
+      <div
+        className="bg-[#05060c] px-4 py-3 text-center space-y-1"
+        style={{
+          border: '3px solid #04050a',
+          boxShadow: 'inset 0 0 0 2px #8e97eb, 0 0 0 2px #04050a',
+        }}
+      >
+        <div className="font-pixel text-xs sm:text-sm text-[#facc15] tracking-wider">
+          PEDRO E EDUARDO
+        </div>
+        <div className="font-pixel text-[11px] sm:text-xs text-[#a7f3d0]">
+          Sonho do David
+        </div>
+      </div>
+    </div>
+  );
+};
+
 export const HenriqueProjectsView: React.FC = () => {
   const { notify, requestConfirm } = useApp();
+
+  const [activeProject, setActiveProject] = useState<'natal' | 'david'>('natal');
 
   const [settings, setSettings] = useState<ChristmasAnimationSettings>(() =>
     api.getDefaultChristmasAnimationSettings()
@@ -72,8 +145,18 @@ export const HenriqueProjectsView: React.FC = () => {
   >('all');
 
   const [copiedLink, setCopiedLink] = useState(false);
+  const [copiedDavidLink, setCopiedDavidLink] = useState(false);
   const [qrModalOpen, setQrModalOpen] = useState(false);
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
+  const [qrModalMeta, setQrModalMeta] = useState<{
+    title: string;
+    description: string;
+    filename: string;
+  }>({
+    title: 'QR Code · Animação de Natal',
+    description: 'Escaneie para assistir à história interativa "A História de Jesus" sem login.',
+    filename: 'qrcode_animacao_natal_jesus.png',
+  });
 
   // Settings drawer
   const [configOpen, setConfigOpen] = useState(false);
@@ -88,6 +171,7 @@ export const HenriqueProjectsView: React.FC = () => {
   const [tracksOpen, setTracksOpen] = useState(false);
 
   const publicLink = useMemo(() => buildPublicUrl('/?natal=jesus'), []);
+  const davidPublicLink = useMemo(() => buildPublicUrl('/?sonho=david'), []);
   const runningOnDevPreview = useMemo(() => isRunningOnDevPreviewOrigin(), []);
 
   useEffect(() => {
@@ -148,13 +232,40 @@ export const HenriqueProjectsView: React.FC = () => {
     }
   };
 
-  const handleOpenLinkQr = async () => {
+  const handleCopyDavidPublicLink = async () => {
+    const ok = await copyTextSafely(davidPublicLink);
+    if (ok) {
+      setCopiedDavidLink(true);
+      notify('Link público de Sonho do David copiado!', 'success');
+      window.setTimeout(() => setCopiedDavidLink(false), 3000);
+    } else {
+      notify(`Link: ${davidPublicLink}`, 'info');
+    }
+  };
+
+  const handleOpenLinkQr = async (target: 'natal' | 'david' = 'natal') => {
+    const url = target === 'david' ? davidPublicLink : publicLink;
     try {
-      const dataUrl = await QRCode.toDataURL(publicLink, {
+      const dataUrl = await QRCode.toDataURL(url, {
         width: 420,
         margin: 2,
         color: { dark: '#0f172a', light: '#ffffff' },
       });
+      setQrModalMeta(
+        target === 'david'
+          ? {
+              title: 'QR Code · Sonho do David',
+              description:
+                'Escaneie para visualizar a animação em Pixel Art "Pedro e Eduardo — Sonho do David" sem login.',
+              filename: 'qrcode_sonho_do_david.png',
+            }
+          : {
+              title: 'QR Code · Animação de Natal',
+              description:
+                'Escaneie para assistir à história interativa "A História de Jesus" sem login.',
+              filename: 'qrcode_animacao_natal_jesus.png',
+            }
+      );
       setQrDataUrl(dataUrl);
       setQrModalOpen(true);
     } catch {
@@ -244,8 +355,142 @@ export const HenriqueProjectsView: React.FC = () => {
 
   return (
     <div className="space-y-5 pb-10">
-      {/* 1. Section Header & Public Event Card */}
-      <div className="bg-neutral-900 border border-neutral-800 rounded-2xl p-4 sm:p-5 space-y-4">
+      {/* Project Switcher within Projetos do Henrique */}
+      <div className="bg-neutral-900 border border-neutral-800 rounded-2xl p-2 flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onClick={() => setActiveProject('natal')}
+          className={`flex-1 min-w-[200px] min-h-[42px] px-4 py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer ${
+            activeProject === 'natal'
+              ? 'bg-amber-400 text-neutral-950'
+              : 'bg-neutral-950/60 text-neutral-300 hover:bg-neutral-800 border border-neutral-800'
+          }`}
+        >
+          <Sparkles className="w-4 h-4 shrink-0" />
+          <span>Animação de Natal — A História de Jesus</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveProject('david')}
+          className={`flex-1 min-w-[200px] min-h-[42px] px-4 py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer ${
+            activeProject === 'david'
+              ? 'bg-emerald-400 text-neutral-950'
+              : 'bg-neutral-950/60 text-neutral-300 hover:bg-neutral-800 border border-neutral-800'
+          }`}
+        >
+          <Eye className="w-4 h-4 shrink-0" />
+          <span>Sonho do David — Pedro e Eduardo</span>
+        </button>
+      </div>
+
+      {activeProject === 'david' ? (
+        <div className="space-y-5">
+          {/* Sonho do David Header & Public Share Card */}
+          <div className="bg-neutral-900 border border-neutral-800 rounded-2xl p-4 sm:p-5 space-y-4">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+              <div className="flex items-start gap-3">
+                <div className="w-11 h-11 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 flex items-center justify-center shrink-0">
+                  <Sparkles className="w-5 h-5" />
+                </div>
+                <div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-400">
+                      Projetos do Henrique
+                    </span>
+                    <span className="text-neutral-600">·</span>
+                    <span className="text-xs font-semibold text-emerald-300">
+                      Cena Única · Link público
+                    </span>
+                  </div>
+                  <h1 className="text-base sm:text-lg font-bold text-neutral-100 mt-0.5">
+                    Sonho do David — Pedro e Eduardo
+                  </h1>
+                  <p className="text-xs text-neutral-400 mt-0.5">
+                    Animação 2D em Pixel Art de tela única com link público direto sem necessidade de login.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div className="bg-neutral-950/90 border border-neutral-800 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="min-w-0 flex-1">
+                <div className="text-[11px] font-semibold text-neutral-400 mb-0.5">
+                  Link Público de Sonho do David (Sem necessidade de login)
+                </div>
+                <div className="font-mono text-xs text-emerald-300 truncate select-all">
+                  {davidPublicLink}
+                </div>
+                {runningOnDevPreview && (
+                  <p className="text-[11px] text-emerald-400/80 mt-1">
+                    Link configurado para abertura direta em celulares, tablets e WhatsApp.
+                  </p>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={handleCopyDavidPublicLink}
+                  className={`min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer ${
+                    copiedDavidLink
+                      ? 'bg-emerald-500 text-neutral-950'
+                      : 'bg-indigo-500 hover:bg-indigo-400 text-white'
+                  }`}
+                >
+                  {copiedDavidLink ? (
+                    <Check className="w-3.5 h-3.5" />
+                  ) : (
+                    <Copy className="w-3.5 h-3.5" />
+                  )}
+                  <span>{copiedDavidLink ? 'Copiado!' : 'Copiar Link'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleOpenLinkQr('david')}
+                  className="min-h-[38px] px-3 py-1.5 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-neutral-200 border border-neutral-700 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                >
+                  <QrCode className="w-3.5 h-3.5" />
+                  <span>QR Code</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    window.location.hash = '#sonho';
+                  }}
+                  className="min-h-[38px] px-3 py-1.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-neutral-950 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  <span>Abrir Animação</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Live 16:9 Pixel Art Preview Card */}
+          <div className="bg-neutral-900 border border-neutral-800 rounded-2xl p-4 sm:p-5 space-y-4">
+            <div className="flex items-center justify-between gap-3 flex-wrap">
+              <div>
+                <h2 className="text-sm font-bold text-neutral-100">
+                  Pré-visualização em Tempo Real (Pixel Art 2D)
+                </h2>
+                <p className="text-xs text-neutral-400">
+                  Eduardo à esquerda, Pedro à direita, jardim com leão manso, árvore com cordeiro, pássaros e Trono de Deus nos céus.
+                </p>
+              </div>
+            </div>
+
+            <div className="max-w-3xl mx-auto">
+              <DavidDreamPreviewCanvas />
+            </div>
+          </div>
+        </div>
+      ) : (
+        <>
+          {/* 1. Section Header & Public Event Card */}
+          <div className="bg-neutral-900 border border-neutral-800 rounded-2xl p-4 sm:p-5 space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="flex items-start gap-3">
             <div className="w-11 h-11 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-400 flex items-center justify-center shrink-0">
@@ -354,7 +599,7 @@ export const HenriqueProjectsView: React.FC = () => {
 
             <button
               type="button"
-              onClick={handleOpenLinkQr}
+              onClick={() => handleOpenLinkQr('natal')}
               className="min-h-[38px] px-3 py-1.5 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-neutral-200 border border-neutral-700 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
             >
               <QrCode className="w-3.5 h-3.5" />
@@ -738,6 +983,8 @@ export const HenriqueProjectsView: React.FC = () => {
           </div>
         )}
       </div>
+        </>
+      )}
 
       {/* 5. QR Code Modal */}
       {qrModalOpen && qrDataUrl && (
@@ -750,9 +997,7 @@ export const HenriqueProjectsView: React.FC = () => {
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-bold text-neutral-100">
-                QR Code · Animação de Natal
-              </h3>
+              <h3 className="text-sm font-bold text-neutral-100">{qrModalMeta.title}</h3>
               <button
                 type="button"
                 onClick={() => setQrModalOpen(false)}
@@ -765,16 +1010,14 @@ export const HenriqueProjectsView: React.FC = () => {
             <div className="bg-white p-3 rounded-xl inline-block">
               <img
                 src={qrDataUrl}
-                alt="QR Code Animação de Natal"
+                alt={qrModalMeta.title}
                 className="w-56 h-56 object-contain"
               />
             </div>
-            <p className="text-xs text-neutral-400">
-              Escaneie para assistir à história interativa "A História de Jesus" sem login.
-            </p>
+            <p className="text-xs text-neutral-400">{qrModalMeta.description}</p>
             <a
               href={qrDataUrl}
-              download="qrcode_animacao_natal_jesus.png"
+              download={qrModalMeta.filename}
               className="w-full min-h-[40px] py-2 px-4 rounded-xl bg-amber-400 hover:bg-amber-300 text-neutral-950 text-xs font-bold flex items-center justify-center gap-2"
             >
               <Download className="w-4 h-4" />

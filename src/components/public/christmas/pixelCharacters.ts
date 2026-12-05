@@ -20,7 +20,9 @@ export type CharacterId =
   | 'povo'
   | 'morte'
   | 'visitante_fem'
-  | 'visitante_masc';
+  | 'visitante_masc'
+  | 'eduardo'
+  | 'pedro_david';
 
 export type CharacterPose =
   | 'idle'
@@ -437,6 +439,36 @@ const PALETTES: Record<CharacterId, CharacterPalette> = {
     sash: '#fef08a',
     headband: '#9d2b59',
     longHair: true,
+  },
+  eduardo: {
+    skin: '#f2ccb0',
+    skinLight: '#ffe7d4',
+    skinShadow: '#cc9b78',
+    hair: '#1c1514',
+    hairLight: '#382c2a',
+    hairDark: '#0b0808',
+    tunic: '#f1f5f9',
+    tunicLight: '#ffffff',
+    tunicShadow: '#cbd5e1',
+    mantle: '#1e3a8a',
+    mantleLight: '#3b82f6',
+    mantleShadow: '#172554',
+    sash: '#64748b',
+  },
+  pedro_david: {
+    skin: '#9e623f',
+    skinLight: '#bf7e58',
+    skinShadow: '#6e3f23',
+    hair: '#161110',
+    hairLight: '#2e2422',
+    hairDark: '#080606',
+    tunic: '#e2e8f0',
+    tunicLight: '#f8fafc',
+    tunicShadow: '#94a3b8',
+    mantle: '#065f46',
+    mantleLight: '#10b981',
+    mantleShadow: '#064e3b',
+    sash: '#d97706',
   },
 };
 
