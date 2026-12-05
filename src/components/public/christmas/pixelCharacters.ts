@@ -37,16 +37,16 @@ export type CharacterPose =
 export type CharacterExpression = 'calm' | 'happy' | 'surprised' | 'sad' | 'afraid' | 'solemn';
 
 export interface DrawCharacterOptions {
-  x: number; // ground center X in 320x180 pixel space
-  y: number; // ground foot Y in 320x180 pixel space
-  scale?: number; // 1.0 = ~48px tall detailed indie pixel sprite; 1.5 = Until Then close-up (~72px)
-  flip?: boolean; // false = facing right (3/4 profile), true = facing left
+  x: number;
+  y: number;
+  scale?: number;
+  flip?: boolean;
   pose?: CharacterPose;
   expression?: CharacterExpression;
   speaking?: boolean;
   frame?: number;
   tintVariant?: number;
-  rimColor?: string; // atmospheric back/top rim light tint
+  rimColor?: string;
 }
 
 interface CharacterPalette {
@@ -72,42 +72,39 @@ interface CharacterPalette {
   staff?: boolean;
   shepherdCrook?: boolean;
   hoodedDeath?: boolean;
-  leafGarment?: boolean;
-  modernGirl?: boolean;
-  modernBoy?: boolean;
-  hat?: boolean;
   longHair?: boolean;
+  headband?: string;
 }
 
 const PALETTES: Record<CharacterId, CharacterPalette> = {
   maria: {
     skin: '#d99a6c',
-    skinLight: '#efb78c',
+    skinLight: '#f2be96',
     skinShadow: '#a66b43',
-    hair: '#2b1b17',
-    hairLight: '#4a3028',
-    hairDark: '#170d0b',
-    tunic: '#e8e0cf',
-    tunicLight: '#faf5ea',
-    tunicShadow: '#bfb5a1',
-    mantle: '#2a5696',
-    mantleLight: '#4375bd',
-    mantleShadow: '#193563',
-    veil: '#3264ad',
-    veilShadow: '#1c3b6e',
+    hair: '#301d18',
+    hairLight: '#4f3229',
+    hairDark: '#1a0e0b',
+    tunic: '#ece4d5',
+    tunicLight: '#fcf8ef',
+    tunicShadow: '#c2b7a3',
+    mantle: '#2a5799',
+    mantleLight: '#4879c2',
+    mantleShadow: '#183563',
+    veil: '#3365b0',
+    veilShadow: '#1b3a6e',
   },
   gabriel: {
-    skin: '#f2c39b',
-    skinLight: '#ffe0c2',
-    skinShadow: '#c78f63',
+    skin: '#f2c49c',
+    skinLight: '#ffe2c7',
+    skinShadow: '#c99065',
     hair: '#e0b858',
     hairLight: '#fef08a',
     hairDark: '#a67f2b',
     tunic: '#f8fafc',
     tunicLight: '#ffffff',
     tunicShadow: '#cbd5e1',
-    mantle: '#fde047',
-    mantleLight: '#fef9c3',
+    mantle: '#facc15',
+    mantleLight: '#fef08a',
     mantleShadow: '#ca8a04',
     halo: true,
     wings: true,
@@ -115,16 +112,16 @@ const PALETTES: Record<CharacterId, CharacterPalette> = {
   },
   jose: {
     skin: '#c7865a',
-    skinLight: '#e0a277',
+    skinLight: '#e3a67b',
     skinShadow: '#915833',
-    hair: '#3a2318',
-    hairLight: '#5c3a29',
+    hair: '#3b2419',
+    hairLight: '#5e3b2a',
     hairDark: '#21120b',
     tunic: '#70533e',
-    tunicLight: '#8f6c52',
+    tunicLight: '#916d52',
     tunicShadow: '#4a3425',
     mantle: '#a67648',
-    mantleLight: '#c4915e',
+    mantleLight: '#c79360',
     mantleShadow: '#6e4a28',
     beard: true,
     staff: true,
@@ -146,24 +143,24 @@ const PALETTES: Record<CharacterId, CharacterPalette> = {
   },
   jesus: {
     skin: '#d49366',
-    skinLight: '#ecb085',
+    skinLight: '#efb489',
     skinShadow: '#9e623a',
-    hair: '#3b2115',
-    hairLight: '#5e3725',
+    hair: '#3d2216',
+    hairLight: '#613926',
     hairDark: '#211009',
-    tunic: '#f3ede2',
+    tunic: '#f4eee4',
     tunicLight: '#ffffff',
     tunicShadow: '#c7beae',
-    mantle: '#a12734',
-    mantleLight: '#c93a49',
-    mantleShadow: '#63141d',
+    mantle: '#9c2436',
+    mantleLight: '#c9384e',
+    mantleShadow: '#61121e',
     beard: true,
     halo: true,
     longHair: true,
   },
   pedro: {
     skin: '#c7885c',
-    skinLight: '#e0a479',
+    skinLight: '#e3a77d',
     skinShadow: '#945b35',
     hair: '#42332b',
     hairLight: '#665146',
@@ -178,7 +175,7 @@ const PALETTES: Record<CharacterId, CharacterPalette> = {
   },
   discipulo: {
     skin: '#d19266',
-    skinLight: '#e8ae84',
+    skinLight: '#eab188',
     skinShadow: '#9e653f',
     hair: '#2b1d18',
     hairLight: '#4a332b',
@@ -193,7 +190,7 @@ const PALETTES: Record<CharacterId, CharacterPalette> = {
   },
   pastor: {
     skin: '#c28156',
-    skinLight: '#db9c72',
+    skinLight: '#dea076',
     skinShadow: '#8f5631',
     hair: '#473931',
     hairLight: '#6e594d',
@@ -209,7 +206,7 @@ const PALETTES: Record<CharacterId, CharacterPalette> = {
   },
   adao: {
     skin: '#d49468',
-    skinLight: '#ebb086',
+    skinLight: '#edb38a',
     skinShadow: '#9e633b',
     hair: '#42281b',
     hairLight: '#69432f',
@@ -220,11 +217,10 @@ const PALETTES: Record<CharacterId, CharacterPalette> = {
     mantle: '#5d9154',
     mantleLight: '#7eb874',
     mantleShadow: '#385e32',
-    leafGarment: true,
   },
   eva: {
     skin: '#e0a57b',
-    skinLight: '#f7c199',
+    skinLight: '#f7c49e',
     skinShadow: '#ad724b',
     hair: '#361f16',
     hairLight: '#5c3829',
@@ -235,12 +231,11 @@ const PALETTES: Record<CharacterId, CharacterPalette> = {
     mantle: '#6ea35f',
     mantleLight: '#8cc47c',
     mantleShadow: '#426b37',
-    leafGarment: true,
     longHair: true,
   },
   judas: {
     skin: '#c4865c',
-    skinLight: '#dba076',
+    skinLight: '#dea278',
     skinShadow: '#8c5531',
     hair: '#1f1614',
     hairLight: '#3b2b27',
@@ -270,7 +265,7 @@ const PALETTES: Record<CharacterId, CharacterPalette> = {
   },
   barrabas: {
     skin: '#b5764d',
-    skinLight: '#cf9167',
+    skinLight: '#d19369',
     skinShadow: '#804c2a',
     hair: '#1e1918',
     hairLight: '#38302e',
@@ -285,7 +280,7 @@ const PALETTES: Record<CharacterId, CharacterPalette> = {
   },
   soldado: {
     skin: '#cca07b',
-    skinLight: '#e6bb97',
+    skinLight: '#e8bd99',
     skinShadow: '#966b48',
     hair: '#2a2626',
     hairLight: '#4a4343',
@@ -300,7 +295,7 @@ const PALETTES: Record<CharacterId, CharacterPalette> = {
   },
   centuriao: {
     skin: '#cca07b',
-    skinLight: '#e6bb97',
+    skinLight: '#e8bd99',
     skinShadow: '#966b48',
     hair: '#3f3b3b',
     hairLight: '#696262',
@@ -332,7 +327,7 @@ const PALETTES: Record<CharacterId, CharacterPalette> = {
   },
   cego: {
     skin: '#c78c62',
-    skinLight: '#dea47c',
+    skinLight: '#e0a77e',
     skinShadow: '#915c38',
     hair: '#44362e',
     hairLight: '#69554a',
@@ -347,7 +342,7 @@ const PALETTES: Record<CharacterId, CharacterPalette> = {
   },
   coxo: {
     skin: '#ca8d64',
-    skinLight: '#e3a67d',
+    skinLight: '#e3a87f',
     skinShadow: '#945d39',
     hair: '#3a2c24',
     hairLight: '#5e493d',
@@ -388,39 +383,37 @@ const PALETTES: Record<CharacterId, CharacterPalette> = {
     mantleShadow: '#120d1c',
     hoodedDeath: true,
   },
-  // Directly inspired by the Until Then reference image (girl in olive bucket hat, blue hair, yellow overalls & burgundy trim)
+  // Reference foreground traveler (Bethlehem Welcome hero!) — White tunic + plum-crimson draped mantle, fluffy chestnut hair & beard
+  visitante_masc: {
+    skin: '#c7885a',
+    skinLight: '#e6a87a',
+    skinShadow: '#8f5633',
+    hair: '#4d2b1b',
+    hairLight: '#73432c',
+    hairDark: '#29150c',
+    tunic: '#edf1f7',
+    tunicLight: '#ffffff',
+    tunicShadow: '#b8c1d1',
+    mantle: '#7d2240',
+    mantleLight: '#a63358',
+    mantleShadow: '#4a1023',
+    beard: true,
+  },
   visitante_fem: {
     skin: '#c78554',
     skinLight: '#e6a675',
     skinShadow: '#915633',
-    hair: '#223163',
-    hairLight: '#3c539c',
-    hairDark: '#131b3d',
+    hair: '#3a2218',
+    hairLight: '#5e392a',
+    hairDark: '#1c0f0a',
     tunic: '#e3aa36',
     tunicLight: '#fad066',
     tunicShadow: '#ab761a',
     mantle: '#8c244f',
     mantleLight: '#b8356b',
     mantleShadow: '#54122d',
-    modernGirl: true,
-    hat: true,
+    headband: '#9d2b59',
     longHair: true,
-  },
-  // Directly inspired by the Until Then reference image (boy with spiky brown hair, white jacket with burgundy sleeves/collar)
-  visitante_masc: {
-    skin: '#bf7c4b',
-    skinLight: '#de9b68',
-    skinShadow: '#874f29',
-    hair: '#4d2b1b',
-    hairLight: '#75442d',
-    hairDark: '#2b160c',
-    tunic: '#e4ecf5',
-    tunicLight: '#ffffff',
-    tunicShadow: '#aeb9cc',
-    mantle: '#781d3a',
-    mantleLight: '#a32b51',
-    mantleShadow: '#4a0d20',
-    modernBoy: true,
   },
 };
 
@@ -430,6 +423,765 @@ const TINT_SWAPS = [
   { tunic: '#7d5659', tunicLight: '#9e7074', tunicShadow: '#4d3234', mantle: '#6a6f87', mantleLight: '#898fa8', mantleShadow: '#414557' },
   { tunic: '#6b634e', tunicLight: '#8c8369', tunicShadow: '#423d2f', mantle: '#825042', mantleLight: '#a66b5a', mantleShadow: '#4f2e24' },
 ];
+
+// Offscreen sprite rasterizer + 1px dark outline + LRU cache
+const SPRITE_W = 84;
+const SPRITE_H = 92;
+const ANCHOR_X = 42;
+const ANCHOR_Y = 82;
+const SPRITE_CACHE = new Map<string, HTMLCanvasElement>();
+
+function fillEllipse(
+  c: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  rx: number,
+  ry: number,
+  color: string
+) {
+  c.fillStyle = color;
+  c.beginPath();
+  c.ellipse(cx, cy, Math.max(0.5, rx), Math.max(0.5, ry), 0, 0, Math.PI * 2);
+  c.fill();
+}
+
+function fillPoly(c: CanvasRenderingContext2D, pts: [number, number][], color: string) {
+  if (pts.length < 3) return;
+  c.fillStyle = color;
+  c.beginPath();
+  c.moveTo(pts[0][0], pts[0][1]);
+  for (let i = 1; i < pts.length; i++) {
+    c.lineTo(pts[i][0], pts[i][1]);
+  }
+  c.closePath();
+  c.fill();
+}
+
+function buildOutlinedSpriteCanvas(
+  id: CharacterId,
+  pose: CharacterPose,
+  expression: CharacterExpression,
+  walkStep: number,
+  breathe: number,
+  wingFlap: number,
+  blink: boolean,
+  mouthOpen: boolean,
+  tintVariant: number
+): HTMLCanvasElement {
+  const key = `${id}|${pose}|${expression}|${walkStep}|${breathe}|${wingFlap}|${blink ? 1 : 0}|${mouthOpen ? 1 : 0}|${tintVariant}`;
+  const cached = SPRITE_CACHE.get(key);
+  if (cached) return cached;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = SPRITE_W;
+  canvas.height = SPRITE_H;
+  const c = canvas.getContext('2d', { willReadFrequently: true });
+  if (!c) return canvas;
+
+  let pal = { ...PALETTES[id] };
+  if ((id === 'discipulo' || id === 'pastor' || id === 'povo') && tintVariant > 0) {
+    pal = { ...pal, ...TINT_SWAPS[tintVariant % TINT_SWAPS.length] };
+  }
+
+  c.save();
+  c.translate(ANCHOR_X, ANCHOR_Y);
+
+  const stride = walkStep === 1 ? -3.5 : walkStep === 3 ? 3.5 : 0;
+  const bob = (pose === 'walk' || pose === 'run') && walkStep % 2 === 1 ? -1.5 : 0;
+  const isKneeling = pose === 'kneel' || pose === 'pray';
+  const yOff = (isKneeling ? 11 : breathe) + bob;
+
+  // 1. Angel Wings (layered curved feathers behind torso)
+  if (pal.wings) {
+    const fy = yOff + wingFlap * 2;
+    fillPoly(
+      c,
+      [
+        [-6, -34 + fy],
+        [-28, -50 + fy],
+        [-31, -40 + fy],
+        [-24, -30 + fy],
+        [-14, -22 + fy],
+        [-5, -20 + fy],
+      ],
+      '#e2e8f0'
+    );
+    fillPoly(
+      c,
+      [
+        [-7, -34 + fy],
+        [-25, -47 + fy],
+        [-24, -40 + fy],
+        [-11, -28 + fy],
+      ],
+      '#ffffff'
+    );
+    fillPoly(
+      c,
+      [
+        [-9, -28 + fy],
+        [-22, -31 + fy],
+        [-18, -23 + fy],
+        [-6, -21 + fy],
+      ],
+      '#cbd5e1'
+    );
+  }
+
+  // 2. Flowing Back Hair / Veil
+  const headCy = -48 + yOff;
+  if (pal.veil) {
+    fillPoly(
+      c,
+      [
+        [-11, headCy - 4],
+        [-14, headCy + 20],
+        [-4, headCy + 22],
+        [4, headCy + 10],
+      ],
+      pal.veilShadow || pal.mantleShadow
+    );
+  } else if (pal.longHair) {
+    fillPoly(
+      c,
+      [
+        [-11, headCy - 4],
+        [-13, headCy + 19],
+        [-3, headCy + 18],
+        [-2, headCy + 4],
+      ],
+      pal.hairDark
+    );
+    fillEllipse(c, -9, headCy + 8, 4.5, 9, pal.hair);
+  }
+
+  // 3. Back Arm (raised if arms_up)
+  if (pose === 'arms_up') {
+    fillPoly(
+      c,
+      [
+        [4, -34 + yOff],
+        [10, -49 + yOff],
+        [13, -47 + yOff],
+        [8, -32 + yOff],
+      ],
+      pal.tunicShadow
+    );
+    fillEllipse(c, 12, -50 + yOff, 2.5, 2.5, pal.skin);
+  }
+
+  // 4. Lower Robe / Legs / Sandals
+  if (isKneeling) {
+    fillPoly(
+      c,
+      [
+        [-12, -4],
+        [-9, -15],
+        [10, -14],
+        [12, -2],
+        [-11, 0],
+      ],
+      pal.tunicShadow
+    );
+    fillPoly(
+      c,
+      [
+        [-8, -14],
+        [8, -13],
+        [10, -4],
+        [-7, -4],
+      ],
+      pal.tunic
+    );
+  } else if (pose !== 'sit' && pose !== 'sit_pulpit') {
+    // Back leg
+    fillPoly(
+      c,
+      [
+        [-6 + stride * 0.7, -17],
+        [-1 + stride * 0.7, -17],
+        [0 + stride, -2],
+        [-6 + stride, -2],
+      ],
+      pal.tunicShadow
+    );
+    fillEllipse(c, -2 + stride, -1.5, 4, 2, '#3d2417');
+
+    // Front leg
+    fillPoly(
+      c,
+      [
+        [-1 - stride * 0.6, -17],
+        [6 - stride * 0.6, -17],
+        [7 - stride, -2],
+        [0 - stride, -2],
+      ],
+      pal.tunic
+    );
+    fillPoly(
+      c,
+      [
+        [2 - stride * 0.6, -17],
+        [6 - stride * 0.6, -17],
+        [7 - stride, -2],
+        [3 - stride, -2],
+      ],
+      pal.tunicLight
+    );
+    fillEllipse(c, 4 - stride, -1.5, 4.2, 2, '#29170d');
+  }
+
+  // 5. Sculpted Torso, Tunic & Draped Mantle
+  const torsoTop = -36 + yOff;
+  if (pal.hoodedDeath) {
+    fillPoly(
+      c,
+      [
+        [-11, torsoTop + 2],
+        [9, torsoTop + 2],
+        [13, -1],
+        [-14, -1],
+      ],
+      pal.tunic
+    );
+    fillPoly(
+      c,
+      [
+        [-11, torsoTop + 4],
+        [-2, torsoTop + 4],
+        [-4, -1],
+        [-13, -1],
+      ],
+      pal.mantleShadow
+    );
+  } else {
+    // Base tunic with tapered shoulders & slight hem flare
+    fillPoly(
+      c,
+      [
+        [-8, torsoTop + 1],
+        [8, torsoTop + 1],
+        [10, torsoTop + 22],
+        [-10, torsoTop + 22],
+      ],
+      pal.tunic
+    );
+    // Shaded left tunic panel & sunlit right edge
+    fillPoly(
+      c,
+      [
+        [-8, torsoTop + 1],
+        [-2, torsoTop + 1],
+        [-3, torsoTop + 22],
+        [-10, torsoTop + 22],
+      ],
+      pal.tunicShadow
+    );
+    fillPoly(
+      c,
+      [
+        [4, torsoTop + 2],
+        [8, torsoTop + 2],
+        [10, torsoTop + 21],
+        [6, torsoTop + 21],
+      ],
+      pal.tunicLight
+    );
+
+    if (pal.romanArmor) {
+      // Sculpted steel cuirass & crimson cape
+      fillPoly(
+        c,
+        [
+          [-11, torsoTop + 1],
+          [-5, torsoTop + 1],
+          [-7, torsoTop + 23],
+          [-13, torsoTop + 22],
+        ],
+        pal.mantle
+      );
+      fillPoly(
+        c,
+        [
+          [-7, torsoTop],
+          [8, torsoTop],
+          [7, torsoTop + 13],
+          [-7, torsoTop + 13],
+        ],
+        '#94a3b8'
+      );
+      fillPoly(
+        c,
+        [
+          [2, torsoTop + 1],
+          [7, torsoTop + 1],
+          [6, torsoTop + 11],
+          [2, torsoTop + 11],
+        ],
+        '#cbd5e1'
+      );
+      fillPoly(
+        c,
+        [
+          [-7, torsoTop + 12],
+          [8, torsoTop + 12],
+          [8, torsoTop + 15],
+          [-7, torsoTop + 15],
+        ],
+        '#78350f'
+      );
+    } else {
+      // Draped diagonal cloak/mantle (matching reference foreground traveler!)
+      fillPoly(
+        c,
+        [
+          [-10, torsoTop + 1],
+          [-3, torsoTop],
+          [7, torsoTop + 3],
+          [3, torsoTop + 10],
+          [-4, torsoTop + 22],
+          [-12, torsoTop + 22],
+        ],
+        pal.mantle
+      );
+      fillPoly(
+        c,
+        [
+          [-10, torsoTop + 5],
+          [-4, torsoTop + 8],
+          [-6, torsoTop + 22],
+          [-12, torsoTop + 22],
+        ],
+        pal.mantleShadow
+      );
+      fillPoly(
+        c,
+        [
+          [-4, torsoTop + 1],
+          [6, torsoTop + 2],
+          [5, torsoTop + 5],
+          [-2, torsoTop + 4],
+        ],
+        pal.mantleLight
+      );
+    }
+  }
+
+  // 6. Neck
+  if (!pal.hoodedDeath) {
+    fillPoly(
+      c,
+      [
+        [-3, headCy + 8],
+        [4, headCy + 8],
+        [4, torsoTop + 3],
+        [-3, torsoTop + 3],
+      ],
+      pal.skinShadow
+    );
+    fillPoly(
+      c,
+      [
+        [0, headCy + 8],
+        [4, headCy + 8],
+        [4, torsoTop + 2],
+        [0, torsoTop + 2],
+      ],
+      pal.skin
+    );
+  }
+
+  // 7. Rounded 3/4 Profile Head & Sculpted Face
+  if (pal.hoodedDeath) {
+    fillEllipse(c, 0, headCy + 1, 9.5, 10.5, pal.mantle);
+    fillEllipse(c, 2, headCy + 2, 6.5, 8, '#040308');
+    c.fillStyle = '#94a3b8';
+    c.fillRect(1, Math.round(headCy + 1), 2, 2);
+    c.fillRect(5, Math.round(headCy + 1), 2, 2);
+  } else {
+    // Cranium + tapered 3/4 jaw/chin
+    fillEllipse(c, 0, headCy, 9.2, 9.8, pal.skin);
+    fillPoly(
+      c,
+      [
+        [5, headCy - 1],
+        [10.2, headCy + 2.5],
+        [8.5, headCy + 4.5],
+        [6, headCy + 4.5],
+      ],
+      pal.skin
+    ); // gentle sculpted nose tip
+    fillPoly(
+      c,
+      [
+        [-7, headCy + 4],
+        [-2, headCy + 7],
+        [6, headCy + 8.5],
+        [2, headCy + 10.2],
+        [-6, headCy + 8],
+      ],
+      pal.skinShadow
+    ); // warm chin & jaw shadow
+    fillEllipse(c, 3.5, headCy - 2, 4, 3.2, pal.skinLight); // sunlit cheek/brow
+    // Ear
+    fillEllipse(c, -4.5, headCy + 2, 2.2, 2.8, pal.skinShadow);
+    fillEllipse(c, -4, headCy + 2, 1.3, 1.8, pal.skin);
+
+    // Subtle warm cheek blush
+    c.fillStyle = '#d47459';
+    c.fillRect(3, Math.round(headCy + 3), 2, 1);
+
+    // Expressive Pixel Eye (white sclera + dark iris + white highlight + curved brow)
+    const eyeY = Math.round(headCy);
+    const browShift = expression === 'surprised' || expression === 'afraid' ? -1 : expression === 'sad' ? 1 : 0;
+    c.fillStyle = pal.hairDark;
+    c.fillRect(2, eyeY - 3 + browShift, 5, 1);
+
+    if (blink) {
+      c.fillStyle = '#24181e';
+      c.fillRect(3, eyeY, 4, 1);
+    } else {
+      c.fillStyle = '#ffffff';
+      c.fillRect(2, eyeY - 1, 5, 3);
+      c.fillStyle = '#1d1829';
+      c.fillRect(4, eyeY - 1, 3, 3);
+      c.fillStyle = '#ffffff';
+      c.fillRect(4, eyeY - 1, 1, 1);
+      c.fillStyle = '#2e2024';
+      c.fillRect(2, eyeY - 2, 5, 1);
+    }
+
+    // Mouth / Expression
+    const mouthY = Math.round(headCy + 5.5);
+    if (mouthOpen) {
+      c.fillStyle = '#5c1f16';
+      c.fillRect(4, mouthY, 3, 2);
+      c.fillStyle = '#fda4af';
+      c.fillRect(5, mouthY + 1, 1, 1);
+    } else if (expression === 'happy') {
+      c.fillStyle = '#7c3322';
+      c.fillRect(4, mouthY, 4, 1);
+      c.fillRect(7, mouthY - 1, 1, 1);
+    } else if (expression === 'surprised' || expression === 'afraid') {
+      c.fillStyle = '#5c1f16';
+      c.fillRect(5, mouthY, 2, 2);
+    } else if (expression === 'sad') {
+      c.fillStyle = '#7c3322';
+      c.fillRect(4, mouthY + 1, 3, 1);
+      c.fillStyle = '#60a5fa';
+      c.fillRect(4, eyeY + 3, 1, 2);
+    } else {
+      c.fillStyle = '#7c3322';
+      c.fillRect(4, mouthY, 3, 1);
+    }
+
+    // Beard & Mustache (organic curved jawline beard matching reference traveler!)
+    if (pal.beard) {
+      fillPoly(
+        c,
+        [
+          [-3, headCy + 4],
+          [0, headCy + 6],
+          [7.5, headCy + 5.5],
+          [8.5, headCy + 8.5],
+          [5.5, headCy + 10.5],
+          [-2, headCy + 9.5],
+          [-4.5, headCy + 6],
+        ],
+        pal.hair
+      );
+      fillPoly(
+        c,
+        [
+          [-3, headCy + 7.5],
+          [5, headCy + 8.5],
+          [4, headCy + 10.5],
+          [-2, headCy + 9.5],
+        ],
+        pal.hairDark
+      );
+      c.fillStyle = pal.skin;
+      c.fillRect(5, mouthY, 2, 1);
+    }
+
+    // Hair / Veil / Helmet / Crown (sculpted organic curls & wavy locks!)
+    if (pal.veil) {
+      fillPoly(
+        c,
+        [
+          [-10, headCy - 3],
+          [-6, headCy - 11],
+          [5, headCy - 10],
+          [8, headCy - 5],
+          [2, headCy - 4],
+          [-4, headCy + 2],
+          [-5, headCy + 15],
+          [-11, headCy + 14],
+        ],
+        pal.veil
+      );
+      fillEllipse(c, 0, headCy - 8, 6, 2.5, pal.mantleLight);
+    } else if (pal.romanArmor) {
+      fillPoly(
+        c,
+        [
+          [-9.5, headCy - 2],
+          [-7, headCy - 10],
+          [7, headCy - 10],
+          [9.5, headCy - 2],
+          [2, headCy - 4],
+          [-4, headCy + 4],
+          [-9, headCy + 4],
+        ],
+        '#94a3b8'
+      );
+      fillPoly(
+        c,
+        [
+          [-5, headCy - 10],
+          [-3, headCy - 16],
+          [4, headCy - 15],
+          [6, headCy - 10],
+        ],
+        '#dc2626'
+      );
+      fillEllipse(c, 1, headCy - 13, 3, 1.5, '#f87171');
+    } else {
+      // Fluffy sculpted hair dome + sideburn + layered forehead locks!
+      fillEllipse(c, -1.5, headCy - 6, 9.5, 5.8, pal.hair);
+      fillPoly(
+        c,
+        [
+          [-10.5, headCy - 6],
+          [-6, headCy - 12.5],
+          [0, headCy - 13.5],
+          [5, headCy - 11.5],
+          [9.5, headCy - 6.5],
+          [7, headCy - 3],
+          [1, headCy - 4.5],
+          [-4, headCy - 1],
+          [-5, headCy + 5],
+          [-9.5, headCy + 5],
+        ],
+        pal.hair
+      );
+      // Shaded nape & sunlit crown locks
+      fillPoly(
+        c,
+        [
+          [-10.5, headCy - 3],
+          [-6, headCy - 2],
+          [-6, headCy + 6],
+          [-10, headCy + 4],
+        ],
+        pal.hairDark
+      );
+      fillEllipse(c, 1, headCy - 9.5, 5.5, 2.2, pal.hairLight);
+      // Curved bangs tip
+      fillPoly(
+        c,
+        [
+          [2, headCy - 6],
+          [8, headCy - 4.5],
+          [6.5, headCy - 2.5],
+          [1, headCy - 3.5],
+        ],
+        pal.hair
+      );
+
+      if (pal.headband) {
+        fillPoly(
+          c,
+          [
+            [-8, headCy - 6],
+            [6, headCy - 7],
+            [6, headCy - 5],
+            [-8, headCy - 4],
+          ],
+          pal.headband
+        );
+      }
+      if (pal.crown) {
+        fillPoly(
+          c,
+          [
+            [-7, headCy - 9],
+            [8, headCy - 9],
+            [7, headCy - 12],
+            [4, headCy - 10],
+            [1, headCy - 13],
+            [-3, headCy - 10],
+            [-6, headCy - 12],
+          ],
+          '#facc15'
+        );
+      }
+    }
+  }
+
+  // 8. Front Arm + Props
+  if (pose === 'arms_up' || pose === 'bless') {
+    const raise = pose === 'arms_up' ? -13 : -5;
+    fillPoly(
+      c,
+      [
+        [1, torsoTop + 5],
+        [11, torsoTop + raise],
+        [13, torsoTop + raise + 4],
+        [3, torsoTop + 10],
+      ],
+      pal.tunicLight
+    );
+    fillEllipse(c, 13, torsoTop + raise + 1, 2.8, 2.8, pal.skin);
+  } else if (pose === 'pray' || pose === 'kneel') {
+    fillPoly(
+      c,
+      [
+        [0, torsoTop + 6],
+        [10, torsoTop + 11],
+        [10, torsoTop + 15],
+        [0, torsoTop + 11],
+      ],
+      pal.tunicLight
+    );
+    fillEllipse(c, 11.5, torsoTop + 12, 2.8, 2.5, pal.skin);
+  } else if (pose === 'fear') {
+    fillPoly(
+      c,
+      [
+        [1, torsoTop + 5],
+        [8, torsoTop + 1],
+        [9, torsoTop + 5],
+        [2, torsoTop + 9],
+      ],
+      pal.tunicLight
+    );
+    fillEllipse(c, 9.5, torsoTop + 2, 2.6, 2.6, pal.skin);
+  } else {
+    const armSwing = pose === 'walk' || pose === 'run' ? -stride * 0.7 : 0;
+    fillPoly(
+      c,
+      [
+        [-2, torsoTop + 4],
+        [3, torsoTop + 4],
+        [4 + armSwing, torsoTop + 16],
+        [-1 + armSwing, torsoTop + 16],
+      ],
+      pal.tunicLight
+    );
+    fillEllipse(c, 1.5 + armSwing, torsoTop + 17.5, 2.6, 2.6, pal.skin);
+  }
+
+  // Staff / Shepherd Crook
+  if (pal.staff || pal.shepherdCrook) {
+    fillPoly(
+      c,
+      [
+        [12, -52 + yOff],
+        [14.5, -52 + yOff],
+        [14.5, 0],
+        [12, 0],
+      ],
+      '#6e472b'
+    );
+    if (pal.shepherdCrook) {
+      fillPoly(
+        c,
+        [
+          [9, -54 + yOff],
+          [15, -54 + yOff],
+          [15, -51 + yOff],
+          [10.5, -51 + yOff],
+          [10.5, -48 + yOff],
+          [8.5, -48 + yOff],
+        ],
+        '#6e472b'
+      );
+    }
+  }
+
+  // Roman Spear
+  if (pal.romanArmor) {
+    fillPoly(
+      c,
+      [
+        [13, -58 + yOff],
+        [15, -58 + yOff],
+        [15, 0],
+        [13, 0],
+      ],
+      '#78350f'
+    );
+    fillPoly(
+      c,
+      [
+        [14, -67 + yOff],
+        [17, -58 + yOff],
+        [11, -58 + yOff],
+      ],
+      '#e2e8f0'
+    );
+  }
+
+  c.restore();
+
+  // 9. Hard Alpha Threshold + Crisp 1px Dark Pixel Outline Pass!
+  const img = c.getImageData(0, 0, SPRITE_W, SPRITE_H);
+  const d = img.data;
+  const solid = new Uint8Array(SPRITE_W * SPRITE_H);
+
+  for (let i = 0; i < SPRITE_W * SPRITE_H; i++) {
+    const a = d[i * 4 + 3];
+    if (a >= 112) {
+      d[i * 4 + 3] = 255;
+      solid[i] = 1;
+    } else {
+      d[i * 4 + 3] = 0;
+    }
+  }
+
+  // Inject 1px dark outline (#19111d) around every solid pixel edge
+  for (let py = 1; py < SPRITE_H - 1; py++) {
+    for (let pxIdx = 1; pxIdx < SPRITE_W - 1; pxIdx++) {
+      const idx = py * SPRITE_W + pxIdx;
+      if (solid[idx] === 0) {
+        if (
+          solid[idx - 1] ||
+          solid[idx + 1] ||
+          solid[idx - SPRITE_W] ||
+          solid[idx + SPRITE_W]
+        ) {
+          const p4 = idx * 4;
+          d[p4] = 25;
+          d[p4 + 1] = 17;
+          d[p4 + 2] = 29;
+          d[p4 + 3] = 255;
+        }
+      }
+    }
+  }
+
+  c.putImageData(img, 0, 0);
+
+  // 10. Halo drawn AFTER outline pass so golden aura glows cleanly above head
+  if (pal.halo) {
+    c.save();
+    c.translate(ANCHOR_X, ANCHOR_Y);
+    c.strokeStyle = '#fde047';
+    c.lineWidth = 2;
+    c.beginPath();
+    c.ellipse(0, -64 + yOff, 9, 2.5, 0, 0, Math.PI * 2);
+    c.stroke();
+    c.restore();
+  }
+
+  if (SPRITE_CACHE.size > 240) {
+    const firstKey = SPRITE_CACHE.keys().next().value;
+    if (firstKey) SPRITE_CACHE.delete(firstKey);
+  }
+  SPRITE_CACHE.set(key, canvas);
+  return canvas;
+}
 
 export function drawPixelCharacter(
   ctx: CanvasRenderingContext2D,
@@ -449,343 +1201,86 @@ export function drawPixelCharacter(
     rimColor,
   } = opts;
 
-  let pal = { ...PALETTES[id] };
-  if ((id === 'discipulo' || id === 'pastor' || id === 'povo') && tintVariant > 0) {
-    const swap = TINT_SWAPS[tintVariant % TINT_SWAPS.length];
-    pal = { ...pal, ...swap };
-  }
-
-  // Special case: Baby Jesus in swaddling cloth (refined pixel art)
+  // Special case: Baby Jesus in swaddling cloth inside glowing manger
   if (id === 'jesus_bebe') {
     ctx.save();
     ctx.translate(Math.round(x), Math.round(y));
     ctx.scale(scale, scale);
-    const glow = Math.floor(frame / 14) % 2 === 0 ? 'rgba(254, 240, 138, 0.35)' : 'rgba(254, 240, 138, 0.22)';
-    ctx.fillStyle = glow;
-    ctx.fillRect(-13, -17, 26, 16);
-    // Swaddled body with folds
-    ctx.fillStyle = pal.tunicShadow;
-    ctx.fillRect(-9, -8, 18, 7);
-    ctx.fillStyle = pal.tunic;
-    ctx.fillRect(-8, -9, 16, 6);
-    ctx.fillStyle = pal.tunicLight;
-    ctx.fillRect(-6, -9, 12, 2);
-    // Diagonal wrap lines
-    ctx.fillStyle = pal.tunicShadow;
-    ctx.fillRect(-2, -7, 4, 1);
-    ctx.fillRect(3, -6, 3, 1);
-    // Baby head & halo
-    ctx.fillStyle = '#fde047';
-    ctx.fillRect(-9, -15, 6, 1);
-    ctx.fillStyle = pal.skinShadow;
-    ctx.fillRect(-9, -12, 7, 7);
-    ctx.fillStyle = pal.skin;
-    ctx.fillRect(-9, -13, 6, 6);
-    ctx.fillStyle = pal.skinLight;
-    ctx.fillRect(-8, -13, 3, 2);
+    ctx.fillStyle = Math.floor(frame / 14) % 2 === 0 ? 'rgba(254, 240, 138, 0.35)' : 'rgba(254, 240, 138, 0.22)';
+    ctx.beginPath();
+    ctx.ellipse(0, -7, 15, 9, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Outlined swaddled body
+    fillEllipse(ctx, 0, -6, 10, 4.8, '#1b121c');
+    fillEllipse(ctx, 0, -6, 9, 3.8, '#f7f3e8');
+    fillEllipse(ctx, 0, -7, 6, 2, '#ffffff');
+    // Head + halo
+    fillEllipse(ctx, -6, -9, 4.5, 4.5, '#1b121c');
+    fillEllipse(ctx, -6, -9, 3.5, 3.5, '#f0b88f');
     ctx.fillStyle = '#3b2416';
-    ctx.fillRect(-6, -10, 2, 1); // sleeping eye
+    ctx.fillRect(-6, -9, 2, 1);
+    ctx.strokeStyle = '#fde047';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.ellipse(-6, -15, 4.5, 1.5, 0, 0, Math.PI * 2);
+    ctx.stroke();
     ctx.restore();
     return;
   }
 
-  // Subtle natural breathing & gait cadence
-  const breathe = pose === 'idle' || pose === 'arms_up' || pose === 'bless' ? (Math.floor(frame / 16) % 2 === 1 ? -1 : 0) : 0;
-  const walkCycle = pose === 'walk' ? Math.floor(frame / 5) % 4 : pose === 'run' ? Math.floor(frame / 3) % 4 : 0;
-  const stride = walkCycle === 1 ? -2 : walkCycle === 3 ? 2 : 0;
-  const walkBob = (pose === 'walk' || pose === 'run') && walkCycle % 2 === 1 ? -1 : 0;
+  const breathe =
+    pose === 'idle' || pose === 'arms_up' || pose === 'bless'
+      ? Math.floor(frame / 18) % 2 === 1
+        ? -1
+        : 0
+      : 0;
+  const walkStep =
+    pose === 'walk'
+      ? Math.floor(frame / 5) % 4
+      : pose === 'run'
+      ? Math.floor(frame / 3) % 4
+      : 0;
+  const wingFlap = Math.floor(frame / 12) % 2;
+  const blink = frame % 120 > 115;
+  const mouthOpen = speaking && frame % 10 < 5;
   const fearShake = pose === 'fear' ? (frame % 4 < 2 ? -1 : 1) : 0;
-  const isKneeling = pose === 'kneel' || pose === 'pray';
-  const yOff = (isKneeling ? 11 : breathe) + walkBob;
+
+  const sprite = buildOutlinedSpriteCanvas(
+    id,
+    pose,
+    expression,
+    walkStep,
+    breathe,
+    wingFlap,
+    blink,
+    mouthOpen,
+    tintVariant
+  );
 
   ctx.save();
+  ctx.imageSmoothingEnabled = false;
   ctx.translate(Math.round(x + fearShake), Math.round(y));
-  ctx.scale((flip ? -1 : 1) * scale, scale);
 
-  const px = (rx: number, ry: number, w: number, h: number, color: string) => {
-    ctx.fillStyle = color;
-    ctx.fillRect(Math.round(rx), Math.round(ry), Math.round(w), Math.round(h));
-  };
-
-  // Ground contact shadow
+  // Ground shadow
   if (pose !== 'sit' && pose !== 'sit_pulpit') {
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
-    ctx.fillRect(-8, -1, 16, 2);
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.30)';
+    ctx.beginPath();
+    ctx.ellipse(0, 0, Math.round(11 * scale), Math.round(2.5 * scale), 0, 0, Math.PI * 2);
+    ctx.fill();
   }
 
-  // Angel Wings (layered feathered pixel art behind back)
-  if (pal.wings) {
-    const flap = Math.floor(frame / 12) % 2 === 0 ? 0 : -2;
-    px(-18, -38 + flap + yOff, 10, 16, '#cbd5e1');
-    px(-22, -42 + flap + yOff, 9, 12, '#e2e8f0');
-    px(-25, -45 + flap + yOff, 7, 8, '#ffffff');
-    px(-14, -24 + flap + yOff, 6, 8, '#94a3b8');
-    // Feather tips
-    px(-26, -40 + flap + yOff, 3, 2, '#ffffff');
-    px(-23, -33 + flap + yOff, 3, 2, '#e2e8f0');
-  }
-
-  // Glowing Halo
-  if (pal.halo) {
-    const haloPulse = Math.floor(frame / 12) % 2 === 0 ? '#fde047' : '#fef9c3';
-    px(-6, -55 + yOff, 12, 2, haloPulse);
-    px(-8, -53 + yOff, 2, 2, '#eab308');
-    px(6, -53 + yOff, 2, 2, '#eab308');
-    px(-6, -52 + yOff, 12, 1, 'rgba(250, 204, 21, 0.55)');
-  }
-
-  // Back arm (when walking/running/praying/arms_up)
-  if (pose === 'arms_up') {
-    px(4, -40 + yOff, 4, 11, pal.tunicShadow);
-    px(5, -43 + yOff, 3, 4, pal.skin);
-  }
-
-  // Legs / Lower Robe / Feet
-  if (!isKneeling && pose !== 'sit') {
-    // Back leg
-    px(-5 + stride, -14, 5, 13, pal.tunicShadow);
-    px(-5 + stride, -2, 6, 2, '#3d2518');
-    // Front leg
-    px(1 - stride, -14, 5, 13, pal.modernBoy || pal.modernGirl ? '#27314a' : pal.tunic);
-    px(1 - stride, -14, 2, 12, pal.modernBoy || pal.modernGirl ? '#182033' : pal.tunicShadow);
-    px(1 - stride, -2, 7, 2, '#24140b');
-  } else if (isKneeling) {
-    // Draped kneeling robe fold on ground
-    px(-10, -6, 20, 6, pal.tunicShadow);
-    px(-8, -8, 16, 4, pal.tunic);
-    px(-4, -8, 10, 2, pal.tunicLight);
-  }
-
-  // Torso & Clothing (rich 3/4 profile with cel shading + shoulder curve + folds!)
-  const torsoTop = -33 + yOff;
-  const torsoH = isKneeling ? 20 : 21;
-
-  if (pal.hoodedDeath) {
-    // Flowing hooded silhouette
-    px(-9, torsoTop, 18, torsoH + 10, pal.tunic);
-    px(-11, torsoTop + 6, 4, torsoH + 4, pal.mantleShadow);
-    px(3, torsoTop + 2, 6, torsoH + 8, pal.mantle);
-    px(-3, torsoTop + 5, 2, torsoH, '#07050a');
-  } else if (pal.modernBoy) {
-    // Reference Boy: White jacket with burgundy back panel, collar, diagonal cel shade & crisp rim highlight!
-    px(-7, torsoTop, 15, torsoH, pal.tunic);
-    // Shaded back / burgundy left-side stripe exactly like reference boy!
-    px(-8, torsoTop + 1, 5, torsoH - 1, pal.mantle);
-    px(-8, torsoTop + 4, 3, torsoH - 4, pal.mantleShadow);
-    // White collar & bright rim light on front chest/shoulder
-    px(-3, torsoTop - 1, 9, 3, pal.tunicLight);
-    px(4, torsoTop + 2, 4, torsoH - 4, pal.tunicLight);
-    px(-1, torsoTop + 5, 3, 12, pal.tunicShadow); // jacket fold shadow
-    // Burgundy cuff
-    px(2, torsoTop + 13, 5, 3, pal.mantleShadow);
-  } else if (pal.modernGirl) {
-    // Reference Girl: Yellow overalls + burgundy undershirt & shoulder strap + rim light
-    px(-7, torsoTop + 2, 15, torsoH - 2, pal.tunic);
-    px(-7, torsoTop + 3, 4, torsoH - 3, pal.tunicShadow);
-    // Burgundy shirt & straps
-    px(-7, torsoTop, 5, 11, pal.mantle);
-    px(2, torsoTop, 4, 6, pal.mantle);
-    px(5, torsoTop + 2, 3, 6, pal.mantleLight);
-    // Overall strap & pocket fold
-    px(-2, torsoTop + 4, 7, 13, pal.tunicLight);
-    px(-2, torsoTop + 10, 5, 2, pal.tunicShadow);
-  } else {
-    // Biblical / Roman Tunic + Draped Mantle with diagonal folds!
-    px(-7, torsoTop, 15, torsoH, pal.tunic);
-    px(-7, torsoTop + 2, 4, torsoH - 2, pal.tunicShadow);
-    px(5, torsoTop + 2, 3, torsoH - 3, pal.tunicLight);
-
-    if (pal.romanArmor) {
-      // Bronze/steel breastplate + crimson cape
-      px(-8, torsoTop + 1, 4, torsoH - 1, pal.mantleShadow);
-      px(-6, torsoTop, 14, 11, '#94a3b8');
-      px(-6, torsoTop + 4, 14, 2, '#475569');
-      px(3, torsoTop + 1, 5, 8, '#cbd5e1');
-      px(-5, torsoTop + 11, 12, 3, '#78350f'); // belt
-    } else {
-      // Draped diagonal mantle/shawl across shoulder
-      px(-8, torsoTop, 9, torsoH - 2, pal.mantle);
-      px(-8, torsoTop + 5, 5, torsoH - 7, pal.mantleShadow);
-      px(-3, torsoTop + 1, 9, 6, pal.mantle);
-      px(2, torsoTop + 1, 6, 4, pal.mantleLight);
-      // Fold lines
-      px(-2, torsoTop + 8, 6, 2, pal.tunicShadow);
-      px(0, torsoTop + 14, 5, 2, pal.tunicShadow);
-    }
-  }
-
-  // Rim highlight along front shoulder edge if scene supplies warm atmospheric rim light
+  // Optional warm atmospheric rim aura behind sprite
   if (rimColor) {
-    px(7, torsoTop + 2, 1, 10, rimColor);
+    ctx.fillStyle = rimColor;
+    ctx.globalAlpha = 0.12;
+    ctx.beginPath();
+    ctx.ellipse(0, Math.round(-30 * scale), Math.round(15 * scale), Math.round(26 * scale), 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
   }
 
-  // Neck
-  const headY = -50 + yOff;
-  if (!pal.hoodedDeath) {
-    px(-2, headY + 13, 6, 5, pal.skinShadow);
-    px(1, headY + 13, 3, 4, pal.skin);
-  }
-
-  // Back hair behind head (for long-haired characters like Maria, Eva, Visitante Fem, Jesus)
-  if (pal.longHair && !pal.veil) {
-    px(-10, headY + 2, 7, 17, pal.hairDark);
-    px(-9, headY + 4, 5, 13, pal.hair);
-    px(-7, headY + 6, 2, 9, pal.hairLight);
-  }
-
-  // Head & Expressive 3/4 Profile Face
-  if (pal.hoodedDeath) {
-    px(-7, headY, 14, 15, pal.mantle);
-    px(-5, headY + 2, 10, 11, '#040308');
-    // Subtle glowing eyes under hood
-    px(1, headY + 6, 2, 2, '#94a3b8');
-    px(5, headY + 6, 1, 2, '#94a3b8');
-  } else {
-    // Cranium base
-    px(-6, headY + 1, 13, 13, pal.skin);
-    // Warm jawline & cheek shading
-    px(-6, headY + 10, 11, 4, pal.skinShadow);
-    px(-6, headY + 2, 4, 10, pal.skinShadow);
-    // Bright highlight on brow & cheek facing light
-    px(2, headY + 2, 5, 4, pal.skinLight);
-    px(2, headY + 8, 4, 3, pal.skinLight);
-    // Sculpted 3/4 nose profile protrusion!
-    px(7, headY + 6, 2, 3, pal.skin);
-    px(7, headY + 8, 2, 1, pal.skinShadow);
-    // Ear
-    px(-4, headY + 6, 2, 4, pal.skinShadow);
-    px(-3, headY + 7, 1, 2, pal.skin);
-
-    // Subtle rosy cheek warmth (Until Then style!)
-    px(2, headY + 9, 2, 1, '#d97757');
-
-    // Expressive Eye (almond-shaped pixel eye with iris, pupil, specular & brow!)
-    const isBlinking = frame % 115 > 110;
-    const eyeY = headY + 6;
-    // Eyebrow
-    const browShift = expression === 'surprised' || expression === 'afraid' ? -1 : expression === 'sad' ? 1 : 0;
-    px(2, eyeY - 2 + browShift, 4, 1, pal.hairDark);
-
-    if (isBlinking) {
-      px(3, eyeY + 1, 3, 1, '#1e1b24');
-    } else {
-      // White sclera + dark pupil + crisp specular highlight pixel
-      px(2, eyeY, 4, 3, '#ffffff');
-      px(4, eyeY, 2, 3, '#1a1625');
-      px(4, eyeY, 1, 1, '#ffffff'); // eye shine
-      px(2, eyeY, 4, 1, '#2d2226'); // upper eyelash line
-    }
-
-    // Mouth / Expression
-    const mouthY = headY + 11;
-    if (speaking && frame % 10 < 5) {
-      px(4, mouthY, 3, 2, '#5c1f16');
-      px(5, mouthY, 1, 1, '#fca5a5');
-    } else if (expression === 'happy') {
-      px(3, mouthY, 4, 1, '#7c3322');
-      px(6, mouthY - 1, 1, 1, '#7c3322');
-    } else if (expression === 'surprised' || expression === 'afraid') {
-      px(4, mouthY, 2, 2, '#5c1f16');
-    } else if (expression === 'sad') {
-      px(4, mouthY + 1, 3, 1, '#7c3322');
-      px(4, headY + 9, 1, 2, '#60a5fa'); // glistening tear
-    } else {
-      px(4, mouthY, 3, 1, '#7c3322');
-    }
-
-    // Beard & Mustache
-    if (pal.beard) {
-      px(-1, headY + 10, 8, 4, pal.hair);
-      px(1, headY + 12, 6, 3, pal.hairDark);
-      px(2, headY + 9, 5, 2, pal.hair); // mustache
-      px(4, headY + 11, 2, 1, pal.skin); // lip gap
-    }
-
-    // Hair / Veil / Hat / Helmet (rich layered pixel silhouettes!)
-    if (pal.veil) {
-      // Draped biblical head-veil framing face and falling over shoulders
-      px(-8, headY - 2, 14, 5, pal.veil);
-      px(-9, headY + 1, 5, 16, pal.veilShadow || pal.mantleShadow);
-      px(-7, headY + 1, 4, 13, pal.veil);
-      px(-4, headY - 2, 8, 2, pal.mantleLight);
-    } else if (pal.hat) {
-      // Olive/sage bucket hat with curved brim matching the reference girl!
-      px(-7, headY - 5, 13, 5, '#829656');
-      px(-5, headY - 5, 9, 2, '#a3b874'); // crown highlight
-      px(-9, headY - 1, 17, 2, '#5d6e3a'); // wide bucket brim
-      px(-2, headY - 1, 10, 1, '#9ab06b');
-      // Indigo bangs + side hair strands
-      px(-7, headY + 1, 6, 13, pal.hair);
-      px(-6, headY + 3, 3, 10, pal.hairLight);
-      px(2, headY + 1, 4, 3, pal.hairDark);
-    } else if (pal.romanArmor) {
-      // Roman helmet with red crest & cheek guard
-      px(-7, headY - 3, 14, 5, '#94a3b8');
-      px(-5, headY - 3, 9, 2, '#e2e8f0');
-      px(-5, headY - 7, 10, 4, '#dc2626'); // red crest
-      px(-3, headY - 8, 6, 2, '#f87171');
-      px(-6, headY + 2, 4, 8, '#64748b');
-    } else if (pal.modernBoy) {
-      // Reference Boy spiky brown anime hair!
-      px(-8, headY - 2, 13, 5, pal.hair);
-      px(-8, headY + 2, 5, 9, pal.hairDark);
-      px(-7, headY - 6, 4, 4, pal.hair);
-      px(-3, headY - 8, 4, 6, pal.hairLight);
-      px(1, headY - 6, 4, 4, pal.hair);
-      px(4, headY - 3, 4, 3, pal.hairLight);
-      px(-2, headY + 1, 6, 3, pal.hair); // bangs
-    } else {
-      // Standard sculpted biblical hair
-      px(-8, headY - 2, 13, 5, pal.hair);
-      px(-8, headY + 2, 5, 9, pal.hairDark);
-      px(-4, headY - 3, 8, 2, pal.hairLight);
-      px(1, headY + 1, 5, 3, pal.hair);
-      if (pal.crown) {
-        // Golden laurel/crown for Pilatos
-        px(-6, headY - 4, 13, 2, '#facc15');
-        px(-5, headY - 6, 2, 2, '#fef08a');
-        px(0, headY - 6, 2, 2, '#fef08a');
-        px(4, headY - 6, 2, 2, '#fef08a');
-      }
-    }
-
-    if (rimColor) {
-      px(6, headY + 1, 1, 5, rimColor);
-    }
-  }
-
-  // Front Arm & Props
-  if (pose === 'arms_up' || pose === 'bless') {
-    const raiseY = pose === 'arms_up' ? -9 : -3;
-    px(5, torsoTop + raiseY, 7, 4, pal.tunicLight);
-    px(10, torsoTop + raiseY - 1, 4, 4, pal.skin);
-  } else if (pose === 'pray' || pose === 'kneel') {
-    px(5, torsoTop + 7, 7, 4, pal.tunicShadow);
-    px(10, torsoTop + 5, 4, 4, pal.skin);
-  } else if (pose === 'fear') {
-    px(4, torsoTop + 1, 6, 5, pal.skin);
-  } else {
-    const armSwing = pose === 'walk' || pose === 'run' ? -stride : 0;
-    px(-1 + armSwing, torsoTop + 4, 5, 10, pal.tunicShadow);
-    px(0 + armSwing, torsoTop + 13, 4, 4, pal.skin);
-  }
-
-  // Staff / Shepherd Crook
-  if (pal.staff || pal.shepherdCrook) {
-    px(9, -48 + yOff, 2, 48 - yOff, '#5c3c24');
-    px(9, -48 + yOff, 1, 48 - yOff, '#855836');
-    if (pal.shepherdCrook) {
-      px(7, -51 + yOff, 5, 2, '#6e472b');
-      px(6, -49 + yOff, 2, 4, '#5c3c24');
-    }
-  }
-
-  // Roman Spear
-  if (pal.romanArmor) {
-    px(10, -54 + yOff, 2, 54 - yOff, '#78350f');
-    px(9, -59 + yOff, 4, 5, '#cbd5e1');
-    px(10, -61 + yOff, 2, 2, '#ffffff');
-  }
-
+  ctx.scale((flip ? -1 : 1) * scale, scale);
+  ctx.drawImage(sprite, -ANCHOR_X, -ANCHOR_Y);
   ctx.restore();
 }

@@ -558,161 +558,158 @@ export const PublicChristmasAnimationPage: React.FC = () => {
 
         <form
           onSubmit={handleStartStory}
-          className={`relative z-10 w-full max-w-lg -mt-6 sm:mt-0 px-3 pb-7 sm:p-0 flex flex-col items-center space-y-3.5 transition-opacity duration-200 ${
+          className={`relative z-10 w-full max-w-5xl -mt-6 sm:mt-0 px-3 pb-7 sm:px-6 sm:py-2 flex flex-col items-center space-y-3 transition-opacity duration-200 ${
             sceneFading ? 'opacity-0' : 'opacity-100'
           }`}
         >
-          {/* Title Card + Attached Subtitle Strip */}
-          <div className="flex flex-col items-center w-full">
+          {/* Title Card + Attached Subtitle Strip (top-left on desktop just like reference, leaving Bethlehem Star clear on right!) */}
+          <div className="flex flex-col items-center sm:items-start sm:self-start sm:ml-4 w-full sm:w-auto">
             <div
-              className="relative w-full max-w-md bg-[#050712]/95 px-5 py-4 text-center"
+              className="relative w-full max-w-[380px] sm:w-[390px] bg-[#050712]/95 px-5 py-3 text-center"
               style={PIXEL_BOX_STYLE}
             >
               <div className="flex items-center justify-center gap-3">
-                <span className="font-pixel text-base sm:text-xl text-[#fde047] select-none">
+                <span className="font-pixel text-base sm:text-lg text-[#fde047] select-none">
                   ✦
                 </span>
                 <div className="leading-none">
-                  <div className="font-pixel text-xs sm:text-sm text-white tracking-widest mb-1.5 drop-shadow-[0_2px_0_#04050a]">
+                  <div className="font-pixel text-[11px] sm:text-xs text-white tracking-widest mb-1 drop-shadow-[0_2px_0_#04050a]">
                     A HISTÓRIA DE
                   </div>
-                  <h1 className="font-pixel text-2xl sm:text-4xl text-[#facc15] tracking-wider drop-shadow-[0_3px_0_#78350f]">
+                  <h1 className="font-pixel text-2xl sm:text-3xl text-[#facc15] tracking-wider drop-shadow-[0_3px_0_#78350f]">
                     JESUS
                   </h1>
                 </div>
-                <span className="font-pixel text-base sm:text-xl text-[#fde047] select-none">
+                <span className="font-pixel text-base sm:text-lg text-[#fde047] select-none">
                   ✦
                 </span>
               </div>
             </div>
 
             <div
-              className="-mt-1 bg-[#050712]/96 px-4 py-1.5 text-center"
+              className="-mt-1 sm:ml-9 bg-[#050712]/96 px-4 py-1 text-center"
               style={{
                 border: '3px solid #04050a',
                 boxShadow: 'inset 0 0 0 2px #8e97eb, 0 0 0 2px #04050a',
               }}
             >
-              <p className="font-pixel text-[10px] sm:text-xs text-[#f5f6fc] tracking-wide">
+              <p className="font-pixel text-[10px] sm:text-[11px] text-[#f5f6fc] tracking-wide">
                 O verdadeiro sentido do Natal.
               </p>
             </div>
           </div>
 
-          {/* Welcome Message Box */}
-          <div
-            className="w-full max-w-md bg-[#050712]/94 px-4 py-3 text-center"
-            style={PIXEL_BOX_STYLE}
-          >
-            <p className="font-pixel text-[10px] sm:text-[11px] leading-[1.65] text-[#f5f6fc]">
-              "Seja bem-vindo a essa jornada especial. Vamos conhecer a história daquele que mudou
-              o mundo e deu sua vida por nós."
-            </p>
-          </div>
-
-          {/* Visitor Name Card */}
-          <div className="flex flex-col items-center w-full max-w-sm">
+          {/* Centered compact form stack so bottom-left traveler & bottom-right stable stay visible */}
+          <div className="w-full max-w-[400px] flex flex-col items-center space-y-2.5 sm:pt-1">
+            {/* Welcome Message Box */}
             <div
-              className="-mb-1 z-10 bg-[#050712] px-3.5 py-1"
-              style={{
-                border: '2px solid #04050a',
-                boxShadow: 'inset 0 0 0 1.5px #8e97eb, 0 0 0 2px #04050a',
-              }}
+              className="w-full bg-[#050712]/94 px-3.5 py-2.5 text-center"
+              style={PIXEL_BOX_STYLE}
             >
-              <label
-                htmlFor="natal-visitor-name"
-                className="font-pixel text-[10px] sm:text-[11px] text-white cursor-pointer"
-              >
-                Qual é o seu nome?
-              </label>
+              <p className="font-pixel text-[9.5px] sm:text-[10.5px] leading-[1.6] text-[#f5f6fc]">
+                "Seja bem-vindo a essa jornada especial. Vamos conhecer a história daquele que mudou
+                o mundo e deu sua vida por nós."
+              </p>
             </div>
 
-            <div className="w-full bg-[#050712] p-1.5" style={PIXEL_BOX_STYLE}>
-              <input
-                id="natal-visitor-name"
-                type="text"
-                maxLength={80}
-                value={viewerName}
-                onChange={(e) => {
-                  setViewerName(e.target.value);
-                  if (nameError) setNameError(null);
+            {/* Visitor Name Card */}
+            <div className="flex flex-col items-center w-full max-w-[330px]">
+              <div
+                className="-mb-1 z-10 bg-[#050712] px-3 py-0.5"
+                style={{
+                  border: '2px solid #04050a',
+                  boxShadow: 'inset 0 0 0 1.5px #8e97eb, 0 0 0 2px #04050a',
                 }}
-                placeholder="Digite seu nome..."
-                className="w-full min-h-[44px] px-3.5 py-2 bg-[#cbd2ea] border-2 border-[#4d568f] focus:border-[#facc15] text-center font-pixel text-xs sm:text-sm text-[#080b18] placeholder-[#525b7a] focus:outline-none"
-              />
+              >
+                <label
+                  htmlFor="natal-visitor-name"
+                  className="font-pixel text-[10px] text-white cursor-pointer"
+                >
+                  Qual é o seu nome?
+                </label>
+              </div>
+
+              <div className="w-full bg-[#050712] p-1" style={PIXEL_BOX_STYLE}>
+                <input
+                  id="natal-visitor-name"
+                  type="text"
+                  maxLength={80}
+                  value={viewerName}
+                  onChange={(e) => {
+                    setViewerName(e.target.value);
+                    if (nameError) setNameError(null);
+                  }}
+                  placeholder="Digite seu nome..."
+                  className="w-full min-h-[42px] px-3 py-1.5 bg-[#cbd2ea] border-2 border-[#4d568f] focus:border-[#facc15] text-center font-pixel text-xs text-[#080b18] placeholder-[#525b7a] focus:outline-none"
+                />
+              </div>
             </div>
+
+            {/* Music & Voice Narration Preference */}
+            <div
+              className="w-full bg-[#050712]/95 px-3.5 py-2.5 space-y-2 text-center"
+              style={PIXEL_BOX_STYLE}
+            >
+              <div className="font-pixel text-[10px] text-[#f5f6fc]">
+                Deseja música e narração por voz?
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAudioEnabled(true);
+                    christmasAudio.unlock();
+                    christmasAudio.setMusicMuted(false);
+                    christmasAudio.setSfxVolume(0.55);
+                    christmasAudio.playSfx('select');
+                  }}
+                  className={`min-h-[42px] px-3 py-1.5 font-pixel text-[10px] sm:text-xs flex items-center justify-center gap-1.5 border-2 cursor-pointer transition-all ${
+                    audioEnabled
+                      ? 'bg-[#2a398f] border-[#facc15] text-white shadow-[2px_2px_0_#04050a]'
+                      : 'bg-[#0b0e20] border-[#424b85] text-slate-300 hover:border-[#8e97eb]'
+                  }`}
+                >
+                  <Volume2 className="w-3.5 h-3.5 shrink-0 text-amber-300" />
+                  <span>SIM</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAudioEnabled(false);
+                    christmasAudio.setMusicMuted(true);
+                    christmasAudio.setSfxVolume(0);
+                    narrationService.stop();
+                  }}
+                  className={`min-h-[42px] px-3 py-1.5 font-pixel text-[10px] sm:text-xs flex items-center justify-center gap-1.5 border-2 cursor-pointer transition-all ${
+                    !audioEnabled
+                      ? 'bg-[#7c223c] border-[#facc15] text-white shadow-[2px_2px_0_#04050a]'
+                      : 'bg-[#0b0e20] border-[#424b85] text-slate-300 hover:border-[#8e97eb]'
+                  }`}
+                >
+                  <VolumeX className="w-3.5 h-3.5 shrink-0 text-rose-300" />
+                  <span>NÃO</span>
+                </button>
+              </div>
+            </div>
+
+            {nameError && (
+              <div className="w-full bg-rose-950/95 border-2 border-rose-400 px-3 py-1.5 text-center font-pixel text-[10px] text-rose-100">
+                {nameError}
+              </div>
+            )}
+
+            {/* Start CTA */}
+            <button
+              type="submit"
+              disabled={starting}
+              className="inline-flex items-center justify-center gap-2 min-h-[48px] px-7 py-2.5 bg-[#facc15] hover:bg-[#fde047] text-[#080a16] font-pixel text-xs sm:text-sm border-[3px] border-[#04050a] shadow-[0_0_0_2px_#b45309,4px_4px_0_#04050a] active:translate-y-0.5 cursor-pointer transition-all disabled:opacity-60"
+            >
+              <span>{starting ? 'INICIANDO...' : 'INICIAR HISTÓRIA'}</span>
+              <Play className="w-4 h-4 fill-current shrink-0" />
+            </button>
           </div>
-
-          {/* Music & Voice Narration Preference (NO gender selector, NO settings sliders) */}
-          <div
-            className="w-full max-w-md bg-[#050712]/95 px-4 py-3 space-y-2.5 text-center"
-            style={PIXEL_BOX_STYLE}
-          >
-            <div className="font-pixel text-[10px] sm:text-[11px] text-[#f5f6fc]">
-              Deseja música e narração por voz?
-            </div>
-
-            <div className="grid grid-cols-2 gap-2.5">
-              <button
-                type="button"
-                onClick={() => {
-                  setAudioEnabled(true);
-                  christmasAudio.unlock();
-                  christmasAudio.setMusicMuted(false);
-                  christmasAudio.setSfxVolume(0.55);
-                  christmasAudio.playSfx('select');
-                }}
-                className={`min-h-[44px] px-3 py-2 font-pixel text-[10px] sm:text-xs flex items-center justify-center gap-2 border-2 cursor-pointer transition-all ${
-                  audioEnabled
-                    ? 'bg-[#2a398f] border-[#facc15] text-white shadow-[3px_3px_0_#04050a]'
-                    : 'bg-[#0b0e20] border-[#424b85] text-slate-300 hover:border-[#8e97eb]'
-                }`}
-              >
-                <Volume2 className="w-4 h-4 shrink-0 text-amber-300" />
-                <span>SIM</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setAudioEnabled(false);
-                  christmasAudio.setMusicMuted(true);
-                  christmasAudio.setSfxVolume(0);
-                  narrationService.stop();
-                }}
-                className={`min-h-[44px] px-3 py-2 font-pixel text-[10px] sm:text-xs flex items-center justify-center gap-2 border-2 cursor-pointer transition-all ${
-                  !audioEnabled
-                    ? 'bg-[#7c223c] border-[#facc15] text-white shadow-[3px_3px_0_#04050a]'
-                    : 'bg-[#0b0e20] border-[#424b85] text-slate-300 hover:border-[#8e97eb]'
-                }`}
-              >
-                <VolumeX className="w-4 h-4 shrink-0 text-rose-300" />
-                <span>NÃO</span>
-              </button>
-            </div>
-
-            <p className="font-mono text-[11px] text-[#b4bdf5]">
-              {audioEnabled
-                ? 'Música e narração por voz ativadas na história.'
-                : 'Música e narração por voz desativadas na história.'}
-            </p>
-          </div>
-
-          {nameError && (
-            <div className="w-full max-w-md bg-rose-950/95 border-2 border-rose-400 px-3.5 py-2 text-center font-pixel text-[10px] text-rose-100">
-              {nameError}
-            </div>
-          )}
-
-          {/* Start CTA */}
-          <button
-            type="submit"
-            disabled={starting}
-            className="inline-flex items-center justify-center gap-2.5 min-h-[50px] px-8 py-3 bg-[#facc15] hover:bg-[#fde047] text-[#080a16] font-pixel text-xs sm:text-sm border-[3px] border-[#04050a] shadow-[0_0_0_2px_#b45309,4px_4px_0_#04050a] active:translate-y-0.5 cursor-pointer transition-all disabled:opacity-60"
-          >
-            <span>{starting ? 'INICIANDO...' : 'INICIAR HISTÓRIA'}</span>
-            <Play className="w-4 h-4 fill-current shrink-0" />
-          </button>
         </form>
       </div>
     );

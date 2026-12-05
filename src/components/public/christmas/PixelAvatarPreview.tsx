@@ -44,8 +44,8 @@ export const PixelAvatarPreview: React.FC<{
               gender === 'feminino' ? 'visitante_fem' : 'visitante_masc',
               {
                 x: 32,
-                y: 58,
-                scale: 1.0,
+                y: 60,
+                scale: 0.74,
                 pose,
                 expression: selected ? 'happy' : 'calm',
                 frame,
