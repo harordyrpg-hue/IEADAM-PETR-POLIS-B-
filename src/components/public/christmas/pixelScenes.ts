@@ -8,14 +8,20 @@ export interface SceneRenderParams {
   sceneId: string; // 'welcome' | 'intro_1' | ... | 'final_2' | 'thanks'
   phase: number;
   frame: number;
-  phaseTicks: number; // ticks since current beat started
+  phaseTicks: number;
   avatarGender: ChristmasAvatarGender;
   viewerName: string;
   isSpeaking?: boolean;
   bannerText?: string;
 }
 
-// Deterministic pseudo-random helper for pixel stars & textures
+const BAYER_4X4 = [
+  [0, 8, 2, 10],
+  [12, 4, 14, 6],
+  [3, 11, 1, 9],
+  [15, 7, 13, 5],
+];
+
 function hash2(n: number): number {
   const x = Math.sin(n * 127.1 + 311.7) * 43758.5453123;
   return x - Math.floor(x);
@@ -26,33 +32,83 @@ function px(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: n
   ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
 }
 
-function drawDitherSky(
+/**
+ * True 4x4 Bayer Matrix Dithered Sky (matches the soft layered indie-pixel skies in Until Then)
+ */
+function drawBayerSky(
   ctx: CanvasRenderingContext2D,
   bands: { h: number; color: string }[],
-  ditherColor?: string
+  startX = 0,
+  width = PIXEL_W,
+  startY = 0
 ) {
-  let cy = 0;
+  let cy = startY;
   bands.forEach((b, idx) => {
-    px(ctx, 0, cy, PIXEL_W, b.h, b.color);
-    if (ditherColor && idx < bands.length - 1) {
-      for (let x = 0; x < PIXEL_W; x += 2) {
-        px(ctx, x + (idx % 2), cy + b.h - 1, 1, 1, bands[idx + 1].color);
+    px(ctx, startX, cy, width, b.h, b.color);
+    if (idx < bands.length - 1) {
+      const nextColor = bands[idx + 1].color;
+      const ditherH = Math.min(8, Math.floor(b.h * 0.45));
+      const ditherStart = cy + b.h - ditherH;
+      for (let dy = 0; dy < ditherH; dy++) {
+        const threshold = ((dy + 0.5) / ditherH) * 16;
+        for (let x = 0; x < width; x++) {
+          const bayerVal = BAYER_4X4[(ditherStart + dy) & 3][(startX + x) & 3];
+          if (bayerVal < threshold) {
+            px(ctx, startX + x, ditherStart + dy, 1, 1, nextColor);
+          }
+        }
       }
     }
     cy += b.h;
   });
 }
 
-function drawStarfield(ctx: CanvasRenderingContext2D, frame: number, count = 48, maxY = 120) {
+function drawDitherClouds(
+  ctx: CanvasRenderingContext2D,
+  frame: number,
+  colorA: string,
+  colorB: string,
+  minX = 0,
+  maxX = PIXEL_W,
+  baseY = 44
+) {
+  const drift = (frame * 0.14) % (maxX - minX + 120);
+  const clusters = [
+    { ox: 24, y: baseY, w: 66, h: 14 },
+    { ox: 120, y: baseY - 12, w: 82, h: 16 },
+    { ox: 220, y: baseY + 4, w: 70, h: 12 },
+  ];
+  clusters.forEach((c) => {
+    const cx = minX + ((c.ox + drift) % (maxX - minX + 60)) - 30;
+    for (let dy = 0; dy < c.h; dy++) {
+      for (let dx = 0; dx < c.w; dx++) {
+        const nx = (dx / c.w) * 2 - 1;
+        const ny = (dy / c.h) * 2 - 1;
+        const dist = nx * nx + ny * ny;
+        if (dist < 0.72) {
+          const worldX = Math.round(cx + dx);
+          if (worldX >= minX && worldX < maxX) {
+            const bayer = BAYER_4X4[(c.y + dy) & 3][worldX & 3];
+            if (dist < 0.42 || bayer > dist * 14) {
+              px(ctx, worldX, c.y + dy, 1, 1, dy < c.h * 0.45 ? colorA : colorB);
+            }
+          }
+        }
+      }
+    }
+  });
+}
+
+function drawStarfield(ctx: CanvasRenderingContext2D, frame: number, count = 52, maxY = 120) {
   for (let i = 0; i < count; i++) {
     const sx = Math.floor(hash2(i * 3 + 1) * PIXEL_W);
     const sy = Math.floor(hash2(i * 7 + 2) * maxY);
     const twinkle = Math.floor((frame + i * 11) / 14) % 4;
-    if (i % 5 === 0) {
+    if (i % 6 === 0) {
       const col = twinkle === 0 ? '#ffffff' : twinkle === 1 ? '#fef08a' : '#93c5fd';
       px(ctx, sx, sy, 2, 2, col);
     } else {
-      const col = twinkle === 0 ? '#e2e8f0' : '#64748b';
+      const col = twinkle === 0 ? '#f1f5f9' : '#64748b';
       px(ctx, sx, sy, 1, 1, col);
     }
   }
@@ -60,16 +116,14 @@ function drawStarfield(ctx: CanvasRenderingContext2D, frame: number, count = 48,
 
 function drawBethlehemStar(ctx: CanvasRenderingContext2D, cx: number, cy: number, frame: number, size = 1) {
   const pulse = Math.floor(frame / 10) % 2;
-  const rLong = Math.round((9 + pulse * 2) * size);
-  const rShort = Math.round((5 + pulse) * size);
+  const rLong = Math.round((11 + pulse * 2) * size);
+  const rShort = Math.round((6 + pulse) * size);
 
-  // Soft outer golden halo pixels
   ctx.fillStyle = 'rgba(254, 240, 138, 0.14)';
   ctx.fillRect(cx - rLong, cy - rLong, rLong * 2, rLong * 2);
-  ctx.fillStyle = 'rgba(250, 204, 21, 0.24)';
+  ctx.fillStyle = 'rgba(250, 204, 21, 0.26)';
   ctx.fillRect(cx - rShort, cy - rShort, rShort * 2, rShort * 2);
 
-  // Cross rays
   px(ctx, cx, cy - rLong, 1, rLong * 2 + 1, '#fef08a');
   px(ctx, cx - rLong, cy, rLong * 2 + 1, 1, '#fef08a');
   px(ctx, cx - rShort, cy - rShort, 1, 1, '#fde047');
@@ -77,51 +131,60 @@ function drawBethlehemStar(ctx: CanvasRenderingContext2D, cx: number, cy: number
   px(ctx, cx - rShort, cy + rShort, 1, 1, '#fde047');
   px(ctx, cx + rShort, cy + rShort, 1, 1, '#fde047');
 
-  // Bright core
   px(ctx, cx - 1, cy - 1, 3, 3, '#ffffff');
 }
 
 function drawBethlehemSilhouette(ctx: CanvasRenderingContext2D, baseY: number, frame: number) {
-  // Distant hills
+  // Far misty mountain haze (Until Then depth)
+  for (let x = 0; x < PIXEL_W; x += 2) {
+    const farH = Math.floor(22 + Math.sin(x * 0.022 + 1.2) * 8);
+    px(ctx, x, baseY - farH, 2, farH, '#253152');
+  }
+
+  // Midground hills
   for (let x = 0; x < PIXEL_W; x += 2) {
     const hillH = Math.floor(14 + Math.sin(x * 0.035) * 6 + Math.cos(x * 0.08) * 3);
-    px(ctx, x, baseY - hillH, 2, hillH, '#161b33');
+    px(ctx, x, baseY - hillH, 2, hillH, '#161d36');
   }
-  // Clustered stone houses on hillside
+
+  // Clustered stone houses with domes & warm lantern light
   const houses = [
-    { x: 26, w: 28, h: 20, dome: true },
+    { x: 24, w: 30, h: 22, dome: true },
     { x: 56, w: 22, h: 16, dome: false },
-    { x: 84, w: 32, h: 24, dome: true },
-    { x: 122, w: 26, h: 18, dome: false },
-    { x: 156, w: 34, h: 25, dome: true },
-    { x: 196, w: 24, h: 17, dome: false },
-    { x: 226, w: 30, h: 22, dome: true },
-    { x: 262, w: 28, h: 18, dome: false },
+    { x: 84, w: 34, h: 26, dome: true },
+    { x: 122, w: 26, h: 19, dome: false },
+    { x: 156, w: 36, h: 28, dome: true },
+    { x: 198, w: 24, h: 18, dome: false },
+    { x: 228, w: 32, h: 23, dome: true },
+    { x: 264, w: 30, h: 19, dome: false },
   ];
   houses.forEach((h, idx) => {
-    px(ctx, h.x, baseY - h.h, h.w, h.h, '#1e2440');
-    px(ctx, h.x + h.w - 4, baseY - h.h, 4, h.h, '#14182e');
+    px(ctx, h.x, baseY - h.h, h.w, h.h, '#1c2340');
+    px(ctx, h.x + h.w - 5, baseY - h.h, 5, h.h, '#12172b');
+    px(ctx, h.x, baseY - h.h, h.w, 2, '#34406b'); // subtle top moonlight rim
     if (h.dome) {
-      px(ctx, h.x + 6, baseY - h.h - 5, h.w - 12, 5, '#252c4d');
-      px(ctx, h.x + 9, baseY - h.h - 7, h.w - 18, 2, '#2d365c');
+      px(ctx, h.x + 6, baseY - h.h - 5, h.w - 12, 5, '#262f52');
+      px(ctx, h.x + 9, baseY - h.h - 8, h.w - 18, 3, '#333f6b');
     }
-    // Warm flickering lantern window
-    const flicker = (Math.floor(frame / 18) + idx) % 3 === 0 ? '#facc15' : '#f59e0b';
-    px(ctx, h.x + 6, baseY - h.h + 5, 4, 5, flicker);
-    if (h.w > 25) {
-      px(ctx, h.x + 15, baseY - h.h + 6, 3, 4, '#fbbf24');
+    const flicker = (Math.floor(frame / 18) + idx) % 3 === 0 ? '#fde047' : '#f59e0b';
+    px(ctx, h.x + 7, baseY - h.h + 6, 4, 5, flicker);
+    if (h.w > 26) {
+      px(ctx, h.x + 17, baseY - h.h + 7, 3, 4, '#fbbf24');
     }
   });
 }
 
 function drawPixelTree(ctx: CanvasRenderingContext2D, x: number, y: number, h: number, frame: number, seed = 1) {
-  const sway = Math.floor(Math.sin(frame * 0.08 + seed) * 1.2);
-  px(ctx, x - 2, y - Math.floor(h * 0.45), 4, Math.floor(h * 0.45), '#5c3c24');
-  px(ctx, x - 1, y - Math.floor(h * 0.45), 1, Math.floor(h * 0.45), '#7c5333');
-  const canopyY = y - Math.floor(h * 0.45);
-  px(ctx, x - 10 + sway, canopyY - 10, 20, 12, '#1e522d');
-  px(ctx, x - 8 + sway, canopyY - 15, 16, 10, '#2c733d');
-  px(ctx, x - 5 + sway, canopyY - 18, 10, 5, '#429452');
+  const sway = Math.floor(Math.sin(frame * 0.07 + seed) * 1.1);
+  const trunkH = Math.floor(h * 0.45);
+  px(ctx, x - 3, y - trunkH, 5, trunkH, '#4a2e1b');
+  px(ctx, x - 2, y - trunkH, 2, trunkH, '#6e472b');
+  const cy = y - trunkH;
+  // Layered foliage clusters with highlight + shadow
+  px(ctx, x - 14 + sway, cy - 11, 28, 13, '#1a4726');
+  px(ctx, x - 12 + sway, cy - 17, 24, 12, '#276937');
+  px(ctx, x - 8 + sway, cy - 22, 16, 8, '#3b8c4c');
+  px(ctx, x - 4 + sway, cy - 22, 10, 3, '#5cb36a');
 }
 
 function drawSheep(ctx: CanvasRenderingContext2D, x: number, y: number, flip: boolean, frame: number, phaseShift = 0) {
@@ -129,66 +192,58 @@ function drawSheep(ctx: CanvasRenderingContext2D, x: number, y: number, flip: bo
   ctx.save();
   ctx.translate(Math.round(x), Math.round(y + hop));
   ctx.scale(flip ? -1 : 1, 1);
-  // Legs
-  px(ctx, -4, -3, 1, 3, '#1e293b');
-  px(ctx, -1, -3, 1, 3, '#1e293b');
-  px(ctx, 2, -3, 1, 3, '#1e293b');
-  px(ctx, 4, -3, 1, 3, '#1e293b');
-  // Fluffy wool
-  px(ctx, -5, -8, 10, 5, '#e2e8f0');
-  px(ctx, -4, -9, 8, 5, '#ffffff');
-  // Head
-  px(ctx, 4, -7, 4, 4, '#334155');
-  px(ctx, 6, -6, 1, 1, '#ffffff');
+  px(ctx, -5, -4, 2, 4, '#1e293b');
+  px(ctx, -1, -4, 2, 4, '#1e293b');
+  px(ctx, 2, -4, 2, 4, '#1e293b');
+  px(ctx, 5, -4, 2, 4, '#1e293b');
+  px(ctx, -7, -10, 14, 7, '#cbd5e1');
+  px(ctx, -6, -12, 12, 7, '#f8fafc');
+  px(ctx, -4, -13, 8, 2, '#ffffff');
+  px(ctx, 5, -10, 5, 5, '#334155');
+  px(ctx, 8, -9, 1, 1, '#ffffff');
   ctx.restore();
 }
 
 function drawStoneTomb(ctx: CanvasRenderingContext2D, cx: number, groundY: number, openAmount: number, glowAlpha = 0) {
-  // Stone mound
-  px(ctx, cx - 34, groundY - 40, 68, 40, '#475569');
-  px(ctx, cx - 28, groundY - 48, 56, 8, '#64748b');
-  px(ctx, cx - 20, groundY - 52, 40, 5, '#475569');
-  // Rock cracks & dither
-  px(ctx, cx - 26, groundY - 32, 8, 2, '#334155');
-  px(ctx, cx + 18, groundY - 26, 10, 2, '#334155');
+  px(ctx, cx - 42, groundY - 46, 84, 46, '#3b4559');
+  px(ctx, cx - 35, groundY - 56, 70, 10, '#4f5d75');
+  px(ctx, cx - 24, groundY - 62, 48, 6, '#64748b');
+  px(ctx, cx - 20, groundY - 62, 36, 2, '#94a3b8'); // rim light
+  px(ctx, cx - 32, groundY - 38, 10, 2, '#283040');
+  px(ctx, cx + 22, groundY - 30, 12, 2, '#283040');
 
-  // Tomb entrance doorway
-  px(ctx, cx - 12, groundY - 28, 24, 28, '#090b14');
-  px(ctx, cx - 10, groundY - 31, 20, 4, '#090b14');
+  px(ctx, cx - 15, groundY - 34, 30, 34, '#070912');
+  px(ctx, cx - 12, groundY - 38, 24, 5, '#070912');
 
-  // Resurrection golden light pouring from doorway
   if (glowAlpha > 0) {
     ctx.fillStyle = `rgba(254, 249, 195, ${Math.min(0.95, glowAlpha)})`;
-    ctx.fillRect(cx - 10, groundY - 29, 20, 29);
+    ctx.fillRect(cx - 12, groundY - 35, 24, 35);
     ctx.fillStyle = `rgba(250, 204, 21, ${Math.min(0.45, glowAlpha * 0.5)})`;
     ctx.beginPath();
-    ctx.moveTo(cx - 10, groundY - 28);
-    ctx.lineTo(cx + 10, groundY - 28);
-    ctx.lineTo(cx + 55, groundY + 12);
-    ctx.lineTo(cx - 55, groundY + 12);
+    ctx.moveTo(cx - 12, groundY - 34);
+    ctx.lineTo(cx + 12, groundY - 34);
+    ctx.lineTo(cx + 68, groundY + 14);
+    ctx.lineTo(cx - 68, groundY + 14);
     ctx.closePath();
     ctx.fill();
   }
 
-  // Heavy rolling boulder stone
-  const stoneX = Math.round(cx + openAmount * 26);
-  px(ctx, stoneX - 13, groundY - 26, 26, 26, '#64748b');
-  px(ctx, stoneX - 10, groundY - 29, 20, 29, '#94a3b8');
-  px(ctx, stoneX - 10, groundY - 22, 6, 16, '#cbd5e1');
-  px(ctx, stoneX + 2, groundY - 18, 6, 14, '#475569');
+  const stoneX = Math.round(cx + openAmount * 30);
+  px(ctx, stoneX - 15, groundY - 32, 30, 32, '#475569');
+  px(ctx, stoneX - 12, groundY - 35, 24, 35, '#64748b');
+  px(ctx, stoneX - 11, groundY - 28, 8, 20, '#94a3b8');
+  px(ctx, stoneX + 3, groundY - 24, 6, 18, '#334155');
 }
 
 function drawCross(ctx: CanvasRenderingContext2D, cx: number, baseY: number, height: number, rimColor = '#facc15', woodColor = '#3f2214') {
-  const beamW = Math.max(3, Math.round(height * 0.08));
-  const armW = Math.round(height * 0.48);
+  const beamW = Math.max(4, Math.round(height * 0.09));
+  const armW = Math.round(height * 0.5);
   const armY = baseY - Math.round(height * 0.74);
 
-  // Subtle rim glow behind cross
   ctx.fillStyle = rimColor;
   ctx.fillRect(cx - Math.floor(beamW / 2) - 1, baseY - height - 1, beamW + 2, height + 1);
   ctx.fillRect(cx - Math.floor(armW / 2) - 1, armY - 1, armW + 2, beamW + 2);
 
-  // Wooden beam
   px(ctx, cx - Math.floor(beamW / 2), baseY - height, beamW, height, woodColor);
   px(ctx, cx - Math.floor(armW / 2), armY, armW, beamW, woodColor);
 }
@@ -197,16 +252,39 @@ function drawPixelBanner(ctx: CanvasRenderingContext2D, text: string, y: number,
   ctx.save();
   ctx.font = 'bold 9px Silkscreen, monospace';
   const tw = Math.ceil(ctx.measureText(text).width);
-  const boxW = Math.min(PIXEL_W - 24, tw + 20);
+  const boxW = Math.min(PIXEL_W - 24, tw + 22);
   const boxX = Math.round((PIXEL_W - boxW) / 2);
-  px(ctx, boxX, y, boxW, 18, '#06070d');
+  px(ctx, boxX, y, boxW, 18, '#05060c');
   px(ctx, boxX + 1, y + 1, boxW - 2, 16, gold ? '#9aa4ec' : '#e11d48');
-  px(ctx, boxX + 2, y + 2, boxW - 4, 14, '#090b16');
+  px(ctx, boxX + 2, y + 2, boxW - 4, 14, '#080914');
   ctx.fillStyle = gold ? '#fef08a' : '#fecdd3';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(text, PIXEL_W / 2, y + 9, PIXEL_W - 36);
   ctx.restore();
+}
+
+/**
+ * Pixel-stepped dark rounded bezel corners matching the indie cutscene framing in Until Then
+ */
+function drawPixelCinematicCorners(ctx: CanvasRenderingContext2D) {
+  const c = '#030408';
+  // Top-left
+  px(ctx, 0, 0, 8, 2, c);
+  px(ctx, 0, 2, 4, 2, c);
+  px(ctx, 0, 4, 2, 4, c);
+  // Top-right
+  px(ctx, PIXEL_W - 8, 0, 8, 2, c);
+  px(ctx, PIXEL_W - 4, 2, 4, 2, c);
+  px(ctx, PIXEL_W - 2, 4, 2, 4, c);
+  // Bottom-left
+  px(ctx, 0, PIXEL_H - 2, 8, 2, c);
+  px(ctx, 0, PIXEL_H - 4, 4, 2, c);
+  px(ctx, 0, PIXEL_H - 8, 2, 4, c);
+  // Bottom-right
+  px(ctx, PIXEL_W - 8, PIXEL_H - 2, 8, 2, c);
+  px(ctx, PIXEL_W - 4, PIXEL_H - 4, 4, 2, c);
+  px(ctx, PIXEL_W - 2, PIXEL_H - 8, 2, 4, c);
 }
 
 export function renderChristmasPixelScene(
@@ -217,7 +295,6 @@ export function renderChristmasPixelScene(
   const { sceneId, phase, frame, phaseTicks, avatarGender, isSpeaking = false, bannerText } = params;
   const playerChar = avatarGender === 'feminino' ? 'visitante_fem' : 'visitante_masc';
 
-  // Clear stage
   px(ctx, 0, 0, PIXEL_W, PIXEL_H, '#050711');
 
   switch (sceneId) {
@@ -226,40 +303,37 @@ export function renderChristmasPixelScene(
     // =====================================================
     case 'welcome':
     case 'thanks': {
-      drawDitherSky(
-        ctx,
-        [
-          { h: 36, color: '#070b1a' },
-          { h: 36, color: '#0f1733' },
-          { h: 38, color: '#1b274d' },
-          { h: 34, color: sceneId === 'thanks' ? '#3b2d4a' : '#263563' },
-        ],
-        '#ffffff'
-      );
-      drawStarfield(ctx, frame, 58, 118);
-      // Warm horizon light for finale
+      drawBayerSky(ctx, [
+        { h: 34, color: '#070b1a' },
+        { h: 36, color: '#111a3b' },
+        { h: 38, color: '#1e2c59' },
+        { h: 38, color: sceneId === 'thanks' ? '#4a3554' : '#31406e' },
+      ]);
+      drawDitherClouds(ctx, frame, '#6972a3', '#3f4975', 0, PIXEL_W, 56);
+      drawStarfield(ctx, frame, 58, 114);
       if (sceneId === 'thanks') {
-        ctx.fillStyle = 'rgba(251, 191, 36, 0.18)';
-        ctx.fillRect(0, 112, PIXEL_W, 30);
-        ctx.fillStyle = 'rgba(254, 240, 138, 0.28)';
-        ctx.fillRect(50, 126, 220, 14);
+        ctx.fillStyle = 'rgba(251, 191, 36, 0.16)';
+        ctx.fillRect(0, 114, PIXEL_W, 30);
       }
-      drawBethlehemStar(ctx, 212, 34, frame, 1.25);
-      drawBethlehemSilhouette(ctx, 146, frame);
-      // Foreground hillside ledge
-      px(ctx, 0, 144, PIXEL_W, 36, '#141a29');
-      px(ctx, 0, 144, PIXEL_W, 3, '#273452');
-      // Soft lantern on left
-      px(ctx, 42, 124, 2, 20, '#334155');
-      px(ctx, 40, 120, 6, 5, '#fbbf24');
-      // Visitor character admiring Bethlehem
+      drawBethlehemStar(ctx, 214, 34, frame, 1.3);
+      drawBethlehemSilhouette(ctx, 144, frame);
+
+      // Foreground balcony/hill ledge
+      px(ctx, 0, 142, PIXEL_W, 38, '#14192b');
+      px(ctx, 0, 142, PIXEL_W, 3, '#2b385c');
+      // Warm pixel lantern post
+      px(ctx, 36, 108, 3, 34, '#334155');
+      px(ctx, 33, 100, 9, 9, '#f59e0b');
+      px(ctx, 35, 102, 5, 5, '#fef08a');
+
       drawPixelCharacter(ctx, playerChar, {
         x: sceneId === 'thanks' ? 160 : 78,
-        y: 152,
-        scale: 1.25,
+        y: 162,
+        scale: 1.18,
         pose: sceneId === 'thanks' ? 'arms_up' : 'idle',
         expression: 'happy',
         frame,
+        rimColor: '#fde68a',
       });
       break;
     }
@@ -268,63 +342,56 @@ export function renderChristmasPixelScene(
     // INTRO 1 — O PRINCÍPIO
     // =====================================================
     case 'intro_1': {
-      // Phase 0: Darkness -> spark -> expanding light of God
       const grow = Math.min(1, phaseTicks / 75);
       px(ctx, 0, 0, PIXEL_W, PIXEL_H, '#020206');
 
       if (phase === 0) {
         if (phaseTicks > 8) {
-          const stars = Math.min(28, Math.floor((phaseTicks - 8) * 0.6));
+          const stars = Math.min(34, Math.floor((phaseTicks - 8) * 0.65));
           drawStarfield(ctx, frame, stars, 175);
         }
-        const radius = Math.floor(4 + grow * 42);
-        const cx = 160 + Math.round(Math.sin(frame * 0.03) * 6);
-        const cy = 78;
+        const radius = Math.floor(6 + grow * 46);
+        const cx = 160 + Math.round(Math.sin(frame * 0.03) * 4);
+        const cy = 72;
         ctx.fillStyle = 'rgba(250, 204, 21, 0.12)';
         ctx.fillRect(cx - radius, cy - Math.floor(radius * 0.7), radius * 2, Math.floor(radius * 1.4));
         ctx.fillStyle = 'rgba(254, 249, 195, 0.25)';
         ctx.fillRect(cx - Math.floor(radius * 0.55), cy - Math.floor(radius * 0.4), radius, Math.floor(radius * 0.8));
         px(ctx, cx - 3, cy - 3, 6, 6, '#ffffff');
       } else {
-        // Full cosmic creation with pan, nebulae, spiral galaxy & planets
         const camX = (frame * 0.35) % 80;
-        // Nebula dither clouds
-        ctx.fillStyle = 'rgba(99, 102, 241, 0.16)';
-        ctx.fillRect(20, 20, 130, 56);
-        ctx.fillStyle = 'rgba(236, 72, 153, 0.13)';
-        ctx.fillRect(140, 40, 140, 62);
-        ctx.fillStyle = 'rgba(56, 189, 248, 0.14)';
-        ctx.fillRect(60, 65, 160, 48);
-
-        drawStarfield(ctx, frame, 75, 165);
+        // Dithered cosmic nebula ribbons
+        drawDitherClouds(ctx, frame * 0.4, 'rgba(139, 92, 246, 0.24)', 'rgba(236, 72, 153, 0.16)', 0, PIXEL_W, 42);
+        drawDitherClouds(ctx, frame * 0.2 + 80, 'rgba(56, 189, 248, 0.2)', 'rgba(99, 102, 241, 0.14)', 0, PIXEL_W, 84);
+        drawStarfield(ctx, frame, 78, 165);
 
         // Spiral Galaxy cluster
-        const gx = Math.round(235 - camX * 0.2);
-        const gy = 52;
-        for (let a = 0; a < 24; a++) {
+        const gx = Math.round(238 - camX * 0.2);
+        const gy = 54;
+        for (let a = 0; a < 28; a++) {
           const ang = a * 0.45 + frame * 0.025;
-          const dist = 2 + a * 1.1;
+          const dist = 2 + a * 1.15;
           px(
             ctx,
             gx + Math.cos(ang) * dist,
             gy + Math.sin(ang) * dist * 0.55,
             2,
             2,
-            a < 8 ? '#fef08a' : '#c084fc'
+            a < 9 ? '#fef08a' : '#c084fc'
           );
         }
 
-        // Planets emerging
+        // Shaded ringed pixel planet
         const p1x = Math.round(78 - camX * 0.15);
-        px(ctx, p1x - 10, 44, 20, 20, '#2563eb');
-        px(ctx, p1x - 8, 46, 12, 10, '#38bdf8');
-        px(ctx, p1x - 16, 53, 32, 3, '#fde047'); // golden ring
+        px(ctx, p1x - 11, 44, 22, 22, '#1d4ed8');
+        px(ctx, p1x - 9, 46, 14, 12, '#38bdf8');
+        px(ctx, p1x - 7, 47, 6, 5, '#bae6fd');
+        px(ctx, p1x - 18, 54, 36, 3, '#fde047');
 
         const p2x = Math.round(168 - camX * 0.1);
-        px(ctx, p2x - 7, 94, 14, 14, '#ea580c');
-        px(ctx, p2x - 5, 96, 8, 6, '#fb923c');
+        px(ctx, p2x - 8, 92, 16, 16, '#c2410c');
+        px(ctx, p2x - 6, 94, 9, 7, '#fb923c');
 
-        // Central Light Presence of God
         drawBethlehemStar(ctx, 160, 56, frame, 1.7);
       }
       break;
@@ -334,83 +401,74 @@ export function renderChristmasPixelScene(
     // INTRO 2 — A CRIAÇÃO (JARDIM DO ÉDEN)
     // =====================================================
     case 'intro_2': {
-      drawDitherSky(
-        ctx,
-        [
-          { h: 28, color: '#38bdf8' },
-          { h: 30, color: '#7dd3fc' },
-          { h: 32, color: '#bae6fd' },
-          { h: 22, color: '#fef9c3' },
-        ],
-        '#ffffff'
-      );
-      // Warm sun & pixel clouds
+      drawBayerSky(ctx, [
+        { h: 28, color: '#5899cf' },
+        { h: 30, color: '#8abce0' },
+        { h: 32, color: '#d7cde3' },
+        { h: 26, color: '#f5dfc8' },
+      ]);
+      drawDitherClouds(ctx, frame, '#ffffff', '#e9d8e4', 0, PIXEL_W, 38);
       px(ctx, 255, 22, 16, 16, '#fef08a');
-      const cloudShift = (frame * 0.25) % 360;
-      px(ctx, (cloudShift + 20) % 340 - 20, 28, 28, 7, '#ffffff');
-      px(ctx, (cloudShift + 170) % 340 - 20, 20, 34, 8, '#ffffff');
 
-      // Lush distant mountains
-      for (let x = 0; x < PIXEL_W; x += 4) {
-        const mh = Math.floor(26 + Math.sin(x * 0.03) * 12);
-        px(ctx, x, 114 - mh, 4, mh, '#3b6e5c');
+      // Misty layered distant mountains
+      for (let x = 0; x < PIXEL_W; x += 3) {
+        const mh = Math.floor(28 + Math.sin(x * 0.025) * 10);
+        px(ctx, x, 114 - mh, 3, mh, '#6e8c82');
       }
 
       // Rolling green hills & Eden meadow
-      px(ctx, 0, 114, PIXEL_W, 66, '#2d7a47');
-      px(ctx, 0, 126, PIXEL_W, 54, '#369454');
+      px(ctx, 0, 114, PIXEL_W, 66, '#2e7545');
+      px(ctx, 0, 128, PIXEL_W, 52, '#388c52');
 
       // Sparkling blue river flowing
       for (let y = 132; y < 180; y += 2) {
-        const rx = 185 + Math.floor(Math.sin(y * 0.18) * 14);
-        const rw = 26 + (y - 132) * 0.7;
+        const rx = 192 + Math.floor(Math.sin(y * 0.18) * 14);
+        const rw = 28 + (y - 132) * 0.7;
         px(ctx, rx, y, rw, 2, '#0284c7');
         if ((y + Math.floor(frame / 4)) % 6 === 0) {
-          px(ctx, rx + 5, y, 8, 1, '#7dd3fc');
+          px(ctx, rx + 5, y, 8, 1, '#bae6fd');
         }
       }
 
-      // Trees growing on phase 0 -> full canopy on phase 1
-      const treeScale = phase === 0 ? Math.min(1, 0.35 + phaseTicks / 65) : 1;
-      drawPixelTree(ctx, 36, 134, Math.round(38 * treeScale), frame, 1);
-      drawPixelTree(ctx, 78, 126, Math.round(44 * treeScale), frame, 2);
-      drawPixelTree(ctx, 278, 128, Math.round(42 * treeScale), frame, 3);
+      const treeScale = phase === 0 ? Math.min(1, 0.4 + phaseTicks / 65) : 1;
+      drawPixelTree(ctx, 36, 134, Math.round(46 * treeScale), frame, 1);
+      drawPixelTree(ctx, 80, 126, Math.round(52 * treeScale), frame, 2);
+      drawPixelTree(ctx, 278, 130, Math.round(48 * treeScale), frame, 3);
 
-      // Colorful Eden flowers
       for (let i = 0; i < 14; i++) {
         const fx = 16 + i * 21;
-        const fy = 148 + (i % 3) * 8;
-        if (fx < 175 || fx > 245) {
+        const fy = 152 + (i % 3) * 7;
+        if (fx < 175 || fx > 248) {
           px(ctx, fx, fy, 2, 2, i % 2 === 0 ? '#f43f5e' : '#facc15');
         }
       }
 
-      // Animals (sheep + white dove in sky)
-      drawSheep(ctx, 245, 146, true, frame, 4);
+      drawSheep(ctx, 250, 152, true, frame, 4);
       const birdX = (frame * 0.8) % 340 - 10;
       const birdFlap = Math.floor(frame / 8) % 2 === 0 ? -2 : 1;
       px(ctx, birdX, 54, 4, 2, '#ffffff');
       px(ctx, birdX - 2, 54 + birdFlap, 3, 1, '#f8fafc');
       px(ctx, birdX + 3, 54 + birdFlap, 3, 1, '#f8fafc');
 
-      // Adão e Eva caminhando no Jardim do Éden
-      const walkX = phase === 1 ? Math.min(122, 85 + Math.floor(phaseTicks * 0.25)) : 85;
+      const walkX = phase === 1 ? Math.min(120, 82 + Math.floor(phaseTicks * 0.25)) : 82;
       drawPixelCharacter(ctx, 'adao', {
         x: walkX,
-        y: 158,
-        scale: 1.15,
-        pose: phase === 1 && walkX < 122 ? 'walk' : 'idle',
+        y: 164,
+        scale: 0.98,
+        pose: phase === 1 && walkX < 120 ? 'walk' : 'idle',
         expression: 'happy',
         frame,
+        rimColor: '#fef08a',
       });
       drawPixelCharacter(ctx, 'eva', {
-        x: walkX + 26,
-        y: 160,
-        scale: 1.12,
+        x: walkX + 34,
+        y: 166,
+        scale: 0.96,
         flip: true,
-        pose: phase === 1 && walkX < 122 ? 'walk' : 'idle',
+        pose: phase === 1 && walkX < 120 ? 'walk' : 'idle',
         expression: 'happy',
         frame: frame + 5,
+        rimColor: '#fef08a',
       });
       break;
     }
@@ -420,104 +478,117 @@ export function renderChristmasPixelScene(
     // =====================================================
     case 'intro_3': {
       if (phase === 1) {
-        // Screen darkens dramatically with glowing cross outline for "Mas para entender essa história..."
         px(ctx, 0, 0, PIXEL_W, PIXEL_H, '#04050b');
         const pulse = 0.2 + 0.1 * Math.sin(frame * 0.1);
         ctx.fillStyle = `rgba(250, 204, 21, ${pulse})`;
-        ctx.fillRect(142, 22, 36, 62);
-        drawCross(ctx, 160, 80, 44, '#fef08a', '#1c1917');
+        ctx.fillRect(142, 20, 36, 64);
+        drawCross(ctx, 160, 82, 46, '#fef08a', '#1c1917');
         if (bannerText) {
           drawPixelBanner(ctx, bannerText, 98, true);
         }
         break;
       }
 
-      drawDitherSky(
-        ctx,
-        [
-          { h: 28, color: '#1e1b4b' },
-          { h: 32, color: '#4c1d95' },
-          { h: 32, color: '#9d174d' },
-          { h: 28, color: '#f59e0b' },
-        ],
-        '#ffffff'
-      );
+      drawBayerSky(ctx, [
+        { h: 28, color: '#1e1b4b' },
+        { h: 32, color: '#4c1d95' },
+        { h: 32, color: '#9d174d' },
+        { h: 28, color: '#f59e0b' },
+      ]);
       drawStarfield(ctx, frame, 24, 72);
 
-      // Upper hill with cross
       for (let x = 0; x < PIXEL_W; x += 3) {
         const yHill = 95 + Math.abs(x - 160) * 0.12;
         px(ctx, x, yHill, 3, 180 - yHill, '#1e192b');
       }
-      drawCross(ctx, 160, 96, 36, '#fef08a', '#0f0a14');
+      drawCross(ctx, 160, 96, 38, '#fef08a', '#0f0a14');
 
-      // Lower stone tomb slowly rolling open with intense light inside
-      px(ctx, 0, 126, PIXEL_W, 54, '#292536');
+      px(ctx, 0, 126, PIXEL_W, 54, '#242030');
       const openAmt = Math.min(1, phaseTicks / 75);
-      drawStoneTomb(ctx, 160, 166, openAmt, openAmt * 0.95);
+      drawStoneTomb(ctx, 160, 168, openAmt, openAmt * 0.95);
       break;
     }
 
     // =====================================================
-    // PARTE 1 CENA 1 — O ANJO VISITA MARIA (CASA EM NAZARÉ)
+    // PARTE 1 CENA 1 — O ANJO VISITA MARIA (ENQUADRAMENTO UNTIL THEN!)
     // =====================================================
     case 'part1_1': {
-      // Cozy wooden interior with sunlit Nazareth window — echoing reference image!
-      px(ctx, 0, 0, PIXEL_W, PIXEL_H, '#5c4636');
-      px(ctx, 0, 0, PIXEL_W, 14, '#3e2d22');
-      // Adobe/plaster wall
-      px(ctx, 16, 16, 288, 120, '#8c7258');
-      px(ctx, 16, 130, 288, 50, '#4a3628'); // Stone/wood floor
+      // Exact Until Then interior palette: warm ochre walls, dark shaded side columns, wide slatted window looking onto dithered pastel sky & misty roofs!
+      px(ctx, 0, 0, PIXEL_W, PIXEL_H, '#786942');
+      // Corner room shading
+      px(ctx, 0, 0, 42, PIXEL_H, '#54482c');
+      px(ctx, PIXEL_W - 42, 0, 42, PIXEL_H, '#54482c');
+      px(ctx, 0, 0, PIXEL_W, 14, '#3d341f');
+      // Floor
+      px(ctx, 0, 152, PIXEL_W, 28, '#4a3d27');
 
-      // Wide central window overlooking Nazareth rooftops (matching reference image composition!)
-      px(ctx, 74, 24, 172, 92, '#3b2b20');
-      px(ctx, 78, 28, 164, 84, '#93c5fd');
-      px(ctx, 78, 64, 164, 48, '#fde68a');
-      // Rooftops outside window
-      px(ctx, 84, 84, 34, 28, '#cbd5e1');
-      px(ctx, 124, 78, 42, 34, '#94a3b8');
-      px(ctx, 174, 88, 56, 24, '#cbd5e1');
-      // Window bars
-      px(ctx, 78, 34, 164, 3, '#4b382a');
+      // Large Until Then-style window frame
+      px(ctx, 48, 12, 224, 120, '#473e28');
+      px(ctx, 54, 16, 212, 112, '#695c3b');
+      // Window glass sky (lavender -> pink -> cream Bayer dither!)
+      drawBayerSky(
+        ctx,
+        [
+          { h: 26, color: '#cbb9d6' },
+          { h: 28, color: '#e6c5cf' },
+          { h: 32, color: '#f7dec8' },
+          { h: 14, color: '#e8d7bd' },
+        ],
+        58,
+        204,
+        28
+      );
+      drawDitherClouds(ctx, frame, '#ffffff', '#e2cde0', 58, 262, 46);
 
-      // Clay water jar & wooden table
-      px(ctx, 132, 118, 54, 6, '#5c3c24');
-      px(ctx, 136, 124, 4, 20, '#3e2717');
-      px(ctx, 178, 124, 4, 20, '#3e2717');
-      px(ctx, 155, 108, 8, 10, '#b45309');
-      px(ctx, 156, 106, 6, 2, '#d97706');
+      // Misty blue-grey Nazareth rooftops outside window
+      px(ctx, 58, 96, 48, 32, '#829bb0');
+      px(ctx, 110, 88, 62, 40, '#96aebf');
+      px(ctx, 182, 92, 80, 36, '#7c94a8');
+      px(ctx, 126, 78, 28, 12, '#a9becc');
+      // Window top blinds/slats
+      px(ctx, 58, 18, 204, 12, '#5c5033');
+      px(ctx, 58, 22, 204, 2, '#7d6f49');
+      px(ctx, 58, 26, 204, 2, '#423924');
 
-      // Angel Gabriel presence (radiant light glow on right side, fades softly in phase 5)
+      // Foreground table & clay vase/flower just like reference screenshot!
+      px(ctx, 90, 160, 140, 20, '#697a8c');
+      px(ctx, 94, 160, 132, 3, '#9fb1c4');
+      px(ctx, 153, 140, 14, 22, '#6b7280'); // stone vase
+      px(ctx, 155, 142, 4, 18, '#94a3b8');
+      px(ctx, 159, 130, 2, 10, '#3f6212'); // stem
+      px(ctx, 156, 124, 8, 6, '#3b5998'); // blue flower
+
+      // Angel Gabriel (large close-up ~74px tall on right!)
       const angelAlpha = phase === 5 ? Math.max(0, 1 - phaseTicks / 45) : 1;
       if (angelAlpha > 0.05) {
-        ctx.fillStyle = `rgba(254, 249, 195, ${0.22 * angelAlpha})`;
-        ctx.fillRect(190, 48, 72, 108);
+        ctx.fillStyle = `rgba(254, 249, 195, ${0.18 * angelAlpha})`;
+        ctx.fillRect(190, 56, 90, 114);
         ctx.save();
         ctx.globalAlpha = angelAlpha;
         drawPixelCharacter(ctx, 'gabriel', {
-          x: 224,
-          y: 146,
-          scale: 1.45,
+          x: 242,
+          y: 176,
+          scale: 1.5,
           flip: true,
           pose: phase === 1 || phase === 3 ? 'bless' : 'idle',
           expression: 'calm',
           speaking: phase === 1 || phase === 3 ? isSpeaking : false,
           frame,
+          rimColor: '#fef9c3',
         });
         ctx.restore();
       }
 
-      // Maria consistently positioned on left/center
-      const mariaPose = phase >= 4 ? 'kneel' : 'idle';
-      const mariaExpr = phase === 0 ? 'surprised' : phase >= 4 ? 'calm' : 'calm';
+      // Maria (large close-up ~74px tall on left facing Angel, echoing the reference screenshot framing!)
       drawPixelCharacter(ctx, 'maria', {
-        x: 102,
-        y: 150,
-        scale: 1.45,
-        pose: mariaPose,
-        expression: mariaExpr,
+        x: 84,
+        y: 176,
+        scale: 1.5,
+        pose: phase >= 4 ? 'kneel' : 'idle',
+        expression: phase === 0 ? 'surprised' : 'calm',
         speaking: phase === 2 || phase === 4 ? isSpeaking : false,
         frame,
+        rimColor: '#fde68a',
       });
       break;
     }
@@ -527,27 +598,34 @@ export function renderChristmasPixelScene(
     // =====================================================
     case 'part1_2': {
       const goldenMode = phase >= 3;
-      drawDitherSky(
+      drawBayerSky(
         ctx,
         goldenMode
           ? [
               { h: 28, color: '#1e293b' },
               { h: 30, color: '#475569' },
               { h: 32, color: '#d97706' },
-              { h: 28, color: '#fef08a' },
+              { h: 30, color: '#fef08a' },
             ]
           : [
               { h: 30, color: '#060919' },
               { h: 32, color: '#0e1633' },
-              { h: 32, color: '#16224a' },
-              { h: 26, color: '#1e305e' },
-            ],
-        '#ffffff'
+              { h: 32, color: '#18254d' },
+              { h: 28, color: '#243666' },
+            ]
+      );
+      drawDitherClouds(
+        ctx,
+        frame,
+        goldenMode ? '#fef08a' : '#4a5a8f',
+        goldenMode ? '#f59e0b' : '#232e54',
+        0,
+        PIXEL_W,
+        44
       );
       drawStarfield(ctx, frame, 52, 106);
       drawBethlehemStar(ctx, 160, 26, frame, goldenMode ? 1.65 : 1.15);
 
-      // Night hills & grass field
       for (let x = 0; x < PIXEL_W; x += 3) {
         const yHill = 114 + Math.sin(x * 0.025) * 6;
         px(ctx, x, yHill, 3, 180 - yHill, goldenMode ? '#2f452d' : '#162922');
@@ -556,61 +634,59 @@ export function renderChristmasPixelScene(
 
       // Campfire
       const fireFlicker = Math.floor(frame / 6) % 2;
-      px(ctx, 120, 152, 10, 3, '#5c3c24');
-      px(ctx, 122, 145 - fireFlicker, 6, 7 + fireFlicker, '#f97316');
-      px(ctx, 124, 147 - fireFlicker, 2, 4, '#fef08a');
+      px(ctx, 124, 158, 12, 3, '#5c3c24');
+      px(ctx, 126, 149 - fireFlicker, 8, 9 + fireFlicker, '#f97316');
+      px(ctx, 128, 152 - fireFlicker, 4, 5, '#fef08a');
 
-      // Animated walking sheep
       const sheepWalk = Math.sin(frame * 0.03) * 14;
-      drawSheep(ctx, 48 + sheepWalk, 152, sheepWalk < 0, frame, 0);
-      drawSheep(ctx, 74 - sheepWalk * 0.6, 160, true, frame, 7);
-      drawSheep(ctx, 255 + sheepWalk * 0.5, 156, false, frame, 12);
+      drawSheep(ctx, 44 + sheepWalk, 158, sheepWalk < 0, frame, 0);
+      drawSheep(ctx, 265 + sheepWalk * 0.5, 160, true, frame, 12);
 
-      // Shepherds watching
       const shepherdPose = phase === 1 ? 'fear' : phase >= 3 ? 'arms_up' : 'idle';
       const shepherdExpr = phase === 1 ? 'afraid' : phase >= 3 ? 'happy' : 'calm';
       drawPixelCharacter(ctx, 'pastor', {
-        x: 96,
-        y: 155,
-        scale: 1.15,
+        x: 92,
+        y: 162,
+        scale: 1.0,
         pose: shepherdPose,
         expression: shepherdExpr,
         frame,
         tintVariant: 0,
+        rimColor: goldenMode ? '#fef08a' : '#f97316',
       });
       drawPixelCharacter(ctx, 'pastor', {
-        x: 152,
-        y: 156,
-        scale: 1.15,
+        x: 164,
+        y: 164,
+        scale: 1.0,
         flip: true,
         pose: shepherdPose,
         expression: shepherdExpr,
         frame: frame + 4,
         tintVariant: 1,
+        rimColor: goldenMode ? '#fef08a' : '#f97316',
       });
 
-      // Angel of the Lord (phase >= 1)
       if (phase >= 1) {
-        ctx.fillStyle = 'rgba(254, 240, 138, 0.25)';
-        ctx.fillRect(190, 32, 82, 86);
+        ctx.fillStyle = 'rgba(254, 240, 138, 0.22)';
+        ctx.fillRect(195, 42, 78, 86);
         drawPixelCharacter(ctx, 'gabriel', {
-          x: 230,
-          y: 108,
-          scale: 1.2,
+          x: 234,
+          y: 122,
+          scale: 1.05,
           flip: true,
           pose: 'bless',
           speaking: phase === 2 ? isSpeaking : false,
           frame,
+          rimColor: '#ffffff',
         });
       }
 
-      // Multitude of heavenly host (phase >= 3)
       if (phase >= 3) {
-        [60, 108, 272].forEach((ax, idx) => {
+        [58, 108, 278].forEach((ax, idx) => {
           drawPixelCharacter(ctx, 'gabriel', {
             x: ax,
-            y: 78 + (idx % 2) * 8,
-            scale: 0.85,
+            y: 86 + (idx % 2) * 8,
+            scale: 0.68,
             flip: ax > 160,
             pose: 'arms_up',
             frame: frame + idx * 7,
@@ -628,32 +704,34 @@ export function renderChristmasPixelScene(
     // PARTE 1 CENA 3 — JESUS NASCE EM BELÉM
     // =====================================================
     case 'part1_3': {
-      drawDitherSky(
-        ctx,
-        [
-          { h: 28, color: '#070b1a' },
-          { h: 30, color: '#101a38' },
-          { h: 30, color: '#1c2c57' },
-        ],
-        '#ffffff'
-      );
+      drawBayerSky(ctx, [
+        { h: 28, color: '#070b1a' },
+        { h: 32, color: '#101a38' },
+        { h: 32, color: '#1c2c57' },
+      ]);
       drawStarfield(ctx, frame, 45, 90);
-      drawBethlehemStar(ctx, 160, 24, frame, 1.5);
+      drawBethlehemStar(ctx, 160, 22, frame, 1.5);
 
       if (phase === 0) {
-        // Bethlehem cobblestone streets at night with shepherds hurrying right
         drawBethlehemSilhouette(ctx, 125, frame);
         px(ctx, 0, 125, PIXEL_W, 55, '#3f3d47');
         for (let x = 0; x < PIXEL_W; x += 14) {
-          px(ctx, x, 135, 10, 4, '#52505c');
-          px(ctx, x + 6, 150, 10, 4, '#52505c');
+          px(ctx, x, 138, 10, 4, '#52505c');
+          px(ctx, x + 6, 154, 10, 4, '#52505c');
         }
-        const marchX = 65 + Math.min(130, Math.floor(phaseTicks * 0.9));
-        drawPixelCharacter(ctx, 'pastor', { x: marchX, y: 152, scale: 1.15, pose: 'walk', frame });
+        const marchX = 68 + Math.min(130, Math.floor(phaseTicks * 0.9));
         drawPixelCharacter(ctx, 'pastor', {
-          x: marchX - 30,
-          y: 156,
-          scale: 1.15,
+          x: marchX,
+          y: 162,
+          scale: 1.0,
+          pose: 'walk',
+          frame,
+          rimColor: '#fde68a',
+        });
+        drawPixelCharacter(ctx, 'pastor', {
+          x: marchX - 36,
+          y: 166,
+          scale: 1.0,
           pose: 'walk',
           frame: frame + 4,
           tintVariant: 1,
@@ -662,22 +740,21 @@ export function renderChristmasPixelScene(
       }
 
       if (phase === 2) {
-        // Shepherds joyfully announcing to amazed Bethlehem townspeople
         drawBethlehemSilhouette(ctx, 120, frame);
         px(ctx, 0, 120, PIXEL_W, 60, '#403d47');
         drawPixelCharacter(ctx, 'pastor', {
-          x: 92,
-          y: 154,
-          scale: 1.2,
+          x: 88,
+          y: 164,
+          scale: 1.05,
           pose: 'arms_up',
           expression: 'happy',
           speaking: true,
           frame,
         });
         drawPixelCharacter(ctx, 'pastor', {
-          x: 126,
-          y: 156,
-          scale: 1.2,
+          x: 128,
+          y: 166,
+          scale: 1.0,
           pose: 'walk',
           expression: 'happy',
           frame: frame + 5,
@@ -685,17 +762,17 @@ export function renderChristmasPixelScene(
         });
         drawPixelCharacter(ctx, 'povo', {
           x: 196,
-          y: 154,
-          scale: 1.15,
+          y: 164,
+          scale: 1.0,
           flip: true,
           expression: 'surprised',
           frame,
           tintVariant: 0,
         });
         drawPixelCharacter(ctx, 'povo', {
-          x: 230,
-          y: 156,
-          scale: 1.15,
+          x: 234,
+          y: 166,
+          scale: 1.0,
           flip: true,
           pose: 'arms_up',
           expression: 'happy',
@@ -706,63 +783,60 @@ export function renderChristmasPixelScene(
       }
 
       // Humble wooden stable & glowing Manger
-      px(ctx, 0, 126, PIXEL_W, 54, '#29211c');
-      // Stable wooden roof & posts
-      px(ctx, 48, 58, 224, 8, '#5c3c24');
-      px(ctx, 38, 66, 244, 6, '#452b18');
-      px(ctx, 56, 72, 10, 74, '#4a2f1c');
-      px(ctx, 254, 72, 10, 74, '#4a2f1c');
-      px(ctx, 66, 72, 188, 64, '#1f1713');
+      px(ctx, 0, 128, PIXEL_W, 52, '#29211c');
+      px(ctx, 44, 52, 232, 8, '#5c3c24');
+      px(ctx, 34, 60, 252, 6, '#452b18');
+      px(ctx, 54, 66, 10, 86, '#4a2f1c');
+      px(ctx, 256, 66, 10, 86, '#4a2f1c');
+      px(ctx, 64, 66, 192, 68, '#1c1410');
 
-      // Warm beam from star above onto Baby Jesus
       ctx.fillStyle = 'rgba(254, 240, 138, 0.2)';
       ctx.beginPath();
-      ctx.moveTo(160, 26);
-      ctx.lineTo(205, 146);
-      ctx.lineTo(115, 146);
+      ctx.moveTo(160, 24);
+      ctx.lineTo(212, 152);
+      ctx.lineTo(108, 152);
       ctx.closePath();
       ctx.fill();
 
-      // Manger crib
-      px(ctx, 144, 132, 32, 14, '#784824');
-      px(ctx, 148, 128, 24, 5, '#eab308'); // straw
-      drawPixelCharacter(ctx, 'jesus_bebe', { x: 160, y: 132, scale: 1.25, frame });
+      px(ctx, 140, 138, 40, 16, '#784824');
+      px(ctx, 144, 134, 32, 6, '#eab308');
+      drawPixelCharacter(ctx, 'jesus_bebe', { x: 160, y: 138, scale: 1.15, frame });
 
-      // Animals nearby
-      drawSheep(ctx, 84, 150, false, frame, 0);
-      drawSheep(ctx, 232, 148, true, frame, 8);
+      drawSheep(ctx, 74, 160, false, frame, 0);
+      drawSheep(ctx, 244, 158, true, frame, 8);
 
-      // Maria & José
       drawPixelCharacter(ctx, 'maria', {
-        x: 122,
-        y: 148,
-        scale: 1.25,
+        x: 112,
+        y: 160,
+        scale: 1.12,
         pose: 'kneel',
         expression: 'happy',
         frame,
+        rimColor: '#fef08a',
       });
       drawPixelCharacter(ctx, 'jose', {
-        x: 196,
-        y: 148,
-        scale: 1.25,
+        x: 206,
+        y: 160,
+        scale: 1.12,
         flip: true,
         pose: 'idle',
         expression: 'happy',
         frame,
+        rimColor: '#fef08a',
       });
 
       if (phase >= 1) {
         drawPixelCharacter(ctx, 'pastor', {
-          x: 42,
-          y: 152,
-          scale: 1.1,
+          x: 40,
+          y: 164,
+          scale: 0.95,
           pose: 'kneel',
           expression: 'happy',
           frame,
         });
       }
       if (bannerText) {
-        drawPixelBanner(ctx, bannerText, 38, true);
+        drawPixelBanner(ctx, bannerText, 30, true);
       }
       break;
     }
@@ -771,68 +845,64 @@ export function renderChristmasPixelScene(
     // PARTE 2 CENA 1 — JESUS INICIA SEU MINISTÉRIO
     // =====================================================
     case 'part2_1': {
-      drawDitherSky(
-        ctx,
-        [
-          { h: 30, color: '#38bdf8' },
-          { h: 32, color: '#7dd3fc' },
-          { h: 34, color: '#fef08a' },
-        ],
-        '#ffffff'
-      );
-      // Limestone Galilee town backdrop
-      px(ctx, 20, 74, 62, 54, '#d6cfc2');
-      px(ctx, 96, 66, 78, 62, '#c7bea9');
-      px(ctx, 224, 72, 68, 56, '#d6cfc2');
-      px(ctx, 0, 126, PIXEL_W, 54, '#a89074'); // sunlit plaza
+      drawBayerSky(ctx, [
+        { h: 28, color: '#5b9cd4' },
+        { h: 30, color: '#9ac7eb' },
+        { h: 32, color: '#f2dec9' },
+      ]);
+      drawDitherClouds(ctx, frame, '#ffffff', '#e8d7e0', 0, PIXEL_W, 38);
+      px(ctx, 20, 74, 62, 54, '#cfc5b4');
+      px(ctx, 96, 66, 78, 62, '#bfb49f');
+      px(ctx, 224, 72, 68, 56, '#cfc5b4');
+      px(ctx, 0, 126, PIXEL_W, 54, '#a68c6f');
 
       if (phase === 1) {
-        // Healing blind man & helping lame man walk!
         ctx.fillStyle = 'rgba(254, 240, 138, 0.22)';
-        ctx.fillRect(102, 86, 56, 68);
+        ctx.fillRect(98, 92, 58, 72);
         drawPixelCharacter(ctx, 'jesus', {
-          x: 124,
-          y: 150,
-          scale: 1.3,
+          x: 120,
+          y: 162,
+          scale: 1.12,
           pose: 'bless',
           expression: 'calm',
           frame,
+          rimColor: '#fef9c3',
         });
         drawPixelCharacter(ctx, 'cego', {
-          x: 156,
-          y: 150,
-          scale: 1.2,
+          x: 164,
+          y: 162,
+          scale: 1.05,
           flip: true,
           expression: 'happy',
           pose: 'arms_up',
           frame,
         });
         drawPixelCharacter(ctx, 'coxo', {
-          x: 214,
-          y: 152,
-          scale: 1.2,
+          x: 224,
+          y: 164,
+          scale: 1.05,
           flip: true,
           pose: 'walk',
           expression: 'happy',
           frame,
         });
       } else if (phase === 2) {
-        // Teaching a crowd with disciples
         drawPixelCharacter(ctx, 'jesus', {
           x: 108,
-          y: 148,
-          scale: 1.32,
+          y: 162,
+          scale: 1.15,
           pose: 'bless',
           expression: 'calm',
           speaking: isSpeaking,
           frame,
+          rimColor: '#fef9c3',
         });
-        drawPixelCharacter(ctx, 'pedro', { x: 74, y: 150, scale: 1.15, pose: 'idle', frame });
-        [168, 198, 228, 258].forEach((cx, i) => {
+        drawPixelCharacter(ctx, 'pedro', { x: 64, y: 164, scale: 1.0, pose: 'idle', frame });
+        [170, 204, 238, 272].forEach((cx, i) => {
           drawPixelCharacter(ctx, 'povo', {
             x: cx,
-            y: 152 + (i % 2) * 3,
-            scale: 1.15,
+            y: 162 + (i % 2) * 4,
+            scale: 1.0,
             flip: true,
             pose: i % 2 === 0 ? 'idle' : 'arms_up',
             expression: 'happy',
@@ -841,26 +911,26 @@ export function renderChristmasPixelScene(
           });
         });
       } else {
-        // Walking through towns with disciples
         const stepOffset = Math.min(35, Math.floor(phaseTicks * 0.35));
         drawPixelCharacter(ctx, 'jesus', {
-          x: 132 + stepOffset,
-          y: 150,
-          scale: 1.3,
+          x: 138 + stepOffset,
+          y: 162,
+          scale: 1.12,
           pose: 'walk',
           frame,
+          rimColor: '#fef9c3',
         });
         drawPixelCharacter(ctx, 'pedro', {
-          x: 98 + stepOffset,
-          y: 152,
-          scale: 1.15,
+          x: 96 + stepOffset,
+          y: 164,
+          scale: 1.0,
           pose: 'walk',
           frame: frame + 4,
         });
         drawPixelCharacter(ctx, 'discipulo', {
-          x: 68 + stepOffset,
-          y: 154,
-          scale: 1.15,
+          x: 58 + stepOffset,
+          y: 166,
+          scale: 1.0,
           pose: 'walk',
           frame: frame + 8,
           tintVariant: 1,
@@ -873,18 +943,13 @@ export function renderChristmasPixelScene(
     // PARTE 2 CENA 2 — JESUS ANDA SOBRE AS ÁGUAS
     // =====================================================
     case 'part2_2': {
-      drawDitherSky(
-        ctx,
-        [
-          { h: 32, color: '#060918' },
-          { h: 34, color: '#0f172a' },
-          { h: 34, color: '#1e293b' },
-        ],
-        '#ffffff'
-      );
+      drawBayerSky(ctx, [
+        { h: 32, color: '#060918' },
+        { h: 34, color: '#0f172a' },
+        { h: 34, color: '#1e293b' },
+      ]);
       drawStarfield(ctx, frame, 36, 92);
 
-      // Rolling stormy/calming sea waves
       px(ctx, 0, 100, PIXEL_W, 80, '#0f3057');
       for (let y = 104; y < 180; y += 6) {
         const waveShift = Math.round(Math.sin(frame * 0.14 + y * 0.25) * (phase === 2 ? 2 : 6));
@@ -893,83 +958,80 @@ export function renderChristmasPixelScene(
         px(ctx, 180 - waveShift, y + 2, 26, 1, '#93c5fd');
       }
 
-      // Wooden boat on left
       const boatRock = phase === 2 ? 0 : Math.round(Math.sin(frame * 0.12) * 2);
       const boatX = 88;
-      const boatY = 132 + boatRock;
-      px(ctx, boatX - 38, boatY - 8, 76, 14, '#78350f');
-      px(ctx, boatX - 32, boatY + 6, 64, 5, '#451a03');
-      px(ctx, boatX - 2, boatY - 46, 3, 38, '#5c3c24'); // mast
+      const boatY = 142 + boatRock;
+      px(ctx, boatX - 44, boatY - 9, 88, 16, '#78350f');
+      px(ctx, boatX - 36, boatY + 7, 72, 5, '#451a03');
+      px(ctx, boatX - 2, boatY - 56, 3, 47, '#5c3c24');
 
-      // Disciples inside boat
       drawPixelCharacter(ctx, 'discipulo', {
-        x: boatX - 18,
-        y: boatY - 6,
-        scale: 1.0,
+        x: boatX - 24,
+        y: boatY - 7,
+        scale: 0.78,
         expression: phase === 2 ? 'happy' : 'surprised',
         pose: phase === 0 ? 'fear' : 'idle',
         frame,
         tintVariant: 0,
       });
       drawPixelCharacter(ctx, 'discipulo', {
-        x: boatX + 4,
-        y: boatY - 6,
-        scale: 1.0,
+        x: boatX + 2,
+        y: boatY - 7,
+        scale: 0.78,
         expression: phase === 2 ? 'happy' : 'surprised',
         frame: frame + 6,
         tintVariant: 2,
       });
 
       if (phase === 2) {
-        // Calm end: Jesus & Pedro back inside the boat!
         drawPixelCharacter(ctx, 'jesus', {
-          x: boatX + 20,
-          y: boatY - 6,
-          scale: 1.1,
+          x: boatX + 26,
+          y: boatY - 7,
+          scale: 0.88,
           flip: true,
           pose: 'bless',
           expression: 'calm',
           frame,
+          rimColor: '#fef08a',
         });
         drawPixelCharacter(ctx, 'pedro', {
-          x: boatX - 4,
-          y: boatY - 6,
-          scale: 1.05,
+          x: boatX - 10,
+          y: boatY - 7,
+          scale: 0.82,
           expression: 'happy',
           frame,
         });
       } else {
-        // Jesus radiant walking on the water (right side)
-        const jx = phase === 0 ? 236 - Math.min(35, Math.floor(phaseTicks * 0.4)) : 196;
+        const jx = phase === 0 ? 242 - Math.min(35, Math.floor(phaseTicks * 0.4)) : 204;
         ctx.fillStyle = 'rgba(254, 240, 138, 0.22)';
-        ctx.fillRect(jx - 16, 98, 32, 42);
+        ctx.fillRect(jx - 22, 92, 44, 60);
         drawPixelCharacter(ctx, 'jesus', {
           x: jx,
-          y: 136,
-          scale: 1.2,
+          y: 148,
+          scale: 1.05,
           flip: true,
           pose: phase === 1 ? 'bless' : 'walk',
           expression: 'calm',
           frame,
+          rimColor: '#fef9c3',
         });
 
         if (phase === 1) {
-          // Pedro sinking slightly & reaching for Jesus' hand
-          const sinkY = 141 + Math.round(Math.sin(frame * 0.2) * 2);
+          const sinkY = 152 + Math.round(Math.sin(frame * 0.2) * 2);
           drawPixelCharacter(ctx, 'pedro', {
             x: 158,
             y: sinkY,
-            scale: 1.1,
+            scale: 0.92,
             pose: 'arms_up',
             expression: 'afraid',
             frame,
           });
-          px(ctx, 148, 138, 22, 3, '#38bdf8'); // water splashing around feet
+          px(ctx, 144, 148, 28, 3, '#38bdf8');
         } else {
           drawPixelCharacter(ctx, 'pedro', {
-            x: boatX + 22,
-            y: boatY - 6,
-            scale: 1.05,
+            x: boatX + 26,
+            y: boatY - 7,
+            scale: 0.82,
             expression: 'surprised',
             frame,
           });
@@ -982,84 +1044,79 @@ export function renderChristmasPixelScene(
     // PARTE 2 CENA 3 — JESUS É PRESO (GETSÊMANI)
     // =====================================================
     case 'part2_3': {
-      drawDitherSky(
-        ctx,
-        [
-          { h: 36, color: '#050814' },
-          { h: 36, color: '#0d152b' },
-          { h: 38, color: '#14223d' },
-        ],
-        '#ffffff'
-      );
+      drawBayerSky(ctx, [
+        { h: 36, color: '#050814' },
+        { h: 36, color: '#0d152b' },
+        { h: 38, color: '#14223d' },
+      ]);
       drawStarfield(ctx, frame, 42, 95);
-      px(ctx, 250, 22, 14, 14, '#e2e8f0'); // pale moon
+      px(ctx, 250, 22, 14, 14, '#e2e8f0');
       px(ctx, 0, 120, PIXEL_W, 60, '#16241f');
-      // Olive trees
-      drawPixelTree(ctx, 42, 134, 42, frame, 2);
-      drawPixelTree(ctx, 276, 132, 44, frame, 5);
+      drawPixelTree(ctx, 40, 136, 48, frame, 2);
+      drawPixelTree(ctx, 278, 134, 50, frame, 5);
 
       if (phase === 0) {
-        // Jesus praying serenely
         ctx.fillStyle = 'rgba(147, 197, 253, 0.14)';
-        ctx.fillRect(118, 92, 44, 58);
+        ctx.fillRect(114, 98, 52, 68);
         drawPixelCharacter(ctx, 'jesus', {
           x: 140,
-          y: 146,
-          scale: 1.25,
+          y: 162,
+          scale: 1.15,
           pose: 'pray',
           expression: 'calm',
           frame,
+          rimColor: '#93c5fd',
         });
       } else {
-        // Judas + soldiers with torches approaching Jesus; disciples sorrowful on left
         drawPixelCharacter(ctx, 'pedro', {
-          x: 56,
-          y: 148,
-          scale: 1.15,
+          x: 46,
+          y: 160,
+          scale: 0.95,
           expression: 'sad',
           frame,
         });
         drawPixelCharacter(ctx, 'discipulo', {
-          x: 82,
-          y: 150,
-          scale: 1.15,
+          x: 78,
+          y: 162,
+          scale: 0.95,
           expression: 'sad',
           frame: frame + 4,
           tintVariant: 1,
         });
         drawPixelCharacter(ctx, 'jesus', {
-          x: 140,
-          y: 148,
-          scale: 1.28,
+          x: 136,
+          y: 160,
+          scale: 1.08,
           pose: 'idle',
           expression: 'calm',
           frame,
+          rimColor: '#93c5fd',
         });
         drawPixelCharacter(ctx, 'judas', {
-          x: 176,
-          y: 148,
-          scale: 1.2,
+          x: 178,
+          y: 160,
+          scale: 1.0,
           flip: true,
           expression: 'solemn',
           frame,
         });
         drawPixelCharacter(ctx, 'soldado', {
-          x: 214,
-          y: 150,
-          scale: 1.2,
+          x: 218,
+          y: 162,
+          scale: 1.0,
           flip: true,
           frame,
+          rimColor: '#fb923c',
         });
         drawPixelCharacter(ctx, 'soldado', {
-          x: 244,
-          y: 152,
-          scale: 1.2,
+          x: 252,
+          y: 164,
+          scale: 1.0,
           flip: true,
           frame: frame + 4,
         });
-        // Warm torch glow
-        px(ctx, 224, 114, 4, 5, '#f97316');
-        px(ctx, 225, 112, 2, 3, '#fef08a');
+        px(ctx, 228, 118, 4, 5, '#f97316');
+        px(ctx, 229, 115, 2, 3, '#fef08a');
       }
       break;
     }
@@ -1068,61 +1125,51 @@ export function renderChristmasPixelScene(
     // PARTE 2 CENA 4 — JESUS DIANTE DE PILATOS
     // =====================================================
     case 'part2_4': {
-      drawDitherSky(
-        ctx,
-        [
-          { h: 24, color: '#3b4f6e' },
-          { h: 28, color: '#64748b' },
-          { h: 28, color: '#94a3b8' },
-        ],
-        '#ffffff'
-      );
-      // Roman portico marble columns
+      drawBayerSky(ctx, [
+        { h: 24, color: '#3b4f6e' },
+        { h: 28, color: '#64748b' },
+        { h: 28, color: '#94a3b8' },
+      ]);
       px(ctx, 0, 54, PIXEL_W, 74, '#cbd5e1');
-      [34, 98, 212, 274].forEach((cx) => {
+      [30, 96, 214, 276].forEach((cx) => {
         px(ctx, cx, 36, 14, 92, '#f1f5f9');
         px(ctx, cx + 10, 36, 4, 92, '#94a3b8');
       });
-      // Steps & plaza floor
-      px(ctx, 18, 120, 140, 10, '#94a3b8');
-      px(ctx, 0, 130, PIXEL_W, 50, '#64748b');
+      px(ctx, 18, 122, 146, 12, '#94a3b8');
+      px(ctx, 0, 134, PIXEL_W, 46, '#64748b');
 
-      // Pilatos seated/standing at judgment seat on left
-      px(ctx, 42, 104, 24, 16, '#7f1d1d');
+      px(ctx, 40, 106, 24, 16, '#7f1d1d');
       drawPixelCharacter(ctx, 'pilatos', {
-        x: 56,
-        y: 120,
-        scale: 1.2,
+        x: 54,
+        y: 124,
+        scale: 0.96,
         expression: 'solemn',
         frame,
       });
 
-      // Jesus presented calmly in center
       drawPixelCharacter(ctx, 'jesus', {
-        x: 118,
-        y: 132,
-        scale: 1.25,
+        x: 114,
+        y: 146,
+        scale: 1.05,
         expression: 'calm',
         frame,
       });
 
-      // Barrabás beside
       drawPixelCharacter(ctx, 'barrabas', {
-        x: 152,
-        y: 136,
-        scale: 1.18,
+        x: 154,
+        y: 150,
+        scale: 0.98,
         flip: true,
         expression: 'solemn',
         frame,
       });
 
-      // Crowd demanding condemnation
       const crowdJump = phase === 1 ? (frame % 10 < 5 ? -2 : 0) : 0;
-      [204, 232, 260, 286].forEach((cx, idx) => {
+      [204, 232, 260, 288].forEach((cx, idx) => {
         drawPixelCharacter(ctx, 'povo', {
           x: cx,
-          y: 150 + (idx % 2) * 3 + crowdJump,
-          scale: 1.15,
+          y: 162 + (idx % 2) * 3 + crowdJump,
+          scale: 0.96,
           flip: true,
           pose: phase === 1 ? 'arms_up' : 'idle',
           expression: 'surprised',
@@ -1142,72 +1189,58 @@ export function renderChristmasPixelScene(
     // =====================================================
     case 'part2_5': {
       if (phase === 1) {
-        // Earthquake tremor + Temple Veil tearing cleanly from top to bottom!
         const shakeX = phaseTicks < 35 ? ((frame % 4 < 2 ? -1 : 1) * 2) : 0;
         ctx.save();
         ctx.translate(shakeX, 0);
         px(ctx, 0, 0, PIXEL_W, PIXEL_H, '#14111c');
-        // Temple pillars
         px(ctx, 32, 16, 20, 150, '#44403c');
         px(ctx, 268, 16, 20, 150, '#44403c');
         px(ctx, 32, 14, 256, 12, '#78350f');
 
-        // Crimson-gold veil splitting open at center
         const splitGap = Math.min(28, 2 + Math.floor(phaseTicks * 0.55));
         px(ctx, 56, 26, 104 - splitGap, 126, '#7f1d1d');
         px(ctx, 160 + splitGap, 26, 104 - splitGap, 126, '#7f1d1d');
-        // Gold embroidery strips
         px(ctx, 154 - splitGap, 26, 4, 126, '#facc15');
         px(ctx, 162 + splitGap, 26, 4, 126, '#facc15');
-        // Golden light revealed behind torn veil!
         ctx.fillStyle = 'rgba(254, 240, 138, 0.35)';
         ctx.fillRect(160 - splitGap, 26, splitGap * 2, 126);
         ctx.restore();
         break;
       }
 
-      // Calvary Hill darkened sky (respectful silhouette, NO gore)
-      drawDitherSky(
-        ctx,
-        [
-          { h: 26, color: '#0f0d1a' },
-          { h: 30, color: '#1f1933' },
-          { h: 32, color: '#3b2442' },
-          { h: 32, color: '#5e3447' },
-        ],
-        '#ffffff'
-      );
+      drawBayerSky(ctx, [
+        { h: 26, color: '#0f0d1a' },
+        { h: 30, color: '#1f1933' },
+        { h: 32, color: '#3b2442' },
+        { h: 32, color: '#5e3447' },
+      ]);
 
-      // Calvary silhouette hill
       for (let x = 0; x < PIXEL_W; x += 3) {
         const yHill = 114 + Math.abs(x - 160) * 0.14;
         px(ctx, x, yHill, 3, 180 - yHill, '#120e1a');
       }
 
-      // Central Cross in solemn silhouette with soft golden rim
       drawCross(ctx, 160, 118, 56, '#fde047', '#09070d');
 
-      // Maria & followers watching from afar on left
       drawPixelCharacter(ctx, 'maria', {
-        x: 68,
-        y: 146,
-        scale: 1.15,
+        x: 62,
+        y: 162,
+        scale: 1.0,
         expression: 'sad',
         frame,
       });
       drawPixelCharacter(ctx, 'maria_madalena', {
-        x: 92,
-        y: 148,
-        scale: 1.12,
+        x: 94,
+        y: 164,
+        scale: 0.98,
         expression: 'sad',
         frame: frame + 4,
       });
 
-      // Roman centurion looking up in reverence (especially in phase 2)
       drawPixelCharacter(ctx, 'centuriao', {
-        x: 242,
-        y: 148,
-        scale: 1.2,
+        x: 248,
+        y: 162,
+        scale: 1.05,
         flip: true,
         expression: 'solemn',
         speaking: phase === 2 ? isSpeaking : false,
@@ -1220,10 +1253,9 @@ export function renderChristmasPixelScene(
     // PARTE 2 CENA 6 — TRÊS DIAS SE PASSARAM
     // =====================================================
     case 'part2_6': {
-      // Time lapse between day & night in phase 1
       const cycle = phase === 1 ? (frame * 0.045) % (Math.PI * 2) : 0.2;
       const isNight = phase === 0 || Math.cos(cycle) > 0;
-      drawDitherSky(
+      drawBayerSky(
         ctx,
         isNight
           ? [
@@ -1235,8 +1267,7 @@ export function renderChristmasPixelScene(
               { h: 32, color: '#2563eb' },
               { h: 32, color: '#60a5fa' },
               { h: 36, color: '#fde68a' },
-            ],
-        '#ffffff'
+            ]
       );
 
       if (isNight) {
@@ -1247,14 +1278,12 @@ export function renderChristmasPixelScene(
       }
 
       px(ctx, 0, 118, PIXEL_W, 62, isNight ? '#1a202c' : '#2f4534');
-      // Sealed stone tomb
-      drawStoneTomb(ctx, 168, 152, 0, 0);
+      drawStoneTomb(ctx, 174, 158, 0, 0);
 
-      // Symbolic shadowy Death figure standing solemnly beside the tomb
       drawPixelCharacter(ctx, 'morte', {
-        x: 96,
-        y: 154,
-        scale: 1.25,
+        x: 92,
+        y: 162,
+        scale: 1.05,
         pose: 'idle',
         frame,
       });
@@ -1266,32 +1295,26 @@ export function renderChristmasPixelScene(
     // =====================================================
     case 'part2_7': {
       const openAmt = phase === 0 ? Math.min(1, phaseTicks / 65) : 1;
-      // Golden glorious dawn sky
-      drawDitherSky(
-        ctx,
-        [
-          { h: 24, color: '#3b82f6' },
-          { h: 26, color: '#93c5fd' },
-          { h: 30, color: '#fef08a' },
-          { h: 32, color: '#fde047' },
-        ],
-        '#ffffff'
-      );
+      drawBayerSky(ctx, [
+        { h: 24, color: '#3b82f6' },
+        { h: 26, color: '#93c5fd' },
+        { h: 30, color: '#fef08a' },
+        { h: 32, color: '#fde047' },
+      ]);
+      drawDitherClouds(ctx, frame, '#ffffff', '#fef9c3', 0, PIXEL_W, 34);
 
       px(ctx, 0, 116, PIXEL_W, 64, '#365336');
-      drawStoneTomb(ctx, 160, 152, openAmt, 0.95);
+      drawStoneTomb(ctx, 166, 158, openAmt, 0.95);
 
-      // Golden rays sweeping screen
-      ctx.fillStyle = 'rgba(254, 249, 195, 0.25)';
+      ctx.fillStyle = 'rgba(254, 249, 195, 0.22)';
       ctx.fillRect(0, 0, PIXEL_W, PIXEL_H);
 
-      // Death figure surprised and fleeing to left!
-      const deathX = Math.max(-35, 92 - Math.floor(phaseTicks * 1.45));
-      if (deathX > -32) {
+      const deathX = Math.max(-45, 92 - Math.floor(phaseTicks * 1.45));
+      if (deathX > -40) {
         drawPixelCharacter(ctx, 'morte', {
           x: deathX,
-          y: 154,
-          scale: 1.2,
+          y: 162,
+          scale: 1.0,
           flip: true,
           pose: 'fear',
           frame,
@@ -1308,83 +1331,80 @@ export function renderChristmasPixelScene(
     // PARTE 2 CENA 8 — MARIA ENCONTRA O TÚMULO VAZIO
     // =====================================================
     case 'part2_8': {
-      drawDitherSky(
-        ctx,
-        [
-          { h: 28, color: '#38bdf8' },
-          { h: 30, color: '#93c5fd' },
-          { h: 32, color: '#fde68a' },
-        ],
-        '#ffffff'
-      );
+      drawBayerSky(ctx, [
+        { h: 28, color: '#5899cf' },
+        { h: 30, color: '#9ac7eb' },
+        { h: 32, color: '#fde68a' },
+      ]);
+      drawDitherClouds(ctx, frame, '#ffffff', '#fde68a', 0, PIXEL_W, 38);
       px(ctx, 0, 116, PIXEL_W, 64, '#2d6a40');
-      drawPixelTree(ctx, 36, 128, 38, frame, 4);
+      drawPixelTree(ctx, 36, 130, 44, frame, 4);
 
       if (phase === 3) {
-        // Final joyful beat: Maria Madalena running along sunlit road to tell the disciples!
-        px(ctx, 0, 134, PIXEL_W, 30, '#b08968'); // sunlit road
+        px(ctx, 0, 136, PIXEL_W, 30, '#b08968');
         const runX = 95 + ((frame * 1.6) % 140);
         drawPixelCharacter(ctx, 'maria_madalena', {
           x: runX,
-          y: 152,
-          scale: 1.3,
+          y: 164,
+          scale: 1.1,
           pose: 'run',
           expression: 'happy',
           frame,
+          rimColor: '#fef08a',
         });
         break;
       }
 
-      drawStoneTomb(ctx, 215, 150, 1, 0.65);
+      drawStoneTomb(ctx, 224, 156, 1, 0.65);
 
       if (phase === 0) {
-        // Maria weeping near open tomb
         drawPixelCharacter(ctx, 'maria_madalena', {
-          x: 138,
-          y: 152,
-          scale: 1.28,
+          x: 136,
+          y: 162,
+          scale: 1.1,
           pose: 'kneel',
           expression: 'sad',
           frame,
         });
       } else if (phase === 1) {
-        // Angel comforting Maria
         drawPixelCharacter(ctx, 'maria_madalena', {
-          x: 130,
-          y: 152,
-          scale: 1.25,
+          x: 120,
+          y: 162,
+          scale: 1.08,
           expression: 'surprised',
           frame,
         });
         drawPixelCharacter(ctx, 'gabriel', {
           x: 204,
-          y: 148,
-          scale: 1.28,
+          y: 160,
+          scale: 1.1,
           flip: true,
           pose: 'bless',
           speaking: isSpeaking,
           frame,
+          rimColor: '#ffffff',
         });
       } else {
-        // Jesus appears to Maria Madalena!
         drawPixelCharacter(ctx, 'maria_madalena', {
-          x: 120,
-          y: 152,
-          scale: 1.28,
+          x: 112,
+          y: 162,
+          scale: 1.1,
           pose: 'arms_up',
           expression: 'happy',
           frame,
+          rimColor: '#fef08a',
         });
         ctx.fillStyle = 'rgba(254, 240, 138, 0.25)';
-        ctx.fillRect(156, 98, 44, 58);
+        ctx.fillRect(156, 98, 52, 68);
         drawPixelCharacter(ctx, 'jesus', {
-          x: 178,
-          y: 150,
-          scale: 1.32,
+          x: 182,
+          y: 162,
+          scale: 1.15,
           flip: true,
           pose: 'bless',
           expression: 'happy',
           frame,
+          rimColor: '#fef9c3',
         });
       }
       break;
@@ -1394,30 +1414,23 @@ export function renderChristmasPixelScene(
     // FINAL 1 & FINAL 2 — O VERDADEIRO SENTIDO DO NATAL
     // =====================================================
     case 'final_1': {
-      // Emotional montage cycling through memories
       const montageIdx = Math.floor(frame / 42) % 4;
       if (montageIdx === 0) {
-        // Manger memory
         renderChristmasPixelScene(ctx, { ...params, sceneId: 'part1_3', phase: 1, bannerText: undefined });
       } else if (montageIdx === 1) {
-        // Teaching & Miracles memory
         renderChristmasPixelScene(ctx, { ...params, sceneId: 'part2_1', phase: 2, bannerText: undefined });
       } else if (montageIdx === 2) {
-        // Cross memory
         renderChristmasPixelScene(ctx, { ...params, sceneId: 'part2_5', phase: 0, bannerText: undefined });
       } else {
-        // Empty Tomb Dawn memory
         renderChristmasPixelScene(ctx, { ...params, sceneId: 'part2_7', phase: 1, bannerText: undefined });
       }
-      // Warm nostalgic vignette wash
-      ctx.fillStyle = 'rgba(254, 240, 138, 0.1)';
+      ctx.fillStyle = 'rgba(254, 240, 138, 0.08)';
       ctx.fillRect(0, 0, PIXEL_W, PIXEL_H);
       break;
     }
 
     case 'final_2': {
       if (phase === 0) {
-        // Dark screen -> radiant central light + "ESTE PROPÓSITO FOI VOCÊ."
         px(ctx, 0, 0, PIXEL_W, PIXEL_H, '#030308');
         const bloom = Math.min(1, phaseTicks / 40);
         const r = Math.round(12 + bloom * 56);
@@ -1428,17 +1441,13 @@ export function renderChristmasPixelScene(
           drawPixelBanner(ctx, bannerText, 90, true);
         }
       } else {
-        // Slow pull-back over Bethlehem at night with bright Christmas Star + "FELIZ NATAL!"
-        drawDitherSky(
-          ctx,
-          [
-            { h: 36, color: '#050814' },
-            { h: 36, color: '#0b142d' },
-            { h: 38, color: '#14224a' },
-            { h: 34, color: '#1d3266' },
-          ],
-          '#ffffff'
-        );
+        drawBayerSky(ctx, [
+          { h: 36, color: '#050814' },
+          { h: 36, color: '#0b142d' },
+          { h: 38, color: '#14224a' },
+          { h: 34, color: '#1d3266' },
+        ]);
+        drawDitherClouds(ctx, frame, '#6972a3', '#3f4975', 0, PIXEL_W, 56);
         drawStarfield(ctx, frame, 64, 114);
         drawBethlehemStar(ctx, 160, 34, frame, 1.9);
         drawBethlehemSilhouette(ctx, 148, frame);
@@ -1453,4 +1462,7 @@ export function renderChristmasPixelScene(
     default:
       break;
   }
+
+  // Stepped rounded CRT/cutscene corners exactly like Until Then reference image
+  drawPixelCinematicCorners(ctx);
 }

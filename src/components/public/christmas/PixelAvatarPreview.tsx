@@ -11,7 +11,7 @@ export const PixelAvatarPreview: React.FC<{
   selected?: boolean;
   pose?: CharacterPose;
   className?: string;
-}> = ({ gender, size = 88, selected = false, pose = 'idle', className = '' }) => {
+}> = ({ gender, size = 96, selected = false, pose = 'idle', className = '' }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   useEffect(() => {
@@ -30,24 +30,26 @@ export const PixelAvatarPreview: React.FC<{
             ctx.imageSmoothingEnabled = false;
             ctx.clearRect(0, 0, canvas.width, canvas.height);
 
+            // Soft starry pedestal glow
             if (selected) {
-              ctx.fillStyle = 'rgba(250, 204, 21, 0.16)';
-              ctx.fillRect(6, 34, 28, 6);
+              ctx.fillStyle = 'rgba(250, 204, 21, 0.22)';
+              ctx.fillRect(12, 54, 40, 8);
             } else {
               ctx.fillStyle = 'rgba(148, 163, 184, 0.14)';
-              ctx.fillRect(8, 34, 24, 5);
+              ctx.fillRect(14, 54, 36, 7);
             }
 
             drawPixelCharacter(
               ctx,
               gender === 'feminino' ? 'visitante_fem' : 'visitante_masc',
               {
-                x: 20,
-                y: 35,
-                scale: 1.15,
+                x: 32,
+                y: 58,
+                scale: 1.0,
                 pose,
                 expression: selected ? 'happy' : 'calm',
                 frame,
+                rimColor: selected ? '#fef08a' : undefined,
               }
             );
           }
@@ -63,8 +65,8 @@ export const PixelAvatarPreview: React.FC<{
   return (
     <canvas
       ref={canvasRef}
-      width={40}
-      height={40}
+      width={64}
+      height={64}
       style={{ width: size, height: size, imageRendering: 'pixelated' }}
       className={className}
       aria-hidden="true"

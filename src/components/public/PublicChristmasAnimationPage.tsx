@@ -1094,11 +1094,11 @@ export const PublicChristmasAnimationPage: React.FC = () => {
 
         {/* 16:9 2D Pixel Art Viewport */}
         <div
-          className="relative overflow-hidden bg-[#03040a]"
+          className="relative overflow-hidden bg-[#030408] rounded-xl"
           style={{
-            border: '3px solid #04050b',
+            border: '4px solid #030408',
             boxShadow:
-              'inset 0 0 0 2px #8e97eb, 0 0 0 2px #04050b, 0 18px 40px rgba(0,0,0,0.75)',
+              'inset 0 0 0 2px #4c5694, 0 0 0 2px #030408, 0 20px 44px rgba(0,0,0,0.8)',
           }}
         >
           <div className="relative aspect-[16/9] w-full overflow-hidden">
@@ -1111,6 +1111,30 @@ export const PublicChristmasAnimationPage: React.FC = () => {
               style={{ imageRendering: 'pixelated' }}
             />
 
+            {/* Floating Until Then-style Black Stepped Pixel Dialogue Box inside 16:9 scene on sm:+ */}
+            <div
+              className={`hidden sm:block absolute z-10 transition-all duration-200 ${
+                currentBeat.dialoguePosition === 'bottom'
+                  ? 'bottom-3 left-4 right-4 md:left-6 md:right-6'
+                  : 'top-4 left-4 md:top-5 md:left-6 max-w-[68%] lg:max-w-[62%]'
+              }`}
+            >
+              <PixelDialogueBox
+                beat={currentBeat}
+                formattedText={formattedBeatText}
+                canGoBack={canGoBack}
+                nextLabel={
+                  beatIndex === currentScene.beats.length - 1
+                    ? currentScene.nextButtonLabel || 'PRÓXIMO'
+                    : 'PRÓXIMO'
+                }
+                onNext={handleNextBeat}
+                onBack={handlePrevBeat}
+                onTypingStateChange={setIsSpeaking}
+                renderBoxOnly
+              />
+            </div>
+
             {/* Scene Transition Black Fade Overlay */}
             <div
               className={`pointer-events-none absolute inset-0 bg-[#03040a] transition-opacity duration-200 ${
@@ -1118,15 +1142,33 @@ export const PublicChristmasAnimationPage: React.FC = () => {
               }`}
             />
 
-            {/* Scene Beat Counter Pill inside corner */}
-            <div className="pointer-events-none absolute top-2.5 right-2.5 bg-[#06070f]/85 border border-[#8e97eb] px-2 py-0.5 font-mono-numbers text-[10px] text-[#c2cafc]">
+            {/* Scene Beat Counter inside top-right corner */}
+            <div className="pointer-events-none absolute top-2.5 right-3 bg-[#05060c]/85 border border-[#8e97eb]/80 px-2 py-0.5 font-mono-numbers text-[10px] text-[#c2cafc]">
               Cena {sceneIndex + 1}/{STORY_SCENES.length} · Fala {beatIndex + 1}/
               {currentScene.beats.length}
             </div>
           </div>
         </div>
 
-        {/* Black Stepped Pixel Dialogue Box & Tactile Navigation */}
+        {/* Mobile stacked dialogue box (<640px) so character art stays unobstructed */}
+        <div className="sm:hidden">
+          <PixelDialogueBox
+            beat={currentBeat}
+            formattedText={formattedBeatText}
+            canGoBack={canGoBack}
+            nextLabel={
+              beatIndex === currentScene.beats.length - 1
+                ? currentScene.nextButtonLabel || 'PRÓXIMO'
+                : 'PRÓXIMO'
+            }
+            onNext={handleNextBeat}
+            onBack={handlePrevBeat}
+            onTypingStateChange={setIsSpeaking}
+            renderBoxOnly
+          />
+        </div>
+
+        {/* Tactile Navigation Controls docked cleanly below the pixel viewport */}
         <PixelDialogueBox
           beat={currentBeat}
           formattedText={formattedBeatText}
@@ -1136,10 +1178,9 @@ export const PublicChristmasAnimationPage: React.FC = () => {
               ? currentScene.nextButtonLabel || 'PRÓXIMO'
               : 'PRÓXIMO'
           }
-          overlayMode={false}
           onNext={handleNextBeat}
           onBack={handlePrevBeat}
-          onTypingStateChange={setIsSpeaking}
+          renderControlsOnly
         />
       </div>
     </div>

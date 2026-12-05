@@ -8,10 +8,11 @@ interface PixelDialogueBoxProps {
   formattedText: string;
   canGoBack: boolean;
   nextLabel: string;
-  overlayMode?: boolean; // true = floating inside 16:9 frame (desktop); false = stacked neatly below on mobile
   onNext: () => void;
   onBack: () => void;
   onTypingStateChange?: (isTyping: boolean) => void;
+  renderBoxOnly?: boolean;
+  renderControlsOnly?: boolean;
 }
 
 export const PixelDialogueBox: React.FC<PixelDialogueBoxProps> = ({
@@ -19,10 +20,11 @@ export const PixelDialogueBox: React.FC<PixelDialogueBoxProps> = ({
   formattedText,
   canGoBack,
   nextLabel,
-  overlayMode = true,
   onNext,
   onBack,
   onTypingStateChange,
+  renderBoxOnly = false,
+  renderControlsOnly = false,
 }) => {
   const [visibleCount, setVisibleCount] = useState(0);
   const fullText = formattedText;
@@ -31,7 +33,7 @@ export const PixelDialogueBox: React.FC<PixelDialogueBoxProps> = ({
   useEffect(() => {
     setVisibleCount(0);
     onTypingStateChange?.(true);
-  }, [beat.id, fullText]);
+  }, [beat.id, fullText, onTypingStateChange]);
 
   useEffect(() => {
     if (visibleCount >= fullText.length) {
@@ -44,7 +46,7 @@ export const PixelDialogueBox: React.FC<PixelDialogueBoxProps> = ({
       if (nextCount % 3 === 1) {
         christmasAudio.playSfx('blip');
       }
-    }, 22);
+    }, 20);
     return () => window.clearTimeout(timer);
   }, [visibleCount, fullText, onTypingStateChange]);
 
@@ -73,92 +75,104 @@ export const PixelDialogueBox: React.FC<PixelDialogueBoxProps> = ({
       ? 'text-yellow-300'
       : 'text-[#a5b0f5]';
 
-  return (
-    <div className={overlayMode ? 'w-full' : 'w-full space-y-2.5'}>
-      {/* Black Retro Stepped Pixel Dialogue Box matching Until Then reference */}
-      <div
-        role="button"
-        tabIndex={0}
-        onClick={handleAdvanceOrReveal}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault();
-            handleAdvanceOrReveal();
-          }
-        }}
-        aria-label={isFinished ? 'Avançar diálogo' : 'Revelar texto completo'}
-        className="relative cursor-pointer select-none bg-[#06070f]/95 text-[#f4f4f8] px-4 py-3 sm:px-5 sm:py-3.5 transition-transform active:scale-[0.995] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
-        style={{
-          border: '3px solid #06070f',
-          boxShadow:
-            'inset 0 0 0 2px #8e97eb, 0 0 0 2px #06070f, 0 10px 26px rgba(0,0,0,0.65)',
-        }}
-      >
-        {/* Pixel corner notches */}
-        <span className="pointer-events-none absolute top-0 left-0 w-1.5 h-1.5 bg-[#06070f]" />
-        <span className="pointer-events-none absolute top-0 right-0 w-1.5 h-1.5 bg-[#06070f]" />
-        <span className="pointer-events-none absolute bottom-0 left-0 w-1.5 h-1.5 bg-[#06070f]" />
-        <span className="pointer-events-none absolute bottom-0 right-0 w-1.5 h-1.5 bg-[#06070f]" />
+  const dialogueBoxEl = (
+    <div
+      role="button"
+      tabIndex={0}
+      onClick={(e) => {
+        e.stopPropagation();
+        handleAdvanceOrReveal();
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          handleAdvanceOrReveal();
+        }
+      }}
+      aria-label={isFinished ? 'Avançar diálogo' : 'Revelar texto completo'}
+      className="relative cursor-pointer select-none bg-[#05060c]/96 text-[#f5f6fc] px-3.5 py-2.5 sm:px-4 sm:py-3 transition-transform active:scale-[0.995] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
+      style={{
+        border: '3px solid #04050a',
+        boxShadow:
+          'inset 0 0 0 2px #8e97eb, 0 0 0 2px #04050a, 0 10px 26px rgba(0,0,0,0.75)',
+      }}
+    >
+      {/* Stepped pixel corner cutouts matching Until Then dialogue box */}
+      <span className="pointer-events-none absolute -top-[3px] -left-[3px] w-1.5 h-1.5 bg-[#04050a]" />
+      <span className="pointer-events-none absolute -top-[3px] -right-[3px] w-1.5 h-1.5 bg-[#04050a]" />
+      <span className="pointer-events-none absolute -bottom-[3px] -left-[3px] w-1.5 h-1.5 bg-[#04050a]" />
+      <span className="pointer-events-none absolute -bottom-[3px] -right-[3px] w-1.5 h-1.5 bg-[#04050a]" />
 
-        <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+      {(beat.speaker || beat.verseRef) && (
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
           {beat.speaker && (
-            <span className={`font-pixel text-[11px] sm:text-xs tracking-wide ${speakerBadgeColor}`}>
+            <span className={`font-pixel text-[10px] sm:text-[11px] tracking-wide ${speakerBadgeColor}`}>
               {beat.speaker}
             </span>
           )}
           {beat.verseRef && (
-            <span className="font-mono text-[10px] sm:text-[11px] text-slate-400">
+            <span className="font-mono text-[10px] text-slate-400">
               {beat.verseRef}
             </span>
           )}
         </div>
+      )}
 
-        <p className="font-mono text-xs sm:text-[14px] leading-relaxed text-[#f5f6fc] pr-5 min-h-[2.8em]">
-          {fullText.slice(0, visibleCount)}
-          {!isFinished && (
-            <span className="inline-block w-2 h-3.5 bg-[#a5b0f5] ml-0.5 align-middle animate-pulse" />
-          )}
-        </p>
+      <p className="font-pixel text-[11px] sm:text-[12.5px] leading-[1.55] text-[#f5f6fc] pr-5 min-h-[2.6em]">
+        {fullText.slice(0, visibleCount)}
+        {!isFinished && (
+          <span className="inline-block w-1.5 h-3.5 bg-[#a5b0f5] ml-1 align-middle animate-pulse" />
+        )}
+      </p>
 
-        {/* Bottom-right bobbing downward pixel arrow */}
-        <span
-          aria-hidden="true"
-          className={`absolute bottom-2.5 right-3 font-pixel text-[11px] leading-none ${
-            isFinished ? 'text-[#c2cafc] animate-bounce' : 'text-slate-600'
-          }`}
-        >
-          ▼
-        </span>
+      <span
+        aria-hidden="true"
+        className={`absolute bottom-2 right-2.5 font-pixel text-[10px] leading-none ${
+          isFinished ? 'text-white animate-bounce' : 'text-slate-600'
+        }`}
+      >
+        ▼
+      </span>
+    </div>
+  );
+
+  const controlsEl = (
+    <div className="flex items-center justify-between gap-2.5 pt-1">
+      <button
+        type="button"
+        onClick={() => {
+          christmasAudio.playSfx('select');
+          onBack();
+        }}
+        disabled={!canGoBack}
+        className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 font-pixel text-[11px] sm:text-xs bg-[#0c0e1d] hover:bg-[#171b36] text-slate-200 border-2 border-[#4d568f] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors whitespace-nowrap shrink-0"
+      >
+        <ArrowLeft className="w-4 h-4 shrink-0" />
+        <span>VOLTAR</span>
+      </button>
+
+      <div className="hidden sm:block text-[11px] font-mono text-slate-400">
+        {isFinished ? 'Espaço ou Enter para avançar' : 'Clique na caixa para acelerar o texto'}
       </div>
 
-      {/* Tactile Retro Navigation Controls */}
-      <div className="flex items-center justify-between gap-2.5 pt-2">
-        <button
-          type="button"
-          onClick={() => {
-            christmasAudio.playSfx('select');
-            onBack();
-          }}
-          disabled={!canGoBack}
-          className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 font-pixel text-[11px] sm:text-xs bg-[#0c0e1d] hover:bg-[#171b36] text-slate-200 border-2 border-[#4d568f] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
-        >
-          <ArrowLeft className="w-4 h-4 shrink-0" />
-          <span>VOLTAR</span>
-        </button>
+      <button
+        type="button"
+        onClick={handleAdvanceOrReveal}
+        className="inline-flex items-center justify-center gap-2 min-h-[44px] px-5 py-2 font-pixel text-[11px] sm:text-xs bg-[#facc15] hover:bg-[#fde047] text-[#090b16] border-2 border-[#06070f] shadow-[3px_3px_0_#8e97eb] active:translate-y-0.5 cursor-pointer transition-colors whitespace-nowrap shrink-0"
+      >
+        <span>{isFinished ? nextLabel : 'COMPLETAR'}</span>
+        <ArrowRight className="w-4 h-4 shrink-0" />
+      </button>
+    </div>
+  );
 
-        <div className="hidden sm:block text-[11px] font-mono text-slate-400">
-          {isFinished ? 'Espaço ou Enter para avançar' : 'Clique na caixa para acelerar o texto'}
-        </div>
+  if (renderBoxOnly) return dialogueBoxEl;
+  if (renderControlsOnly) return controlsEl;
 
-        <button
-          type="button"
-          onClick={handleAdvanceOrReveal}
-          className="inline-flex items-center justify-center gap-2 min-h-[44px] px-5 py-2 font-pixel text-[11px] sm:text-xs bg-[#facc15] hover:bg-[#fde047] text-[#090b16] border-2 border-[#06070f] shadow-[3px_3px_0_#8e97eb] active:translate-y-0.5 cursor-pointer transition-colors"
-        >
-          <span>{isFinished ? nextLabel : 'COMPLETAR'}</span>
-          <ArrowRight className="w-4 h-4 shrink-0" />
-        </button>
-      </div>
+  return (
+    <div className="w-full space-y-2.5">
+      {dialogueBoxEl}
+      {controlsEl}
     </div>
   );
 };

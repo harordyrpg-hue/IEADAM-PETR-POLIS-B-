@@ -37,27 +37,33 @@ export type CharacterPose =
 export type CharacterExpression = 'calm' | 'happy' | 'surprised' | 'sad' | 'afraid' | 'solemn';
 
 export interface DrawCharacterOptions {
-  x: number; // ground center X (in 320x180 pixel space)
-  y: number; // ground foot Y (in 320x180 pixel space)
-  scale?: number; // 1 = ~22px tall; 1.4 = close-up like reference image
-  flip?: boolean; // false = facing right, true = facing left
+  x: number; // ground center X in 320x180 pixel space
+  y: number; // ground foot Y in 320x180 pixel space
+  scale?: number; // 1.0 = ~48px tall detailed indie pixel sprite; 1.5 = Until Then close-up (~72px)
+  flip?: boolean; // false = facing right (3/4 profile), true = facing left
   pose?: CharacterPose;
   expression?: CharacterExpression;
   speaking?: boolean;
-  frame?: number; // integer animation tick
-  tintVariant?: number; // slight tunic variation for crowds/disciples/shepherds
+  frame?: number;
+  tintVariant?: number;
+  rimColor?: string; // atmospheric back/top rim light tint
 }
 
 interface CharacterPalette {
   skin: string;
+  skinLight: string;
   skinShadow: string;
   hair: string;
   hairLight: string;
+  hairDark: string;
   tunic: string;
+  tunicLight: string;
   tunicShadow: string;
   mantle: string;
+  mantleLight: string;
   mantleShadow: string;
   veil?: string;
+  veilShadow?: string;
   beard?: boolean;
   halo?: boolean;
   wings?: boolean;
@@ -70,261 +76,359 @@ interface CharacterPalette {
   modernGirl?: boolean;
   modernBoy?: boolean;
   hat?: boolean;
+  longHair?: boolean;
 }
 
 const PALETTES: Record<CharacterId, CharacterPalette> = {
   maria: {
-    skin: '#d99b6c',
-    skinShadow: '#b07248',
+    skin: '#d99a6c',
+    skinLight: '#efb78c',
+    skinShadow: '#a66b43',
     hair: '#2b1b17',
-    hairLight: '#49302a',
-    tunic: '#e8e2d5',
-    tunicShadow: '#c7bea9',
-    mantle: '#2b589c',
-    mantleShadow: '#1b396b',
-    veil: '#3569b8',
+    hairLight: '#4a3028',
+    hairDark: '#170d0b',
+    tunic: '#e8e0cf',
+    tunicLight: '#faf5ea',
+    tunicShadow: '#bfb5a1',
+    mantle: '#2a5696',
+    mantleLight: '#4375bd',
+    mantleShadow: '#193563',
+    veil: '#3264ad',
+    veilShadow: '#1c3b6e',
   },
   gabriel: {
-    skin: '#f2c49b',
-    skinShadow: '#cf966b',
-    hair: '#e8c468',
-    hairLight: '#fff0ad',
+    skin: '#f2c39b',
+    skinLight: '#ffe0c2',
+    skinShadow: '#c78f63',
+    hair: '#e0b858',
+    hairLight: '#fef08a',
+    hairDark: '#a67f2b',
     tunic: '#f8fafc',
+    tunicLight: '#ffffff',
     tunicShadow: '#cbd5e1',
-    mantle: '#fef08a',
-    mantleShadow: '#eab308',
+    mantle: '#fde047',
+    mantleLight: '#fef9c3',
+    mantleShadow: '#ca8a04',
     halo: true,
     wings: true,
+    longHair: true,
   },
   jose: {
-    skin: '#c9885b',
-    skinShadow: '#9e623a',
-    hair: '#3b2419',
-    hairLight: '#593929',
-    tunic: '#6e523d',
-    tunicShadow: '#4d3727',
-    mantle: '#9c6f44',
-    mantleShadow: '#734e2b',
+    skin: '#c7865a',
+    skinLight: '#e0a277',
+    skinShadow: '#915833',
+    hair: '#3a2318',
+    hairLight: '#5c3a29',
+    hairDark: '#21120b',
+    tunic: '#70533e',
+    tunicLight: '#8f6c52',
+    tunicShadow: '#4a3425',
+    mantle: '#a67648',
+    mantleLight: '#c4915e',
+    mantleShadow: '#6e4a28',
     beard: true,
     staff: true,
   },
   jesus_bebe: {
     skin: '#f0b88f',
-    skinShadow: '#cc8f66',
+    skinLight: '#ffd9bd',
+    skinShadow: '#c2865d',
     hair: '#4a2e20',
     hairLight: '#6b4531',
-    tunic: '#f8f5ec',
-    tunicShadow: '#d8d0be',
+    hairDark: '#2b1810',
+    tunic: '#f7f3e8',
+    tunicLight: '#ffffff',
+    tunicShadow: '#d1c7b2',
     mantle: '#fef3c7',
-    mantleShadow: '#e5d494',
+    mantleLight: '#fffbeb',
+    mantleShadow: '#dec985',
     halo: true,
   },
   jesus: {
-    skin: '#d49567',
-    skinShadow: '#aa6d43',
-    hair: '#3a2116',
-    hairLight: '#5e3928',
-    tunic: '#f2ece1',
-    tunicShadow: '#ccc2b1',
-    mantle: '#9f2a35',
-    mantleShadow: '#6b1922',
+    skin: '#d49366',
+    skinLight: '#ecb085',
+    skinShadow: '#9e623a',
+    hair: '#3b2115',
+    hairLight: '#5e3725',
+    hairDark: '#211009',
+    tunic: '#f3ede2',
+    tunicLight: '#ffffff',
+    tunicShadow: '#c7beae',
+    mantle: '#a12734',
+    mantleLight: '#c93a49',
+    mantleShadow: '#63141d',
     beard: true,
     halo: true,
+    longHair: true,
   },
   pedro: {
-    skin: '#c98a5d',
-    skinShadow: '#9d623b',
-    hair: '#44352d',
-    hairLight: '#6b574b',
-    tunic: '#2e6b62',
-    tunicShadow: '#1d4741',
-    mantle: '#8a5d3b',
-    mantleShadow: '#5e3d24',
+    skin: '#c7885c',
+    skinLight: '#e0a479',
+    skinShadow: '#945b35',
+    hair: '#42332b',
+    hairLight: '#665146',
+    hairDark: '#261c17',
+    tunic: '#2b6b61',
+    tunicLight: '#3d8c80',
+    tunicShadow: '#19423c',
+    mantle: '#8f5e39',
+    mantleLight: '#b37a4e',
+    mantleShadow: '#59371e',
     beard: true,
   },
   discipulo: {
-    skin: '#d49669',
-    skinShadow: '#a76e45',
-    hair: '#2c1e19',
-    hairLight: '#4c362e',
-    tunic: '#57688a',
-    tunicShadow: '#3a4761',
-    mantle: '#9b7b56',
-    mantleShadow: '#6e5438',
+    skin: '#d19266',
+    skinLight: '#e8ae84',
+    skinShadow: '#9e653f',
+    hair: '#2b1d18',
+    hairLight: '#4a332b',
+    hairDark: '#170e0b',
+    tunic: '#526487',
+    tunicLight: '#6c81ab',
+    tunicShadow: '#34415c',
+    mantle: '#9c7b56',
+    mantleLight: '#bd986e',
+    mantleShadow: '#664d32',
     beard: true,
   },
   pastor: {
-    skin: '#c48357',
-    skinShadow: '#965c37',
-    hair: '#473a32',
-    hairLight: '#736055',
+    skin: '#c28156',
+    skinLight: '#db9c72',
+    skinShadow: '#8f5631',
+    hair: '#473931',
+    hairLight: '#6e594d',
+    hairDark: '#261e19',
     tunic: '#785a40',
-    tunicShadow: '#523b28',
-    mantle: '#b89f7d',
-    mantleShadow: '#877052',
+    tunicLight: '#967354',
+    tunicShadow: '#4d3724',
+    mantle: '#bfa582',
+    mantleLight: '#dbbfa0',
+    mantleShadow: '#826b4e',
     beard: true,
     shepherdCrook: true,
   },
   adao: {
-    skin: '#d6976a',
-    skinShadow: '#ab6e45',
+    skin: '#d49468',
+    skinLight: '#ebb086',
+    skinShadow: '#9e633b',
     hair: '#42281b',
-    hairLight: '#68422f',
+    hairLight: '#69432f',
+    hairDark: '#24140c',
     tunic: '#4a7c44',
-    tunicShadow: '#2f542b',
-    mantle: '#5c9154',
-    mantleShadow: '#3d6936',
+    tunicLight: '#65a15e',
+    tunicShadow: '#2b4f27',
+    mantle: '#5d9154',
+    mantleLight: '#7eb874',
+    mantleShadow: '#385e32',
     leafGarment: true,
   },
   eva: {
-    skin: '#e2a87e',
-    skinShadow: '#b87d56',
+    skin: '#e0a57b',
+    skinLight: '#f7c199',
+    skinShadow: '#ad724b',
     hair: '#361f16',
     hairLight: '#5c3829',
+    hairDark: '#1c0f0a',
     tunic: '#4a7c44',
-    tunicShadow: '#2f542b',
+    tunicLight: '#65a15e',
+    tunicShadow: '#2b4f27',
     mantle: '#6ea35f',
-    mantleShadow: '#49733e',
+    mantleLight: '#8cc47c',
+    mantleShadow: '#426b37',
     leafGarment: true,
+    longHair: true,
   },
   judas: {
-    skin: '#c6895f',
-    skinShadow: '#945d38',
+    skin: '#c4865c',
+    skinLight: '#dba076',
+    skinShadow: '#8c5531',
     hair: '#1f1614',
-    hairLight: '#382a27',
-    tunic: '#4d3a4b',
-    tunicShadow: '#30212f',
+    hairLight: '#3b2b27',
+    hairDark: '#0f0a09',
+    tunic: '#4c384a',
+    tunicLight: '#694f66',
+    tunicShadow: '#2b1e2a',
     mantle: '#6e4e3a',
-    mantleShadow: '#473022',
+    mantleLight: '#8f6850',
+    mantleShadow: '#422d1f',
     beard: true,
   },
   pilatos: {
-    skin: '#e0a984',
-    skinShadow: '#b37e5c',
+    skin: '#deb08a',
+    skinLight: '#f5ccb0',
+    skinShadow: '#ab7854',
     hair: '#69666b',
-    hairLight: '#918e94',
+    hairLight: '#949096',
+    hairDark: '#424045',
     tunic: '#f1f5f9',
+    tunicLight: '#ffffff',
     tunicShadow: '#cbd5e1',
-    mantle: '#7f1d1d',
-    mantleShadow: '#450a0a',
+    mantle: '#881c24',
+    mantleLight: '#b82a35',
+    mantleShadow: '#4a0b10',
     crown: true,
   },
   barrabas: {
-    skin: '#b87950',
-    skinShadow: '#8a522e',
+    skin: '#b5764d',
+    skinLight: '#cf9167',
+    skinShadow: '#804c2a',
     hair: '#1e1918',
     hairLight: '#38302e',
+    hairDark: '#0d0a0a',
     tunic: '#57534e',
+    tunicLight: '#78716c',
     tunicShadow: '#292524',
     mantle: '#44403c',
+    mantleLight: '#57534e',
     mantleShadow: '#1c1917',
     beard: true,
   },
   soldado: {
-    skin: '#cfa07b',
-    skinShadow: '#9d7251',
+    skin: '#cca07b',
+    skinLight: '#e6bb97',
+    skinShadow: '#966b48',
     hair: '#2a2626',
-    hairLight: '#494242',
+    hairLight: '#4a4343',
+    hairDark: '#141212',
     tunic: '#64748b',
+    tunicLight: '#94a3b8',
     tunicShadow: '#334155',
     mantle: '#991b1b',
-    mantleShadow: '#7f1d1d',
+    mantleLight: '#dc2626',
+    mantleShadow: '#5c0e0e',
     romanArmor: true,
   },
   centuriao: {
-    skin: '#cfa07b',
-    skinShadow: '#9d7251',
+    skin: '#cca07b',
+    skinLight: '#e6bb97',
+    skinShadow: '#966b48',
     hair: '#3f3b3b',
-    hairLight: '#6b6464',
+    hairLight: '#696262',
+    hairDark: '#1f1c1c',
     tunic: '#94a3b8',
+    tunicLight: '#cbd5e1',
     tunicShadow: '#475569',
     mantle: '#b91c1c',
-    mantleShadow: '#7f1d1d',
+    mantleLight: '#ef4444',
+    mantleShadow: '#6e0f0f',
     romanArmor: true,
   },
   maria_madalena: {
-    skin: '#dc9f72',
-    skinShadow: '#b0744b',
+    skin: '#da9c70',
+    skinLight: '#f2ba91',
+    skinShadow: '#a66b43',
     hair: '#2a1816',
-    hairLight: '#4d2e2a',
+    hairLight: '#4f2f2b',
+    hairDark: '#140a09',
     tunic: '#d6ccc2',
-    tunicShadow: '#ada094',
-    mantle: '#882b47',
-    mantleShadow: '#59182c',
-    veil: '#9c3655',
+    tunicLight: '#ede6df',
+    tunicShadow: '#a6998c',
+    mantle: '#8f2948',
+    mantleLight: '#b83960',
+    mantleShadow: '#521326',
+    veil: '#a33355',
+    veilShadow: '#61192f',
+    longHair: true,
   },
   cego: {
-    skin: '#c98d63',
-    skinShadow: '#99633e',
+    skin: '#c78c62',
+    skinLight: '#dea47c',
+    skinShadow: '#915c38',
     hair: '#44362e',
-    hairLight: '#66544a',
+    hairLight: '#69554a',
+    hairDark: '#241c17',
     tunic: '#78716c',
-    tunicShadow: '#57534e',
+    tunicLight: '#a8a29e',
+    tunicShadow: '#44403c',
     mantle: '#a8a29e',
-    mantleShadow: '#78716c',
+    mantleLight: '#d6d3d1',
+    mantleShadow: '#6b6560',
     beard: true,
   },
   coxo: {
-    skin: '#cc8f66',
-    skinShadow: '#9a6440',
+    skin: '#ca8d64',
+    skinLight: '#e3a67d',
+    skinShadow: '#945d39',
     hair: '#3a2c24',
-    hairLight: '#5a463b',
+    hairLight: '#5e493d',
+    hairDark: '#1f1712',
     tunic: '#7c6551',
-    tunicShadow: '#544233',
+    tunicLight: '#9e826a',
+    tunicShadow: '#4d3c2e',
     mantle: '#9e846c',
-    mantleShadow: '#6e5946',
+    mantleLight: '#bfa38a',
+    mantleShadow: '#665240',
   },
   povo: {
-    skin: '#d29569',
-    skinShadow: '#a36b43',
+    skin: '#d19367',
+    skinLight: '#ebae83',
+    skinShadow: '#9c633c',
     hair: '#2f201a',
-    hairLight: '#523a31',
+    hairLight: '#543b31',
+    hairDark: '#170e0b',
     tunic: '#6d5d7a',
-    tunicShadow: '#473b52',
+    tunicLight: '#8e7b9e',
+    tunicShadow: '#42364d',
     mantle: '#a37b58',
-    mantleShadow: '#705136',
+    mantleLight: '#c49974',
+    mantleShadow: '#664930',
   },
   morte: {
     skin: '#1b1626',
-    skinShadow: '#0b0812',
+    skinLight: '#2c243d',
+    skinShadow: '#08060d',
     hair: '#0f0c18',
     hairLight: '#28213b',
+    hairDark: '#050408',
     tunic: '#14101d',
-    tunicShadow: '#08060d',
-    mantle: '#261e36',
+    tunicLight: '#221b30',
+    tunicShadow: '#06040a',
+    mantle: '#2a213d',
+    mantleLight: '#3f3259',
     mantleShadow: '#120d1c',
     hoodedDeath: true,
   },
+  // Directly inspired by the Until Then reference image (girl in olive bucket hat, blue hair, yellow overalls & burgundy trim)
   visitante_fem: {
-    skin: '#d9986a',
-    skinShadow: '#ad6f46',
-    hair: '#222b52',
-    hairLight: '#3a4980',
-    tunic: '#e3b341',
-    tunicShadow: '#b8851d',
-    mantle: '#7f2447',
-    mantleShadow: '#52122b',
+    skin: '#c78554',
+    skinLight: '#e6a675',
+    skinShadow: '#915633',
+    hair: '#223163',
+    hairLight: '#3c539c',
+    hairDark: '#131b3d',
+    tunic: '#e3aa36',
+    tunicLight: '#fad066',
+    tunicShadow: '#ab761a',
+    mantle: '#8c244f',
+    mantleLight: '#b8356b',
+    mantleShadow: '#54122d',
     modernGirl: true,
     hat: true,
+    longHair: true,
   },
+  // Directly inspired by the Until Then reference image (boy with spiky brown hair, white jacket with burgundy sleeves/collar)
   visitante_masc: {
-    skin: '#cf8e5f',
-    skinShadow: '#a1663c',
-    hair: '#4a2b1d',
-    hairLight: '#734530',
-    tunic: '#f1f5f9',
-    tunicShadow: '#cbd5e1',
-    mantle: '#7f1d38',
-    mantleShadow: '#4f0e20',
+    skin: '#bf7c4b',
+    skinLight: '#de9b68',
+    skinShadow: '#874f29',
+    hair: '#4d2b1b',
+    hairLight: '#75442d',
+    hairDark: '#2b160c',
+    tunic: '#e4ecf5',
+    tunicLight: '#ffffff',
+    tunicShadow: '#aeb9cc',
+    mantle: '#781d3a',
+    mantleLight: '#a32b51',
+    mantleShadow: '#4a0d20',
     modernBoy: true,
   },
 };
 
 const TINT_SWAPS = [
-  { tunic: '#57688a', tunicShadow: '#3a4761', mantle: '#9b7b56', mantleShadow: '#6e5438' },
-  { tunic: '#5f7359', tunicShadow: '#3e4d39', mantle: '#8a6949', mantleShadow: '#5c442c' },
-  { tunic: '#7a5959', tunicShadow: '#523838', mantle: '#6e7285', mantleShadow: '#454857' },
-  { tunic: '#6b6553', tunicShadow: '#474234', mantle: '#7d5044', mantleShadow: '#523229' },
+  { tunic: '#526487', tunicLight: '#6c81ab', tunicShadow: '#34415c', mantle: '#9c7b56', mantleLight: '#bd986e', mantleShadow: '#664d32' },
+  { tunic: '#5d7357', tunicLight: '#789471', tunicShadow: '#394a35', mantle: '#8f6949', mantleLight: '#b0845f', mantleShadow: '#593e28' },
+  { tunic: '#7d5659', tunicLight: '#9e7074', tunicShadow: '#4d3234', mantle: '#6a6f87', mantleLight: '#898fa8', mantleShadow: '#414557' },
+  { tunic: '#6b634e', tunicLight: '#8c8369', tunicShadow: '#423d2f', mantle: '#825042', mantleLight: '#a66b5a', mantleShadow: '#4f2e24' },
 ];
 
 export function drawPixelCharacter(
@@ -342,48 +446,57 @@ export function drawPixelCharacter(
     speaking = false,
     frame = 0,
     tintVariant = 0,
+    rimColor,
   } = opts;
 
   let pal = { ...PALETTES[id] };
-  if ((id === 'discipulo' || id === 'pastor' || id === 'povo' || id === 'soldado') && tintVariant > 0) {
+  if ((id === 'discipulo' || id === 'pastor' || id === 'povo') && tintVariant > 0) {
     const swap = TINT_SWAPS[tintVariant % TINT_SWAPS.length];
-    if (id !== 'soldado') {
-      pal = { ...pal, ...swap };
-    }
+    pal = { ...pal, ...swap };
   }
 
-  // Special case: Baby Jesus in swaddling cloth
+  // Special case: Baby Jesus in swaddling cloth (refined pixel art)
   if (id === 'jesus_bebe') {
     ctx.save();
     ctx.translate(Math.round(x), Math.round(y));
     ctx.scale(scale, scale);
-    // Soft halo glow
-    const glow = Math.sin(frame * 0.12) > 0 ? 'rgba(254, 240, 138, 0.45)' : 'rgba(254, 240, 138, 0.3)';
+    const glow = Math.floor(frame / 14) % 2 === 0 ? 'rgba(254, 240, 138, 0.35)' : 'rgba(254, 240, 138, 0.22)';
     ctx.fillStyle = glow;
-    ctx.fillRect(-7, -10, 14, 9);
-    // Swaddled body
+    ctx.fillRect(-13, -17, 26, 16);
+    // Swaddled body with folds
     ctx.fillStyle = pal.tunicShadow;
-    ctx.fillRect(-5, -4, 10, 4);
+    ctx.fillRect(-9, -8, 18, 7);
     ctx.fillStyle = pal.tunic;
-    ctx.fillRect(-4, -5, 9, 3);
-    // Baby head
-    ctx.fillStyle = pal.skin;
-    ctx.fillRect(-5, -7, 4, 4);
+    ctx.fillRect(-8, -9, 16, 6);
+    ctx.fillStyle = pal.tunicLight;
+    ctx.fillRect(-6, -9, 12, 2);
+    // Diagonal wrap lines
+    ctx.fillStyle = pal.tunicShadow;
+    ctx.fillRect(-2, -7, 4, 1);
+    ctx.fillRect(3, -6, 3, 1);
+    // Baby head & halo
+    ctx.fillStyle = '#fde047';
+    ctx.fillRect(-9, -15, 6, 1);
     ctx.fillStyle = pal.skinShadow;
-    ctx.fillRect(-5, -4, 4, 1);
-    ctx.fillStyle = '#1e293b';
-    ctx.fillRect(-3, -6, 1, 1);
+    ctx.fillRect(-9, -12, 7, 7);
+    ctx.fillStyle = pal.skin;
+    ctx.fillRect(-9, -13, 6, 6);
+    ctx.fillStyle = pal.skinLight;
+    ctx.fillRect(-8, -13, 3, 2);
+    ctx.fillStyle = '#3b2416';
+    ctx.fillRect(-6, -10, 2, 1); // sleeping eye
     ctx.restore();
     return;
   }
 
-  const idleBob = pose === 'idle' || pose === 'arms_up' || pose === 'bless' ? ((Math.floor(frame / 18) % 2) === 1 ? -1 : 0) : 0;
-  const walkStep = pose === 'walk' ? Math.floor(frame / 6) % 4 : pose === 'run' ? Math.floor(frame / 4) % 4 : 0;
+  // Subtle natural breathing & gait cadence
+  const breathe = pose === 'idle' || pose === 'arms_up' || pose === 'bless' ? (Math.floor(frame / 16) % 2 === 1 ? -1 : 0) : 0;
+  const walkCycle = pose === 'walk' ? Math.floor(frame / 5) % 4 : pose === 'run' ? Math.floor(frame / 3) % 4 : 0;
+  const stride = walkCycle === 1 ? -2 : walkCycle === 3 ? 2 : 0;
+  const walkBob = (pose === 'walk' || pose === 'run') && walkCycle % 2 === 1 ? -1 : 0;
   const fearShake = pose === 'fear' ? (frame % 4 < 2 ? -1 : 1) : 0;
-  const legLeftOffset = walkStep === 1 ? -1 : walkStep === 3 ? 1 : 0;
-  const legRightOffset = walkStep === 3 ? -1 : walkStep === 1 ? 1 : 0;
   const isKneeling = pose === 'kneel' || pose === 'pray';
-  const yOffset = isKneeling ? 4 : idleBob;
+  const yOff = (isKneeling ? 11 : breathe) + walkBob;
 
   ctx.save();
   ctx.translate(Math.round(x + fearShake), Math.round(y));
@@ -394,179 +507,284 @@ export function drawPixelCharacter(
     ctx.fillRect(Math.round(rx), Math.round(ry), Math.round(w), Math.round(h));
   };
 
-  // Wings for angels (behind body)
+  // Ground contact shadow
+  if (pose !== 'sit' && pose !== 'sit_pulpit') {
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
+    ctx.fillRect(-8, -1, 16, 2);
+  }
+
+  // Angel Wings (layered feathered pixel art behind back)
   if (pal.wings) {
-    const wingFlap = Math.floor(frame / 14) % 2 === 0 ? 0 : -1;
-    px(-9, -20 + wingFlap + yOffset, 5, 8, '#e2e8f0');
-    px(-11, -22 + wingFlap + yOffset, 4, 6, '#ffffff');
-    px(-8, -14 + wingFlap + yOffset, 3, 4, '#cbd5e1');
+    const flap = Math.floor(frame / 12) % 2 === 0 ? 0 : -2;
+    px(-18, -38 + flap + yOff, 10, 16, '#cbd5e1');
+    px(-22, -42 + flap + yOff, 9, 12, '#e2e8f0');
+    px(-25, -45 + flap + yOff, 7, 8, '#ffffff');
+    px(-14, -24 + flap + yOff, 6, 8, '#94a3b8');
+    // Feather tips
+    px(-26, -40 + flap + yOff, 3, 2, '#ffffff');
+    px(-23, -33 + flap + yOff, 3, 2, '#e2e8f0');
   }
 
-  // Halo
+  // Glowing Halo
   if (pal.halo) {
-    const haloPulse = Math.floor(frame / 16) % 2 === 0 ? '#fde047' : '#fef08a';
-    px(-3, -27 + yOffset, 6, 1, haloPulse);
-    px(-4, -26 + yOffset, 1, 1, '#facc15');
-    px(3, -26 + yOffset, 1, 1, '#facc15');
+    const haloPulse = Math.floor(frame / 12) % 2 === 0 ? '#fde047' : '#fef9c3';
+    px(-6, -55 + yOff, 12, 2, haloPulse);
+    px(-8, -53 + yOff, 2, 2, '#eab308');
+    px(6, -53 + yOff, 2, 2, '#eab308');
+    px(-6, -52 + yOff, 12, 1, 'rgba(250, 204, 21, 0.55)');
   }
 
-  // Feet & legs
-  if (!isKneeling) {
+  // Back arm (when walking/running/praying/arms_up)
+  if (pose === 'arms_up') {
+    px(4, -40 + yOff, 4, 11, pal.tunicShadow);
+    px(5, -43 + yOff, 3, 4, pal.skin);
+  }
+
+  // Legs / Lower Robe / Feet
+  if (!isKneeling && pose !== 'sit') {
     // Back leg
-    px(-3 + legLeftOffset, -5, 3, 5, pal.tunicShadow);
-    px(-3 + legLeftOffset, -1, 3, 1, '#452b1f');
+    px(-5 + stride, -14, 5, 13, pal.tunicShadow);
+    px(-5 + stride, -2, 6, 2, '#3d2518');
     // Front leg
-    px(1 + legRightOffset, -5, 3, 5, '#593b2b');
-    px(1 + legRightOffset, -1, 4, 1, '#2b1b12');
-  } else {
-    // Kneeling robe fold
-    px(-5, -3, 10, 3, pal.tunicShadow);
+    px(1 - stride, -14, 5, 13, pal.modernBoy || pal.modernGirl ? '#27314a' : pal.tunic);
+    px(1 - stride, -14, 2, 12, pal.modernBoy || pal.modernGirl ? '#182033' : pal.tunicShadow);
+    px(1 - stride, -2, 7, 2, '#24140b');
+  } else if (isKneeling) {
+    // Draped kneeling robe fold on ground
+    px(-10, -6, 20, 6, pal.tunicShadow);
+    px(-8, -8, 16, 4, pal.tunic);
+    px(-4, -8, 10, 2, pal.tunicLight);
   }
 
-  // Torso / Robe
-  const torsoTop = -15 + yOffset;
+  // Torso & Clothing (rich 3/4 profile with cel shading + shoulder curve + folds!)
+  const torsoTop = -33 + yOff;
+  const torsoH = isKneeling ? 20 : 21;
+
   if (pal.hoodedDeath) {
-    // Flowing dark cloak
-    px(-5, torsoTop, 10, 15 - yOffset, pal.tunic);
-    px(-6, torsoTop + 5, 2, 10 - yOffset, pal.mantleShadow);
-    px(2, torsoTop + 2, 3, 13 - yOffset, pal.mantle);
+    // Flowing hooded silhouette
+    px(-9, torsoTop, 18, torsoH + 10, pal.tunic);
+    px(-11, torsoTop + 6, 4, torsoH + 4, pal.mantleShadow);
+    px(3, torsoTop + 2, 6, torsoH + 8, pal.mantle);
+    px(-3, torsoTop + 5, 2, torsoH, '#07050a');
+  } else if (pal.modernBoy) {
+    // Reference Boy: White jacket with burgundy back panel, collar, diagonal cel shade & crisp rim highlight!
+    px(-7, torsoTop, 15, torsoH, pal.tunic);
+    // Shaded back / burgundy left-side stripe exactly like reference boy!
+    px(-8, torsoTop + 1, 5, torsoH - 1, pal.mantle);
+    px(-8, torsoTop + 4, 3, torsoH - 4, pal.mantleShadow);
+    // White collar & bright rim light on front chest/shoulder
+    px(-3, torsoTop - 1, 9, 3, pal.tunicLight);
+    px(4, torsoTop + 2, 4, torsoH - 4, pal.tunicLight);
+    px(-1, torsoTop + 5, 3, 12, pal.tunicShadow); // jacket fold shadow
+    // Burgundy cuff
+    px(2, torsoTop + 13, 5, 3, pal.mantleShadow);
+  } else if (pal.modernGirl) {
+    // Reference Girl: Yellow overalls + burgundy undershirt & shoulder strap + rim light
+    px(-7, torsoTop + 2, 15, torsoH - 2, pal.tunic);
+    px(-7, torsoTop + 3, 4, torsoH - 3, pal.tunicShadow);
+    // Burgundy shirt & straps
+    px(-7, torsoTop, 5, 11, pal.mantle);
+    px(2, torsoTop, 4, 6, pal.mantle);
+    px(5, torsoTop + 2, 3, 6, pal.mantleLight);
+    // Overall strap & pocket fold
+    px(-2, torsoTop + 4, 7, 13, pal.tunicLight);
+    px(-2, torsoTop + 10, 5, 2, pal.tunicShadow);
   } else {
-    px(-4, torsoTop, 8, isKneeling ? 10 : 11, pal.tunic);
-    px(-4, torsoTop + 1, 3, isKneeling ? 9 : 10, pal.tunicShadow);
-    // Mantle / Sash / Armor
+    // Biblical / Roman Tunic + Draped Mantle with diagonal folds!
+    px(-7, torsoTop, 15, torsoH, pal.tunic);
+    px(-7, torsoTop + 2, 4, torsoH - 2, pal.tunicShadow);
+    px(5, torsoTop + 2, 3, torsoH - 3, pal.tunicLight);
+
     if (pal.romanArmor) {
-      px(-4, torsoTop, 8, 5, '#94a3b8');
-      px(-4, torsoTop + 2, 8, 1, '#e2e8f0');
-      px(-5, torsoTop + 1, 2, 7, pal.mantle);
-    } else if (pal.modernGirl) {
-      // Yellow overalls + burgundy trim like reference girl
-      px(-4, torsoTop + 2, 8, 8, '#eab308');
-      px(-4, torsoTop, 2, 9, '#7f2447');
-      px(2, torsoTop + 4, 2, 5, '#7f2447');
-    } else if (pal.modernBoy) {
-      // White jacket with burgundy trim like reference boy
-      px(-4, torsoTop, 8, 9, '#f1f5f9');
-      px(-4, torsoTop, 3, 9, '#7f1d38');
-      px(2, torsoTop + 1, 2, 3, '#cbd5e1');
+      // Bronze/steel breastplate + crimson cape
+      px(-8, torsoTop + 1, 4, torsoH - 1, pal.mantleShadow);
+      px(-6, torsoTop, 14, 11, '#94a3b8');
+      px(-6, torsoTop + 4, 14, 2, '#475569');
+      px(3, torsoTop + 1, 5, 8, '#cbd5e1');
+      px(-5, torsoTop + 11, 12, 3, '#78350f'); // belt
     } else {
-      // Draped robe/mantle
-      px(-5, torsoTop, 4, isKneeling ? 9 : 10, pal.mantle);
-      px(-5, torsoTop + 3, 2, isKneeling ? 6 : 7, pal.mantleShadow);
-      px(-1, torsoTop + 1, 5, 3, pal.mantle);
+      // Draped diagonal mantle/shawl across shoulder
+      px(-8, torsoTop, 9, torsoH - 2, pal.mantle);
+      px(-8, torsoTop + 5, 5, torsoH - 7, pal.mantleShadow);
+      px(-3, torsoTop + 1, 9, 6, pal.mantle);
+      px(2, torsoTop + 1, 6, 4, pal.mantleLight);
+      // Fold lines
+      px(-2, torsoTop + 8, 6, 2, pal.tunicShadow);
+      px(0, torsoTop + 14, 5, 2, pal.tunicShadow);
     }
   }
 
-  // Head
-  const headY = -23 + yOffset;
+  // Rim highlight along front shoulder edge if scene supplies warm atmospheric rim light
+  if (rimColor) {
+    px(7, torsoTop + 2, 1, 10, rimColor);
+  }
+
+  // Neck
+  const headY = -50 + yOff;
+  if (!pal.hoodedDeath) {
+    px(-2, headY + 13, 6, 5, pal.skinShadow);
+    px(1, headY + 13, 3, 4, pal.skin);
+  }
+
+  // Back hair behind head (for long-haired characters like Maria, Eva, Visitante Fem, Jesus)
+  if (pal.longHair && !pal.veil) {
+    px(-10, headY + 2, 7, 17, pal.hairDark);
+    px(-9, headY + 4, 5, 13, pal.hair);
+    px(-7, headY + 6, 2, 9, pal.hairLight);
+  }
+
+  // Head & Expressive 3/4 Profile Face
   if (pal.hoodedDeath) {
-    px(-4, headY - 1, 8, 9, pal.mantle);
-    px(-3, headY + 1, 6, 6, '#050408');
-    // Subtle glowing faint eyes
-    px(0, headY + 3, 1, 1, '#94a3b8');
-    px(2, headY + 3, 1, 1, '#94a3b8');
+    px(-7, headY, 14, 15, pal.mantle);
+    px(-5, headY + 2, 10, 11, '#040308');
+    // Subtle glowing eyes under hood
+    px(1, headY + 6, 2, 2, '#94a3b8');
+    px(5, headY + 6, 1, 2, '#94a3b8');
   } else {
-    // Neck & Face
-    px(-1, headY + 6, 3, 2, pal.skinShadow);
-    px(-3, headY, 7, 7, pal.skin);
-    px(-3, headY + 5, 6, 2, pal.skinShadow);
+    // Cranium base
+    px(-6, headY + 1, 13, 13, pal.skin);
+    // Warm jawline & cheek shading
+    px(-6, headY + 10, 11, 4, pal.skinShadow);
+    px(-6, headY + 2, 4, 10, pal.skinShadow);
+    // Bright highlight on brow & cheek facing light
+    px(2, headY + 2, 5, 4, pal.skinLight);
+    px(2, headY + 8, 4, 3, pal.skinLight);
+    // Sculpted 3/4 nose profile protrusion!
+    px(7, headY + 6, 2, 3, pal.skin);
+    px(7, headY + 8, 2, 1, pal.skinShadow);
+    // Ear
+    px(-4, headY + 6, 2, 4, pal.skinShadow);
+    px(-3, headY + 7, 1, 2, pal.skin);
 
-    // Hair / Veil / Hat
-    if (pal.veil) {
-      px(-4, headY - 1, 7, 3, pal.veil);
-      px(-5, headY + 1, 3, 9, pal.mantleShadow);
-      px(-4, headY + 1, 2, 7, pal.veil);
-    } else if (pal.hat) {
-      // Cute olive/sage bucket hat matching the reference image girl!
-      px(-4, headY - 2, 8, 3, '#849956');
-      px(-5, headY, 10, 1, '#687a42');
-      px(-4, headY + 1, 3, 7, pal.hair);
-      px(-5, headY + 3, 2, 5, pal.hairLight);
-    } else if (pal.romanArmor) {
-      px(-3, headY - 1, 7, 2, '#94a3b8');
-      px(-2, headY - 3, 4, 2, '#dc2626'); // Centurion/Soldier crest
-      px(-4, headY, 2, 4, '#64748b');
-    } else {
-      px(-4, headY - 1, 7, 3, pal.hair);
-      px(-4, headY + 1, 2, 5, pal.hair);
-      px(-2, headY - 2, 4, 2, pal.hairLight);
-      if (pal.modernBoy) {
-        // Spiky anime/pixel hair matching the reference boy
-        px(-4, headY - 3, 2, 2, pal.hair);
-        px(-1, headY - 4, 2, 2, pal.hairLight);
-        px(2, headY - 3, 2, 2, pal.hair);
-      }
-      if (id === 'eva' || id === 'maria_madalena') {
-        px(-5, headY + 1, 2, 10, pal.hair);
-        px(-4, headY + 4, 2, 7, pal.hairLight);
-      }
-      if (pal.crown) {
-        px(-3, headY - 2, 7, 1, '#facc15');
-        px(-3, headY - 3, 1, 1, '#fde047');
-        px(0, headY - 3, 1, 1, '#fde047');
-        px(3, headY - 3, 1, 1, '#fde047');
-      }
-    }
+    // Subtle rosy cheek warmth (Until Then style!)
+    px(2, headY + 9, 2, 1, '#d97757');
 
-    // Beard
-    if (pal.beard) {
-      px(0, headY + 5, 4, 2, pal.hair);
-      px(1, headY + 6, 3, 2, pal.hair);
-    }
+    // Expressive Eye (almond-shaped pixel eye with iris, pupil, specular & brow!)
+    const isBlinking = frame % 115 > 110;
+    const eyeY = headY + 6;
+    // Eyebrow
+    const browShift = expression === 'surprised' || expression === 'afraid' ? -1 : expression === 'sad' ? 1 : 0;
+    px(2, eyeY - 2 + browShift, 4, 1, pal.hairDark);
 
-    // Eyes (blink every ~110 frames)
-    const isBlinking = frame % 110 > 106;
     if (isBlinking) {
-      px(2, headY + 3, 1, 1, pal.skinShadow);
+      px(3, eyeY + 1, 3, 1, '#1e1b24');
     } else {
-      px(2, headY + 2, 1, 2, '#1e293b');
-      px(2, headY + 2, 1, 1, '#ffffff');
+      // White sclera + dark pupil + crisp specular highlight pixel
+      px(2, eyeY, 4, 3, '#ffffff');
+      px(4, eyeY, 2, 3, '#1a1625');
+      px(4, eyeY, 1, 1, '#ffffff'); // eye shine
+      px(2, eyeY, 4, 1, '#2d2226'); // upper eyelash line
     }
 
-    // Expression details
-    if (expression === 'surprised' || expression === 'afraid') {
-      px(2, headY + 2, 1, 2, '#0f172a');
-      px(3, headY + 5, 1, 1, '#7c2d12');
-    } else if (expression === 'sad') {
-      px(1, headY + 2, 2, 1, pal.hair);
-      px(2, headY + 5, 1, 1, '#60a5fa'); // tiny tear glint
+    // Mouth / Expression
+    const mouthY = headY + 11;
+    if (speaking && frame % 10 < 5) {
+      px(4, mouthY, 3, 2, '#5c1f16');
+      px(5, mouthY, 1, 1, '#fca5a5');
     } else if (expression === 'happy') {
-      px(3, headY + 4, 1, 1, '#7c2d12');
+      px(3, mouthY, 4, 1, '#7c3322');
+      px(6, mouthY - 1, 1, 1, '#7c3322');
+    } else if (expression === 'surprised' || expression === 'afraid') {
+      px(4, mouthY, 2, 2, '#5c1f16');
+    } else if (expression === 'sad') {
+      px(4, mouthY + 1, 3, 1, '#7c3322');
+      px(4, headY + 9, 1, 2, '#60a5fa'); // glistening tear
+    } else {
+      px(4, mouthY, 3, 1, '#7c3322');
     }
 
-    // Mouth speaking animation
-    if (speaking && frame % 12 < 6) {
-      px(3, headY + 5, 1, 1, '#451a03');
+    // Beard & Mustache
+    if (pal.beard) {
+      px(-1, headY + 10, 8, 4, pal.hair);
+      px(1, headY + 12, 6, 3, pal.hairDark);
+      px(2, headY + 9, 5, 2, pal.hair); // mustache
+      px(4, headY + 11, 2, 1, pal.skin); // lip gap
+    }
+
+    // Hair / Veil / Hat / Helmet (rich layered pixel silhouettes!)
+    if (pal.veil) {
+      // Draped biblical head-veil framing face and falling over shoulders
+      px(-8, headY - 2, 14, 5, pal.veil);
+      px(-9, headY + 1, 5, 16, pal.veilShadow || pal.mantleShadow);
+      px(-7, headY + 1, 4, 13, pal.veil);
+      px(-4, headY - 2, 8, 2, pal.mantleLight);
+    } else if (pal.hat) {
+      // Olive/sage bucket hat with curved brim matching the reference girl!
+      px(-7, headY - 5, 13, 5, '#829656');
+      px(-5, headY - 5, 9, 2, '#a3b874'); // crown highlight
+      px(-9, headY - 1, 17, 2, '#5d6e3a'); // wide bucket brim
+      px(-2, headY - 1, 10, 1, '#9ab06b');
+      // Indigo bangs + side hair strands
+      px(-7, headY + 1, 6, 13, pal.hair);
+      px(-6, headY + 3, 3, 10, pal.hairLight);
+      px(2, headY + 1, 4, 3, pal.hairDark);
+    } else if (pal.romanArmor) {
+      // Roman helmet with red crest & cheek guard
+      px(-7, headY - 3, 14, 5, '#94a3b8');
+      px(-5, headY - 3, 9, 2, '#e2e8f0');
+      px(-5, headY - 7, 10, 4, '#dc2626'); // red crest
+      px(-3, headY - 8, 6, 2, '#f87171');
+      px(-6, headY + 2, 4, 8, '#64748b');
+    } else if (pal.modernBoy) {
+      // Reference Boy spiky brown anime hair!
+      px(-8, headY - 2, 13, 5, pal.hair);
+      px(-8, headY + 2, 5, 9, pal.hairDark);
+      px(-7, headY - 6, 4, 4, pal.hair);
+      px(-3, headY - 8, 4, 6, pal.hairLight);
+      px(1, headY - 6, 4, 4, pal.hair);
+      px(4, headY - 3, 4, 3, pal.hairLight);
+      px(-2, headY + 1, 6, 3, pal.hair); // bangs
+    } else {
+      // Standard sculpted biblical hair
+      px(-8, headY - 2, 13, 5, pal.hair);
+      px(-8, headY + 2, 5, 9, pal.hairDark);
+      px(-4, headY - 3, 8, 2, pal.hairLight);
+      px(1, headY + 1, 5, 3, pal.hair);
+      if (pal.crown) {
+        // Golden laurel/crown for Pilatos
+        px(-6, headY - 4, 13, 2, '#facc15');
+        px(-5, headY - 6, 2, 2, '#fef08a');
+        px(0, headY - 6, 2, 2, '#fef08a');
+        px(4, headY - 6, 2, 2, '#fef08a');
+      }
+    }
+
+    if (rimColor) {
+      px(6, headY + 1, 1, 5, rimColor);
     }
   }
 
-  // Arms & Props
+  // Front Arm & Props
   if (pose === 'arms_up' || pose === 'bless') {
-    const raise = pose === 'arms_up' ? -5 : -2;
-    px(3, torsoTop + raise, 4, 2, pal.skin);
-    px(2, torsoTop + raise + 1, 3, 2, pal.tunic);
+    const raiseY = pose === 'arms_up' ? -9 : -3;
+    px(5, torsoTop + raiseY, 7, 4, pal.tunicLight);
+    px(10, torsoTop + raiseY - 1, 4, 4, pal.skin);
   } else if (pose === 'pray' || pose === 'kneel') {
-    px(3, torsoTop + 3, 4, 2, pal.skin);
+    px(5, torsoTop + 7, 7, 4, pal.tunicShadow);
+    px(10, torsoTop + 5, 4, 4, pal.skin);
   } else if (pose === 'fear') {
-    px(3, torsoTop - 1, 3, 3, pal.skin);
+    px(4, torsoTop + 1, 6, 5, pal.skin);
   } else {
-    const armSwing = pose === 'walk' || pose === 'run' ? legLeftOffset : 0;
-    px(1 + armSwing, torsoTop + 2, 2, 5, pal.tunicShadow);
-    px(1 + armSwing, torsoTop + 7, 2, 2, pal.skin);
+    const armSwing = pose === 'walk' || pose === 'run' ? -stride : 0;
+    px(-1 + armSwing, torsoTop + 4, 5, 10, pal.tunicShadow);
+    px(0 + armSwing, torsoTop + 13, 4, 4, pal.skin);
   }
 
-  // Staff or Shepherd Crook
+  // Staff / Shepherd Crook
   if (pal.staff || pal.shepherdCrook) {
-    px(5, -24 + yOffset, 1, 24, '#5c3c24');
+    px(9, -48 + yOff, 2, 48 - yOff, '#5c3c24');
+    px(9, -48 + yOff, 1, 48 - yOff, '#855836');
     if (pal.shepherdCrook) {
-      px(4, -25 + yOffset, 3, 1, '#5c3c24');
-      px(3, -24 + yOffset, 1, 2, '#5c3c24');
+      px(7, -51 + yOff, 5, 2, '#6e472b');
+      px(6, -49 + yOff, 2, 4, '#5c3c24');
     }
   }
 
   // Roman Spear
   if (pal.romanArmor) {
-    px(5, -26 + yOffset, 1, 26, '#78350f');
-    px(4, -28 + yOffset, 3, 2, '#cbd5e1');
+    px(10, -54 + yOff, 2, 54 - yOff, '#78350f');
+    px(9, -59 + yOff, 4, 5, '#cbd5e1');
+    px(10, -61 + yOff, 2, 2, '#ffffff');
   }
 
   ctx.restore();
