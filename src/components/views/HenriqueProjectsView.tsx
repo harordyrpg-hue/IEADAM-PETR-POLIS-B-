@@ -38,11 +38,8 @@ import {
   isRunningOnDevPreviewOrigin,
 } from '../../utils/publicUrl.js';
 import { NARRATION_TRACK_CATALOG } from '../public/christmas/storyData.js';
-import {
-  DAVID_PIXEL_H,
-  DAVID_PIXEL_W,
-  renderDavidDreamPixelScene,
-} from '../public/david/davidDreamScene.js';
+import desktopArtUrl from '../../assets/images/david_dream_desktop_1796495670936.jpg';
+import { renderDavidDreamVfxOverlay } from '../public/david/davidDreamScene.js';
 
 const STATUS_META: Record<ChristmasAnimationStatus, { label: string; textClass: string }> = {
   aberto: { label: 'Aberto ao público', textClass: 'text-emerald-400' },
@@ -64,64 +61,81 @@ function formatDateTimeBR(iso?: string | null): string {
 }
 
 const DavidDreamPreviewCanvas: React.FC = () => {
+  const boxRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const frameRef = useRef<number>(0);
 
   useEffect(() => {
+    const box = boxRef.current;
+    const canvas = canvasRef.current;
+    if (!box || !canvas) return;
+
+    const syncSize = () => {
+      const rect = box.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const nextW = Math.max(1, Math.round(rect.width * dpr));
+      const nextH = Math.max(1, Math.round(rect.height * dpr));
+      if (canvas.width !== nextW || canvas.height !== nextH) {
+        canvas.width = nextW;
+        canvas.height = nextH;
+      }
+    };
+
+    syncSize();
+    const ro = new ResizeObserver(syncSize);
+    ro.observe(box);
+
     let rafId = 0;
-    let lastTick = 0;
+    const startTime = performance.now();
 
     const loop = (now: number) => {
-      if (now - lastTick >= 33) {
-        lastTick = now;
-        frameRef.current += 1;
-        const canvas = canvasRef.current;
-        if (canvas) {
-          const ctx = canvas.getContext('2d');
-          if (ctx) {
-            renderDavidDreamPixelScene(ctx, frameRef.current);
-          }
-        }
+      const ctx = canvas.getContext('2d');
+      if (ctx) {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const cssW = canvas.width / dpr;
+        const cssH = canvas.height / dpr;
+        ctx.save();
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        renderDavidDreamVfxOverlay(ctx, cssW, cssH, (now - startTime) / 1000, false);
+        ctx.restore();
       }
       rafId = window.requestAnimationFrame(loop);
     };
 
     rafId = window.requestAnimationFrame(loop);
-    return () => window.cancelAnimationFrame(rafId);
+    return () => {
+      ro.disconnect();
+      window.cancelAnimationFrame(rafId);
+    };
   }, []);
 
   return (
-    <div className="space-y-3">
+    <div
+      ref={boxRef}
+      className="relative overflow-hidden bg-[#040710] rounded-2xl border border-amber-300/25 aspect-[16/9] w-full shadow-2xl"
+    >
+      <img
+        src={desktopArtUrl}
+        alt="Pré-visualização Sonho do David — Pedro e Eduardo"
+        referrerPolicy="no-referrer"
+        className="w-full h-full object-cover object-center animate-david-breathe"
+      />
+      <canvas
+        ref={canvasRef}
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 w-full h-full"
+      />
       <div
-        className="relative overflow-hidden bg-[#030408] rounded-xl"
-        style={{
-          border: '3px solid #030408',
-          boxShadow: 'inset 0 0 0 2px #4c5694, 0 0 0 2px #030408',
-        }}
-      >
-        <div className="relative aspect-[16/9] w-full overflow-hidden">
-          <canvas
-            ref={canvasRef}
-            width={DAVID_PIXEL_W}
-            height={DAVID_PIXEL_H}
-            className="w-full h-full object-cover select-none"
-            style={{ imageRendering: 'pixelated' }}
-          />
-        </div>
-      </div>
-
-      <div
-        className="bg-[#05060c] px-4 py-3 text-center space-y-1"
-        style={{
-          border: '3px solid #04050a',
-          boxShadow: 'inset 0 0 0 2px #8e97eb, 0 0 0 2px #04050a',
-        }}
-      >
-        <div className="font-pixel text-xs sm:text-sm text-[#facc15] tracking-wider">
-          PEDRO E EDUARDO
-        </div>
-        <div className="font-pixel text-[11px] sm:text-xs text-[#a7f3d0]">
-          Sonho do David
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-[#03050c]/95 via-[#040712]/60 to-transparent"
+      />
+      <div className="pointer-events-none absolute inset-x-0 bottom-3 px-4 flex justify-center">
+        <div className="rounded-xl bg-[#060914]/80 backdrop-blur-md border border-amber-300/30 px-5 py-2.5 text-center">
+          <div className="font-gamer-display text-sm sm:text-base font-bold tracking-wider text-amber-200">
+            Pedro e Eduardo
+          </div>
+          <div className="text-[11px] sm:text-xs font-medium text-emerald-300">
+            Sonho do David
+          </div>
         </div>
       </div>
     </div>
@@ -254,10 +268,10 @@ export const HenriqueProjectsView: React.FC = () => {
       setQrModalMeta(
         target === 'david'
           ? {
-              title: 'QR Code · Sonho do David',
-              description:
-                'Escaneie para visualizar a animação em Pixel Art "Pedro e Eduardo — Sonho do David" sem login.',
-              filename: 'qrcode_sonho_do_david.png',
+      title: 'QR Code · Sonho do David',
+      description:
+        'Escaneie para abrir a arte animada "Pedro e Eduardo — Sonho do David" em tela cheia sem login.',
+      filename: 'qrcode_sonho_do_david.png',
             }
           : {
               title: 'QR Code · Animação de Natal',
@@ -407,7 +421,7 @@ export const HenriqueProjectsView: React.FC = () => {
                     Sonho do David — Pedro e Eduardo
                   </h1>
                   <p className="text-xs text-neutral-400 mt-0.5">
-                    Animação 2D em Pixel Art de tela única com link público direto sem necessidade de login.
+                    Arte animada em estilo gamer de tela cheia para celular, com link público direto sem necessidade de login.
                   </p>
                 </div>
               </div>
@@ -423,7 +437,7 @@ export const HenriqueProjectsView: React.FC = () => {
                 </div>
                 {runningOnDevPreview && (
                   <p className="text-[11px] text-emerald-400/80 mt-1">
-                    Link configurado para abertura direta em celulares, tablets e WhatsApp.
+                    Link configurado para abertura em tela cheia no celular e WhatsApp.
                   </p>
                 )}
               </div>
@@ -469,15 +483,15 @@ export const HenriqueProjectsView: React.FC = () => {
             </div>
           </div>
 
-          {/* Live 16:9 Pixel Art Preview Card */}
+          {/* Live Gamer Art Preview Card */}
           <div className="bg-neutral-900 border border-neutral-800 rounded-2xl p-4 sm:p-5 space-y-4">
             <div className="flex items-center justify-between gap-3 flex-wrap">
               <div>
                 <h2 className="text-sm font-bold text-neutral-100">
-                  Pré-visualização em Tempo Real (Pixel Art 2D)
+                  Pré-visualização em Tempo Real (Estilo Gamer)
                 </h2>
                 <p className="text-xs text-neutral-400">
-                  Eduardo à esquerda, Pedro à direita, jardim com leão manso, árvore com cordeiro, pássaros e Trono de Deus nos céus.
+                  Eduardo à esquerda, Pedro à direita, jardim com leão manso, árvore com cordeiro, pássaros e Trono de Deus nos céus (adapta automaticamente para tela cheia vertical no celular).
                 </p>
               </div>
             </div>

@@ -227,6 +227,24 @@ input[type='range'].studio-range::-moz-range-thumb {
   animation: studio-strip-pulse 3s ease-in-out infinite;
 }
 
+.font-gamer-display {
+  font-family: 'Cinzel', 'Fraunces', Georgia, serif;
+}
+
+@keyframes david-scene-breathe {
+  0%, 100% {
+    transform: scale(1.01) translate3d(0px, 0px, 0);
+  }
+  50% {
+    transform: scale(1.045) translate3d(0px, -4px, 0);
+  }
+}
+
+.animate-david-breathe {
+  animation: david-scene-breathe 18s ease-in-out infinite;
+  will-change: transform;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-confra-float,
   .animate-confra-bob,
@@ -236,7 +254,8 @@ input[type='range'].studio-range::-moz-range-thumb {
   .animate-pixel-photo,
   .animate-studio-float,
   .animate-studio-bob,
-  .animate-studio-strip {
+  .animate-studio-strip,
+  .animate-david-breathe {
     animation: none;
   }
 }
