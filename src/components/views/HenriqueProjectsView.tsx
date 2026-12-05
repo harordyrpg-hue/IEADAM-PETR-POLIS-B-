@@ -38,11 +38,8 @@ import {
   isRunningOnDevPreviewOrigin,
 } from '../../utils/publicUrl.js';
 import { NARRATION_TRACK_CATALOG } from '../public/christmas/storyData.js';
-import {
-  DAVID_PIXEL_H,
-  DAVID_PIXEL_W,
-  renderDavidDreamRpgScene,
-} from '../public/david/davidDreamScene.js';
+import desktopArtUrl from '../../assets/images/david_dream_epic_desktop_1796497061195.jpg';
+import { renderDavidDreamCinematicVfx } from '../public/david/davidDreamScene.js';
 
 const STATUS_META: Record<ChristmasAnimationStatus, { label: string; textClass: string }> = {
   aberto: { label: 'Aberto ao público', textClass: 'text-emerald-400' },
@@ -64,67 +61,95 @@ function formatDateTimeBR(iso?: string | null): string {
 }
 
 const DavidDreamPreviewCanvas: React.FC = () => {
+  const boxRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const frameRef = useRef<number>(0);
 
   useEffect(() => {
+    const box = boxRef.current;
+    const canvas = canvasRef.current;
+    if (!box || !canvas) return;
+
+    const syncSize = () => {
+      const rect = box.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const nextW = Math.max(1, Math.round(rect.width * dpr));
+      const nextH = Math.max(1, Math.round(rect.height * dpr));
+      if (canvas.width !== nextW || canvas.height !== nextH) {
+        canvas.width = nextW;
+        canvas.height = nextH;
+      }
+    };
+
+    syncSize();
+    const ro = new ResizeObserver(syncSize);
+    ro.observe(box);
+
     let rafId = 0;
-    let lastTick = 0;
+    const startTime = performance.now();
 
     const loop = (now: number) => {
-      if (now - lastTick >= 33) {
-        lastTick = now;
-        frameRef.current += 1;
-        const canvas = canvasRef.current;
-        if (canvas) {
-          const ctx = canvas.getContext('2d');
-          if (ctx) {
-            renderDavidDreamRpgScene(ctx, DAVID_PIXEL_W, DAVID_PIXEL_H, frameRef.current);
-          }
-        }
+      const ctx = canvas.getContext('2d');
+      if (ctx) {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const cssW = canvas.width / dpr;
+        const cssH = canvas.height / dpr;
+        ctx.save();
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        renderDavidDreamCinematicVfx(ctx, cssW, cssH, (now - startTime) / 1000, false);
+        ctx.restore();
       }
       rafId = window.requestAnimationFrame(loop);
     };
 
     rafId = window.requestAnimationFrame(loop);
-    return () => window.cancelAnimationFrame(rafId);
+    return () => {
+      ro.disconnect();
+      window.cancelAnimationFrame(rafId);
+    };
   }, []);
 
   return (
-    <div className="space-y-2.5">
+    <div
+      ref={boxRef}
+      className="relative overflow-hidden bg-[#040710] rounded-2xl border border-amber-300/25 aspect-[16/9] w-full shadow-2xl"
+    >
+      <img
+        src={desktopArtUrl}
+        alt="Pré-visualização Eduardo e Pedro — Retrato do sonho de David"
+        referrerPolicy="no-referrer"
+        className="w-full h-full object-cover object-center animate-david-breathe"
+      />
+      <canvas
+        ref={canvasRef}
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 w-full h-full"
+      />
       <div
-        className="relative overflow-hidden bg-[#030408] rounded-xl"
-        style={{
-          border: '3px solid #030408',
-          boxShadow: 'inset 0 0 0 2px #4c5694, 0 0 0 2px #030408',
-        }}
-      >
-        <div className="relative aspect-[16/9] w-full overflow-hidden">
-          <canvas
-            ref={canvasRef}
-            width={DAVID_PIXEL_W}
-            height={DAVID_PIXEL_H}
-            className="w-full h-full object-cover select-none"
-            style={{ imageRendering: 'pixelated' }}
-          />
-        </div>
-      </div>
-
-      <div
-        className="relative bg-[#05060c] px-4 py-3"
-        style={{
-          border: '3px solid #04050a',
-          boxShadow: 'inset 0 0 0 2px #8e97eb, 0 0 0 2px #04050a',
-        }}
-      >
-        <div className="mb-1 pb-1 border-b border-[#8e97eb]/25">
-          <span className="font-pixel text-[11px] tracking-wider uppercase text-[#facc15]">
-            Eduardo e Pedro
-          </span>
-        </div>
-        <div className="flex items-center justify-between gap-2">
-          <span className="font-pixel text-xs text-[#f8f9ff]">Retrato do sonho de David</span>
-          <span className="font-pixel text-[10px] text-white animate-bounce">▼</span>
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-[#03050c]/95 via-[#040712]/65 to-transparent"
+      />
+      <div className="pointer-events-none absolute inset-x-0 bottom-3 px-4 flex justify-center">
+        <div
+          className="p-[1.5px] bg-gradient-to-r from-amber-500/40 via-amber-300/90 to-amber-500/40"
+          style={{
+            clipPath:
+              'polygon(14px 0%, calc(100% - 14px) 0%, 100% 50%, calc(100% - 14px) 100%, 14px 100%, 0% 50%)',
+          }}
+        >
+          <div
+            className="bg-[#060914]/92 backdrop-blur-md px-6 py-2 text-center"
+            style={{
+              clipPath:
+                'polygon(13px 0%, calc(100% - 13px) 0%, 100% 50%, calc(100% - 13px) 100%, 13px 100%, 0% 50%)',
+            }}
+          >
+            <div className="font-gamer-display text-xs sm:text-sm font-bold tracking-[0.12em] uppercase text-amber-100">
+              Eduardo e Pedro
+            </div>
+            <div className="text-[10px] sm:text-xs font-semibold tracking-[0.08em] text-emerald-300">
+              Retrato do sonho de David
+            </div>
+          </div>
         </div>
       </div>
     </div>
@@ -259,7 +284,7 @@ export const HenriqueProjectsView: React.FC = () => {
           ? {
       title: 'QR Code · Sonho do David',
       description:
-        'Escaneie para abrir a cena animada em Pixel Art de RPG "Eduardo e Pedro — Retrato do sonho de David" sem login.',
+        'Escaneie para abrir a cena animada "Eduardo e Pedro — Retrato do sonho de David" em tela cheia sem login.',
       filename: 'qrcode_sonho_do_david.png',
             }
           : {
@@ -403,14 +428,14 @@ export const HenriqueProjectsView: React.FC = () => {
                     </span>
                     <span className="text-neutral-600">·</span>
                     <span className="text-xs font-semibold text-emerald-300">
-                      Pixel Art RPG · Link público
+                      Arte Gamer Animada · Link público
                     </span>
                   </div>
                   <h1 className="text-base sm:text-lg font-bold text-neutral-100 mt-0.5">
                     Eduardo e Pedro — Retrato do sonho de David
                   </h1>
                   <p className="text-xs text-neutral-400 mt-0.5">
-                    Cena animada em Pixel Art de RPG com visual de história em tela cheia no celular e link público sem login.
+                    Cena animada em arte gamer semi-realista em tela cheia para celular e link público sem login.
                   </p>
                 </div>
               </div>
@@ -426,7 +451,7 @@ export const HenriqueProjectsView: React.FC = () => {
                 </div>
                 {runningOnDevPreview && (
                   <p className="text-[11px] text-emerald-400/80 mt-1">
-                    Link configurado para abertura direta em celulares e WhatsApp.
+                    Link configurado para abertura em tela cheia no celular e WhatsApp.
                   </p>
                 )}
               </div>
@@ -472,15 +497,15 @@ export const HenriqueProjectsView: React.FC = () => {
             </div>
           </div>
 
-          {/* Live RPG Pixel Art Preview Card */}
+          {/* Live Gamer Art Preview Card */}
           <div className="bg-neutral-900 border border-neutral-800 rounded-2xl p-4 sm:p-5 space-y-4">
             <div className="flex items-center justify-between gap-3 flex-wrap">
               <div>
                 <h2 className="text-sm font-bold text-neutral-100">
-                  Pré-visualização em Tempo Real (Pixel Art de RPG)
+                  Pré-visualização em Tempo Real (Estilo Gamer Animado)
                 </h2>
                 <p className="text-xs text-neutral-400">
-                  Eduardo à esquerda, Pedro à direita, jardim com leão manso, árvore com cordeiro, pássaros e Trono de Deus nos céus com caixa de história retrô.
+                  Eduardo à esquerda e Pedro à direita com roupas atuais observando o jardim com leão manso, árvore com cordeiro, pássaros e Trono de Deus nos céus.
                 </p>
               </div>
             </div>
