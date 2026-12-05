@@ -81,6 +81,11 @@ interface CharacterPalette {
   hoodedDeath?: boolean;
   longHair?: boolean;
   headband?: string;
+  modernClothes?: boolean;
+  pants?: string;
+  pantsLight?: string;
+  pantsShadow?: string;
+  shoeColor?: string;
 }
 
 const PALETTES: Record<CharacterId, CharacterPalette> = {
@@ -447,13 +452,17 @@ const PALETTES: Record<CharacterId, CharacterPalette> = {
     hair: '#1c1514',
     hairLight: '#382c2a',
     hairDark: '#0b0808',
-    tunic: '#f1f5f9',
+    tunic: '#f8fafc',
     tunicLight: '#ffffff',
     tunicShadow: '#cbd5e1',
-    mantle: '#1e3a8a',
-    mantleLight: '#3b82f6',
-    mantleShadow: '#172554',
-    sash: '#64748b',
+    mantle: '#2563eb',
+    mantleLight: '#60a5fa',
+    mantleShadow: '#1e3a8a',
+    pants: '#1e293b',
+    pantsLight: '#334155',
+    pantsShadow: '#0f172a',
+    shoeColor: '#e2e8f0',
+    modernClothes: true,
   },
   pedro_david: {
     skin: '#9e623f',
@@ -462,13 +471,17 @@ const PALETTES: Record<CharacterId, CharacterPalette> = {
     hair: '#161110',
     hairLight: '#2e2422',
     hairDark: '#080606',
-    tunic: '#e2e8f0',
-    tunicLight: '#f8fafc',
-    tunicShadow: '#94a3b8',
-    mantle: '#065f46',
-    mantleLight: '#10b981',
-    mantleShadow: '#064e3b',
-    sash: '#d97706',
+    tunic: '#059669',
+    tunicLight: '#34d399',
+    tunicShadow: '#065f46',
+    mantle: '#1f2937',
+    mantleLight: '#374151',
+    mantleShadow: '#111827',
+    pants: '#44403c',
+    pantsLight: '#57534e',
+    pantsShadow: '#292524',
+    shoeColor: '#f1f5f9',
+    modernClothes: true,
   },
 };
 
@@ -729,63 +742,110 @@ function buildOutlinedSpriteCanvas(
     );
     fillEllipse(c, -15, -2.5, 4, 2.4, '#4a2e1b');
   } else if (pose !== 'sit' && pose !== 'sit_pulpit') {
-    // Back leg + ankle + sandal
-    fillPoly(
-      c,
-      [
-        [-9 + stride * 0.7, -26],
-        [-2 + stride * 0.7, -26],
-        [1 + stride, -4 + stepLiftB],
-        [-8 + stride, -4 + stepLiftB],
-      ],
-      pal.tunicShadow
-    );
-    fillPoly(
-      c,
-      [
-        [-6 + stride, -6 + stepLiftB],
-        [0 + stride, -6 + stepLiftB],
-        [0 + stride, -2 + stepLiftB],
-        [-6 + stride, -2 + stepLiftB],
-      ],
-      pal.skinShadow
-    );
-    fillEllipse(c, -2 + stride, -1.8 + stepLiftB, 5.5, 2.5, '#3d2417');
+    if (pal.modernClothes) {
+      const pCol = pal.pants || '#1e293b';
+      const pLight = pal.pantsLight || '#334155';
+      const pDark = pal.pantsShadow || '#0f172a';
+      const sCol = pal.shoeColor || '#f1f5f9';
 
-    // Front leg + sunlit fold + sandal straps
-    fillPoly(
-      c,
-      [
-        [-2 - stride * 0.6, -26],
-        [8 - stride * 0.6, -26],
-        [10 - stride, -4 + stepLiftA],
-        [-1 - stride, -4 + stepLiftA],
-      ],
-      pal.tunic
-    );
-    fillPoly(
-      c,
-      [
-        [3 - stride * 0.6, -26],
-        [8 - stride * 0.6, -26],
-        [10 - stride, -4 + stepLiftA],
-        [5 - stride, -4 + stepLiftA],
-      ],
-      pal.tunicLight
-    );
-    fillPoly(
-      c,
-      [
-        [0 - stride, -6 + stepLiftA],
-        [8 - stride, -6 + stepLiftA],
-        [8 - stride, -2 + stepLiftA],
-        [0 - stride, -2 + stepLiftA],
-      ],
-      pal.skin
-    );
-    fillEllipse(c, 5.5 - stride, -1.8 + stepLiftA, 5.8, 2.5, '#29170d');
-    c.fillStyle = '#6e472b';
-    c.fillRect(Math.round(2 - stride), Math.round(-4 + stepLiftA), 5, 1);
+      // Back pant leg + sneaker
+      fillPoly(
+        c,
+        [
+          [-9 + stride * 0.7, -27],
+          [-2 + stride * 0.7, -27],
+          [0 + stride, -4 + stepLiftB],
+          [-8 + stride, -4 + stepLiftB],
+        ],
+        pDark
+      );
+      fillEllipse(c, -2.5 + stride, -2.5 + stepLiftB, 5.5, 2.8, '#475569');
+      c.fillStyle = sCol;
+      c.fillRect(Math.round(-7 + stride), Math.round(-2 + stepLiftB), 9, 2);
+
+      // Front pant leg + crease highlight + modern sneaker
+      fillPoly(
+        c,
+        [
+          [-1 - stride * 0.6, -27],
+          [8 - stride * 0.6, -27],
+          [9 - stride, -4 + stepLiftA],
+          [-1 - stride, -4 + stepLiftA],
+        ],
+        pCol
+      );
+      fillPoly(
+        c,
+        [
+          [3 - stride * 0.6, -27],
+          [8 - stride * 0.6, -27],
+          [9 - stride, -4 + stepLiftA],
+          [4 - stride, -4 + stepLiftA],
+        ],
+        pLight
+      );
+      fillEllipse(c, 5 - stride, -2.6 + stepLiftA, 6.2, 3, sCol);
+      c.fillStyle = '#0f172a';
+      c.fillRect(Math.round(-0.5 - stride), Math.round(-1.5 + stepLiftA), 10.5, 1.5);
+    } else {
+      // Back leg + ankle + sandal
+      fillPoly(
+        c,
+        [
+          [-9 + stride * 0.7, -26],
+          [-2 + stride * 0.7, -26],
+          [1 + stride, -4 + stepLiftB],
+          [-8 + stride, -4 + stepLiftB],
+        ],
+        pal.tunicShadow
+      );
+      fillPoly(
+        c,
+        [
+          [-6 + stride, -6 + stepLiftB],
+          [0 + stride, -6 + stepLiftB],
+          [0 + stride, -2 + stepLiftB],
+          [-6 + stride, -2 + stepLiftB],
+        ],
+        pal.skinShadow
+      );
+      fillEllipse(c, -2 + stride, -1.8 + stepLiftB, 5.5, 2.5, '#3d2417');
+
+      // Front leg + sunlit fold + sandal straps
+      fillPoly(
+        c,
+        [
+          [-2 - stride * 0.6, -26],
+          [8 - stride * 0.6, -26],
+          [10 - stride, -4 + stepLiftA],
+          [-1 - stride, -4 + stepLiftA],
+        ],
+        pal.tunic
+      );
+      fillPoly(
+        c,
+        [
+          [3 - stride * 0.6, -26],
+          [8 - stride * 0.6, -26],
+          [10 - stride, -4 + stepLiftA],
+          [5 - stride, -4 + stepLiftA],
+        ],
+        pal.tunicLight
+      );
+      fillPoly(
+        c,
+        [
+          [0 - stride, -6 + stepLiftA],
+          [8 - stride, -6 + stepLiftA],
+          [8 - stride, -2 + stepLiftA],
+          [0 - stride, -2 + stepLiftA],
+        ],
+        pal.skin
+      );
+      fillEllipse(c, 5.5 - stride, -1.8 + stepLiftA, 5.8, 2.5, '#29170d');
+      c.fillStyle = '#6e472b';
+      c.fillRect(Math.round(2 - stride), Math.round(-4 + stepLiftA), 5, 1);
+    }
   }
 
   // 5. Sculpted Torso, Layered Tunic Folds, Belt/Sash & Draped Mantle
@@ -821,6 +881,64 @@ function buildOutlinedSpriteCanvas(
       ],
       pal.mantle
     );
+  } else if (pal.modernClothes) {
+    // Modern Casual T-Shirt + Open Casual Jacket + Belt Waistline (NO ancient robes!)
+    fillPoly(
+      c,
+      [
+        [-11, torsoTop + 2],
+        [10, torsoTop + 2],
+        [10.5, torsoTop + 28],
+        [-11, torsoTop + 28],
+      ],
+      pal.tunic
+    );
+    fillPoly(
+      c,
+      [
+        [2, torsoTop + 2],
+        [10, torsoTop + 2],
+        [10.5, torsoTop + 28],
+        [2, torsoTop + 28],
+      ],
+      pal.tunicLight
+    );
+    // Open casual jacket panels + collar trim
+    fillPoly(
+      c,
+      [
+        [-12, torsoTop + 1],
+        [-1, torsoTop + 1],
+        [-1.5, torsoTop + 28],
+        [-12, torsoTop + 28],
+      ],
+      pal.mantle
+    );
+    fillPoly(
+      c,
+      [
+        [-12, torsoTop + 1],
+        [-6, torsoTop + 1],
+        [-7, torsoTop + 28],
+        [-12, torsoTop + 28],
+      ],
+      pal.mantleShadow
+    );
+    fillPoly(
+      c,
+      [
+        [4.5, torsoTop + 2],
+        [10.5, torsoTop + 2],
+        [11, torsoTop + 28],
+        [6, torsoTop + 28],
+      ],
+      pal.mantle
+    );
+    // Belt line above jeans
+    c.fillStyle = '#0f172a';
+    c.fillRect(-11, Math.round(torsoTop + 25), 21, 3);
+    c.fillStyle = '#cbd5e1';
+    c.fillRect(1, Math.round(torsoTop + 25), 3, 3);
   } else {
     // Tapered tunic torso & flared skirt
     fillPoly(
@@ -1354,17 +1472,42 @@ function buildOutlinedSpriteCanvas(
         ? -4.5
         : 0;
     const armRaiseY = gestureLift > 0 ? -4 : 0;
-    fillPoly(
-      c,
-      [
-        [-3, torsoTop + 6],
-        [4.5, torsoTop + 6],
-        [6 + armSwing, torsoTop + 23 + armRaiseY],
-        [-1.5 + armSwing, torsoTop + 23 + armRaiseY],
-      ],
-      pal.tunicLight
-    );
-    fillEllipse(c, 2 + armSwing, torsoTop + 25 + armRaiseY, 3.6, 3.6, pal.skin);
+    if (pal.modernClothes) {
+      // Casual jacket / t-shirt sleeve + forearm + hand
+      fillPoly(
+        c,
+        [
+          [-3, torsoTop + 5],
+          [4.5, torsoTop + 5],
+          [5.5 + armSwing * 0.6, torsoTop + 16 + armRaiseY],
+          [-2 + armSwing * 0.6, torsoTop + 16 + armRaiseY],
+        ],
+        pal.mantleLight
+      );
+      fillPoly(
+        c,
+        [
+          [-1.5 + armSwing * 0.6, torsoTop + 15 + armRaiseY],
+          [5 + armSwing * 0.6, torsoTop + 15 + armRaiseY],
+          [5.8 + armSwing, torsoTop + 23 + armRaiseY],
+          [-1 + armSwing, torsoTop + 23 + armRaiseY],
+        ],
+        pal.skin
+      );
+      fillEllipse(c, 2.2 + armSwing, torsoTop + 24.5 + armRaiseY, 3.5, 3.5, pal.skin);
+    } else {
+      fillPoly(
+        c,
+        [
+          [-3, torsoTop + 6],
+          [4.5, torsoTop + 6],
+          [6 + armSwing, torsoTop + 23 + armRaiseY],
+          [-1.5 + armSwing, torsoTop + 23 + armRaiseY],
+        ],
+        pal.tunicLight
+      );
+      fillEllipse(c, 2 + armSwing, torsoTop + 25 + armRaiseY, 3.6, 3.6, pal.skin);
+    }
   }
 
   // Staff / Shepherd Crook
