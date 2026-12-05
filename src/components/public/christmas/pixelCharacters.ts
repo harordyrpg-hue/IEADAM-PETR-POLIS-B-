@@ -28,6 +28,7 @@ export type CharacterPose =
   | 'run'
   | 'kneel'
   | 'pray'
+  | 'sit_mat'
   | 'arms_up'
   | 'fear'
   | 'bless'
@@ -47,6 +48,8 @@ export interface DrawCharacterOptions {
   frame?: number;
   tintVariant?: number;
   rimColor?: string;
+  blindfolded?: boolean;
+  crutch?: boolean;
 }
 
 interface CharacterPalette {
@@ -62,6 +65,8 @@ interface CharacterPalette {
   mantle: string;
   mantleLight: string;
   mantleShadow: string;
+  sash?: string;
+  eyeColor?: string;
   veil?: string;
   veilShadow?: string;
   beard?: boolean;
@@ -90,6 +95,7 @@ const PALETTES: Record<CharacterId, CharacterPalette> = {
     mantle: '#2a5799',
     mantleLight: '#4879c2',
     mantleShadow: '#183563',
+    sash: '#d4af37',
     veil: '#3365b0',
     veilShadow: '#1b3a6e',
   },
@@ -106,6 +112,8 @@ const PALETTES: Record<CharacterId, CharacterPalette> = {
     mantle: '#facc15',
     mantleLight: '#fef08a',
     mantleShadow: '#ca8a04',
+    sash: '#eab308',
+    eyeColor: '#2563eb',
     halo: true,
     wings: true,
     longHair: true,
@@ -123,6 +131,7 @@ const PALETTES: Record<CharacterId, CharacterPalette> = {
     mantle: '#a67648',
     mantleLight: '#c79360',
     mantleShadow: '#6e4a28',
+    sash: '#4a2e16',
     beard: true,
     staff: true,
   },
@@ -154,6 +163,7 @@ const PALETTES: Record<CharacterId, CharacterPalette> = {
     mantle: '#9c2436',
     mantleLight: '#c9384e',
     mantleShadow: '#61121e',
+    sash: '#d4af37',
     beard: true,
     halo: true,
     longHair: true,
@@ -171,6 +181,7 @@ const PALETTES: Record<CharacterId, CharacterPalette> = {
     mantle: '#8f5e39',
     mantleLight: '#b37a4e',
     mantleShadow: '#59371e',
+    sash: '#5c3c24',
     beard: true,
   },
   discipulo: {
@@ -186,6 +197,7 @@ const PALETTES: Record<CharacterId, CharacterPalette> = {
     mantle: '#9c7b56',
     mantleLight: '#bd986e',
     mantleShadow: '#664d32',
+    sash: '#4a3425',
     beard: true,
   },
   pastor: {
@@ -201,6 +213,7 @@ const PALETTES: Record<CharacterId, CharacterPalette> = {
     mantle: '#bfa582',
     mantleLight: '#dbbfa0',
     mantleShadow: '#826b4e',
+    sash: '#4a321e',
     beard: true,
     shepherdCrook: true,
   },
@@ -217,6 +230,7 @@ const PALETTES: Record<CharacterId, CharacterPalette> = {
     mantle: '#5d9154',
     mantleLight: '#7eb874',
     mantleShadow: '#385e32',
+    sash: '#2e5429',
   },
   eva: {
     skin: '#e0a57b',
@@ -231,6 +245,7 @@ const PALETTES: Record<CharacterId, CharacterPalette> = {
     mantle: '#6ea35f',
     mantleLight: '#8cc47c',
     mantleShadow: '#426b37',
+    sash: '#3b6633',
     longHair: true,
   },
   judas: {
@@ -246,6 +261,7 @@ const PALETTES: Record<CharacterId, CharacterPalette> = {
     mantle: '#6e4e3a',
     mantleLight: '#8f6850',
     mantleShadow: '#422d1f',
+    sash: '#b45309',
     beard: true,
   },
   pilatos: {
@@ -261,6 +277,7 @@ const PALETTES: Record<CharacterId, CharacterPalette> = {
     mantle: '#881c24',
     mantleLight: '#b82a35',
     mantleShadow: '#4a0b10',
+    sash: '#facc15',
     crown: true,
   },
   barrabas: {
@@ -276,6 +293,7 @@ const PALETTES: Record<CharacterId, CharacterPalette> = {
     mantle: '#44403c',
     mantleLight: '#57534e',
     mantleShadow: '#1c1917',
+    sash: '#292524',
     beard: true,
   },
   soldado: {
@@ -321,6 +339,7 @@ const PALETTES: Record<CharacterId, CharacterPalette> = {
     mantle: '#8f2948',
     mantleLight: '#b83960',
     mantleShadow: '#521326',
+    sash: '#be185d',
     veil: '#a33355',
     veilShadow: '#61192f',
     longHair: true,
@@ -338,6 +357,7 @@ const PALETTES: Record<CharacterId, CharacterPalette> = {
     mantle: '#a8a29e',
     mantleLight: '#d6d3d1',
     mantleShadow: '#6b6560',
+    sash: '#57534e',
     beard: true,
   },
   coxo: {
@@ -353,6 +373,7 @@ const PALETTES: Record<CharacterId, CharacterPalette> = {
     mantle: '#9e846c',
     mantleLight: '#bfa38a',
     mantleShadow: '#665240',
+    sash: '#4a321e',
   },
   povo: {
     skin: '#d19367',
@@ -367,6 +388,7 @@ const PALETTES: Record<CharacterId, CharacterPalette> = {
     mantle: '#a37b58',
     mantleLight: '#c49974',
     mantleShadow: '#664930',
+    sash: '#5c3c24',
   },
   morte: {
     skin: '#1b1626',
@@ -383,7 +405,6 @@ const PALETTES: Record<CharacterId, CharacterPalette> = {
     mantleShadow: '#120d1c',
     hoodedDeath: true,
   },
-  // Reference foreground traveler (Bethlehem Welcome hero!) — White tunic + plum-crimson draped mantle, fluffy chestnut hair & beard
   visitante_masc: {
     skin: '#c7885a',
     skinLight: '#e6a87a',
@@ -397,6 +418,7 @@ const PALETTES: Record<CharacterId, CharacterPalette> = {
     mantle: '#7d2240',
     mantleLight: '#a63358',
     mantleShadow: '#4a1023',
+    sash: '#d4af37',
     beard: true,
   },
   visitante_fem: {
@@ -412,6 +434,7 @@ const PALETTES: Record<CharacterId, CharacterPalette> = {
     mantle: '#8c244f',
     mantleLight: '#b8356b',
     mantleShadow: '#54122d',
+    sash: '#fef08a',
     headband: '#9d2b59',
     longHair: true,
   },
@@ -424,11 +447,11 @@ const TINT_SWAPS = [
   { tunic: '#6b634e', tunicLight: '#8c8369', tunicShadow: '#423d2f', mantle: '#825042', mantleLight: '#a66b5a', mantleShadow: '#4f2e24' },
 ];
 
-// Offscreen sprite rasterizer + 1px dark outline + LRU cache
-const SPRITE_W = 84;
-const SPRITE_H = 92;
-const ANCHOR_X = 42;
-const ANCHOR_Y = 82;
+// High-detail 118x132 offscreen sprite rasterizer (base standing height ~88px + halo)
+const SPRITE_W = 118;
+const SPRITE_H = 132;
+const ANCHOR_X = 59;
+const ANCHOR_Y = 122;
 const SPRITE_CACHE = new Map<string, HTMLCanvasElement>();
 
 function fillEllipse(
@@ -464,11 +487,15 @@ function buildOutlinedSpriteCanvas(
   walkStep: number,
   breathe: number,
   wingFlap: number,
+  clothSway: number,
   blink: boolean,
   mouthOpen: boolean,
-  tintVariant: number
+  gestureLift: number,
+  tintVariant: number,
+  blindfolded: boolean,
+  crutch: boolean
 ): HTMLCanvasElement {
-  const key = `${id}|${pose}|${expression}|${walkStep}|${breathe}|${wingFlap}|${blink ? 1 : 0}|${mouthOpen ? 1 : 0}|${tintVariant}`;
+  const key = `${id}|${pose}|${expression}|${walkStep}|${breathe}|${wingFlap}|${clothSway}|${blink ? 1 : 0}|${mouthOpen ? 1 : 0}|${gestureLift}|${tintVariant}|${blindfolded ? 1 : 0}|${crutch ? 1 : 0}`;
   const cached = SPRITE_CACHE.get(key);
   if (cached) return cached;
 
@@ -486,517 +513,746 @@ function buildOutlinedSpriteCanvas(
   c.save();
   c.translate(ANCHOR_X, ANCHOR_Y);
 
-  const stride = walkStep === 1 ? -3.5 : walkStep === 3 ? 3.5 : 0;
-  const bob = (pose === 'walk' || pose === 'run') && walkStep % 2 === 1 ? -1.5 : 0;
+  const strideAmp = pose === 'run' ? 6.5 : 4.8;
+  const stride = walkStep === 1 ? -strideAmp : walkStep === 3 ? strideAmp : 0;
+  const stepLiftA = walkStep === 1 ? -2.5 : 0;
+  const stepLiftB = walkStep === 3 ? -2.5 : 0;
+  const bob = (pose === 'walk' || pose === 'run') && walkStep % 2 === 1 ? -2 : 0;
   const isKneeling = pose === 'kneel' || pose === 'pray';
-  const yOff = (isKneeling ? 11 : breathe) + bob;
+  const isSitMat = pose === 'sit_mat';
+  const yOff = (isSitMat ? 23 : isKneeling ? 15 : breathe) + bob;
+  const swayPx = clothSway === 1 ? -1.8 : 0.8;
 
-  // 1. Angel Wings (layered curved feathers behind torso)
+  // 1. Angel Wings (rich multi-layered curved feathers behind torso)
   if (pal.wings) {
-    const fy = yOff + wingFlap * 2;
+    const fy = yOff + wingFlap * 2.5;
     fillPoly(
       c,
       [
-        [-6, -34 + fy],
-        [-28, -50 + fy],
-        [-31, -40 + fy],
-        [-24, -30 + fy],
-        [-14, -22 + fy],
-        [-5, -20 + fy],
-      ],
-      '#e2e8f0'
-    );
-    fillPoly(
-      c,
-      [
-        [-7, -34 + fy],
-        [-25, -47 + fy],
-        [-24, -40 + fy],
-        [-11, -28 + fy],
-      ],
-      '#ffffff'
-    );
-    fillPoly(
-      c,
-      [
-        [-9, -28 + fy],
-        [-22, -31 + fy],
-        [-18, -23 + fy],
-        [-6, -21 + fy],
+        [-8, -50 + fy],
+        [-38, -74 + fy],
+        [-43, -60 + fy],
+        [-35, -45 + fy],
+        [-22, -33 + fy],
+        [-7, -28 + fy],
       ],
       '#cbd5e1'
     );
+    fillPoly(
+      c,
+      [
+        [-9, -49 + fy],
+        [-35, -70 + fy],
+        [-38, -58 + fy],
+        [-29, -47 + fy],
+        [-15, -37 + fy],
+      ],
+      '#f1f5f9'
+    );
+    fillPoly(
+      c,
+      [
+        [-11, -48 + fy],
+        [-31, -66 + fy],
+        [-29, -58 + fy],
+        [-14, -44 + fy],
+      ],
+      '#ffffff'
+    );
+    // Wing feather tip notches
+    fillPoly(
+      c,
+      [
+        [-12, -38 + fy],
+        [-29, -44 + fy],
+        [-24, -34 + fy],
+        [-9, -30 + fy],
+      ],
+      '#e2e8f0'
+    );
   }
 
-  // 2. Flowing Back Hair / Veil
-  const headCy = -48 + yOff;
+  // 2. Flowing Back Hair / Veil (with gentle cloth/hair breeze sway!)
+  const headCy = -69 + yOff;
   if (pal.veil) {
     fillPoly(
       c,
       [
-        [-11, headCy - 4],
-        [-14, headCy + 20],
-        [-4, headCy + 22],
-        [4, headCy + 10],
+        [-15, headCy - 6],
+        [-20 + swayPx, headCy + 28],
+        [-7 + swayPx * 0.6, headCy + 31],
+        [4, headCy + 14],
       ],
       pal.veilShadow || pal.mantleShadow
+    );
+    fillPoly(
+      c,
+      [
+        [-14, headCy - 4],
+        [-17 + swayPx * 0.8, headCy + 25],
+        [-9 + swayPx * 0.4, headCy + 26],
+        [-4, headCy + 10],
+      ],
+      pal.veil
     );
   } else if (pal.longHair) {
     fillPoly(
       c,
       [
-        [-11, headCy - 4],
-        [-13, headCy + 19],
-        [-3, headCy + 18],
-        [-2, headCy + 4],
+        [-15, headCy - 6],
+        [-19 + swayPx, headCy + 26],
+        [-5 + swayPx * 0.5, headCy + 25],
+        [-3, headCy + 6],
       ],
       pal.hairDark
     );
-    fillEllipse(c, -9, headCy + 8, 4.5, 9, pal.hair);
+    fillEllipse(c, -12 + swayPx * 0.4, headCy + 12, 6, 13, pal.hair);
+    fillEllipse(c, -11 + swayPx * 0.3, headCy + 10, 3, 9, pal.hairLight);
   }
 
-  // 3. Back Arm (raised if arms_up)
+  // 3. Back Arm (raised if arms_up or subtly visible when walking)
   if (pose === 'arms_up') {
     fillPoly(
       c,
       [
-        [4, -34 + yOff],
-        [10, -49 + yOff],
-        [13, -47 + yOff],
-        [8, -32 + yOff],
+        [6, -49 + yOff],
+        [15, -70 + yOff],
+        [19, -68 + yOff],
+        [11, -46 + yOff],
       ],
       pal.tunicShadow
     );
-    fillEllipse(c, 12, -50 + yOff, 2.5, 2.5, pal.skin);
+    fillEllipse(c, 18, -71 + yOff, 3.5, 3.5, pal.skinShadow);
+  } else if (pose === 'walk' || pose === 'run') {
+    const backSwing = stride * 0.65;
+    fillPoly(
+      c,
+      [
+        [6, -48 + yOff],
+        [11, -48 + yOff],
+        [13 + backSwing, -31 + yOff],
+        [8 + backSwing, -31 + yOff],
+      ],
+      pal.tunicShadow
+    );
+    fillEllipse(c, 10.5 + backSwing, -29.5 + yOff, 3, 3, pal.skinShadow);
   }
 
-  // 4. Lower Robe / Legs / Sandals
-  if (isKneeling) {
+  // 4. Lower Robe, Proportional Legs & Strapped Ancient Sandals
+  if (isSitMat) {
     fillPoly(
       c,
       [
-        [-12, -4],
-        [-9, -15],
-        [10, -14],
-        [12, -2],
-        [-11, 0],
+        [-12, -10],
+        [19, -9],
+        [22, -2],
+        [-13, -1],
       ],
       pal.tunicShadow
     );
     fillPoly(
       c,
       [
-        [-8, -14],
-        [8, -13],
-        [10, -4],
-        [-7, -4],
+        [-9, -13],
+        [15, -12],
+        [18, -4],
+        [-10, -4],
       ],
       pal.tunic
     );
-  } else if (pose !== 'sit' && pose !== 'sit_pulpit') {
-    // Back leg
+    // Extended ankles & sandals
+    fillEllipse(c, 20, -4, 3.5, 2.5, pal.skinShadow);
+    fillEllipse(c, 22, -2.5, 4.5, 2.5, '#5c3c24');
+  } else if (isKneeling) {
     fillPoly(
       c,
       [
-        [-6 + stride * 0.7, -17],
-        [-1 + stride * 0.7, -17],
-        [0 + stride, -2],
-        [-6 + stride, -2],
+        [-17, -5],
+        [-12, -22],
+        [14, -20],
+        [17, -2],
+        [-16, 0],
       ],
       pal.tunicShadow
     );
-    fillEllipse(c, -2 + stride, -1.5, 4, 2, '#3d2417');
-
-    // Front leg
     fillPoly(
       c,
       [
-        [-1 - stride * 0.6, -17],
-        [6 - stride * 0.6, -17],
-        [7 - stride, -2],
-        [0 - stride, -2],
+        [-12, -21],
+        [11, -19],
+        [13, -5],
+        [-10, -5],
       ],
       pal.tunic
     );
     fillPoly(
       c,
       [
-        [2 - stride * 0.6, -17],
-        [6 - stride * 0.6, -17],
-        [7 - stride, -2],
-        [3 - stride, -2],
+        [-2, -20],
+        [7, -19],
+        [9, -6],
+        [1, -6],
       ],
       pal.tunicLight
     );
-    fillEllipse(c, 4 - stride, -1.5, 4.2, 2, '#29170d');
+    fillEllipse(c, -15, -2.5, 4, 2.4, '#4a2e1b');
+  } else if (pose !== 'sit' && pose !== 'sit_pulpit') {
+    // Back leg + ankle + sandal
+    fillPoly(
+      c,
+      [
+        [-9 + stride * 0.7, -26],
+        [-2 + stride * 0.7, -26],
+        [1 + stride, -4 + stepLiftB],
+        [-8 + stride, -4 + stepLiftB],
+      ],
+      pal.tunicShadow
+    );
+    fillPoly(
+      c,
+      [
+        [-6 + stride, -6 + stepLiftB],
+        [0 + stride, -6 + stepLiftB],
+        [0 + stride, -2 + stepLiftB],
+        [-6 + stride, -2 + stepLiftB],
+      ],
+      pal.skinShadow
+    );
+    fillEllipse(c, -2 + stride, -1.8 + stepLiftB, 5.5, 2.5, '#3d2417');
+
+    // Front leg + sunlit fold + sandal straps
+    fillPoly(
+      c,
+      [
+        [-2 - stride * 0.6, -26],
+        [8 - stride * 0.6, -26],
+        [10 - stride, -4 + stepLiftA],
+        [-1 - stride, -4 + stepLiftA],
+      ],
+      pal.tunic
+    );
+    fillPoly(
+      c,
+      [
+        [3 - stride * 0.6, -26],
+        [8 - stride * 0.6, -26],
+        [10 - stride, -4 + stepLiftA],
+        [5 - stride, -4 + stepLiftA],
+      ],
+      pal.tunicLight
+    );
+    fillPoly(
+      c,
+      [
+        [0 - stride, -6 + stepLiftA],
+        [8 - stride, -6 + stepLiftA],
+        [8 - stride, -2 + stepLiftA],
+        [0 - stride, -2 + stepLiftA],
+      ],
+      pal.skin
+    );
+    fillEllipse(c, 5.5 - stride, -1.8 + stepLiftA, 5.8, 2.5, '#29170d');
+    c.fillStyle = '#6e472b';
+    c.fillRect(Math.round(2 - stride), Math.round(-4 + stepLiftA), 5, 1);
   }
 
-  // 5. Sculpted Torso, Tunic & Draped Mantle
-  const torsoTop = -36 + yOff;
+  // 5. Sculpted Torso, Layered Tunic Folds, Belt/Sash & Draped Mantle
+  const torsoTop = -53 + yOff;
   if (pal.hoodedDeath) {
     fillPoly(
       c,
       [
-        [-11, torsoTop + 2],
-        [9, torsoTop + 2],
-        [13, -1],
-        [-14, -1],
+        [-16, torsoTop + 3],
+        [13, torsoTop + 3],
+        [19 + swayPx, -1],
+        [-20 + swayPx, -1],
       ],
       pal.tunic
     );
     fillPoly(
       c,
       [
-        [-11, torsoTop + 4],
-        [-2, torsoTop + 4],
-        [-4, -1],
-        [-13, -1],
+        [-15, torsoTop + 5],
+        [-3, torsoTop + 5],
+        [-6, -1],
+        [-18 + swayPx, -1],
       ],
       pal.mantleShadow
     );
-  } else {
-    // Base tunic with tapered shoulders & slight hem flare
     fillPoly(
       c,
       [
-        [-8, torsoTop + 1],
-        [8, torsoTop + 1],
-        [10, torsoTop + 22],
-        [-10, torsoTop + 22],
+        [4, torsoTop + 6],
+        [11, torsoTop + 6],
+        [16, -1],
+        [9, -1],
+      ],
+      pal.mantle
+    );
+  } else {
+    // Tapered tunic torso & flared skirt
+    fillPoly(
+      c,
+      [
+        [-12, torsoTop + 2],
+        [11, torsoTop + 2],
+        [15, torsoTop + 32],
+        [-14, torsoTop + 32],
       ],
       pal.tunic
     );
-    // Shaded left tunic panel & sunlit right edge
+    // Shaded left pleat + sunlit right highlight + central tunic crease
     fillPoly(
       c,
       [
-        [-8, torsoTop + 1],
-        [-2, torsoTop + 1],
-        [-3, torsoTop + 22],
-        [-10, torsoTop + 22],
+        [-12, torsoTop + 2],
+        [-3, torsoTop + 2],
+        [-5, torsoTop + 32],
+        [-14, torsoTop + 32],
       ],
       pal.tunicShadow
     );
     fillPoly(
       c,
       [
-        [4, torsoTop + 2],
-        [8, torsoTop + 2],
-        [10, torsoTop + 21],
-        [6, torsoTop + 21],
+        [5, torsoTop + 3],
+        [11, torsoTop + 3],
+        [15, torsoTop + 31],
+        [8, torsoTop + 31],
       ],
       pal.tunicLight
     );
+    // Vertical fabric fold shadows on lower robe
+    fillPoly(
+      c,
+      [
+        [1, torsoTop + 17],
+        [3.5, torsoTop + 17],
+        [5, torsoTop + 32],
+        [2, torsoTop + 32],
+      ],
+      pal.tunicShadow
+    );
 
-    if (pal.romanArmor) {
-      // Sculpted steel cuirass & crimson cape
+    // Waist sash / belt
+    if (pal.sash && !pal.romanArmor) {
       fillPoly(
         c,
         [
-          [-11, torsoTop + 1],
-          [-5, torsoTop + 1],
-          [-7, torsoTop + 23],
-          [-13, torsoTop + 22],
+          [-12, torsoTop + 15],
+          [13, torsoTop + 15],
+          [13, torsoTop + 18.5],
+          [-12, torsoTop + 18.5],
+        ],
+        pal.sash
+      );
+      fillPoly(
+        c,
+        [
+          [3, torsoTop + 18],
+          [6, torsoTop + 18],
+          [8, torsoTop + 26],
+          [4, torsoTop + 26],
+        ],
+        pal.sash
+      );
+    }
+
+    if (pal.romanArmor) {
+      // Sculpted steel cuirass + leather pteruges + flowing crimson cape
+      fillPoly(
+        c,
+        [
+          [-16, torsoTop + 2],
+          [-6, torsoTop + 2],
+          [-10 + swayPx, torsoTop + 33],
+          [-19 + swayPx, torsoTop + 31],
         ],
         pal.mantle
       );
       fillPoly(
         c,
         [
-          [-7, torsoTop],
-          [8, torsoTop],
-          [7, torsoTop + 13],
-          [-7, torsoTop + 13],
+          [-10, torsoTop],
+          [11, torsoTop],
+          [10, torsoTop + 18],
+          [-10, torsoTop + 18],
+        ],
+        '#64748b'
+      );
+      fillPoly(
+        c,
+        [
+          [-8, torsoTop + 1],
+          [9, torsoTop + 1],
+          [8, torsoTop + 16],
+          [-8, torsoTop + 16],
         ],
         '#94a3b8'
       );
       fillPoly(
         c,
         [
-          [2, torsoTop + 1],
-          [7, torsoTop + 1],
-          [6, torsoTop + 11],
-          [2, torsoTop + 11],
+          [2, torsoTop + 2],
+          [9, torsoTop + 2],
+          [8, torsoTop + 14],
+          [2, torsoTop + 14],
         ],
         '#cbd5e1'
       );
+      // Leather belt & bronze clasp
       fillPoly(
         c,
         [
-          [-7, torsoTop + 12],
-          [8, torsoTop + 12],
-          [8, torsoTop + 15],
-          [-7, torsoTop + 15],
+          [-10, torsoTop + 16],
+          [11, torsoTop + 16],
+          [11, torsoTop + 20],
+          [-10, torsoTop + 20],
         ],
         '#78350f'
       );
+      c.fillStyle = '#facc15';
+      c.fillRect(1, Math.round(torsoTop + 16), 4, 4);
     } else {
-      // Draped diagonal cloak/mantle (matching reference foreground traveler!)
+      // Draped diagonal cloak/mantle with sunlit shoulder rim & breeze sway at hem
       fillPoly(
         c,
         [
-          [-10, torsoTop + 1],
-          [-3, torsoTop],
-          [7, torsoTop + 3],
-          [3, torsoTop + 10],
-          [-4, torsoTop + 22],
-          [-12, torsoTop + 22],
+          [-15, torsoTop + 1],
+          [-4, torsoTop],
+          [10, torsoTop + 4],
+          [4, torsoTop + 14],
+          [-5 + swayPx * 0.4, torsoTop + 32],
+          [-17 + swayPx, torsoTop + 31],
         ],
         pal.mantle
       );
       fillPoly(
         c,
         [
-          [-10, torsoTop + 5],
-          [-4, torsoTop + 8],
-          [-6, torsoTop + 22],
-          [-12, torsoTop + 22],
+          [-14, torsoTop + 7],
+          [-5, torsoTop + 12],
+          [-8 + swayPx * 0.5, torsoTop + 32],
+          [-17 + swayPx, torsoTop + 31],
         ],
         pal.mantleShadow
       );
       fillPoly(
         c,
         [
-          [-4, torsoTop + 1],
-          [6, torsoTop + 2],
-          [5, torsoTop + 5],
-          [-2, torsoTop + 4],
+          [-5, torsoTop + 1],
+          [9, torsoTop + 3],
+          [7, torsoTop + 7],
+          [-3, torsoTop + 6],
+        ],
+        pal.mantleLight
+      );
+      // Diagonal fold crease across chest
+      fillPoly(
+        c,
+        [
+          [-10, torsoTop + 11],
+          [2, torsoTop + 9],
+          [0, torsoTop + 12],
+          [-11, torsoTop + 15],
         ],
         pal.mantleLight
       );
     }
   }
 
-  // 6. Neck
+  // 6. Neck & Collar Shadow
   if (!pal.hoodedDeath) {
     fillPoly(
       c,
       [
-        [-3, headCy + 8],
-        [4, headCy + 8],
-        [4, torsoTop + 3],
-        [-3, torsoTop + 3],
+        [-5, headCy + 11],
+        [5, headCy + 11],
+        [5, torsoTop + 4],
+        [-5, torsoTop + 4],
       ],
       pal.skinShadow
     );
     fillPoly(
       c,
       [
-        [0, headCy + 8],
-        [4, headCy + 8],
-        [4, torsoTop + 2],
-        [0, torsoTop + 2],
+        [0, headCy + 11],
+        [5, headCy + 11],
+        [5, torsoTop + 3],
+        [0, torsoTop + 3],
       ],
       pal.skin
     );
   }
 
-  // 7. Rounded 3/4 Profile Head & Sculpted Face
+  // 7. Expressive 3/4 Profile Head, Detailed Eyes, Nose, Hair & Beard
   if (pal.hoodedDeath) {
-    fillEllipse(c, 0, headCy + 1, 9.5, 10.5, pal.mantle);
-    fillEllipse(c, 2, headCy + 2, 6.5, 8, '#040308');
+    fillEllipse(c, 0, headCy + 1, 13, 14.5, pal.mantle);
+    fillEllipse(c, 2, headCy + 3, 9, 11, '#040308');
     c.fillStyle = '#94a3b8';
-    c.fillRect(1, Math.round(headCy + 1), 2, 2);
-    c.fillRect(5, Math.round(headCy + 1), 2, 2);
+    c.fillRect(1, Math.round(headCy + 1), 3, 2);
+    c.fillRect(6, Math.round(headCy + 1), 3, 2);
   } else {
-    // Cranium + tapered 3/4 jaw/chin
-    fillEllipse(c, 0, headCy, 9.2, 9.8, pal.skin);
+    // Cranium + contoured 3/4 jaw & chin
+    fillEllipse(c, 0, headCy, 12.6, 13.5, pal.skin);
+    // Nose bridge + sculpted tip + shadow
     fillPoly(
       c,
       [
-        [5, headCy - 1],
-        [10.2, headCy + 2.5],
-        [8.5, headCy + 4.5],
-        [6, headCy + 4.5],
+        [7, headCy - 2],
+        [14.2, headCy + 3.5],
+        [12, headCy + 6],
+        [8, headCy + 6],
       ],
       pal.skin
-    ); // gentle sculpted nose tip
+    );
+    c.fillStyle = pal.skinShadow;
+    c.fillRect(10, Math.round(headCy + 5), 3, 1);
+
+    // Warm jawline & chin shadow
     fillPoly(
       c,
       [
-        [-7, headCy + 4],
-        [-2, headCy + 7],
-        [6, headCy + 8.5],
-        [2, headCy + 10.2],
-        [-6, headCy + 8],
+        [-10, headCy + 5],
+        [-3, headCy + 10],
+        [9, headCy + 11.5],
+        [3, headCy + 13.8],
+        [-8, headCy + 11],
       ],
       pal.skinShadow
-    ); // warm chin & jaw shadow
-    fillEllipse(c, 3.5, headCy - 2, 4, 3.2, pal.skinLight); // sunlit cheek/brow
-    // Ear
-    fillEllipse(c, -4.5, headCy + 2, 2.2, 2.8, pal.skinShadow);
-    fillEllipse(c, -4, headCy + 2, 1.3, 1.8, pal.skin);
+    );
+    // Sunlit brow & cheekbone highlight
+    fillEllipse(c, 4.5, headCy - 3.5, 5.5, 4, pal.skinLight);
 
-    // Subtle warm cheek blush
+    // Sculpted Ear
+    fillEllipse(c, -6.5, headCy + 2.5, 3, 3.8, pal.skinShadow);
+    fillEllipse(c, -5.8, headCy + 2.5, 1.8, 2.4, pal.skin);
+
+    // Soft warm cheek blush
     c.fillStyle = '#d47459';
-    c.fillRect(3, Math.round(headCy + 3), 2, 1);
+    c.fillRect(3, Math.round(headCy + 4), 3, 2);
 
-    // Expressive Pixel Eye (white sclera + dark iris + white highlight + curved brow)
+    // Expressive Eye (with iris, pupil, specular catchlight & animated brow!)
     const eyeY = Math.round(headCy);
-    const browShift = expression === 'surprised' || expression === 'afraid' ? -1 : expression === 'sad' ? 1 : 0;
+    const browTilt =
+      expression === 'surprised' || expression === 'afraid'
+        ? -2
+        : expression === 'sad'
+        ? 1
+        : expression === 'solemn'
+        ? 1
+        : 0;
     c.fillStyle = pal.hairDark;
-    c.fillRect(2, eyeY - 3 + browShift, 5, 1);
+    c.fillRect(2, eyeY - 5 + browTilt, 7, 1.5);
 
-    if (blink) {
+    if (blindfolded) {
+      fillPoly(
+        c,
+        [
+          [-10, eyeY - 3],
+          [11, eyeY - 3],
+          [11, eyeY + 3],
+          [-10, eyeY + 3],
+        ],
+        '#ebe3ce'
+      );
+      c.fillStyle = '#bfb393';
+      c.fillRect(-8, eyeY, 17, 1.5);
+      c.fillStyle = '#ffffff';
+      c.fillRect(-5, eyeY - 2, 12, 1);
+    } else if (blink) {
       c.fillStyle = '#24181e';
-      c.fillRect(3, eyeY, 4, 1);
+      c.fillRect(3, eyeY, 6, 1.5);
     } else {
+      // Sclera
       c.fillStyle = '#ffffff';
-      c.fillRect(2, eyeY - 1, 5, 3);
-      c.fillStyle = '#1d1829';
-      c.fillRect(4, eyeY - 1, 3, 3);
+      c.fillRect(2, eyeY - 2, 7, 4);
+      // Iris + Dark pupil
+      c.fillStyle = pal.eyeColor || '#3b2419';
+      c.fillRect(5, eyeY - 2, 4, 4);
+      c.fillStyle = '#14111c';
+      c.fillRect(6, eyeY - 1, 2, 3);
+      // Specular catchlight
       c.fillStyle = '#ffffff';
-      c.fillRect(4, eyeY - 1, 1, 1);
-      c.fillStyle = '#2e2024';
-      c.fillRect(2, eyeY - 2, 5, 1);
+      c.fillRect(5, eyeY - 2, 1.5, 1.5);
+      // Upper lash line
+      c.fillStyle = '#24181c';
+      c.fillRect(2, eyeY - 3, 7, 1);
     }
 
-    // Mouth / Expression
-    const mouthY = Math.round(headCy + 5.5);
+    // Mouth / Emotion + Speaking Animation
+    const mouthY = Math.round(headCy + 7.5);
     if (mouthOpen) {
       c.fillStyle = '#5c1f16';
-      c.fillRect(4, mouthY, 3, 2);
+      c.fillRect(5, mouthY, 4.5, 3);
       c.fillStyle = '#fda4af';
-      c.fillRect(5, mouthY + 1, 1, 1);
+      c.fillRect(6, mouthY + 1.5, 2.5, 1.5);
     } else if (expression === 'happy') {
       c.fillStyle = '#7c3322';
-      c.fillRect(4, mouthY, 4, 1);
-      c.fillRect(7, mouthY - 1, 1, 1);
+      c.fillRect(4.5, mouthY, 5.5, 1.5);
+      c.fillRect(9.5, mouthY - 1, 1.5, 1.5);
+      c.fillStyle = '#ffffff';
+      c.fillRect(6, mouthY, 3, 1);
     } else if (expression === 'surprised' || expression === 'afraid') {
       c.fillStyle = '#5c1f16';
-      c.fillRect(5, mouthY, 2, 2);
+      c.fillRect(6, mouthY, 3, 3);
     } else if (expression === 'sad') {
       c.fillStyle = '#7c3322';
-      c.fillRect(4, mouthY + 1, 3, 1);
+      c.fillRect(5, mouthY + 1, 4, 1.5);
+      c.fillRect(4, mouthY + 2, 1.5, 1);
+      // Tear glint
       c.fillStyle = '#60a5fa';
-      c.fillRect(4, eyeY + 3, 1, 2);
+      c.fillRect(5, eyeY + 3, 1.5, 3);
     } else {
       c.fillStyle = '#7c3322';
-      c.fillRect(4, mouthY, 3, 1);
+      c.fillRect(5, mouthY, 4.5, 1.5);
     }
 
-    // Beard & Mustache (organic curved jawline beard matching reference traveler!)
+    // Beard & Mustache (organic contoured jawline beard)
     if (pal.beard) {
       fillPoly(
         c,
         [
-          [-3, headCy + 4],
-          [0, headCy + 6],
-          [7.5, headCy + 5.5],
-          [8.5, headCy + 8.5],
-          [5.5, headCy + 10.5],
-          [-2, headCy + 9.5],
-          [-4.5, headCy + 6],
+          [-4.5, headCy + 5.5],
+          [0, headCy + 8.5],
+          [10, headCy + 7.5],
+          [11.5, headCy + 11.5],
+          [7.5, headCy + 14.5],
+          [-3, headCy + 13],
+          [-6.5, headCy + 8.5],
         ],
         pal.hair
       );
       fillPoly(
         c,
         [
-          [-3, headCy + 7.5],
-          [5, headCy + 8.5],
-          [4, headCy + 10.5],
-          [-2, headCy + 9.5],
+          [-4, headCy + 10],
+          [7, headCy + 11.5],
+          [5.5, headCy + 14.5],
+          [-3, headCy + 13],
         ],
         pal.hairDark
       );
+      fillEllipse(c, 5, headCy + 9.5, 2.5, 1.5, pal.hairLight);
       c.fillStyle = pal.skin;
-      c.fillRect(5, mouthY, 2, 1);
+      c.fillRect(6, mouthY, 3.5, 1.5);
     }
 
-    // Hair / Veil / Helmet / Crown (sculpted organic curls & wavy locks!)
+    // Hair / Veil / Helmet / Crown (sculpted wavy locks + subtle breeze sway)
     if (pal.veil) {
       fillPoly(
         c,
         [
-          [-10, headCy - 3],
-          [-6, headCy - 11],
-          [5, headCy - 10],
-          [8, headCy - 5],
-          [2, headCy - 4],
-          [-4, headCy + 2],
-          [-5, headCy + 15],
-          [-11, headCy + 14],
+          [-14, headCy - 4],
+          [-8, headCy - 15],
+          [7, headCy - 14],
+          [11, headCy - 7],
+          [3, headCy - 6],
+          [-5, headCy + 3],
+          [-7, headCy + 20],
+          [-15, headCy + 19],
         ],
         pal.veil
       );
-      fillEllipse(c, 0, headCy - 8, 6, 2.5, pal.mantleLight);
+      fillEllipse(c, 0, headCy - 11, 8, 3.2, pal.mantleLight);
+      // Sunlit hairline peek
+      fillPoly(
+        c,
+        [
+          [3, headCy - 8],
+          [9, headCy - 6],
+          [6, headCy - 4],
+          [1, headCy - 5],
+        ],
+        pal.hair
+      );
     } else if (pal.romanArmor) {
       fillPoly(
         c,
         [
-          [-9.5, headCy - 2],
-          [-7, headCy - 10],
-          [7, headCy - 10],
-          [9.5, headCy - 2],
-          [2, headCy - 4],
-          [-4, headCy + 4],
-          [-9, headCy + 4],
+          [-13, headCy - 3],
+          [-9.5, headCy - 14],
+          [9.5, headCy - 14],
+          [13, headCy - 3],
+          [3, headCy - 5],
+          [-5, headCy + 6],
+          [-12, headCy + 6],
         ],
         '#94a3b8'
       );
+      fillEllipse(c, 1, headCy - 10, 7, 2.5, '#cbd5e1');
+      // Helmet crest plume
       fillPoly(
         c,
         [
-          [-5, headCy - 10],
-          [-3, headCy - 16],
-          [4, headCy - 15],
-          [6, headCy - 10],
+          [-7, headCy - 14],
+          [-4, headCy - 22],
+          [6, headCy - 21],
+          [8.5, headCy - 14],
         ],
         '#dc2626'
       );
-      fillEllipse(c, 1, headCy - 13, 3, 1.5, '#f87171');
+      fillEllipse(c, 1.5, headCy - 18, 4.5, 2, '#f87171');
     } else {
-      // Fluffy sculpted hair dome + sideburn + layered forehead locks!
-      fillEllipse(c, -1.5, headCy - 6, 9.5, 5.8, pal.hair);
+      fillEllipse(c, -2, headCy - 8.5, 13, 8, pal.hair);
       fillPoly(
         c,
         [
-          [-10.5, headCy - 6],
-          [-6, headCy - 12.5],
-          [0, headCy - 13.5],
-          [5, headCy - 11.5],
-          [9.5, headCy - 6.5],
-          [7, headCy - 3],
-          [1, headCy - 4.5],
-          [-4, headCy - 1],
-          [-5, headCy + 5],
-          [-9.5, headCy + 5],
+          [-14.5, headCy - 8],
+          [-8.5, headCy - 17.5],
+          [0, headCy - 19],
+          [7, headCy - 16],
+          [13.5, headCy - 9],
+          [10, headCy - 4],
+          [2, headCy - 6.5],
+          [-5.5, headCy - 1.5],
+          [-7, headCy + 7],
+          [-13, headCy + 7],
         ],
         pal.hair
       );
-      // Shaded nape & sunlit crown locks
+      // Shaded nape + sunlit crown highlight locks
       fillPoly(
         c,
         [
-          [-10.5, headCy - 3],
-          [-6, headCy - 2],
-          [-6, headCy + 6],
-          [-10, headCy + 4],
+          [-14.5, headCy - 4],
+          [-8, headCy - 2.5],
+          [-8, headCy + 8.5],
+          [-13.5, headCy + 6],
         ],
         pal.hairDark
       );
-      fillEllipse(c, 1, headCy - 9.5, 5.5, 2.2, pal.hairLight);
-      // Curved bangs tip
+      fillEllipse(c, 1.5, headCy - 13, 7.5, 3, pal.hairLight);
+      // Wind-kissed bangs locks
       fillPoly(
         c,
         [
-          [2, headCy - 6],
-          [8, headCy - 4.5],
-          [6.5, headCy - 2.5],
-          [1, headCy - 3.5],
+          [3, headCy - 8.5],
+          [11.5 + swayPx * 0.3, headCy - 6],
+          [9 + swayPx * 0.3, headCy - 3],
+          [1.5, headCy - 5],
         ],
         pal.hair
+      );
+      fillPoly(
+        c,
+        [
+          [-4, headCy - 7],
+          [3, headCy - 6],
+          [1, headCy - 2.5],
+          [-4, headCy - 4],
+        ],
+        pal.hairLight
       );
 
       if (pal.headband) {
         fillPoly(
           c,
           [
-            [-8, headCy - 6],
-            [6, headCy - 7],
-            [6, headCy - 5],
-            [-8, headCy - 4],
+            [-11, headCy - 8.5],
+            [8.5, headCy - 10],
+            [8.5, headCy - 7],
+            [-11, headCy - 5.5],
           ],
           pal.headband
         );
@@ -1005,71 +1261,78 @@ function buildOutlinedSpriteCanvas(
         fillPoly(
           c,
           [
-            [-7, headCy - 9],
-            [8, headCy - 9],
-            [7, headCy - 12],
-            [4, headCy - 10],
-            [1, headCy - 13],
-            [-3, headCy - 10],
-            [-6, headCy - 12],
+            [-10, headCy - 12],
+            [11, headCy - 12],
+            [10, headCy - 17],
+            [5.5, headCy - 14],
+            [1.5, headCy - 18.5],
+            [-4, headCy - 14],
+            [-8.5, headCy - 17],
           ],
           '#facc15'
         );
+        fillEllipse(c, 1.5, headCy - 14.5, 2, 1.2, '#fef9c3');
       }
     }
   }
 
-  // 8. Front Arm + Props
+  // 8. Front Arm (upper sleeve, cuff, hand + expressive gesture motion)
   if (pose === 'arms_up' || pose === 'bless') {
-    const raise = pose === 'arms_up' ? -13 : -5;
+    const raise = (pose === 'arms_up' ? -18 : -7) - gestureLift * 2;
     fillPoly(
       c,
       [
-        [1, torsoTop + 5],
-        [11, torsoTop + raise],
-        [13, torsoTop + raise + 4],
-        [3, torsoTop + 10],
+        [1.5, torsoTop + 7],
+        [15.5, torsoTop + raise],
+        [18.5, torsoTop + raise + 5.5],
+        [4.5, torsoTop + 14],
       ],
       pal.tunicLight
     );
-    fillEllipse(c, 13, torsoTop + raise + 1, 2.8, 2.8, pal.skin);
-  } else if (pose === 'pray' || pose === 'kneel') {
+    fillEllipse(c, 18.5, torsoTop + raise + 1.5, 3.8, 3.8, pal.skin);
+  } else if (pose === 'pray' || pose === 'kneel' || pose === 'sit_mat') {
     fillPoly(
       c,
       [
-        [0, torsoTop + 6],
-        [10, torsoTop + 11],
-        [10, torsoTop + 15],
-        [0, torsoTop + 11],
+        [0, torsoTop + 8],
+        [14, torsoTop + 12],
+        [14, torsoTop + 18],
+        [0, torsoTop + 15],
       ],
       pal.tunicLight
     );
-    fillEllipse(c, 11.5, torsoTop + 12, 2.8, 2.5, pal.skin);
+    fillEllipse(c, 16, torsoTop + 14, 3.8, 3.4, pal.skin);
   } else if (pose === 'fear') {
     fillPoly(
       c,
       [
-        [1, torsoTop + 5],
-        [8, torsoTop + 1],
-        [9, torsoTop + 5],
-        [2, torsoTop + 9],
+        [1.5, torsoTop + 7],
+        [11.5, torsoTop + 1],
+        [13, torsoTop + 7],
+        [3, torsoTop + 13],
       ],
       pal.tunicLight
     );
-    fillEllipse(c, 9.5, torsoTop + 2, 2.6, 2.6, pal.skin);
+    fillEllipse(c, 13.5, torsoTop + 3, 3.5, 3.5, pal.skin);
   } else {
-    const armSwing = pose === 'walk' || pose === 'run' ? -stride * 0.7 : 0;
+    const armSwing =
+      pose === 'walk' || pose === 'run'
+        ? -stride * 0.72
+        : gestureLift > 0
+        ? -4.5
+        : 0;
+    const armRaiseY = gestureLift > 0 ? -4 : 0;
     fillPoly(
       c,
       [
-        [-2, torsoTop + 4],
-        [3, torsoTop + 4],
-        [4 + armSwing, torsoTop + 16],
-        [-1 + armSwing, torsoTop + 16],
+        [-3, torsoTop + 6],
+        [4.5, torsoTop + 6],
+        [6 + armSwing, torsoTop + 23 + armRaiseY],
+        [-1.5 + armSwing, torsoTop + 23 + armRaiseY],
       ],
       pal.tunicLight
     );
-    fillEllipse(c, 1.5 + armSwing, torsoTop + 17.5, 2.6, 2.6, pal.skin);
+    fillEllipse(c, 2 + armSwing, torsoTop + 25 + armRaiseY, 3.6, 3.6, pal.skin);
   }
 
   // Staff / Shepherd Crook
@@ -1077,23 +1340,33 @@ function buildOutlinedSpriteCanvas(
     fillPoly(
       c,
       [
-        [12, -52 + yOff],
-        [14.5, -52 + yOff],
-        [14.5, 0],
-        [12, 0],
+        [17, -74 + yOff],
+        [20.5, -74 + yOff],
+        [20.5, 0],
+        [17, 0],
       ],
       '#6e472b'
+    );
+    fillPoly(
+      c,
+      [
+        [18, -74 + yOff],
+        [19.5, -74 + yOff],
+        [19.5, 0],
+        [18, 0],
+      ],
+      '#8f5e39'
     );
     if (pal.shepherdCrook) {
       fillPoly(
         c,
         [
-          [9, -54 + yOff],
-          [15, -54 + yOff],
-          [15, -51 + yOff],
-          [10.5, -51 + yOff],
-          [10.5, -48 + yOff],
-          [8.5, -48 + yOff],
+          [12.5, -77 + yOff],
+          [21, -77 + yOff],
+          [21, -73 + yOff],
+          [15, -73 + yOff],
+          [15, -68 + yOff],
+          [12, -68 + yOff],
         ],
         '#6e472b'
       );
@@ -1105,27 +1378,63 @@ function buildOutlinedSpriteCanvas(
     fillPoly(
       c,
       [
-        [13, -58 + yOff],
-        [15, -58 + yOff],
-        [15, 0],
-        [13, 0],
+        [18.5, -83 + yOff],
+        [21.5, -83 + yOff],
+        [21.5, 0],
+        [18.5, 0],
       ],
       '#78350f'
     );
     fillPoly(
       c,
       [
-        [14, -67 + yOff],
-        [17, -58 + yOff],
-        [11, -58 + yOff],
+        [20, -96 + yOff],
+        [24.5, -83 + yOff],
+        [15.5, -83 + yOff],
       ],
       '#e2e8f0'
     );
   }
 
+  // Blind walking cane or wooden underarm crutch prop
+  if (blindfolded) {
+    fillPoly(
+      c,
+      [
+        [10, torsoTop + 19],
+        [13.5, torsoTop + 19],
+        [24, 0],
+        [20.5, 0],
+      ],
+      '#855836'
+    );
+  }
+  if (crutch) {
+    fillPoly(
+      c,
+      [
+        [8.5, torsoTop + 4],
+        [18.5, torsoTop + 4],
+        [18.5, torsoTop + 8.5],
+        [8.5, torsoTop + 8.5],
+      ],
+      '#855836'
+    );
+    fillPoly(
+      c,
+      [
+        [12, torsoTop + 7.5],
+        [15.5, torsoTop + 7.5],
+        [15.5, 0],
+        [12, 0],
+      ],
+      '#6e472b'
+    );
+  }
+
   c.restore();
 
-  // 9. Hard Alpha Threshold + Crisp 1px Dark Pixel Outline Pass!
+  // 9. Crisp Alpha Threshold + 1px Dark Pixel Outline Pass (#17101c)
   const img = c.getImageData(0, 0, SPRITE_W, SPRITE_H);
   const d = img.data;
   const solid = new Uint8Array(SPRITE_W * SPRITE_H);
@@ -1140,7 +1449,6 @@ function buildOutlinedSpriteCanvas(
     }
   }
 
-  // Inject 1px dark outline (#19111d) around every solid pixel edge
   for (let py = 1; py < SPRITE_H - 1; py++) {
     for (let pxIdx = 1; pxIdx < SPRITE_W - 1; pxIdx++) {
       const idx = py * SPRITE_W + pxIdx;
@@ -1152,9 +1460,9 @@ function buildOutlinedSpriteCanvas(
           solid[idx + SPRITE_W]
         ) {
           const p4 = idx * 4;
-          d[p4] = 25;
-          d[p4 + 1] = 17;
-          d[p4 + 2] = 29;
+          d[p4] = 23;
+          d[p4 + 1] = 16;
+          d[p4 + 2] = 28;
           d[p4 + 3] = 255;
         }
       }
@@ -1163,19 +1471,19 @@ function buildOutlinedSpriteCanvas(
 
   c.putImageData(img, 0, 0);
 
-  // 10. Halo drawn AFTER outline pass so golden aura glows cleanly above head
+  // 10. Halo drawn cleanly above hair outline
   if (pal.halo) {
     c.save();
     c.translate(ANCHOR_X, ANCHOR_Y);
     c.strokeStyle = '#fde047';
-    c.lineWidth = 2;
+    c.lineWidth = 2.2;
     c.beginPath();
-    c.ellipse(0, -64 + yOff, 9, 2.5, 0, 0, Math.PI * 2);
+    c.ellipse(0, -96 + yOff, 12.5, 3.2, 0, 0, Math.PI * 2);
     c.stroke();
     c.restore();
   }
 
-  if (SPRITE_CACHE.size > 240) {
+  if (SPRITE_CACHE.size > 320) {
     const firstKey = SPRITE_CACHE.keys().next().value;
     if (firstKey) SPRITE_CACHE.delete(firstKey);
   }
@@ -1199,31 +1507,33 @@ export function drawPixelCharacter(
     frame = 0,
     tintVariant = 0,
     rimColor,
+    blindfolded = false,
+    crutch = false,
   } = opts;
 
-  // Special case: Baby Jesus in swaddling cloth inside glowing manger
   if (id === 'jesus_bebe') {
     ctx.save();
     ctx.translate(Math.round(x), Math.round(y));
     ctx.scale(scale, scale);
-    ctx.fillStyle = Math.floor(frame / 14) % 2 === 0 ? 'rgba(254, 240, 138, 0.35)' : 'rgba(254, 240, 138, 0.22)';
+    ctx.fillStyle =
+      Math.floor(frame / 24) % 2 === 0 ? 'rgba(254, 240, 138, 0.38)' : 'rgba(254, 240, 138, 0.22)';
     ctx.beginPath();
-    ctx.ellipse(0, -7, 15, 9, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, -8, 17, 10, 0, 0, Math.PI * 2);
     ctx.fill();
 
     // Outlined swaddled body
-    fillEllipse(ctx, 0, -6, 10, 4.8, '#1b121c');
-    fillEllipse(ctx, 0, -6, 9, 3.8, '#f7f3e8');
-    fillEllipse(ctx, 0, -7, 6, 2, '#ffffff');
-    // Head + halo
-    fillEllipse(ctx, -6, -9, 4.5, 4.5, '#1b121c');
-    fillEllipse(ctx, -6, -9, 3.5, 3.5, '#f0b88f');
+    fillEllipse(ctx, 0, -7, 11.5, 5.5, '#17101c');
+    fillEllipse(ctx, 0, -7, 10.5, 4.5, '#f7f3e8');
+    fillEllipse(ctx, 0, -8.5, 7, 2.2, '#ffffff');
+    // Head + soft features + halo
+    fillEllipse(ctx, -7, -10.5, 5.2, 5.2, '#17101c');
+    fillEllipse(ctx, -7, -10.5, 4.2, 4.2, '#f0b88f');
     ctx.fillStyle = '#3b2416';
-    ctx.fillRect(-6, -9, 2, 1);
+    ctx.fillRect(-7, -11, 2.5, 1);
     ctx.strokeStyle = '#fde047';
-    ctx.lineWidth = 1.2;
+    ctx.lineWidth = 1.3;
     ctx.beginPath();
-    ctx.ellipse(-6, -15, 4.5, 1.5, 0, 0, Math.PI * 2);
+    ctx.ellipse(-7, -17.5, 5.2, 1.8, 0, 0, Math.PI * 2);
     ctx.stroke();
     ctx.restore();
     return;
@@ -1231,20 +1541,22 @@ export function drawPixelCharacter(
 
   const breathe =
     pose === 'idle' || pose === 'arms_up' || pose === 'bless'
-      ? Math.floor(frame / 18) % 2 === 1
+      ? Math.floor(frame / 28) % 2 === 1
         ? -1
         : 0
       : 0;
   const walkStep =
     pose === 'walk'
-      ? Math.floor(frame / 5) % 4
+      ? Math.floor(frame / 7) % 4
       : pose === 'run'
-      ? Math.floor(frame / 3) % 4
+      ? Math.floor(frame / 4) % 4
       : 0;
-  const wingFlap = Math.floor(frame / 12) % 2;
-  const blink = frame % 120 > 115;
-  const mouthOpen = speaking && frame % 10 < 5;
-  const fearShake = pose === 'fear' ? (frame % 4 < 2 ? -1 : 1) : 0;
+  const wingFlap = Math.floor(frame / 18) % 2;
+  const clothSway = Math.floor(frame / 24) % 2;
+  const blink = frame % 165 > 158;
+  const mouthOpen = speaking && frame % 12 < 6;
+  const gestureLift = speaking && Math.floor(frame / 18) % 2 === 1 ? 1 : 0;
+  const fearShake = pose === 'fear' ? (frame % 6 < 3 ? -1 : 1) : 0;
 
   const sprite = buildOutlinedSpriteCanvas(
     id,
@@ -1253,29 +1565,33 @@ export function drawPixelCharacter(
     walkStep,
     breathe,
     wingFlap,
+    clothSway,
     blink,
     mouthOpen,
-    tintVariant
+    gestureLift,
+    tintVariant,
+    blindfolded,
+    crutch
   );
 
   ctx.save();
   ctx.imageSmoothingEnabled = false;
   ctx.translate(Math.round(x + fearShake), Math.round(y));
 
-  // Ground shadow
+  // Ground cast shadow
   if (pose !== 'sit' && pose !== 'sit_pulpit') {
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.30)';
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.34)';
     ctx.beginPath();
-    ctx.ellipse(0, 0, Math.round(11 * scale), Math.round(2.5 * scale), 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 0, Math.round(14 * scale), Math.round(3.2 * scale), 0, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  // Optional warm atmospheric rim aura behind sprite
+  // Atmospheric rim aura behind character
   if (rimColor) {
     ctx.fillStyle = rimColor;
-    ctx.globalAlpha = 0.12;
+    ctx.globalAlpha = 0.14;
     ctx.beginPath();
-    ctx.ellipse(0, Math.round(-30 * scale), Math.round(15 * scale), Math.round(26 * scale), 0, 0, Math.PI * 2);
+    ctx.ellipse(0, Math.round(-42 * scale), Math.round(19 * scale), Math.round(36 * scale), 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.globalAlpha = 1;
   }

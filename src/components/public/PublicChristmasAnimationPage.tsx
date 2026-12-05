@@ -193,10 +193,13 @@ export const PublicChristmasAnimationPage: React.FC = () => {
     [currentBeat.bannerText, viewerName]
   );
 
-  // Sync scene music theme & beat/final narration
+  // Reset scene-beat animation timer ONLY when phase, scene, or beat actually changes
   useEffect(() => {
     phaseTicksRef.current = 0;
+  }, [phase, currentScene.id, currentBeat.id]);
 
+  // Sync scene music theme & beat/final narration
+  useEffect(() => {
     if (phase === 'welcome') {
       christmasAudio.setTheme('christmas_intro');
       narrationService.stop();
@@ -253,13 +256,13 @@ export const PublicChristmasAnimationPage: React.FC = () => {
     settings.narrationAudioBaseUrl,
   ]);
 
-  // Continuous 2D Pixel Art canvas loop across all 3 screens
+  // Continuous 2D Pixel Art canvas loop across all 3 screens (~30 FPS)
   useEffect(() => {
     let rafId = 0;
     let lastTick = 0;
 
     const loop = (now: number) => {
-      if (now - lastTick >= 60) {
+      if (now - lastTick >= 33) {
         lastTick = now;
         frameRef.current += 1;
         phaseTicksRef.current += 1;

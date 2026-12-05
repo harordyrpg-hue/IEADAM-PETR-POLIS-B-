@@ -104,30 +104,30 @@ export const PixelDialogueBox: React.FC<PixelDialogueBoxProps> = ({
         <span className="pointer-events-none absolute -bottom-[3px] -right-[3px] w-1.5 h-1.5 bg-[#04050a]" />
 
         {(beat.speaker || beat.verseRef) && (
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-2 pb-1.5 border-b border-[#8e97eb]/25">
             {beat.speaker && (
-              <span className={`font-pixel text-[10px] sm:text-xs tracking-wide ${speakerBadgeColor}`}>
+              <span className={`font-pixel text-[10px] sm:text-xs tracking-wider uppercase drop-shadow-[0_2px_0_#020307] ${speakerBadgeColor}`}>
                 {beat.speaker}
               </span>
             )}
             {beat.verseRef && (
-              <span className="font-mono text-[10px] sm:text-[11px] text-amber-200/80">
+              <span className="font-mono text-[10px] sm:text-[11px] text-amber-200/90 tracking-wide">
                 {beat.verseRef}
               </span>
             )}
           </div>
         )}
 
-        <p className="font-pixel text-[11px] sm:text-[13px] leading-[1.6] text-[#f5f6fc] pr-5 min-h-[3.2em]">
+        <p className="font-pixel text-[11.5px] sm:text-[13.5px] leading-[1.72] text-[#f8f9ff] drop-shadow-[0_2px_0_#020307] pr-6 min-h-[3.4em]">
           {fullText.slice(0, visibleCount)}
           {!isFinished && (
-            <span className="inline-block w-1.5 h-3.5 bg-[#a5b0f5] ml-1 align-middle animate-pulse" />
+            <span className="inline-block w-2 h-3.5 bg-[#a5b0f5] ml-1 align-middle animate-pulse" />
           )}
         </p>
 
         <span
           aria-hidden="true"
-          className={`absolute bottom-2.5 right-3 font-pixel text-[11px] leading-none ${
+          className={`absolute bottom-3 right-3.5 font-pixel text-[11px] leading-none ${
             isFinished ? 'text-white animate-bounce' : 'text-slate-600'
           }`}
         >

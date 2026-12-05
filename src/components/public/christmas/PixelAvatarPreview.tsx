@@ -45,7 +45,7 @@ export const PixelAvatarPreview: React.FC<{
               {
                 x: 32,
                 y: 60,
-                scale: 0.74,
+                scale: 0.54,
                 pose,
                 expression: selected ? 'happy' : 'calm',
                 frame,
