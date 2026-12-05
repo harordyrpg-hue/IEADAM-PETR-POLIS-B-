@@ -292,49 +292,99 @@ export function renderChristmasPixelScene(
   params: SceneRenderParams
 ) {
   ctx.imageSmoothingEnabled = false;
-  const { sceneId, phase, frame, phaseTicks, avatarGender, isSpeaking = false, bannerText } = params;
-  const playerChar = avatarGender === 'feminino' ? 'visitante_fem' : 'visitante_masc';
+  const { sceneId, phase, frame, phaseTicks, isSpeaking = false, bannerText } = params;
 
   px(ctx, 0, 0, PIXEL_W, PIXEL_H, '#050711');
 
   switch (sceneId) {
     // =====================================================
-    // BOAS-VINDAS & AGRADECIMENTOS
+    // BOAS-VINDAS (Fiel à imagem enviada: Estrela de Belém à direita, cidade iluminada, estábulo/manjedoura dourada, ovelha, cerca e personagem à esquerda)
     // =====================================================
-    case 'welcome':
-    case 'thanks': {
+    case 'welcome': {
       drawBayerSky(ctx, [
-        { h: 34, color: '#070b1a' },
-        { h: 36, color: '#111a3b' },
-        { h: 38, color: '#1e2c59' },
-        { h: 38, color: sceneId === 'thanks' ? '#4a3554' : '#31406e' },
+        { h: 28, color: '#07112e' },
+        { h: 30, color: '#102254' },
+        { h: 32, color: '#1c3775' },
+        { h: 32, color: '#33599c' },
       ]);
-      drawDitherClouds(ctx, frame, '#6972a3', '#3f4975', 0, PIXEL_W, 56);
-      drawStarfield(ctx, frame, 58, 114);
-      if (sceneId === 'thanks') {
-        ctx.fillStyle = 'rgba(251, 191, 36, 0.16)';
-        ctx.fillRect(0, 114, PIXEL_W, 30);
+      drawDitherClouds(ctx, frame, '#6988bd', '#3a578f', 0, PIXEL_W, 40);
+      drawStarfield(ctx, frame, 58, 108);
+
+      // Large radiant Star of Bethlehem in upper-right sky
+      drawBethlehemStar(ctx, 252, 36, frame, 1.85);
+      // Soft golden beam descending toward the manger
+      ctx.fillStyle = 'rgba(254, 240, 138, 0.08)';
+      ctx.fillRect(249, 44, 6, 78);
+
+      // Misty background ridge & Bethlehem hillside town on right
+      drawBethlehemSilhouette(ctx, 118, frame);
+
+      // Rolling green hills & foreground pasture
+      for (let x = 0; x < PIXEL_W; x += 3) {
+        const mh = Math.floor(114 + Math.sin(x * 0.025) * 6);
+        px(ctx, x, mh, 3, 180 - mh, '#284f3c');
       }
-      drawBethlehemStar(ctx, 214, 34, frame, 1.3);
-      drawBethlehemSilhouette(ctx, 144, frame);
+      px(ctx, 0, 132, PIXEL_W, 48, '#2b593c');
+      px(ctx, 0, 148, PIXEL_W, 32, '#1f422c');
 
-      // Foreground balcony/hill ledge
-      px(ctx, 0, 142, PIXEL_W, 38, '#14192b');
-      px(ctx, 0, 142, PIXEL_W, 3, '#2b385c');
-      // Warm pixel lantern post
-      px(ctx, 36, 108, 3, 34, '#334155');
-      px(ctx, 33, 100, 9, 9, '#f59e0b');
-      px(ctx, 35, 102, 5, 5, '#fef08a');
+      // Lush cypress/olive tree on left
+      drawPixelTree(ctx, 34, 132, 68, frame, 1);
 
-      drawPixelCharacter(ctx, playerChar, {
-        x: sceneId === 'thanks' ? 160 : 78,
-        y: 162,
-        scale: 1.18,
-        pose: sceneId === 'thanks' ? 'arms_up' : 'idle',
-        expression: 'happy',
-        frame,
-        rimColor: '#fde68a',
+      // Wooden pasture fence
+      px(ctx, 0, 146, 138, 2, '#5c3c24');
+      px(ctx, 0, 154, 138, 2, '#452b18');
+      [18, 46, 76, 106, 132].forEach((fx) => {
+        px(ctx, fx, 140, 3, 24, '#6e472b');
       });
+
+      // Warm glowing wooden stable & manger on bottom-right!
+      px(ctx, 212, 114, 78, 42, '#24160e'); // dark interior
+      px(ctx, 206, 112, 90, 6, '#784824'); // roof beam
+      px(ctx, 214, 104, 74, 8, '#a16838'); // pitched thatch roof
+      px(ctx, 226, 98, 50, 6, '#c4864b');
+      px(ctx, 214, 118, 6, 38, '#5c3c24');
+      px(ctx, 282, 118, 6, 38, '#5c3c24');
+      // Radiant golden manger glow inside stable
+      ctx.fillStyle = 'rgba(254, 240, 138, 0.32)';
+      ctx.fillRect(226, 120, 48, 36);
+      px(ctx, 234, 142, 32, 12, '#784824');
+      px(ctx, 236, 138, 28, 5, '#facc15');
+      px(ctx, 240, 136, 20, 3, '#fef08a');
+
+      // Fluffy pixel sheep beside right fence
+      px(ctx, 280, 152, 40, 2, '#5c3c24');
+      px(ctx, 280, 158, 40, 2, '#452b18');
+      px(ctx, 286, 147, 3, 18, '#6e472b');
+      px(ctx, 306, 147, 3, 18, '#6e472b');
+      drawSheep(ctx, 294, 156, true, frame, 3);
+
+      // Large foreground visitor/character on bottom-left admiring Bethlehem
+      drawPixelCharacter(ctx, 'visitante_masc', {
+        x: 48,
+        y: 192,
+        scale: 1.65,
+        pose: 'idle',
+        expression: 'calm',
+        frame,
+        rimColor: '#fef08a',
+      });
+      break;
+    }
+
+    // =====================================================
+    // TELA FINAL — MONTAGEM SEQUENCIAL (NASCIMENTO -> MILAGRES -> CRUZ -> TÚMULO VAZIO)
+    // =====================================================
+    case 'thanks': {
+      const montageIdx = Math.floor(frame / 55) % 4;
+      if (montageIdx === 0) {
+        renderChristmasPixelScene(ctx, { ...params, sceneId: 'part1_3', phase: 1, bannerText: undefined });
+      } else if (montageIdx === 1) {
+        renderChristmasPixelScene(ctx, { ...params, sceneId: 'part2_1', phase: 2, bannerText: undefined });
+      } else if (montageIdx === 2) {
+        renderChristmasPixelScene(ctx, { ...params, sceneId: 'part2_5', phase: 0, bannerText: undefined });
+      } else {
+        renderChristmasPixelScene(ctx, { ...params, sceneId: 'part2_7', phase: 1, bannerText: undefined });
+      }
       break;
     }
 

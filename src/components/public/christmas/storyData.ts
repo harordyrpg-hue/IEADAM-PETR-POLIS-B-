@@ -633,88 +633,15 @@ export const STORY_SCENES: StoryScene[] = [
         verseRef: 'João 20:1-18',
         text: 'A tristeza se transformou em alegria. Maria correu pela estrada iluminada pelo amanhecer para contar aos outros discípulos a maior notícia de todas: Jesus está vivo!',
         visualPhase: 3,
-        dialoguePosition: 'top',
-      },
-    ],
-  },
-
-  // =====================================================
-  // FINAL — O VERDADEIRO SENTIDO DO NATAL
-  // =====================================================
-  {
-    id: 'final_1',
-    chapterId: 'final',
-    chapterLabel: 'Final — O Verdadeiro Sentido do Natal',
-    title: 'Memórias da Redenção',
-    location: 'Do Presépio ao Amanhecer da Vitória',
-    musicTheme: 'christmas_climax',
-    nextButtonLabel: 'CONTINUAR',
-    beats: [
-      {
-        id: 'final_1_b1',
-        trackId: 'final_1_beat_1',
-        speaker: 'Mensagem de Natal',
-        speakerRole: 'message',
-        text: 'O Salvador nasceu e morreu por nós. Ele veio para nos salvar e mostrar o caminho da vida eterna.',
-        visualPhase: 0,
         dialoguePosition: 'bottom',
-        sfxOnEnter: 'chime',
-      },
-      {
-        id: 'final_1_b2',
-        trackId: 'final_1_beat_2',
-        speaker: 'Mensagem de Natal',
-        speakerRole: 'message',
-        text: 'Façamos como Maria, que ao descobrir que Cristo havia ressuscitado, se alegrou e correu para contar aos outros.',
-        visualPhase: 1,
-        dialoguePosition: 'bottom',
-      },
-      {
-        id: 'final_1_b3',
-        trackId: 'final_1_beat_3',
-        speaker: 'Mensagem de Natal',
-        speakerRole: 'message',
-        text: 'Jesus é o verdadeiro sentido do Natal. Ele nasceu por um propósito. E morreu por um propósito. E sabe qual foi esse propósito? VOCÊ, {NOME}!',
-        visualPhase: 2,
-        dialoguePosition: 'bottom',
-        sfxOnEnter: 'flash',
-      },
-    ],
-  },
-  {
-    id: 'final_2',
-    chapterId: 'final',
-    chapterLabel: 'Final — O Verdadeiro Sentido do Natal',
-    title: 'O Verdadeiro Sentido do Natal',
-    location: 'Belém sob a Estrela de Natal',
-    musicTheme: 'christmas_finale',
-    nextButtonLabel: 'CONCLUIR JORNADA',
-    beats: [
-      {
-        id: 'final_2_b1',
-        trackId: 'final_2_beat_1',
-        speaker: 'Propósito Eterno',
-        speakerRole: 'message',
-        bannerText: 'ESTE PROPÓSITO FOI VOCÊ.',
-        text: 'No silêncio e na luz do Natal, lembre-se sempre: ESTE PROPÓSITO FOI VOCÊ.',
-        visualPhase: 0,
-        dialoguePosition: 'bottom',
-        sfxOnEnter: 'flash',
-      },
-      {
-        id: 'final_2_b2',
-        trackId: 'final_2_beat_2',
-        speaker: 'Natal com Jesus',
-        speakerRole: 'message',
-        bannerText: 'FELIZ NATAL!',
-        text: 'FELIZ NATAL, {NOME}! Que a estrela da esperança e o amor de Cristo brilhem sobre sua vida hoje e sempre.',
-        visualPhase: 1,
-        dialoguePosition: 'bottom',
-        sfxOnEnter: 'chime',
       },
     ],
   },
 ];
+
+export const FINAL_TRACK_ID = 'final_mensagem_natal';
+export const FINAL_NARRATION_TEXT =
+  'O Salvador nasceu e morreu por nós, para nos salvar e mostrar o caminho da vida eterna. Jesus é o verdadeiro sentido do Natal. Ele nasceu por um propósito. E morreu por um propósito. Este propósito foi você!';
 
 export interface NarrationTrackDocItem {
   trackId: string;
@@ -723,16 +650,25 @@ export interface NarrationTrackDocItem {
   previewText: string;
 }
 
-export const NARRATION_TRACK_CATALOG: NarrationTrackDocItem[] = STORY_SCENES.flatMap((scene) =>
-  scene.beats.map((beat) => ({
-    trackId: beat.trackId,
-    sceneTitle: `${scene.chapterLabel} · ${scene.title}`,
-    speaker: beat.speaker || 'Narração',
-    previewText: beat.text,
-  }))
-);
+export const NARRATION_TRACK_CATALOG: NarrationTrackDocItem[] = [
+  ...STORY_SCENES.flatMap((scene) =>
+    scene.beats.map((beat) => ({
+      trackId: beat.trackId,
+      sceneTitle: `${scene.chapterLabel} · ${scene.title}`,
+      speaker: beat.speaker || 'Narração',
+      previewText: beat.text,
+    }))
+  ),
+  {
+    trackId: FINAL_TRACK_ID,
+    sceneTitle: 'Tela Final · O Verdadeiro Sentido do Natal',
+    speaker: 'Mensagem Final',
+    previewText: FINAL_NARRATION_TEXT,
+  },
+];
 
 export function formatStoryTextForViewer(template: string, viewerName: string): string {
   const cleanName = (viewerName || 'Visitante').trim() || 'Visitante';
   return template.replace(/\{NOME\}/g, cleanName);
 }
+
