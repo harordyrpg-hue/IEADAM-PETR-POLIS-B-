@@ -38,7 +38,7 @@ import {
   isRunningOnDevPreviewOrigin,
 } from '../../utils/publicUrl.js';
 import { NARRATION_TRACK_CATALOG } from '../public/christmas/storyData.js';
-import desktopArtUrl from '../../assets/images/david_dream_desktop_1796495670936.jpg';
+import desktopArtUrl from '../../assets/images/david_dream_gamer_desktop_1796496032113.jpg';
 import { renderDavidDreamVfxOverlay } from '../public/david/davidDreamScene.js';
 
 const STATUS_META: Record<ChristmasAnimationStatus, { label: string; textClass: string }> = {
@@ -126,15 +126,29 @@ const DavidDreamPreviewCanvas: React.FC = () => {
       />
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-[#03050c]/95 via-[#040712]/60 to-transparent"
+        className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-[#03040a] via-[#040610]/65 to-transparent"
       />
       <div className="pointer-events-none absolute inset-x-0 bottom-3 px-4 flex justify-center">
-        <div className="rounded-xl bg-[#060914]/80 backdrop-blur-md border border-amber-300/30 px-5 py-2.5 text-center">
-          <div className="font-gamer-display text-sm sm:text-base font-bold tracking-wider text-amber-200">
-            Pedro e Eduardo
-          </div>
-          <div className="text-[11px] sm:text-xs font-medium text-emerald-300">
-            Sonho do David
+        <div
+          className="p-[1.5px] bg-gradient-to-r from-amber-500/40 via-amber-300/90 to-amber-500/40"
+          style={{
+            clipPath:
+              'polygon(14px 0%, calc(100% - 14px) 0%, 100% 50%, calc(100% - 14px) 100%, 14px 100%, 0% 50%)',
+          }}
+        >
+          <div
+            className="bg-[#070a14]/95 px-6 py-2 text-center"
+            style={{
+              clipPath:
+                'polygon(13px 0%, calc(100% - 13px) 0%, 100% 50%, calc(100% - 13px) 100%, 13px 100%, 0% 50%)',
+            }}
+          >
+            <div className="font-gamer-display text-xs sm:text-sm font-bold tracking-[0.12em] uppercase text-amber-100">
+              Pedro e Eduardo
+            </div>
+            <div className="text-[10px] sm:text-xs font-semibold tracking-[0.12em] uppercase text-emerald-400">
+              Sonho do David
+            </div>
           </div>
         </div>
       </div>

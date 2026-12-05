@@ -1,23 +1,15 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Sparkles, Volume2, VolumeX } from 'lucide-react';
-import mobileArtUrl from '../../assets/images/david_dream_mobile_1796495670969.jpg';
-import desktopArtUrl from '../../assets/images/david_dream_desktop_1796495670936.jpg';
-import { christmasAudio } from './christmas/christmasAudioEngine.js';
+import { Sparkles } from 'lucide-react';
+import mobileArtUrl from '../../assets/images/david_dream_gamer_mobile_1796496030767.jpg';
+import desktopArtUrl from '../../assets/images/david_dream_gamer_desktop_1796496032113.jpg';
 import { renderDavidDreamVfxOverlay } from './david/davidDreamScene.js';
 
 export const PublicDavidDreamPage: React.FC = () => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const [audioEnabled, setAudioEnabled] = useState(false);
   const [imageError, setImageError] = useState(false);
 
-  useEffect(() => {
-    return () => {
-      christmasAudio.stop();
-    };
-  }, []);
-
-  // Keep transparent VFX canvas matched cleanly to the viewport & render at 60 FPS
+  // Keep subtle atmospheric VFX canvas matched cleanly to the viewport at 60 FPS
   useEffect(() => {
     const container = containerRef.current;
     const canvas = canvasRef.current;
@@ -69,37 +61,19 @@ export const PublicDavidDreamPage: React.FC = () => {
     };
   }, []);
 
-  const handleToggleAudio = () => {
-    setAudioEnabled((prev) => {
-      const next = !prev;
-      if (next) {
-        christmasAudio.unlock();
-        christmasAudio.setMusicVolume(0.36);
-        christmasAudio.setMusicMuted(false);
-        christmasAudio.setTheme('eden_nature');
-        christmasAudio.setSfxVolume(0.45);
-        christmasAudio.playSfx('chime');
-      } else {
-        christmasAudio.setMusicMuted(true);
-        christmasAudio.setSfxVolume(0);
-      }
-      return next;
-    });
-  };
-
   return (
     <main
       ref={containerRef}
-      className="fixed inset-0 w-full h-[100dvh] min-h-[100dvh] overflow-hidden bg-[#040710] text-slate-100 select-none"
+      className="fixed inset-0 w-full h-[100dvh] min-h-[100dvh] overflow-hidden bg-[#05070e] text-slate-100 select-none"
     >
-      {/* Full-bleed Painterly Fantasy RPG Illustration */}
+      {/* Full-bleed Stylized RPG Key Art Illustration (Edge-to-Edge on Mobile & Desktop) */}
       {!imageError ? (
         <div className="absolute inset-0 w-full h-full animate-david-breathe">
           <picture className="block w-full h-full">
             <source media="(max-aspect-ratio: 1/1)" srcSet={mobileArtUrl} />
             <img
               src={desktopArtUrl}
-              alt="Eduardo à esquerda e Pedro à direita contemplando um jardim paradisíaco com leão manso, árvore central com cordeiro, pássaros e o Trono de Deus com arco-íris esmeralda, relâmpagos, anjos e o Cordeiro"
+              alt="Eduardo à esquerda e Pedro à direita contemplando o jardim com leão manso, árvore central com cordeiro, pássaros e o Trono de Deus com arco-íris esmeralda, relâmpagos, anjos e o Cordeiro"
               referrerPolicy="no-referrer"
               onError={() => setImageError(true)}
               className="w-full h-full object-cover object-center"
@@ -112,61 +86,52 @@ export const PublicDavidDreamPage: React.FC = () => {
         </div>
       )}
 
-      {/* Animated Atmospheric VFX Overlay (Volumetric Rays, Lightning, Birds, Motes) */}
+      {/* Subtle Atmospheric VFX Layer */}
       <canvas
         ref={canvasRef}
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 w-full h-full"
       />
 
-      {/* Subtle Vignette & Top/Bottom Contrast Scrims */}
+      {/* Bottom Shadow Scrim for Clean Gamer HUD Readability */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-[#03050c]/65 to-transparent"
-      />
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 bottom-0 h-44 sm:h-48 bg-gradient-to-t from-[#03050c]/95 via-[#040712]/65 to-transparent"
+        className="pointer-events-none absolute inset-x-0 bottom-0 h-36 sm:h-40 bg-gradient-to-t from-[#03040a] via-[#040610]/70 to-transparent"
       />
 
-      {/* Unobtrusive Top-Right Audio Control (Safe-Area Aware, 44px+ touch target) */}
-      <div className="absolute top-[max(0.85rem,env(safe-area-inset-top))] right-[max(0.85rem,env(safe-area-inset-right))] z-20">
-        <button
-          type="button"
-          onClick={handleToggleAudio}
-          aria-label={audioEnabled ? 'Silenciar música ambiente' : 'Ativar música ambiente'}
-          className="min-h-[44px] min-w-[44px] px-4 py-2 rounded-xl bg-[#070b17]/75 hover:bg-[#0d1429]/90 backdrop-blur-md border border-amber-300/35 text-xs font-semibold text-slate-100 flex items-center justify-center gap-2 shadow-lg transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
-        >
-          {audioEnabled ? (
-            <>
-              <Volume2 className="w-4 h-4 text-emerald-300 shrink-0" />
-              <span>Som</span>
-            </>
-          ) : (
-            <>
-              <VolumeX className="w-4 h-4 text-slate-300 shrink-0" />
-              <span>Mudo</span>
-            </>
-          )}
-        </button>
-      </div>
+      {/* Authentic Angular RPG Gamer Title Nameplate — Pedro e Eduardo / Sonho do David */}
+      <footer className="pointer-events-none absolute inset-x-0 bottom-[max(0.9rem,env(safe-area-inset-bottom))] z-20 px-4 flex justify-center">
+        <div className="relative w-full max-w-sm sm:max-w-md">
+          {/* Outer metallic gold chamfered border layer */}
+          <div
+            className="p-[2px] bg-gradient-to-r from-amber-500/40 via-amber-300/90 to-amber-500/40 shadow-[0_14px_36px_rgba(0,0,0,0.85)]"
+            style={{
+              clipPath:
+                'polygon(16px 0%, calc(100% - 16px) 0%, 100% 50%, calc(100% - 16px) 100%, 16px 100%, 0% 50%)',
+            }}
+          >
+            {/* Inner obsidian game plaque */}
+            <div
+              className="bg-[#070a14]/95 px-7 py-3 sm:py-3.5 text-center"
+              style={{
+                clipPath:
+                  'polygon(15px 0%, calc(100% - 15px) 0%, 100% 50%, calc(100% - 15px) 100%, 15px 100%, 0% 50%)',
+              }}
+            >
+              <div className="flex items-center justify-center gap-2.5 mb-1" aria-hidden="true">
+                <span className="h-[1px] w-8 bg-gradient-to-r from-transparent to-emerald-400/80" />
+                <span className="w-1.5 h-1.5 rotate-45 bg-amber-300" />
+                <span className="h-[1px] w-8 bg-gradient-to-l from-transparent to-emerald-400/80" />
+              </div>
 
-      {/* Bottom Gamer Title Overlay — Pedro e Eduardo / Sonho do David */}
-      <footer className="pointer-events-none absolute inset-x-0 bottom-[max(1rem,env(safe-area-inset-bottom))] z-20 px-4 flex justify-center">
-        <div className="w-full max-w-md rounded-2xl bg-[#060914]/78 backdrop-blur-md border border-amber-300/30 px-5 py-3.5 sm:py-4 text-center shadow-[0_14px_40px_rgba(0,0,0,0.75)]">
-          {/* Symmetric Ornamental Hairline */}
-          <div className="flex items-center justify-center gap-2.5 mb-1.5" aria-hidden="true">
-            <span className="h-px w-10 bg-gradient-to-r from-transparent to-amber-300/70" />
-            <span className="w-1.5 h-1.5 rotate-45 bg-emerald-300" />
-            <span className="h-px w-10 bg-gradient-to-l from-transparent to-amber-300/70" />
+              <h1 className="font-gamer-display text-base sm:text-xl font-bold tracking-[0.12em] uppercase text-amber-100 drop-shadow-[0_2px_4px_rgba(0,0,0,0.95)]">
+                Pedro e Eduardo
+              </h1>
+              <p className="text-xs sm:text-sm font-semibold tracking-[0.14em] uppercase text-emerald-400 mt-0.5">
+                Sonho do David
+              </p>
+            </div>
           </div>
-
-          <h1 className="font-gamer-display text-lg sm:text-2xl font-bold tracking-wider text-amber-200 drop-shadow-[0_2px_10px_rgba(0,0,0,0.85)]">
-            Pedro e Eduardo
-          </h1>
-          <p className="text-xs sm:text-sm font-medium tracking-wide text-emerald-300/95 mt-0.5">
-            Sonho do David
-          </p>
         </div>
       </footer>
     </main>
