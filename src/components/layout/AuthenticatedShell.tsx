@@ -34,6 +34,7 @@ import { ProfileView } from '../views/ProfileView.js';
 import { PublicEventsAdminView } from '../views/PublicEventsAdminView.js';
 import { SecretariatView } from '../views/SecretariatView.js';
 import { MediaSurveyAdminView } from '../views/MediaSurveyAdminView.js';
+import { HenriqueProjectsView } from '../views/HenriqueProjectsView.js';
 import { PublicEventRegistrationPage } from '../public/PublicEventRegistrationPage.js';
 import { LoginView } from '../auth/LoginView.js';
 import { isSecretariaRole, sanitizeTabForUser } from '../../utils/accessControl.js';
@@ -415,6 +416,8 @@ const MainLayout: React.FC = () => {
         return <PublicEventsAdminView />;
       case 'survey':
         return <MediaSurveyAdminView />;
+      case 'henrique_projects':
+        return <HenriqueProjectsView />;
       case 'attendance':
         return <SecretariatView initialSubTab="attendance" />;
       default:

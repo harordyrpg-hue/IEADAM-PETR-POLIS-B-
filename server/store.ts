@@ -34,6 +34,8 @@ export const ALLOWED_COLLECTIONS = new Set([
   'media_survey_settings',
   'media_survey_responses',
   'confra_photo_events',
+  'christmas_animation_settings',
+  'christmas_animation_views',
 ]);
 
 export interface StoredUserRecord {

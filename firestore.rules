@@ -207,5 +207,61 @@ service cloud.firestore {
       allow create, update: if isValidPhotoEventId(eventId) && isValidConfraPhotoEvent(request.resource.data);
       allow delete: if false;
     }
+
+    // 11. Projetos do Henrique - Animação de Natal ("A História de Jesus")
+    function isValidChristmasDocId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidChristmasAnimationSettings(data) {
+      return data.keys().hasAll(['id', 'eventName', 'status']) &&
+        data.keys().hasOnly([
+          'id', 'eventName', 'subtitle', 'status', 'pausedMessage', 'closedMessage',
+          'narrationAudioBaseUrl', 'updatedByUid', 'updatedByName', 'updatedAt'
+        ]) &&
+        data.id is string && data.id.size() <= 64 &&
+        data.eventName is string && data.eventName.size() <= 200 &&
+        data.status in ['aberto', 'pausado', 'encerrado'] &&
+        (!('subtitle' in data) || (data.subtitle is string && data.subtitle.size() <= 250)) &&
+        (!('pausedMessage' in data) || (data.pausedMessage is string && data.pausedMessage.size() <= 1000)) &&
+        (!('closedMessage' in data) || (data.closedMessage is string && data.closedMessage.size() <= 1000)) &&
+        (!('narrationAudioBaseUrl' in data) || (data.narrationAudioBaseUrl is string && data.narrationAudioBaseUrl.size() <= 500)) &&
+        (!('updatedByUid' in data) || (data.updatedByUid is string && data.updatedByUid.size() <= 128)) &&
+        (!('updatedByName' in data) || (data.updatedByName is string && data.updatedByName.size() <= 120)) &&
+        (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 64));
+    }
+
+    function isValidChristmasAnimationView(data) {
+      return data.keys().hasAll(['id', 'viewerName', 'avatarGender', 'completed', 'startedAt']) &&
+        data.keys().hasOnly([
+          'id', 'viewerName', 'avatarGender', 'currentChapter', 'currentSceneId',
+          'currentSceneTitle', 'scenesVisitedCount', 'progressPercent',
+          'completed', 'startedAt', 'completedAt', 'updatedAt'
+        ]) &&
+        data.id is string && data.id.size() <= 128 &&
+        data.viewerName is string && data.viewerName.size() >= 1 && data.viewerName.size() <= 120 &&
+        data.avatarGender in ['feminino', 'masculino'] &&
+        data.completed is bool &&
+        data.startedAt is string && data.startedAt.size() <= 64 &&
+        (!('currentChapter' in data) || (data.currentChapter is string && data.currentChapter.size() <= 120)) &&
+        (!('currentSceneId' in data) || (data.currentSceneId is string && data.currentSceneId.size() <= 80)) &&
+        (!('currentSceneTitle' in data) || (data.currentSceneTitle is string && data.currentSceneTitle.size() <= 180)) &&
+        (!('scenesVisitedCount' in data) || (data.scenesVisitedCount is number && data.scenesVisitedCount >= 0 && data.scenesVisitedCount <= 200)) &&
+        (!('progressPercent' in data) || (data.progressPercent is number && data.progressPercent >= 0 && data.progressPercent <= 100)) &&
+        (!('completedAt' in data) || data.completedAt == null || (data.completedAt is string && data.completedAt.size() <= 64)) &&
+        (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 64));
+    }
+
+    match /christmas_animation_settings/{docId} {
+      allow read: if true;
+      allow create, update: if isValidChristmasDocId(docId) && isValidChristmasAnimationSettings(request.resource.data);
+      allow delete: if false;
+    }
+
+    match /christmas_animation_views/{viewId} {
+      allow read: if true;
+      allow create, update: if isValidChristmasDocId(viewId) && isValidChristmasAnimationView(request.resource.data);
+      allow delete: if isValidChristmasDocId(viewId);
+    }
   }
 }

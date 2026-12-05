@@ -94,6 +94,10 @@ import {
   ConfraPhotoEventStatus,
   ConfraPhotoDesignId,
   ConfraPhotoEventState,
+  ChristmasAnimationStatus,
+  ChristmasAvatarGender,
+  ChristmasAnimationSettings,
+  ChristmasAnimationViewRecord,
 } from '../types.js';
 import { createFileThumbnail } from '../utils/thumbnail.js';
 import {
@@ -325,6 +329,8 @@ const MIRRORED_COLLECTIONS = new Set([
   'media_survey_settings',
   'media_survey_responses',
   'confra_photo_events',
+  'christmas_animation_settings',
+  'christmas_animation_views',
 ]);
 
 async function fetchServerCollection<T>(col: string): Promise<T[]> {
@@ -6341,6 +6347,202 @@ export const api = {
         localOnly: !syncedToFirestore,
       }),
     }).catch(() => {});
+  },
+
+  // ==========================================
+  // PROJETOS DO HENRIQUE — ANIMAÇÃO DE NATAL
+  // ==========================================
+  getDefaultChristmasAnimationSettings(): ChristmasAnimationSettings {
+    return {
+      id: 'default',
+      eventName: 'Animação de Natal — A História de Jesus',
+      subtitle: 'O verdadeiro sentido do Natal · Por Pedro Henrique',
+      status: 'aberto',
+      pausedMessage:
+        'A experiência interativa "A História de Jesus" está temporariamente pausada. Volte em alguns instantes!',
+      closedMessage:
+        'Esta edição da Animação de Natal foi encerrada pela equipe de mídia.',
+      narrationAudioBaseUrl: '/audio/natal',
+      updatedAt: new Date().toISOString(),
+    };
+  },
+
+  async getChristmasAnimationSettings(): Promise<ChristmasAnimationSettings> {
+    const defaults = api.getDefaultChristmasAnimationSettings();
+    const withTimeout = <T,>(promise: Promise<T>, ms: number): Promise<T | null> =>
+      Promise.race([
+        promise,
+        new Promise<null>((resolve) => setTimeout(() => resolve(null), ms)),
+      ]);
+
+    try {
+      const serverPromise = fetchServerDoc<ChristmasAnimationSettings>(
+        'christmas_animation_settings',
+        'default'
+      ).catch(() => null);
+      const fbPromise = getDocById<ChristmasAnimationSettings>(
+        'christmas_animation_settings',
+        'default'
+      ).catch(() => null);
+
+      const existing = await withTimeout(fbPromise, 2500);
+      if (existing) return { ...defaults, ...existing };
+      const srv = await withTimeout(serverPromise, 1500);
+      return srv ? { ...defaults, ...srv } : defaults;
+    } catch {
+      return defaults;
+    }
+  },
+
+  subscribeChristmasAnimationSettings(
+    callback: (settings: ChristmasAnimationSettings) => void
+  ): () => void {
+    const defaults = api.getDefaultChristmasAnimationSettings();
+    return subscribeCollection<ChristmasAnimationSettings>(
+      'christmas_animation_settings',
+      (items) => {
+        const found = items.find((i) => i.id === 'default') || items[0];
+        callback(found ? { ...defaults, ...found } : defaults);
+      }
+    );
+  },
+
+  async updateChristmasAnimationSettings(
+    updates: Partial<ChristmasAnimationSettings>
+  ): Promise<ChristmasAnimationSettings> {
+    const effective = api.getEffectiveUser();
+    const current = await api.getChristmasAnimationSettings();
+    const next: ChristmasAnimationSettings = {
+      id: 'default',
+      eventName: (updates.eventName ?? current.eventName).trim().slice(0, 200),
+      subtitle: (updates.subtitle ?? current.subtitle ?? '').trim().slice(0, 250),
+      status: (updates.status ?? current.status) as ChristmasAnimationStatus,
+      pausedMessage: (updates.pausedMessage ?? current.pausedMessage ?? '').trim().slice(0, 1000),
+      closedMessage: (updates.closedMessage ?? current.closedMessage ?? '').trim().slice(0, 1000),
+      narrationAudioBaseUrl: (
+        updates.narrationAudioBaseUrl ??
+        current.narrationAudioBaseUrl ??
+        '/audio/natal'
+      )
+        .trim()
+        .slice(0, 500),
+      updatedByUid: effective.uid.slice(0, 128),
+      updatedByName: effective.displayName.slice(0, 120),
+      updatedAt: new Date().toISOString(),
+    };
+    await setDocById('christmas_animation_settings', 'default', next, true);
+    return next;
+  },
+
+  async recordChristmasAnimationStart(input: {
+    viewerName: string;
+    avatarGender: ChristmasAvatarGender;
+    currentChapter?: string;
+    currentSceneId?: string;
+    currentSceneTitle?: string;
+  }): Promise<ChristmasAnimationViewRecord> {
+    const now = new Date().toISOString();
+    const rand = Math.random().toString(36).substring(2, 7);
+    const id = `natal_${Date.now()}_${rand}`;
+    const safeName = (input.viewerName || 'Visitante').trim().slice(0, 120) || 'Visitante';
+
+    const record: ChristmasAnimationViewRecord = {
+      id,
+      viewerName: safeName,
+      avatarGender: input.avatarGender,
+      currentChapter: (input.currentChapter || 'Introdução — Antes de Tudo').slice(0, 120),
+      currentSceneId: (input.currentSceneId || 'intro_1').slice(0, 80),
+      currentSceneTitle: (input.currentSceneTitle || 'Cena 1 — O Princípio').slice(0, 180),
+      scenesVisitedCount: 1,
+      progressPercent: 5,
+      completed: false,
+      startedAt: now,
+      completedAt: null,
+      updatedAt: now,
+    };
+
+    try {
+      await Promise.race([
+        setDocById('christmas_animation_views', id, record),
+        new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error('FIRESTORE_WRITE_TIMEOUT')), 5000)
+        ),
+      ]);
+      return record;
+    } catch (err) {
+      console.warn('[ChristmasAnimation] Start log fallback:', err);
+      await putServerDoc('christmas_animation_views', id, record, false).catch(() => {});
+      return record;
+    }
+  },
+
+  async updateChristmasAnimationProgress(
+    viewId: string,
+    patch: {
+      currentChapter: string;
+      currentSceneId: string;
+      currentSceneTitle: string;
+      scenesVisitedCount: number;
+      progressPercent: number;
+      completed?: boolean;
+    }
+  ): Promise<void> {
+    if (!viewId) return;
+    const now = new Date().toISOString();
+    const isCompleted = Boolean(patch.completed);
+    const updatePayload: Record<string, any> = {
+      currentChapter: patch.currentChapter.slice(0, 120),
+      currentSceneId: patch.currentSceneId.slice(0, 80),
+      currentSceneTitle: patch.currentSceneTitle.slice(0, 180),
+      scenesVisitedCount: Math.max(1, Math.min(200, Math.round(patch.scenesVisitedCount))),
+      progressPercent: Math.max(0, Math.min(100, Math.round(patch.progressPercent))),
+      completed: isCompleted,
+      updatedAt: now,
+    };
+    if (isCompleted) {
+      updatePayload.completedAt = now;
+    }
+
+    try {
+      await Promise.race([
+        updateDocById('christmas_animation_views', viewId, updatePayload),
+        new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error('FIRESTORE_WRITE_TIMEOUT')), 4000)
+        ),
+      ]);
+    } catch {
+      await putServerDoc('christmas_animation_views', viewId, updatePayload, true).catch(() => {});
+    }
+  },
+
+  subscribeChristmasAnimationViews(
+    callback: (list: ChristmasAnimationViewRecord[]) => void
+  ): () => void {
+    return subscribeCollection<ChristmasAnimationViewRecord>(
+      'christmas_animation_views',
+      (items) => {
+        const sorted = [...items].sort(
+          (a, b) => new Date(b.startedAt || 0).getTime() - new Date(a.startedAt || 0).getTime()
+        );
+        callback(sorted);
+      }
+    );
+  },
+
+  async deleteChristmasAnimationView(viewId: string, viewerName?: string): Promise<void> {
+    const effective = api.getEffectiveUser();
+    await deleteDocById('christmas_animation_views', viewId);
+    await api
+      .addActivity({
+        userId: effective.uid,
+        userName: effective.displayName,
+        action: 'delete_christmas_view',
+        actionLabel: 'Excluiu registro de visualização (Animação de Natal)',
+        targetType: 'public_event',
+        targetName: viewerName || viewId,
+        details: 'Registro removido no painel Projetos do Henrique',
+      })
+      .catch(() => {});
   },
 };
 

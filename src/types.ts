@@ -198,7 +198,8 @@ export type ViewTab =
   | 'registrations'
   | 'attendance'
   | 'secretariat'
-  | 'survey';
+  | 'survey'
+  | 'henrique_projects';
 
 export interface ChurchLeadershipMember {
   id: string;
@@ -873,6 +874,40 @@ export interface ConfraPhotoEventState {
   closedMessage?: string;
   updatedByUid?: string;
   updatedByName?: string;
+  updatedAt: string;
+}
+
+// ==========================================
+// PROJETOS DO HENRIQUE — ANIMAÇÃO DE NATAL ("A HISTÓRIA DE JESUS")
+// ==========================================
+export type ChristmasAnimationStatus = 'aberto' | 'pausado' | 'encerrado';
+export type ChristmasAvatarGender = 'feminino' | 'masculino';
+
+export interface ChristmasAnimationSettings {
+  id: string; // 'default'
+  eventName: string;
+  subtitle: string;
+  status: ChristmasAnimationStatus;
+  pausedMessage?: string;
+  closedMessage?: string;
+  narrationAudioBaseUrl?: string;
+  updatedByUid?: string;
+  updatedByName?: string;
+  updatedAt: string;
+}
+
+export interface ChristmasAnimationViewRecord {
+  id: string;
+  viewerName: string;
+  avatarGender: ChristmasAvatarGender;
+  currentChapter: string;
+  currentSceneId: string;
+  currentSceneTitle: string;
+  scenesVisitedCount: number;
+  progressPercent: number;
+  completed: boolean;
+  startedAt: string;
+  completedAt?: string | null;
   updatedAt: string;
 }
 

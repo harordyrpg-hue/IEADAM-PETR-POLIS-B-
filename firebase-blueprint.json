@@ -484,6 +484,44 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "status", "startClicks", "downloadClicks"]
+    },
+    "ChristmasAnimationSettings": {
+      "title": "ChristmasAnimationSettings",
+      "description": "Configuration and public availability status for Henrique's Christmas interactive story animation",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "eventName": { "type": "string", "maxLength": 200 },
+        "subtitle": { "type": "string", "maxLength": 250 },
+        "status": { "type": "string", "enum": ["aberto", "pausado", "encerrado"] },
+        "pausedMessage": { "type": "string", "maxLength": 1000 },
+        "closedMessage": { "type": "string", "maxLength": 1000 },
+        "narrationAudioBaseUrl": { "type": "string", "maxLength": 500 },
+        "updatedByUid": { "type": "string", "maxLength": 128 },
+        "updatedByName": { "type": "string", "maxLength": 120 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "eventName", "status"]
+    },
+    "ChristmasAnimationView": {
+      "title": "ChristmasAnimationView",
+      "description": "Public viewer metric record showing who watched A História de Jesus Christmas animation, chosen avatar, and progress",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "viewerName": { "type": "string", "maxLength": 120 },
+        "avatarGender": { "type": "string", "enum": ["feminino", "masculino"] },
+        "currentChapter": { "type": "string", "maxLength": 120 },
+        "currentSceneId": { "type": "string", "maxLength": 80 },
+        "currentSceneTitle": { "type": "string", "maxLength": 180 },
+        "scenesVisitedCount": { "type": "number" },
+        "progressPercent": { "type": "number" },
+        "completed": { "type": "boolean" },
+        "startedAt": { "type": "string", "format": "date-time" },
+        "completedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "viewerName", "avatarGender", "completed", "startedAt"]
     }
   },
   "firestore": {
@@ -606,6 +644,14 @@
     "/confra_photo_events/{eventId}": {
       "schema": { "$ref": "#/entities/ConfraPhotoEvent" },
       "description": "CONFRA FIRE #SomosFire2026 photo booth settings and start/download click counters"
+    },
+    "/christmas_animation_settings/{docId}": {
+      "schema": { "$ref": "#/entities/ChristmasAnimationSettings" },
+      "description": "Settings and availability status for the Animação de Natal public event"
+    },
+    "/christmas_animation_views/{viewId}": {
+      "schema": { "$ref": "#/entities/ChristmasAnimationView" },
+      "description": "Viewer log and metrics of people who watched the Christmas animation"
     }
   }
 }

@@ -51,6 +51,8 @@ export const BACKUP_COLLECTIONS = [
   'media_survey_settings',
   'media_survey_responses',
   'confra_photo_events',
+  'christmas_animation_settings',
+  'christmas_animation_views',
   'file_data',
 ] as const;
 

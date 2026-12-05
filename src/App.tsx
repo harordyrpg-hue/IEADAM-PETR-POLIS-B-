@@ -41,6 +41,12 @@ const PublicConfraPhotoPage = lazy(() =>
   }))
 );
 
+const PublicChristmasAnimationPage = lazy(() =>
+  import('./components/public/PublicChristmasAnimationPage.js').then((m) => ({
+    default: m.PublicChristmasAnimationPage,
+  }))
+);
+
 const AuthenticatedShell = lazy(() => import('./components/layout/AuthenticatedShell.js'));
 
 const PageLoadingFallback: React.FC = () => (
@@ -263,12 +269,41 @@ const checkIsConfraPhotoRoute = () => {
   return false;
 };
 
+const checkIsChristmasAnimationRoute = () => {
+  if (typeof window === 'undefined') return false;
+  try {
+    const path = window.location.pathname.toLowerCase();
+    const hash = window.location.hash.toLowerCase();
+    const searchParams = new URLSearchParams(window.location.search);
+
+    if (path === '/natal' || path.startsWith('/natal')) {
+      return true;
+    }
+    if (hash === '#natal' || hash.startsWith('#natal')) {
+      return true;
+    }
+    if (
+      searchParams.has('natal') ||
+      searchParams.get('animacao') === 'natal' ||
+      searchParams.get('tab') === 'natal' ||
+      searchParams.get('view') === 'natal' ||
+      searchParams.get('page') === 'natal'
+    ) {
+      return true;
+    }
+  } catch {}
+  return false;
+};
+
 export default function App() {
   const [isBaptismPage, setIsBaptismPage] = useState(checkIsBaptismRoute);
   const [isChurchPage, setIsChurchPage] = useState(checkIsChurchRoute);
   const [isConfraFirePage, setIsConfraFirePage] = useState(checkIsConfraFireRoute);
   const [isMediaSurveyPage, setIsMediaSurveyPage] = useState(checkIsMediaSurveyRoute);
   const [isConfraPhotoPage, setIsConfraPhotoPage] = useState(checkIsConfraPhotoRoute);
+  const [isChristmasAnimationPage, setIsChristmasAnimationPage] = useState(
+    checkIsChristmasAnimationRoute
+  );
   const [publicEventId, setPublicEventId] = useState<string | null>(getPublicEventRouteId);
 
   useEffect(() => {
@@ -278,6 +313,7 @@ export default function App() {
       setIsConfraFirePage(checkIsConfraFireRoute());
       setIsMediaSurveyPage(checkIsMediaSurveyRoute());
       setIsConfraPhotoPage(checkIsConfraPhotoRoute());
+      setIsChristmasAnimationPage(checkIsChristmasAnimationRoute());
       setPublicEventId(getPublicEventRouteId());
     };
 
@@ -292,7 +328,9 @@ export default function App() {
   return (
     <AppErrorBoundary>
       <Suspense fallback={<PageLoadingFallback />}>
-        {isConfraPhotoPage ? (
+        {isChristmasAnimationPage ? (
+          <PublicChristmasAnimationPage />
+        ) : isConfraPhotoPage ? (
           <PublicConfraPhotoPage />
         ) : isMediaSurveyPage ? (
           <PublicMediaSurveyPage />
