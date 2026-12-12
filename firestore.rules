@@ -280,7 +280,7 @@ service cloud.firestore {
         data.keys().hasOnly([
           'id', 'orderCode', 'customerName', 'customerPhone',
           'hasPolaroid', 'polaroidCount', 'polaroidPhotoIds',
-          'hasQuadro', 'quadroCount', 'quadroPhotoIds',
+          'hasQuadro', 'quadroCount', 'quadroPhotoIds', 'isRecommendedCombo',
           'totalAmount', 'paymentStatus', 'paidAmount',
           'paidConfirmedAt', 'confirmedByAdminUid', 'confirmedByAdminName',
           'orderStatus', 'pixKey', 'deliveryNote', 'createdAt', 'updatedAt'
@@ -296,6 +296,7 @@ service cloud.firestore {
         data.quadroCount is number && data.quadroCount >= 0 && data.quadroCount <= 7 &&
         data.quadroPhotoIds is list && data.quadroPhotoIds.size() <= 7 &&
         (data.hasPolaroid || data.hasQuadro) &&
+        (!('isRecommendedCombo' in data) || data.isRecommendedCombo is bool) &&
         data.totalAmount is number && data.totalAmount >= 10 && data.totalAmount <= 500 &&
         data.paymentStatus in ['pending', 'paid'] &&
         data.paidAmount is number && data.paidAmount >= 0 && data.paidAmount <= 500 &&

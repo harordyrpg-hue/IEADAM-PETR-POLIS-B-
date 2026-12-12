@@ -19,6 +19,7 @@ import { copyTextSafely } from '../../utils/publicUrl.js';
 import { compressOrderPhotoForUpload } from '../../utils/confraPhotoRenderer.js';
 import lojaPolaroidBoxImg from '../../assets/images/loja_fire_polaroid_box_1797085919736.jpg';
 import lojaBlackFrameImg from '../../assets/images/loja_fire_black_frame_1797085920954.jpg';
+import lojaComboRecomendadoImg from '../../assets/images/loja_fire_combo_recomendado_1797086953647.jpg';
 
 export interface BoothSessionPhoto {
   id: string;
@@ -84,6 +85,7 @@ export const PublicLojaFirePage: React.FC<PublicLojaFirePageProps> = ({
   const [compressingTarget, setCompressingTarget] = useState<'polaroid' | 'quadro' | null>(null);
 
   // Image broken fallback flags
+  const [comboImgError, setComboImgError] = useState(false);
   const [polaroidImgError, setPolaroidImgError] = useState(false);
   const [quadroImgError, setQuadroImgError] = useState(false);
 
@@ -173,6 +175,29 @@ export const PublicLojaFirePage: React.FC<PublicLojaFirePageProps> = ({
     try {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch {}
+  };
+
+  const handleChooseRecommended = () => {
+    setSelectPolaroid(true);
+    setSelectQuadro(true);
+    setFormError(null);
+    setView('checkout');
+    try {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } catch {}
+  };
+
+  const handleReuseFirstPolaroidInQuadro = () => {
+    if (polaroidPhotos.length === 0 || quadroPhotos.length >= MAX_PHOTOS_PER_PRODUCT) return;
+    const first = polaroidPhotos[0];
+    setQuadroPhotos((prev) => [
+      ...prev,
+      {
+        id: `reuse_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        filename: first.filename || 'foto_quadro.jpg',
+        dataUrl: first.dataUrl,
+      },
+    ]);
   };
 
   const handleAddFiles = async (
@@ -317,6 +342,8 @@ export const PublicLojaFirePage: React.FC<PublicLojaFirePageProps> = ({
         quadroPhotos: selectQuadro
           ? quadroPhotos.map((p) => ({ filename: p.filename, dataUrl: p.dataUrl }))
           : [],
+        isRecommendedCombo:
+          selectPolaroid && selectQuadro && quadroPhotos.length === 1,
         pixKey,
       });
 
@@ -484,6 +511,75 @@ export const PublicLojaFirePage: React.FC<PublicLojaFirePageProps> = ({
                 <strong className="text-amber-300">15/12 às 19:30 (terça-feira) na igreja</strong>.
               </p>
             </div>
+
+            {/* NOSSO RECOMENDADO: Caixa de Polaroid e uma foto (R$ 20,00) */}
+            <article
+              className={`rounded-2xl overflow-hidden bg-[#14110E] border transition-colors ${
+                selectPolaroid && selectQuadro
+                  ? 'border-amber-400 ring-1 ring-amber-400/50'
+                  : 'border-amber-300/35 hover:border-amber-300/60'
+              }`}
+            >
+              <div className="grid grid-cols-1 md:grid-cols-[1.05fr_1fr] items-stretch">
+                <div className="relative aspect-[4/3] md:aspect-auto md:min-h-[300px] bg-[#1B1712] overflow-hidden">
+                  {!comboImgError ? (
+                    <img
+                      src={lojaComboRecomendadoImg}
+                      alt="Nosso Recomendado: Caixa de Polaroid e uma foto — Loja Fire"
+                      referrerPolicy="no-referrer"
+                      onError={() => setComboImgError(true)}
+                      className="w-full h-full object-cover transition-transform duration-300 hover:scale-[1.03]"
+                    />
+                  ) : (
+                    <div className="w-full h-full flex flex-col items-center justify-center gap-2 bg-gradient-to-br from-[#1B1712] to-[#0E0B09] text-amber-300/80 p-6 text-center">
+                      <ShoppingBag className="w-10 h-10" />
+                      <span className="text-sm font-semibold">
+                        Caixa de Polaroid e uma foto
+                      </span>
+                    </div>
+                  )}
+                </div>
+
+                <div className="p-5 sm:p-7 flex flex-col justify-between gap-5">
+                  <div className="space-y-2.5">
+                    <div className="text-xs font-semibold text-amber-300 tracking-wide">
+                      Nosso Recomendado · Kit Completo Confra Fire
+                    </div>
+                    <div className="flex items-baseline justify-between gap-3">
+                      <h2
+                        className="text-2xl sm:text-3xl font-extrabold text-[#F7F3EA]"
+                        style={{ fontFamily: '"Outfit", sans-serif' }}
+                      >
+                        Caixa de Polaroid e uma foto
+                      </h2>
+                      <span className="text-xl sm:text-2xl font-extrabold font-mono tabular-nums text-amber-300 shrink-0">
+                        R$ 20,00
+                      </span>
+                    </div>
+                    <p className="text-sm text-stone-300 leading-relaxed">
+                      Leve a{' '}
+                      <strong className="text-[#F7F3EA]">Caixa de Polaroid com até 7 fotos</strong>{' '}
+                      junto com{' '}
+                      <strong className="text-[#F7F3EA]">1 Quadro decorativo borda cor preta (1 foto)</strong>
+                      . Se desejar fotos extras para quadro, cada quadro adicional soma R$ 10,00.
+                    </p>
+                    <div className="text-xs text-stone-400 pt-1">
+                      Inclui: Caixa de Polaroid (R$ 10,00) + 1 Foto no Quadro (R$ 10,00) · Entrega dia 15/12 às 19:30 na igreja
+                    </div>
+                  </div>
+
+                  <div className="flex flex-col sm:flex-row gap-2.5 pt-3 border-t border-white/10">
+                    <button
+                      type="button"
+                      onClick={handleChooseRecommended}
+                      className="flex-1 min-h-[48px] px-5 rounded-xl bg-amber-400 hover:bg-amber-300 text-[#090705] font-extrabold text-sm transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      Pedir Recomendado · R$ 20,00
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </article>
 
             {/* 2-Column Balanced Product Showcase */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-stretch">
@@ -706,12 +802,28 @@ export const PublicLojaFirePage: React.FC<PublicLojaFirePageProps> = ({
               <div className="space-y-6">
                 {/* 1. Product Options Toggle (Can choose 1 or BOTH!) */}
                 <section className="rounded-2xl bg-[#14110E] border border-amber-200/15 p-5 space-y-3.5">
-                  <h2
-                    className="text-base font-bold text-[#F7F3EA]"
-                    style={{ fontFamily: '"Outfit", sans-serif' }}
-                  >
-                    1. Produtos escolhidos (pode marcar os dois)
-                  </h2>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h2
+                      className="text-base font-bold text-[#F7F3EA]"
+                      style={{ fontFamily: '"Outfit", sans-serif' }}
+                    >
+                      1. Produtos escolhidos (pode marcar os dois)
+                    </h2>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectPolaroid(true);
+                        setSelectQuadro(true);
+                      }}
+                      className={`min-h-[36px] px-3 rounded-lg text-xs font-bold border transition-colors cursor-pointer whitespace-nowrap ${
+                        selectPolaroid && selectQuadro
+                          ? 'bg-amber-400/15 border-amber-400 text-amber-200'
+                          : 'bg-[#1B1712] border-amber-300/35 text-amber-300 hover:bg-amber-400/10'
+                      }`}
+                    >
+                      Nosso Recomendado · R$ 20,00
+                    </button>
+                  </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <button
@@ -972,6 +1084,17 @@ export const PublicLojaFirePage: React.FC<PublicLojaFirePageProps> = ({
                           <span>Usar fotos da Cabine ({boothPhotos.length})</span>
                         </button>
                       )}
+
+                      {selectPolaroid && polaroidPhotos.length > 0 && quadroPhotos.length === 0 && (
+                        <button
+                          type="button"
+                          onClick={handleReuseFirstPolaroidInQuadro}
+                          className="min-h-[44px] px-4 rounded-xl bg-white/5 hover:bg-white/10 border border-white/15 text-amber-200 text-xs sm:text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer"
+                        >
+                          <Check className="w-4 h-4 text-amber-300" />
+                          <span>Usar 1ª foto da Polaroid no Quadro</span>
+                        </button>
+                      )}
                     </div>
 
                     {quadroPhotos.length > 0 && (
@@ -1015,6 +1138,11 @@ export const PublicLojaFirePage: React.FC<PublicLojaFirePageProps> = ({
                 </h2>
 
                 <div className="space-y-3 text-sm border-b border-white/10 pb-4">
+                  {selectPolaroid && selectQuadro && quadroPhotos.length <= 1 && (
+                    <div className="text-xs font-semibold text-amber-300">
+                      Nosso Recomendado: Caixa de Polaroid e uma foto (R$ 20,00)
+                    </div>
+                  )}
                   {selectPolaroid && (
                     <div className="flex items-start justify-between gap-3">
                       <div>
@@ -1167,8 +1295,18 @@ export const PublicLojaFirePage: React.FC<PublicLojaFirePageProps> = ({
 
               {/* Products summary */}
               <div className="space-y-4">
-                <div className="text-xs font-semibold uppercase tracking-wider text-stone-400">
-                  Itens do pedido
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-stone-400">
+                    Itens do pedido
+                  </span>
+                  {(confirmedOrder.isRecommendedCombo ||
+                    (confirmedOrder.hasPolaroid &&
+                      confirmedOrder.hasQuadro &&
+                      confirmedOrder.quadroCount === 1)) && (
+                    <span className="text-xs font-semibold text-amber-300">
+                      Nosso Recomendado · Caixa de Polaroid e uma foto
+                    </span>
+                  )}
                 </div>
                 {confirmedOrder.hasPolaroid && (
                   <div className="space-y-2">

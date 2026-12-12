@@ -834,6 +834,14 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
                           >
                             {isPaid ? 'PAGO' : 'NÃO PAGOU'}
                           </span>
+                          {(order.isRecommendedCombo ||
+                            (order.hasPolaroid &&
+                              order.hasQuadro &&
+                              order.quadroCount === 1)) && (
+                            <span className="text-[11px] font-semibold text-amber-300">
+                              · Recomendado (Polaroid + 1 foto)
+                            </span>
+                          )}
                         </div>
 
                         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-neutral-400">

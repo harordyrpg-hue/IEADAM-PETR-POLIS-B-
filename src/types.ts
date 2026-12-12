@@ -939,6 +939,7 @@ export interface LojaFireOrder {
   hasQuadro: boolean;
   quadroCount: number;
   quadroPhotoIds: string[];
+  isRecommendedCombo?: boolean;
   totalAmount: number;
   paymentStatus: LojaFirePaymentStatus;
   paidAmount: number;

@@ -538,6 +538,7 @@
         "hasQuadro": { "type": "boolean" },
         "quadroCount": { "type": "number" },
         "quadroPhotoIds": { "type": "array", "items": { "type": "string" } },
+        "isRecommendedCombo": { "type": "boolean" },
         "totalAmount": { "type": "number" },
         "paymentStatus": { "type": "string", "enum": ["pending", "paid"] },
         "paidAmount": { "type": "number" },

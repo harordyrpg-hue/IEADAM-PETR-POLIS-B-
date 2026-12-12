@@ -6561,6 +6561,7 @@ export const api = {
     polaroidPhotos: { filename: string; dataUrl: string }[];
     hasQuadro: boolean;
     quadroPhotos: { filename: string; dataUrl: string }[];
+    isRecommendedCombo?: boolean;
     pixKey: string;
   }): Promise<LojaFireOrder> {
     const now = new Date().toISOString();
@@ -6618,6 +6619,12 @@ export const api = {
     );
 
     const totalAmount = (hasPolaroid ? 10 : 0) + (hasQuadro ? safeQuadroPhotos.length * 10 : 0);
+    const isRecommendedCombo = Boolean(
+      (input.isRecommendedCombo || (hasPolaroid && hasQuadro)) &&
+        hasPolaroid &&
+        hasQuadro &&
+        safeQuadroPhotos.length === 1
+    );
 
     const orderRecord: LojaFireOrder = {
       id: orderId,
@@ -6630,6 +6637,7 @@ export const api = {
       hasQuadro,
       quadroCount: safeQuadroPhotos.length,
       quadroPhotoIds,
+      isRecommendedCombo,
       totalAmount,
       paymentStatus: 'pending',
       paidAmount: 0,
