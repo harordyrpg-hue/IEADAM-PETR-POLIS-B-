@@ -36,6 +36,8 @@ export const ALLOWED_COLLECTIONS = new Set([
   'confra_photo_events',
   'christmas_animation_settings',
   'christmas_animation_views',
+  'loja_fire_orders',
+  'loja_fire_order_photos',
 ]);
 
 export interface StoredUserRecord {

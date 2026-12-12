@@ -263,5 +263,78 @@ service cloud.firestore {
       allow create, update: if isValidChristmasDocId(viewId) && isValidChristmasAnimationView(request.resource.data);
       allow delete: if isValidChristmasDocId(viewId);
     }
+
+    // 12. Loja Fire - Pedidos de Caixa de Polaroid & Quadros Decorativos
+    function isValidLojaFireId(id) {
+      return id is string && id.size() <= 160 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidLojaFireOrder(data) {
+      return data.keys().hasAll([
+          'id', 'orderCode', 'customerName', 'customerPhone',
+          'hasPolaroid', 'polaroidCount', 'polaroidPhotoIds',
+          'hasQuadro', 'quadroCount', 'quadroPhotoIds',
+          'totalAmount', 'paymentStatus', 'paidAmount', 'orderStatus',
+          'pixKey', 'deliveryNote', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'orderCode', 'customerName', 'customerPhone',
+          'hasPolaroid', 'polaroidCount', 'polaroidPhotoIds',
+          'hasQuadro', 'quadroCount', 'quadroPhotoIds',
+          'totalAmount', 'paymentStatus', 'paidAmount',
+          'paidConfirmedAt', 'confirmedByAdminUid', 'confirmedByAdminName',
+          'orderStatus', 'pixKey', 'deliveryNote', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id is string && data.id.size() <= 128 &&
+        data.orderCode is string && data.orderCode.size() >= 2 && data.orderCode.size() <= 32 &&
+        data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 140 &&
+        data.customerPhone is string && data.customerPhone.size() >= 1 && data.customerPhone.size() <= 40 &&
+        data.hasPolaroid is bool &&
+        data.polaroidCount is number && data.polaroidCount >= 0 && data.polaroidCount <= 7 &&
+        data.polaroidPhotoIds is list && data.polaroidPhotoIds.size() <= 7 &&
+        data.hasQuadro is bool &&
+        data.quadroCount is number && data.quadroCount >= 0 && data.quadroCount <= 7 &&
+        data.quadroPhotoIds is list && data.quadroPhotoIds.size() <= 7 &&
+        (data.hasPolaroid || data.hasQuadro) &&
+        data.totalAmount is number && data.totalAmount >= 10 && data.totalAmount <= 500 &&
+        data.paymentStatus in ['pending', 'paid'] &&
+        data.paidAmount is number && data.paidAmount >= 0 && data.paidAmount <= 500 &&
+        data.orderStatus in ['anotado', 'encomendado', 'entregue'] &&
+        data.pixKey is string && data.pixKey.size() <= 160 &&
+        data.deliveryNote is string && data.deliveryNote.size() <= 200 &&
+        data.createdAt is string && data.createdAt.size() <= 64 &&
+        data.updatedAt is string && data.updatedAt.size() <= 64 &&
+        (!('paidConfirmedAt' in data) || data.paidConfirmedAt == null || (data.paidConfirmedAt is string && data.paidConfirmedAt.size() <= 64)) &&
+        (!('confirmedByAdminUid' in data) || data.confirmedByAdminUid == null || (data.confirmedByAdminUid is string && data.confirmedByAdminUid.size() <= 128)) &&
+        (!('confirmedByAdminName' in data) || data.confirmedByAdminName == null || (data.confirmedByAdminName is string && data.confirmedByAdminName.size() <= 120));
+    }
+
+    function isValidLojaFireOrderPhoto(data) {
+      return data.keys().hasAll([
+          'id', 'orderId', 'productType', 'index', 'filename', 'dataUrl', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'orderId', 'productType', 'index', 'filename', 'dataUrl', 'createdAt'
+        ]) &&
+        data.id is string && data.id.size() <= 160 &&
+        data.orderId is string && data.orderId.size() <= 128 &&
+        data.productType in ['polaroid', 'quadro'] &&
+        data.index is number && data.index >= 0 && data.index <= 7 &&
+        data.filename is string && data.filename.size() <= 160 &&
+        data.dataUrl is string && data.dataUrl.size() >= 10 && data.dataUrl.size() <= 950000 &&
+        data.createdAt is string && data.createdAt.size() <= 64;
+    }
+
+    match /loja_fire_orders/{orderId} {
+      allow read: if true;
+      allow create, update: if isValidLojaFireId(orderId) && isValidLojaFireOrder(request.resource.data);
+      allow delete: if isValidLojaFireId(orderId);
+    }
+
+    match /loja_fire_order_photos/{photoId} {
+      allow read: if true;
+      allow create, update: if isValidLojaFireId(photoId) && isValidLojaFireOrderPhoto(request.resource.data);
+      allow delete: if isValidLojaFireId(photoId);
+    }
   }
 }

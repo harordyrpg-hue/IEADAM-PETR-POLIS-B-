@@ -911,3 +911,44 @@ export interface ChristmasAnimationViewRecord {
   updatedAt: string;
 }
 
+// ==========================================
+// LOJA FIRE — CAIXA DE POLAROID & QUADRO DECORATIVO
+// ==========================================
+export type LojaFireProductType = 'polaroid' | 'quadro';
+export type LojaFirePaymentStatus = 'pending' | 'paid';
+export type LojaFireOrderStatus = 'anotado' | 'encomendado' | 'entregue';
+
+export interface LojaFireOrderPhoto {
+  id: string;
+  orderId: string;
+  productType: LojaFireProductType;
+  index: number;
+  filename: string;
+  dataUrl: string;
+  createdAt: string;
+}
+
+export interface LojaFireOrder {
+  id: string;
+  orderCode: string;
+  customerName: string;
+  customerPhone: string;
+  hasPolaroid: boolean;
+  polaroidCount: number;
+  polaroidPhotoIds: string[];
+  hasQuadro: boolean;
+  quadroCount: number;
+  quadroPhotoIds: string[];
+  totalAmount: number;
+  paymentStatus: LojaFirePaymentStatus;
+  paidAmount: number;
+  paidConfirmedAt?: string | null;
+  confirmedByAdminUid?: string | null;
+  confirmedByAdminName?: string | null;
+  orderStatus: LojaFireOrderStatus;
+  pixKey: string;
+  deliveryNote: string;
+  createdAt: string;
+  updatedAt: string;
+}
+

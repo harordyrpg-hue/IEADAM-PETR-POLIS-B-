@@ -2,23 +2,41 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   Camera,
   Check,
+  CheckCircle2,
+  Clock,
   Copy,
   Download,
   ExternalLink,
-  Flame,
+  Eye,
+  FileArchive,
+  Frame,
   Image as ImageIcon,
   Lock,
+  MessageCircle,
   MousePointerClick,
+  Package,
   Pause,
+  Phone,
   Play,
   QrCode,
   RotateCcw,
+  Search,
+  ShoppingBag,
   Sparkles,
+  Trash2,
+  User,
   X,
 } from 'lucide-react';
 import QRCode from 'qrcode';
+import JSZip from 'jszip';
 import { useApp } from '../../context/AppContext.js';
-import { ConfraPhotoEventState, ConfraPhotoEventStatus } from '../../types.js';
+import {
+  ConfraPhotoEventState,
+  ConfraPhotoEventStatus,
+  LojaFireOrder,
+  LojaFireOrderPhoto,
+  LojaFireOrderStatus,
+} from '../../types.js';
 import { api } from '../../services/api.js';
 import {
   buildPublicUrl,
@@ -27,7 +45,7 @@ import {
 } from '../../utils/publicUrl.js';
 import {
   renderConfraPhotoDesign,
-  triggerPngDownload,
+  saveConfraPhotoToGallery,
 } from '../../utils/confraPhotoRenderer.js';
 import confraModelPhoto from '../../assets/images/confra_photo_model_1796334334652.jpg';
 
@@ -40,82 +58,160 @@ const STATUS_META: Record<
   encerrado: { label: 'Encerrado', textClass: 'text-rose-400' },
 };
 
+const ORDER_STATUS_LABELS: Record<LojaFireOrderStatus, string> = {
+  anotado: 'Pedido Anotado',
+  encomendado: 'Encomendado',
+  entregue: 'Entregue',
+};
+
+function formatCurrencyBR(value: number): string {
+  return `R$ ${Number(value || 0).toFixed(2).replace('.', ',')}`;
+}
+
+function formatDateTimeBR(iso?: string | null): string {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleString('pt-BR', {
+    day: '2-digit',
+    month: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+function buildWhatsAppOrderUrl(order: LojaFireOrder): string {
+  const digits = (order.customerPhone || '').replace(/\D/g, '');
+  const fullDigits =
+    digits.length === 10 || digits.length === 11 ? `55${digits}` : digits;
+  const items: string[] = [];
+  if (order.hasPolaroid) {
+    items.push(`Caixa de Polaroid (${order.polaroidCount} fotos)`);
+  }
+  if (order.hasQuadro) {
+    items.push(`${order.quadroCount}x Quadro decorativo borda preta`);
+  }
+  const msg =
+    `Olá ${order.customerName}! Passando para confirmar seu pedido ${order.orderCode} na Loja Fire (${items.join(
+      ' + '
+    )}) no valor de ${formatCurrencyBR(
+      order.totalAmount
+    )}. A entrega será dia 15/12 às 19:30 (terça-feira) na igreja.`;
+  return `https://wa.me/${fullDigits}?text=${encodeURIComponent(msg)}`;
+}
+
 export const ConfraPhotoAdminPanel: React.FC = () => {
-  const { notify, requestConfirm } = useApp();
+  const { user, notify, requestConfirm, openExternalUrl } = useApp();
 
   const [eventState, setEventState] = useState<ConfraPhotoEventState>(() =>
     api.getDefaultConfraPhotoEventState()
   );
   const [loading, setLoading] = useState(true);
-  const [copiedLink, setCopiedLink] = useState(false);
-  const [qrModalOpen, setQrModalOpen] = useState(false);
-  const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
+  const [orders, setOrders] = useState<LojaFireOrder[]>([]);
+  const [ordersLoading, setOrdersLoading] = useState(true);
 
-  // Rendered model previews of Design 1, Design 2 and Design 3
-  const [modelDesign1Url, setModelDesign1Url] = useState<string | null>(null);
-  const [modelDesign2Url, setModelDesign2Url] = useState<string | null>(null);
-  const [modelDesign3Url, setModelDesign3Url] = useState<string | null>(null);
-  const [renderingModels, setRenderingModels] = useState(true);
+  const [activeSubTab, setActiveSubTab] = useState<'pedidos' | 'moldura'>('pedidos');
+  const [orderSearch, setOrderSearch] = useState('');
+  const [orderFilter, setOrderFilter] = useState<
+    'all' | 'pending' | 'paid' | 'polaroid' | 'quadro'
+  >('all');
 
-  const publicLink = useMemo(() => buildPublicUrl('/?fotos=confrafire'), []);
+  // Expanded order photos state
+  const [expandedOrderIds, setExpandedOrderIds] = useState<Record<string, boolean>>({});
+  const [orderPhotosMap, setOrderPhotosMap] = useState<Record<string, LojaFireOrderPhoto[]>>({});
+  const [loadingPhotosMap, setLoadingPhotosMap] = useState<Record<string, boolean>>({});
+  const [zippingOrderId, setZippingOrderId] = useState<string | null>(null);
+  const [togglingPaymentId, setTogglingPaymentId] = useState<string | null>(null);
+
+  // Lightbox preview for a customer photo
+  const [lightboxPhoto, setLightboxPhoto] = useState<{
+    photo: LojaFireOrderPhoto;
+    customerName: string;
+    orderCode: string;
+  } | null>(null);
+
+  // Link copy & QR modal
+  const [copiedTarget, setCopiedTarget] = useState<'fotos' | 'loja' | null>(null);
+  const [qrModal, setQrModal] = useState<{
+    title: string;
+    subtitle: string;
+    url: string;
+    dataUrl: string;
+  } | null>(null);
+
+  // Official single frame preview (Design 3)
+  const [modelFrameUrl, setModelFrameUrl] = useState<string | null>(null);
+  const [renderingModel, setRenderingModel] = useState(true);
+
+  const photoBoothLink = useMemo(() => buildPublicUrl('/?fotos=confrafire'), []);
+  const lojaFireLink = useMemo(() => buildPublicUrl('/?loja=fire'), []);
   const runningOnDevPreview = useMemo(() => isRunningOnDevPreviewOrigin(), []);
 
   useEffect(() => {
     setLoading(true);
-    const unsub = api.subscribeConfraPhotoEventState((live) => {
+    const unsubEvent = api.subscribeConfraPhotoEventState((live) => {
       setEventState(live);
       setLoading(false);
     });
-    return () => unsub();
+    setOrdersLoading(true);
+    const unsubOrders = api.subscribeLojaFireOrders((list) => {
+      setOrders(list);
+      setOrdersLoading(false);
+    });
+    return () => {
+      unsubEvent();
+      unsubOrders();
+    };
   }, []);
 
-  // Render Design 1, Design 2 and Design 3 with the built-in studio model portrait
+  // Render official single frame (Design 3 Geração Fire · Edição 2026) with model photo
   useEffect(() => {
     let active = true;
-    setRenderingModels(true);
-    Promise.all([
-      renderConfraPhotoDesign(confraModelPhoto, 'design1', 1080),
-      renderConfraPhotoDesign(confraModelPhoto, 'design2', 1080),
-      renderConfraPhotoDesign(confraModelPhoto, 'design3', 1080),
-    ])
-      .then(([art1, art2, art3]) => {
-        if (!active) return;
-        setModelDesign1Url(art1);
-        setModelDesign2Url(art2);
-        setModelDesign3Url(art3);
+    setRenderingModel(true);
+    renderConfraPhotoDesign(confraModelPhoto, 'design3', 1080)
+      .then((art) => {
+        if (active) setModelFrameUrl(art);
       })
       .catch(() => {})
       .finally(() => {
-        if (active) setRenderingModels(false);
+        if (active) setRenderingModel(false);
       });
-
     return () => {
       active = false;
     };
   }, []);
 
-  const handleCopyLink = async () => {
-    const ok = await copyTextSafely(publicLink);
+  const handleCopyUrl = async (target: 'fotos' | 'loja', url: string) => {
+    const label = target === 'fotos' ? 'Cabine de Fotos' : 'Loja Fire';
+    const ok = await copyTextSafely(url);
     if (ok) {
-      setCopiedLink(true);
-      notify('Link do Evento de Fotos copiado!', 'success');
-      window.setTimeout(() => setCopiedLink(false), 3000);
+      setCopiedTarget(target);
+      notify(`Link da ${label} copiado!`, 'success');
+      window.setTimeout(() => setCopiedTarget(null), 2500);
     } else {
-      notify(`Link: ${publicLink}`, 'info');
+      notify(`Link ${label}: ${url}`, 'info');
     }
   };
 
-  const handleOpenLinkQr = async () => {
+  const handleOpenQrModal = async (target: 'fotos' | 'loja') => {
+    const url = target === 'fotos' ? photoBoothLink : lojaFireLink;
+    const title =
+      target === 'fotos'
+        ? 'QR Code — Cabine de Fotos'
+        : 'QR Code — Loja Fire';
+    const subtitle =
+      target === 'fotos'
+        ? 'Aponte a câmera para tirar até 7 fotos com a moldura oficial #SomosFire.'
+        : 'Aponte a câmera para encomendar Caixa de Polaroid ou Quadro Decorativo.';
     try {
-      const dataUrl = await QRCode.toDataURL(publicLink, {
+      const dataUrl = await QRCode.toDataURL(url, {
         width: 400,
         margin: 2,
         color: { dark: '#0f172a', light: '#ffffff' },
       });
-      setQrDataUrl(dataUrl);
-      setQrModalOpen(true);
+      setQrModal({ title, subtitle, url, dataUrl });
     } catch {
-      notify('Não foi possível gerar o QR Code do evento de fotos.', 'error');
+      notify('Não foi possível gerar o QR Code.', 'error');
     }
   };
 
@@ -133,9 +229,9 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
 
   const handleResetCounters = async () => {
     const confirmed = await requestConfirm({
-      title: 'Zerar contadores do Evento de Fotos',
+      title: 'Zerar contadores da Cabine de Fotos',
       message:
-        'Deseja zerar a contagem de cliques em Iniciar e Downloads? Esta ação não pode ser desfeita.',
+        'Deseja zerar a contagem de cliques em Iniciar e Downloads? Os pedidos da Loja Fire não serão apagados.',
       confirmLabel: 'Zerar Contadores',
       danger: true,
     });
@@ -148,30 +244,233 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
         design1Downloads: 0,
         design2Downloads: 0,
       });
-      notify('Contadores do Evento de Fotos zerados.', 'info');
+      notify('Contadores da Cabine de Fotos zerados.', 'info');
     } catch {
       notify('Erro ao zerar contadores.', 'error');
     }
   };
 
-  const conversionRate =
-    eventState.startClicks > 0
-      ? Math.round((eventState.downloadClicks / eventState.startClicks) * 100)
-      : 0;
+  // Order stats
+  const orderStats = useMemo(() => {
+    const total = orders.length;
+    const paidOrders = orders.filter((o) => o.paymentStatus === 'paid');
+    const pendingOrders = orders.filter((o) => o.paymentStatus !== 'paid');
+    const paidTotal = paidOrders.reduce(
+      (acc, o) => acc + Number(o.paidAmount || o.totalAmount || 0),
+      0
+    );
+    const pendingTotal = pendingOrders.reduce(
+      (acc, o) => acc + Number(o.totalAmount || 0),
+      0
+    );
+    const polaroidBoxes = orders.filter((o) => o.hasPolaroid).length;
+    const quadroUnits = orders.reduce(
+      (acc, o) => acc + (o.hasQuadro ? Number(o.quadroCount || 0) : 0),
+      0
+    );
+    return {
+      total,
+      paidCount: paidOrders.length,
+      pendingCount: pendingOrders.length,
+      paidTotal,
+      pendingTotal,
+      polaroidBoxes,
+      quadroUnits,
+    };
+  }, [orders]);
+
+  const filteredOrders = useMemo(() => {
+    const q = orderSearch.trim().toLowerCase();
+    return orders.filter((order) => {
+      if (orderFilter === 'pending' && order.paymentStatus === 'paid') return false;
+      if (orderFilter === 'paid' && order.paymentStatus !== 'paid') return false;
+      if (orderFilter === 'polaroid' && !order.hasPolaroid) return false;
+      if (orderFilter === 'quadro' && !order.hasQuadro) return false;
+      if (q) {
+        const matchName = (order.customerName || '').toLowerCase().includes(q);
+        const matchPhone = (order.customerPhone || '').toLowerCase().includes(q);
+        const matchCode = (order.orderCode || '').toLowerCase().includes(q);
+        if (!matchName && !matchPhone && !matchCode) return false;
+      }
+      return true;
+    });
+  }, [orders, orderFilter, orderSearch]);
+
+  const loadOrderPhotos = async (order: LojaFireOrder): Promise<LojaFireOrderPhoto[]> => {
+    const cached = orderPhotosMap[order.id];
+    if (cached && cached.length > 0) return cached;
+
+    const ids = [
+      ...(order.polaroidPhotoIds || []),
+      ...(order.quadroPhotoIds || []),
+    ];
+    if (ids.length === 0) return [];
+
+    setLoadingPhotosMap((prev) => ({ ...prev, [order.id]: true }));
+    try {
+      const photos = await api.getLojaFireOrderPhotos(ids);
+      setOrderPhotosMap((prev) => ({ ...prev, [order.id]: photos }));
+      return photos;
+    } finally {
+      setLoadingPhotosMap((prev) => ({ ...prev, [order.id]: false }));
+    }
+  };
+
+  const handleToggleExpandPhotos = async (order: LojaFireOrder) => {
+    const nextOpen = !expandedOrderIds[order.id];
+    setExpandedOrderIds((prev) => ({ ...prev, [order.id]: nextOpen }));
+    if (nextOpen) {
+      await loadOrderPhotos(order);
+    }
+  };
+
+  const handleTogglePayment = async (order: LojaFireOrder) => {
+    const isPaid = order.paymentStatus === 'paid';
+    if (isPaid) {
+      const ok = await requestConfirm({
+        title: 'Marcar pedido como Não Pago',
+        message: `Deseja reverter a confirmação de pagamento de ${order.customerName} (${order.orderCode})?`,
+        confirmLabel: 'Marcar Não Pago',
+        danger: true,
+      });
+      if (!ok) return;
+    }
+
+    try {
+      setTogglingPaymentId(order.id);
+      if (isPaid) {
+        await api.revertLojaFireOrderPayment(order.id);
+        notify(`Pedido ${order.orderCode} marcado como NÃO PAGO.`, 'info');
+      } else {
+        await api.confirmLojaFireOrderPayment(
+          order.id,
+          order.totalAmount,
+          user ? { uid: user.uid, name: user.name } : undefined
+        );
+        notify(
+          `Pagamento de ${order.customerName} confirmado (${formatCurrencyBR(order.totalAmount)})!`,
+          'success'
+        );
+      }
+    } catch {
+      notify('Erro ao atualizar status de pagamento.', 'error');
+    } finally {
+      setTogglingPaymentId(null);
+    }
+  };
+
+  const handleOrderStatusChange = async (
+    order: LojaFireOrder,
+    nextStatus: LojaFireOrderStatus
+  ) => {
+    try {
+      await api.updateLojaFireOrderStatus(order.id, nextStatus);
+      notify(
+        `Pedido ${order.orderCode} atualizado para: ${ORDER_STATUS_LABELS[nextStatus]}`,
+        'success'
+      );
+    } catch {
+      notify('Erro ao atualizar etapa do pedido.', 'error');
+    }
+  };
+
+  const handleDeleteOrder = async (order: LojaFireOrder) => {
+    const ok = await requestConfirm({
+      title: 'Excluir pedido da Loja Fire',
+      message: `Excluir permanentemente o pedido ${order.orderCode} de ${order.customerName} e suas fotos anexadas?`,
+      confirmLabel: 'Excluir Pedido',
+      danger: true,
+    });
+    if (!ok) return;
+
+    try {
+      await api.deleteLojaFireOrder(order);
+      notify(`Pedido ${order.orderCode} excluído.`, 'info');
+    } catch {
+      notify('Erro ao excluir pedido.', 'error');
+    }
+  };
+
+  const handleDownloadSinglePhoto = async (
+    photo: LojaFireOrderPhoto,
+    customerName: string,
+    orderCode: string
+  ) => {
+    try {
+      const safeName = customerName
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '_')
+        .slice(0, 24);
+      const base = `${orderCode}_${safeName}_${photo.productType}_${photo.index + 1}`;
+      await saveConfraPhotoToGallery(photo.dataUrl, base);
+      notify('Foto salva com sucesso!', 'success');
+    } catch {
+      notify('Erro ao baixar foto do pedido.', 'error');
+    }
+  };
+
+  const handleDownloadOrderZip = async (order: LojaFireOrder) => {
+    try {
+      setZippingOrderId(order.id);
+      const photos = await loadOrderPhotos(order);
+      if (photos.length === 0) {
+        notify('Nenhuma foto encontrada para este pedido.', 'info');
+        return;
+      }
+
+      const zip = new JSZip();
+      const polaroidFolder = zip.folder('01_Caixa_Polaroid');
+      const quadroFolder = zip.folder('02_Quadro_Borda_Preta');
+
+      for (const p of photos) {
+        const res = await fetch(p.dataUrl);
+        const blob = await res.blob();
+        const fileName = `${String(p.index + 1).padStart(2, '0')}_${
+          p.filename || `${p.productType}_${p.index + 1}.jpg`
+        }`;
+        if (p.productType === 'polaroid') {
+          polaroidFolder?.file(fileName, blob);
+        } else {
+          quadroFolder?.file(fileName, blob);
+        }
+      }
+
+      const content = await zip.generateAsync({ type: 'blob' });
+      const url = URL.createObjectURL(content);
+      const link = document.createElement('a');
+      const cleanCustomer = order.customerName
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '_')
+        .slice(0, 28);
+      link.href = url;
+      link.download = `${order.orderCode}_${cleanCustomer}_fotos.zip`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      window.setTimeout(() => URL.revokeObjectURL(url), 5000);
+      notify(`ZIP do pedido ${order.orderCode} baixado!`, 'success');
+    } catch {
+      notify('Erro ao gerar ZIP das fotos.', 'error');
+    } finally {
+      setZippingOrderId(null);
+    }
+  };
 
   return (
     <div className="space-y-5">
-      {/* 1. Header & Public Link Controls */}
+      {/* 1. Header, Status Controls & Public Links (Cabine + Loja Fire) */}
       <div className="bg-neutral-900 border border-neutral-800 rounded-2xl p-4 sm:p-5 space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="flex items-start gap-3">
-            <div className="w-11 h-11 rounded-xl bg-cyan-500/15 border border-cyan-500/30 text-cyan-400 flex items-center justify-center shrink-0">
+            <div className="w-11 h-11 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-400 flex items-center justify-center shrink-0">
               <Camera className="w-5 h-5" />
             </div>
             <div>
               <div className="flex items-center gap-2 flex-wrap">
                 <h2 className="text-base sm:text-lg font-bold text-neutral-100">
-                  Evento de Fotos — CONFRA FIRE #SomosFire2026
+                  Cabine de Fotos &amp; Loja Fire · Geração Fire 2026
                 </h2>
                 <span
                   className={`text-xs font-semibold ${STATUS_META[eventState.status].textClass}`}
@@ -180,14 +479,12 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
                 </span>
               </div>
               <p className="text-xs text-neutral-400 mt-0.5">
-                Cabine pública sem formulário · Feed Instagram (1080×1080) · Marca d&apos;água{' '}
-                <span className="text-cyan-300 font-semibold">By PTB Mídia</span>
+                Moldura única oficial (até 7 fotos por sessão) + Loja Fire (Caixa de Polaroid e Quadro borda preta) · Entrega 15/12 às 19:30 na igreja
               </p>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {/* Status Buttons */}
             <div className="flex items-center gap-1 p-1 bg-neutral-950 border border-neutral-800 rounded-xl">
               <button
                 type="button"
@@ -231,7 +528,7 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
               type="button"
               onClick={handleResetCounters}
               className="px-3 min-h-[38px] bg-neutral-800 hover:bg-neutral-700 text-neutral-300 text-xs font-semibold rounded-xl border border-neutral-700 flex items-center gap-1.5 cursor-pointer"
-              title="Zerar contagem de cliques"
+              title="Zerar contagem de cliques da cabine"
             >
               <RotateCcw className="w-3.5 h-3.5 text-amber-400" />
               <span>Zerar Métricas</span>
@@ -239,246 +536,714 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
           </div>
         </div>
 
-        {/* Public Link Row */}
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 p-3 bg-neutral-950 border border-neutral-800 rounded-xl">
-          <div className="flex-1 min-w-0">
-            <div className="text-[10px] font-semibold uppercase tracking-wider text-neutral-400">
-              Link Público do Evento de Fotos (sem login / sem cadastro)
-            </div>
-            <div className="text-xs font-mono text-cyan-300 truncate mt-0.5 select-all">
-              {publicLink}
-            </div>
-            {runningOnDevPreview && (
-              <div className="text-[10px] text-amber-400 mt-0.5">
-                Link ajustado automaticamente para acesso público no celular/WhatsApp.
+        {/* Two Public Links Grid */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+          {/* Link 1: Cabine de Fotos */}
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 p-3 bg-neutral-950 border border-neutral-800 rounded-xl">
+            <div className="flex-1 min-w-0">
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-neutral-400 flex items-center gap-1.5">
+                <Camera className="w-3 h-3 text-amber-400" />
+                <span>Link Público · Cabine de Fotos (até 7 fotos)</span>
               </div>
-            )}
+              <div className="text-xs font-mono text-amber-300 truncate mt-0.5 select-all">
+                {photoBoothLink}
+              </div>
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
+              <button
+                type="button"
+                onClick={() => handleCopyUrl('fotos', photoBoothLink)}
+                className="px-3 min-h-[36px] bg-amber-400 hover:bg-amber-300 text-neutral-950 text-xs font-bold rounded-lg flex items-center gap-1.5 cursor-pointer"
+              >
+                {copiedTarget === 'fotos' ? (
+                  <Check className="w-3.5 h-3.5" />
+                ) : (
+                  <Copy className="w-3.5 h-3.5" />
+                )}
+                <span>{copiedTarget === 'fotos' ? 'Copiado' : 'Copiar'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  window.location.hash = '#fotos';
+                }}
+                className="px-2.5 min-h-[36px] bg-neutral-800 hover:bg-neutral-700 text-neutral-200 text-xs font-semibold rounded-lg border border-neutral-700 flex items-center gap-1 cursor-pointer"
+              >
+                <ExternalLink className="w-3.5 h-3.5 text-amber-400" />
+                <span>Abrir</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleOpenQrModal('fotos')}
+                className="px-2.5 min-h-[36px] bg-neutral-800 hover:bg-neutral-700 text-neutral-200 text-xs font-semibold rounded-lg border border-neutral-700 flex items-center gap-1 cursor-pointer"
+                title="Gerar QR Code da Cabine"
+              >
+                <QrCode className="w-3.5 h-3.5 text-amber-400" />
+              </button>
+            </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0 flex-wrap">
-            <button
-              type="button"
-              onClick={handleCopyLink}
-              className="px-3.5 min-h-[38px] bg-cyan-400 hover:bg-cyan-300 text-neutral-950 text-xs font-bold rounded-xl flex items-center gap-1.5 cursor-pointer"
-            >
-              {copiedLink ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-              <span>{copiedLink ? 'Copiado!' : 'Copiar Link'}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                window.location.hash = '#fotos';
-              }}
-              className="px-3 min-h-[38px] bg-neutral-800 hover:bg-neutral-700 text-neutral-200 text-xs font-semibold rounded-xl border border-neutral-700 flex items-center gap-1.5 cursor-pointer"
-            >
-              <ExternalLink className="w-3.5 h-3.5 text-orange-400" />
-              <span>Abrir Cabine</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={handleOpenLinkQr}
-              className="px-3 min-h-[38px] bg-neutral-800 hover:bg-neutral-700 text-neutral-200 text-xs font-semibold rounded-xl border border-neutral-700 flex items-center gap-1.5 cursor-pointer"
-            >
-              <QrCode className="w-3.5 h-3.5 text-amber-400" />
-              <span>QR Link</span>
-            </button>
+          {/* Link 2: Loja Fire */}
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 p-3 bg-neutral-950 border border-neutral-800 rounded-xl">
+            <div className="flex-1 min-w-0">
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-neutral-400 flex items-center gap-1.5">
+                <ShoppingBag className="w-3 h-3 text-emerald-400" />
+                <span>Link Direto · Loja Fire (Polaroid &amp; Quadros)</span>
+              </div>
+              <div className="text-xs font-mono text-emerald-300 truncate mt-0.5 select-all">
+                {lojaFireLink}
+              </div>
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
+              <button
+                type="button"
+                onClick={() => handleCopyUrl('loja', lojaFireLink)}
+                className="px-3 min-h-[36px] bg-emerald-500 hover:bg-emerald-400 text-neutral-950 text-xs font-bold rounded-lg flex items-center gap-1.5 cursor-pointer"
+              >
+                {copiedTarget === 'loja' ? (
+                  <Check className="w-3.5 h-3.5" />
+                ) : (
+                  <Copy className="w-3.5 h-3.5" />
+                )}
+                <span>{copiedTarget === 'loja' ? 'Copiado' : 'Copiar'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  window.location.hash = '#loja-fire';
+                }}
+                className="px-2.5 min-h-[36px] bg-neutral-800 hover:bg-neutral-700 text-neutral-200 text-xs font-semibold rounded-lg border border-neutral-700 flex items-center gap-1 cursor-pointer"
+              >
+                <ExternalLink className="w-3.5 h-3.5 text-emerald-400" />
+                <span>Abrir</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleOpenQrModal('loja')}
+                className="px-2.5 min-h-[36px] bg-neutral-800 hover:bg-neutral-700 text-neutral-200 text-xs font-semibold rounded-lg border border-neutral-700 flex items-center gap-1 cursor-pointer"
+                title="Gerar QR Code da Loja Fire"
+              >
+                <QrCode className="w-3.5 h-3.5 text-emerald-400" />
+              </button>
+            </div>
           </div>
         </div>
+
+        {runningOnDevPreview && (
+          <div className="text-[11px] text-amber-400">
+            Links públicos ajustados automaticamente para compartilhamento no celular/WhatsApp.
+          </div>
+        )}
       </div>
 
-      {/* 2. Metrics Strip (Start Clicks & Download Clicks) */}
+      {/* 2. KPI Metrics Strip (Cabine + Loja Fire) */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-px bg-neutral-800 border border-neutral-800 rounded-2xl overflow-hidden">
         <div className="p-4 bg-neutral-900">
-          <div className="text-xs text-cyan-400 flex items-center gap-1.5">
-            <MousePointerClick className="w-3.5 h-3.5" />
-            <span>Pessoas (Cliques em Iniciar)</span>
+          <div className="text-xs text-neutral-400 flex items-center gap-1.5">
+            <MousePointerClick className="w-3.5 h-3.5 text-amber-400" />
+            <span>Cabine · Cliques / Downloads</span>
           </div>
-          <div className="text-2xl sm:text-3xl font-bold font-mono tabular-nums text-neutral-100 mt-1">
-            {loading ? '—' : eventState.startClicks}
+          <div className="text-xl sm:text-2xl font-bold font-mono tabular-nums text-neutral-100 mt-1">
+            {loading ? '—' : `${eventState.startClicks} / ${eventState.downloadClicks}`}
           </div>
           <div className="text-[11px] text-neutral-400 mt-0.5">
-            +1 a cada clique no botão Iniciar
+            Moldura única Geração Fire 2026
+          </div>
+        </div>
+
+        <div className="p-4 bg-neutral-900">
+          <div className="text-xs text-neutral-400 flex items-center gap-1.5">
+            <ShoppingBag className="w-3.5 h-3.5 text-amber-400" />
+            <span>Pedidos Loja Fire</span>
+          </div>
+          <div className="text-xl sm:text-2xl font-bold font-mono tabular-nums text-neutral-100 mt-1">
+            {ordersLoading ? '—' : orderStats.total}
+          </div>
+          <div className="text-[11px] text-neutral-400 font-mono tabular-nums mt-0.5">
+            {orderStats.polaroidBoxes} Polaroid · {orderStats.quadroUnits} Quadro(s)
           </div>
         </div>
 
         <div className="p-4 bg-neutral-900">
           <div className="text-xs text-emerald-400 flex items-center gap-1.5">
-            <Download className="w-3.5 h-3.5" />
-            <span>Total de Downloads</span>
+            <CheckCircle2 className="w-3.5 h-3.5" />
+            <span>Pagos (Confirmados)</span>
           </div>
-          <div className="text-2xl sm:text-3xl font-bold font-mono tabular-nums text-emerald-400 mt-1">
-            {loading ? '—' : eventState.downloadClicks}
+          <div className="text-xl sm:text-2xl font-bold font-mono tabular-nums text-emerald-400 mt-1">
+            {ordersLoading ? '—' : formatCurrencyBR(orderStats.paidTotal)}
           </div>
           <div className="text-[11px] text-neutral-400 font-mono tabular-nums mt-0.5">
-            {conversionRate}% vs. cliques em Iniciar
-          </div>
-        </div>
-
-        <div className="p-4 bg-neutral-900">
-          <div className="text-xs text-orange-400 flex items-center gap-1.5">
-            <Flame className="w-3.5 h-3.5" />
-            <span>Downloads Design 1</span>
-          </div>
-          <div className="text-2xl sm:text-3xl font-bold font-mono tabular-nums text-orange-400 mt-1">
-            {loading ? '—' : eventState.design1Downloads}
-          </div>
-          <div className="text-[11px] text-neutral-400 mt-0.5">
-            CONFRA FIRE · Status &amp; Perfil
+            {orderStats.paidCount} pedido(s) pago(s)
           </div>
         </div>
 
         <div className="p-4 bg-neutral-900">
           <div className="text-xs text-amber-400 flex items-center gap-1.5">
-            <Sparkles className="w-3.5 h-3.5" />
-            <span>Downloads Design 2</span>
+            <Clock className="w-3.5 h-3.5" />
+            <span>Não Pagou (Pendentes)</span>
           </div>
-          <div className="text-2xl sm:text-3xl font-bold font-mono tabular-nums text-amber-400 mt-1">
-            {loading ? '—' : eventState.design2Downloads}
+          <div className="text-xl sm:text-2xl font-bold font-mono tabular-nums text-amber-400 mt-1">
+            {ordersLoading ? '—' : formatCurrencyBR(orderStats.pendingTotal)}
           </div>
-          <div className="text-[11px] text-neutral-400 mt-0.5">
-            Polaroid #SomosFire2026
-          </div>
-        </div>
-      </div>
-
-      {/* 3. Visual Showcase of Design 1 and Design 2 with Model Photo */}
-      <div className="bg-neutral-900 border border-neutral-800 rounded-2xl p-4 sm:p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h3 className="text-sm sm:text-base font-bold text-neutral-100 flex items-center gap-2">
-              <ImageIcon className="w-4 h-4 text-cyan-400" />
-              <span>Prévia das Artes Oficiais com Modelo (Feed Instagram 1080×1080)</span>
-            </h3>
-            <p className="text-xs text-neutral-400 mt-0.5">
-              Visualização exata de como as duas opções ficam após o usuário tirar ou enviar a foto.
-            </p>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-          {/* Model Preview: Design 1 */}
-          <div className="bg-neutral-950 border border-neutral-800 rounded-2xl p-4 space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <div>
-                <div className="text-[11px] font-bold uppercase tracking-wider text-orange-400">
-                  Design 1 · Status e Foto de Perfil
-                </div>
-                <div className="text-xs text-neutral-300 font-semibold">
-                  CONFRA FIRE #SomosFire2026 (Pixel Fogo &amp; Emojis)
-                </div>
-              </div>
-              {modelDesign1Url && (
-                <button
-                  type="button"
-                  onClick={() =>
-                    triggerPngDownload(modelDesign1Url, 'modelo_confrafire_design1.png')
-                  }
-                  className="px-2.5 min-h-[34px] bg-neutral-800 hover:bg-neutral-700 text-neutral-200 text-xs font-semibold rounded-lg border border-neutral-700 flex items-center gap-1.5 cursor-pointer"
-                >
-                  <Download className="w-3.5 h-3.5 text-orange-400" />
-                  <span>Baixar Modelo</span>
-                </button>
-              )}
-            </div>
-
-            <div className="aspect-square w-full max-w-md mx-auto rounded-xl overflow-hidden border border-neutral-800 bg-neutral-900 flex items-center justify-center">
-              {renderingModels || !modelDesign1Url ? (
-                <span className="text-xs text-neutral-500">Renderizando modelo...</span>
-              ) : (
-                <img
-                  src={modelDesign1Url}
-                  alt="Modelo Design 1 CONFRA FIRE #SomosFire2026"
-                  className="w-full h-full object-contain"
-                />
-              )}
-            </div>
-          </div>
-
-          {/* Model Preview: Design 2 Polaroid */}
-          <div className="bg-neutral-950 border border-neutral-800 rounded-2xl p-4 space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <div>
-                <div className="text-[11px] font-bold uppercase tracking-wider text-cyan-400">
-                  Design 2 · Polaroid para Status e Amigos
-                </div>
-                <div className="text-xs text-neutral-300 font-semibold">
-                  Polaroid CONFRA FIRE #SomosFire2026 (Pixel Fogo &amp; Emojis)
-                </div>
-              </div>
-              {modelDesign2Url && (
-                <button
-                  type="button"
-                  onClick={() =>
-                    triggerPngDownload(modelDesign2Url, 'modelo_confrafire_design2_polaroid.png')
-                  }
-                  className="px-2.5 min-h-[34px] bg-neutral-800 hover:bg-neutral-700 text-neutral-200 text-xs font-semibold rounded-lg border border-neutral-700 flex items-center gap-1.5 cursor-pointer"
-                >
-                  <Download className="w-3.5 h-3.5 text-cyan-400" />
-                  <span>Baixar Modelo</span>
-                </button>
-              )}
-            </div>
-
-            <div className="aspect-square w-full max-w-md mx-auto rounded-xl overflow-hidden border border-neutral-800 bg-neutral-900 flex items-center justify-center">
-              {renderingModels || !modelDesign2Url ? (
-                <span className="text-xs text-neutral-500">Renderizando modelo...</span>
-              ) : (
-                <img
-                  src={modelDesign2Url}
-                  alt="Modelo Design 2 Polaroid CONFRA FIRE #SomosFire2026"
-                  className="w-full h-full object-contain"
-                />
-              )}
-            </div>
-          </div>
-
-          {/* Model Preview: Design 3 Geração Fire Molde */}
-          <div className="md:col-span-2 md:max-w-lg md:mx-auto w-full bg-neutral-950 border border-neutral-800 rounded-2xl p-4 space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <div>
-                <div className="text-[11px] font-bold uppercase tracking-wider text-amber-400">
-                  Design 3 · Molde Oficial Geração Fire (1080×1350)
-                </div>
-                <div className="text-xs text-neutral-300 font-semibold">
-                  Edição 2026 · #SomosFire · Confra Fire • Petrópolis B
-                </div>
-              </div>
-              {modelDesign3Url && (
-                <button
-                  type="button"
-                  onClick={() =>
-                    triggerPngDownload(modelDesign3Url, 'modelo_confrafire_design3_geracao_fire.png')
-                  }
-                  className="px-2.5 min-h-[34px] bg-neutral-800 hover:bg-neutral-700 text-neutral-200 text-xs font-semibold rounded-lg border border-neutral-700 flex items-center gap-1.5 cursor-pointer"
-                >
-                  <Download className="w-3.5 h-3.5 text-amber-400" />
-                  <span>Baixar Modelo</span>
-                </button>
-              )}
-            </div>
-
-            <div className="aspect-[4/5] w-full max-w-md mx-auto rounded-xl overflow-hidden border border-neutral-800 bg-neutral-900 flex items-center justify-center">
-              {renderingModels || !modelDesign3Url ? (
-                <span className="text-xs text-neutral-500">Renderizando modelo...</span>
-              ) : (
-                <img
-                  src={modelDesign3Url}
-                  alt="Modelo Design 3 Geração Fire #SomosFire"
-                  className="w-full h-full object-contain"
-                />
-              )}
-            </div>
+          <div className="text-[11px] text-neutral-400 font-mono tabular-nums mt-0.5">
+            {orderStats.pendingCount} aguardando Pix
           </div>
         </div>
       </div>
+
+      {/* 3. Sub-section Switcher */}
+      <div className="inline-flex flex-wrap items-center gap-1 p-1 bg-neutral-900 border border-neutral-800 rounded-xl">
+        <button
+          type="button"
+          onClick={() => setActiveSubTab('pedidos')}
+          className={`px-4 min-h-[38px] rounded-lg text-xs font-semibold flex items-center gap-2 cursor-pointer transition-colors ${
+            activeSubTab === 'pedidos'
+              ? 'bg-amber-400 text-neutral-950 font-bold'
+              : 'text-neutral-300 hover:text-white hover:bg-neutral-800'
+          }`}
+        >
+          <ShoppingBag className="w-3.5 h-3.5" />
+          <span>Pedidos Loja Fire ({orders.length})</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveSubTab('moldura')}
+          className={`px-4 min-h-[38px] rounded-lg text-xs font-semibold flex items-center gap-2 cursor-pointer transition-colors ${
+            activeSubTab === 'moldura'
+              ? 'bg-amber-400 text-neutral-950 font-bold'
+              : 'text-neutral-300 hover:text-white hover:bg-neutral-800'
+          }`}
+        >
+          <ImageIcon className="w-3.5 h-3.5" />
+          <span>Moldura Oficial da Cabine</span>
+        </button>
+      </div>
+
+      {/* 4A. PEDIDOS LOJA FIRE */}
+      {activeSubTab === 'pedidos' ? (
+        <div className="bg-neutral-900 border border-neutral-800 rounded-2xl p-4 sm:p-5 space-y-4">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div>
+              <h3 className="text-sm sm:text-base font-bold text-neutral-100 flex items-center gap-2">
+                <Package className="w-4 h-4 text-amber-400" />
+                <span>Pedidos para Encomendar &amp; Conferência de Pix</span>
+              </h3>
+              <p className="text-xs text-neutral-400 mt-0.5">
+                Confira nome, telefone, produtos, valor total, status do pagamento (Pago / Não Pagou) e baixe as fotos escolhidas pelo cliente.
+              </p>
+            </div>
+
+            {/* Search */}
+            <div className="relative w-full lg:w-72">
+              <Search className="w-4 h-4 text-neutral-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={orderSearch}
+                onChange={(e) => setOrderSearch(e.target.value)}
+                placeholder="Buscar nome, telefone ou LF-..."
+                className="w-full min-h-[40px] pl-9 pr-3 bg-neutral-950 border border-neutral-800 focus:border-amber-400 rounded-xl text-xs text-neutral-100 placeholder-neutral-500 focus:outline-none"
+              />
+            </div>
+          </div>
+
+          {/* Filter Bar */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            {(
+              [
+                { id: 'all', label: `Todos (${orders.length})` },
+                { id: 'pending', label: `Não Pagou (${orderStats.pendingCount})` },
+                { id: 'paid', label: `Pagos (${orderStats.paidCount})` },
+                { id: 'polaroid', label: `Polaroid (${orderStats.polaroidBoxes})` },
+                {
+                  id: 'quadro',
+                  label: `Quadros (${orders.filter((o) => o.hasQuadro).length})`,
+                },
+              ] as const
+            ).map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                onClick={() => setOrderFilter(f.id)}
+                className={`px-3 min-h-[34px] rounded-lg text-xs font-semibold cursor-pointer transition-colors border ${
+                  orderFilter === f.id
+                    ? 'bg-amber-400 text-neutral-950 border-amber-400 font-bold'
+                    : 'bg-neutral-950 text-neutral-300 border-neutral-800 hover:border-neutral-700'
+                }`}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
+
+          {/* Orders List */}
+          {ordersLoading ? (
+            <div className="py-12 text-center text-xs text-neutral-400">
+              Carregando pedidos da Loja Fire...
+            </div>
+          ) : filteredOrders.length === 0 ? (
+            <div className="py-12 px-4 text-center bg-neutral-950 border border-neutral-800 rounded-2xl space-y-2">
+              <ShoppingBag className="w-7 h-7 text-neutral-600 mx-auto" />
+              <div className="text-sm font-semibold text-neutral-300">
+                Nenhum pedido encontrado
+              </div>
+              <p className="text-xs text-neutral-500 max-w-md mx-auto">
+                Quando os participantes concluírem pedidos na Loja Fire (Caixa de Polaroid ou Quadros), todos os dados, pagamento Pix e fotos aparecerão aqui automaticamente.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {filteredOrders.map((order) => {
+                const isPaid = order.paymentStatus === 'paid';
+                const totalPhotos =
+                  (order.polaroidPhotoIds?.length || 0) +
+                  (order.quadroPhotoIds?.length || 0);
+                const isExpanded = Boolean(expandedOrderIds[order.id]);
+                const loadedPhotos = orderPhotosMap[order.id] || [];
+                const polaroidPhotos = loadedPhotos.filter(
+                  (p) => p.productType === 'polaroid'
+                );
+                const quadroPhotos = loadedPhotos.filter(
+                  (p) => p.productType === 'quadro'
+                );
+                const isLoadingPhotos = Boolean(loadingPhotosMap[order.id]);
+
+                return (
+                  <article
+                    key={order.id}
+                    className="bg-neutral-950 border border-neutral-800 rounded-2xl p-4 space-y-3.5"
+                  >
+                    {/* Top Info Row */}
+                    <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-3">
+                      <div className="space-y-1.5 min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-mono text-xs font-bold text-amber-400">
+                            {order.orderCode}
+                          </span>
+                          <span className="text-neutral-700">·</span>
+                          <h4 className="text-sm sm:text-base font-bold text-neutral-100 flex items-center gap-1.5">
+                            <User className="w-3.5 h-3.5 text-neutral-400 shrink-0" />
+                            <span>{order.customerName}</span>
+                          </h4>
+                          <span
+                            className={`px-2 py-0.5 rounded-md text-[11px] font-bold uppercase tracking-wide ${
+                              isPaid
+                                ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
+                                : 'bg-rose-500/15 text-rose-300 border border-rose-500/30'
+                            }`}
+                          >
+                            {isPaid ? 'PAGO' : 'NÃO PAGOU'}
+                          </span>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-neutral-400">
+                          <span className="flex items-center gap-1.5 font-mono tabular-nums text-neutral-300">
+                            <Phone className="w-3.5 h-3.5 text-amber-400" />
+                            <span>{order.customerPhone}</span>
+                          </span>
+                          <span className="font-mono tabular-nums">
+                            Pedido em {formatDateTimeBR(order.createdAt)}
+                          </span>
+                          {isPaid && order.paidConfirmedAt && (
+                            <span className="text-emerald-400 font-mono tabular-nums">
+                              Confirmado em {formatDateTimeBR(order.paidConfirmedAt)}
+                              {order.confirmedByAdminName
+                                ? ` (${order.confirmedByAdminName})`
+                                : ''}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Total Amount & Order Stage */}
+                      <div className="flex items-center justify-between lg:justify-end gap-4 shrink-0">
+                        <div className="text-left lg:text-right">
+                          <div className="text-[10px] uppercase tracking-wider text-neutral-500">
+                            Valor Total
+                          </div>
+                          <div className="text-xl font-bold font-mono tabular-nums text-amber-400">
+                            {formatCurrencyBR(order.totalAmount)}
+                          </div>
+                        </div>
+
+                        <select
+                          value={order.orderStatus || 'anotado'}
+                          onChange={(e) =>
+                            handleOrderStatusChange(
+                              order,
+                              e.target.value as LojaFireOrderStatus
+                            )
+                          }
+                          aria-label={`Etapa do pedido ${order.orderCode}`}
+                          className="min-h-[38px] px-3 bg-neutral-900 border border-neutral-700 focus:border-amber-400 rounded-xl text-xs font-semibold text-neutral-100 cursor-pointer focus:outline-none"
+                        >
+                          <option value="anotado">Pedido Anotado</option>
+                          <option value="encomendado">Encomendado</option>
+                          <option value="entregue">Entregue</option>
+                        </select>
+                      </div>
+                    </div>
+
+                    {/* Chosen Products Breakdown */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      {order.hasPolaroid && (
+                        <div className="p-2.5 rounded-xl bg-neutral-900 border border-neutral-800 flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <Sparkles className="w-4 h-4 text-amber-400 shrink-0" />
+                            <div className="min-w-0">
+                              <div className="text-xs font-semibold text-neutral-100 truncate">
+                                Caixa de Polaroid com fotos
+                              </div>
+                              <div className="text-[11px] text-neutral-400 font-mono tabular-nums">
+                                {order.polaroidCount} foto(s) escolhida(s)
+                              </div>
+                            </div>
+                          </div>
+                          <span className="text-xs font-bold font-mono tabular-nums text-neutral-200 shrink-0">
+                            R$ 10,00
+                          </span>
+                        </div>
+                      )}
+
+                      {order.hasQuadro && (
+                        <div className="p-2.5 rounded-xl bg-neutral-900 border border-neutral-800 flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <Frame className="w-4 h-4 text-amber-400 shrink-0" />
+                            <div className="min-w-0">
+                              <div className="text-xs font-semibold text-neutral-100 truncate">
+                                Quadro decorativo borda cor preta
+                              </div>
+                              <div className="text-[11px] text-neutral-400 font-mono tabular-nums">
+                                {order.quadroCount} unidade(s) × R$ 10,00
+                              </div>
+                            </div>
+                          </div>
+                          <span className="text-xs font-bold font-mono tabular-nums text-neutral-200 shrink-0">
+                            {formatCurrencyBR(order.quadroCount * 10)}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Action Bar */}
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-neutral-900">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={togglingPaymentId === order.id}
+                          onClick={() => handleTogglePayment(order)}
+                          className={`px-3.5 min-h-[38px] rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-colors disabled:opacity-60 ${
+                            isPaid
+                              ? 'bg-neutral-800 hover:bg-neutral-700 text-neutral-200 border border-neutral-700'
+                              : 'bg-emerald-500 hover:bg-emerald-400 text-neutral-950'
+                          }`}
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          <span>
+                            {togglingPaymentId === order.id
+                              ? 'Salvando...'
+                              : isPaid
+                              ? 'Reverter p/ Não Pago'
+                              : 'Confirmar Pagamento (Pago)'}
+                          </span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => handleToggleExpandPhotos(order)}
+                          className="px-3.5 min-h-[38px] bg-amber-400/15 hover:bg-amber-400/25 text-amber-300 border border-amber-400/30 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <Eye className="w-3.5 h-3.5" />
+                          <span>
+                            {isExpanded
+                              ? `Ocultar Fotos (${totalPhotos})`
+                              : `Ver Fotos Escolhidas (${totalPhotos})`}
+                          </span>
+                        </button>
+
+                        <button
+                          type="button"
+                          disabled={zippingOrderId === order.id || totalPhotos === 0}
+                          onClick={() => handleDownloadOrderZip(order)}
+                          className="px-3 min-h-[38px] bg-neutral-800 hover:bg-neutral-700 text-neutral-200 border border-neutral-700 rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                        >
+                          <FileArchive className="w-3.5 h-3.5 text-amber-400" />
+                          <span>
+                            {zippingOrderId === order.id ? 'Gerando ZIP...' : 'Baixar ZIP'}
+                          </span>
+                        </button>
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => openExternalUrl(buildWhatsAppOrderUrl(order))}
+                          className="px-3 min-h-[38px] bg-neutral-800 hover:bg-neutral-700 text-emerald-300 border border-neutral-700 rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <MessageCircle className="w-3.5 h-3.5" />
+                          <span>WhatsApp</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteOrder(order)}
+                          className="px-2.5 min-h-[38px] bg-neutral-900 hover:bg-rose-500/20 text-neutral-400 hover:text-rose-300 border border-neutral-800 rounded-xl text-xs font-semibold flex items-center gap-1 cursor-pointer"
+                          title="Excluir pedido"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Expanded Customer Photos Section */}
+                    {isExpanded && (
+                      <div className="pt-3 border-t border-neutral-800 space-y-4">
+                        {isLoadingPhotos ? (
+                          <div className="py-6 text-center text-xs text-neutral-400">
+                            Carregando fotos enviadas por {order.customerName}...
+                          </div>
+                        ) : loadedPhotos.length === 0 ? (
+                          <div className="py-4 text-center text-xs text-neutral-500">
+                            Nenhuma foto encontrada para este pedido.
+                          </div>
+                        ) : (
+                          <>
+                            {polaroidPhotos.length > 0 && (
+                              <div className="space-y-2">
+                                <div className="text-xs font-bold text-amber-300 flex items-center gap-1.5">
+                                  <Sparkles className="w-3.5 h-3.5" />
+                                  <span>
+                                    Fotos para Caixa de Polaroid ({polaroidPhotos.length})
+                                  </span>
+                                </div>
+                                <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-7 gap-2.5">
+                                  {polaroidPhotos.map((photo) => (
+                                    <div
+                                      key={photo.id}
+                                      className="bg-neutral-900 border border-neutral-800 rounded-xl p-1.5 space-y-1.5"
+                                    >
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setLightboxPhoto({
+                                            photo,
+                                            customerName: order.customerName,
+                                            orderCode: order.orderCode,
+                                          })
+                                        }
+                                        className="w-full aspect-square rounded-lg overflow-hidden bg-neutral-950 block cursor-pointer"
+                                      >
+                                        <img
+                                          src={photo.dataUrl}
+                                          alt={`Polaroid ${photo.index + 1}`}
+                                          referrerPolicy="no-referrer"
+                                          className="w-full h-full object-cover"
+                                        />
+                                      </button>
+                                      <div className="flex items-center justify-between gap-1 px-0.5">
+                                        <span className="text-[10px] font-mono tabular-nums text-neutral-400">
+                                          #{photo.index + 1}
+                                        </span>
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            handleDownloadSinglePhoto(
+                                              photo,
+                                              order.customerName,
+                                              order.orderCode
+                                            )
+                                          }
+                                          className="text-[11px] font-semibold text-amber-300 hover:text-amber-200 flex items-center gap-1 cursor-pointer"
+                                        >
+                                          <Download className="w-3 h-3" />
+                                          <span>Baixar</span>
+                                        </button>
+                                      </div>
+                                    </div>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
+
+                            {quadroPhotos.length > 0 && (
+                              <div className="space-y-2">
+                                <div className="text-xs font-bold text-amber-300 flex items-center gap-1.5">
+                                  <Frame className="w-3.5 h-3.5" />
+                                  <span>
+                                    Fotos para Quadro Borda Preta ({quadroPhotos.length} unidade(s))
+                                  </span>
+                                </div>
+                                <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-7 gap-2.5">
+                                  {quadroPhotos.map((photo) => (
+                                    <div
+                                      key={photo.id}
+                                      className="bg-neutral-900 border border-neutral-800 rounded-xl p-1.5 space-y-1.5"
+                                    >
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setLightboxPhoto({
+                                            photo,
+                                            customerName: order.customerName,
+                                            orderCode: order.orderCode,
+                                          })
+                                        }
+                                        className="w-full aspect-[4/5] rounded-lg overflow-hidden bg-neutral-950 block cursor-pointer"
+                                      >
+                                        <img
+                                          src={photo.dataUrl}
+                                          alt={`Quadro ${photo.index + 1}`}
+                                          referrerPolicy="no-referrer"
+                                          className="w-full h-full object-cover"
+                                        />
+                                      </button>
+                                      <div className="flex items-center justify-between gap-1 px-0.5">
+                                        <span className="text-[10px] font-mono tabular-nums text-neutral-400">
+                                          Quadro #{photo.index + 1}
+                                        </span>
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            handleDownloadSinglePhoto(
+                                              photo,
+                                              order.customerName,
+                                              order.orderCode
+                                            )
+                                          }
+                                          className="text-[11px] font-semibold text-amber-300 hover:text-amber-200 flex items-center gap-1 cursor-pointer"
+                                        >
+                                          <Download className="w-3 h-3" />
+                                          <span>Baixar</span>
+                                        </button>
+                                      </div>
+                                    </div>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
+                          </>
+                        )}
+                      </div>
+                    )}
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      ) : (
+        /* 4B. MOLDURA OFICIAL ÚNICA (GERAÇÃO FIRE · EDIÇÃO 2026) */
+        <div className="bg-neutral-900 border border-neutral-800 rounded-2xl p-4 sm:p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 className="text-sm sm:text-base font-bold text-neutral-100 flex items-center gap-2">
+                <ImageIcon className="w-4 h-4 text-amber-400" />
+                <span>Moldura Oficial Única · Geração Fire (Edição 2026)</span>
+              </h3>
+              <p className="text-xs text-neutral-400 mt-0.5">
+                Única opção disponível na cabine pública. Cada participante pode tirar ou enviar até 7 fotos e salvar em alta definição na galeria do celular.
+              </p>
+            </div>
+            {modelFrameUrl && (
+              <button
+                type="button"
+                onClick={() =>
+                  saveConfraPhotoToGallery(
+                    modelFrameUrl,
+                    'modelo_geracao_fire_2026'
+                  )
+                }
+                className="px-3.5 min-h-[38px] bg-amber-400 hover:bg-amber-300 text-neutral-950 text-xs font-bold rounded-xl flex items-center gap-1.5 cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Baixar Modelo</span>
+              </button>
+            )}
+          </div>
+
+          <div className="max-w-md mx-auto bg-neutral-950 border border-neutral-800 rounded-2xl p-4">
+            <div className="aspect-[4/5] w-full rounded-xl overflow-hidden border border-neutral-800 bg-neutral-900 flex items-center justify-center">
+              {renderingModel || !modelFrameUrl ? (
+                <span className="text-xs text-neutral-500">
+                  Renderizando moldura oficial...
+                </span>
+              ) : (
+                <img
+                  src={modelFrameUrl}
+                  alt="Moldura Oficial Geração Fire Edição 2026"
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-contain"
+                />
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Lightbox Modal for Customer Order Photo */}
+      {lightboxPhoto && (
+        <div
+          className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setLightboxPhoto(null)}
+        >
+          <div
+            className="w-full max-w-lg bg-neutral-900 border border-neutral-700 rounded-2xl overflow-hidden shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between p-4 border-b border-neutral-800">
+              <div className="min-w-0">
+                <div className="text-xs font-bold text-amber-400 font-mono">
+                  {lightboxPhoto.orderCode} ·{' '}
+                  {lightboxPhoto.photo.productType === 'polaroid'
+                    ? 'Caixa de Polaroid'
+                    : 'Quadro Borda Preta'}{' '}
+                  #{lightboxPhoto.photo.index + 1}
+                </div>
+                <div className="text-xs text-neutral-300 truncate">
+                  {lightboxPhoto.customerName}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setLightboxPhoto(null)}
+                className="p-1.5 text-neutral-400 hover:text-neutral-200 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="p-4 bg-neutral-950 flex items-center justify-center max-h-[68vh]">
+              <img
+                src={lightboxPhoto.photo.dataUrl}
+                alt="Foto do pedido"
+                referrerPolicy="no-referrer"
+                className="max-h-[62vh] w-auto object-contain rounded-lg"
+              />
+            </div>
+            <div className="p-4 border-t border-neutral-800 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() =>
+                  handleDownloadSinglePhoto(
+                    lightboxPhoto.photo,
+                    lightboxPhoto.customerName,
+                    lightboxPhoto.orderCode
+                  )
+                }
+                className="px-4 min-h-[40px] bg-amber-400 hover:bg-amber-300 text-neutral-950 text-xs font-bold rounded-xl flex items-center gap-1.5 cursor-pointer"
+              >
+                <Download className="w-4 h-4" />
+                <span>Baixar Foto em Alta Qualidade</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* QR Code Share Modal */}
-      {qrModalOpen && qrDataUrl && (
+      {qrModal && (
         <div
           className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
-          onClick={() => setQrModalOpen(false)}
+          onClick={() => setQrModal(null)}
         >
           <div
             className="w-full max-w-sm bg-neutral-900 border border-neutral-700 rounded-2xl overflow-hidden shadow-2xl"
@@ -486,12 +1251,12 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
           >
             <div className="flex items-center justify-between p-4 border-b border-neutral-800">
               <h3 className="font-bold text-neutral-100 text-sm flex items-center gap-2">
-                <QrCode className="w-4 h-4 text-cyan-400" />
-                <span>QR Code — Evento de Fotos</span>
+                <QrCode className="w-4 h-4 text-amber-400" />
+                <span>{qrModal.title}</span>
               </h3>
               <button
                 type="button"
-                onClick={() => setQrModalOpen(false)}
+                onClick={() => setQrModal(null)}
                 className="text-neutral-400 hover:text-neutral-200 p-1 cursor-pointer"
               >
                 <X className="w-4 h-4" />
@@ -500,18 +1265,19 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
             <div className="p-6 text-center space-y-4">
               <div className="p-3 bg-white rounded-2xl inline-block">
                 <img
-                  src={qrDataUrl}
-                  alt="QR Code Evento de Fotos CONFRA FIRE"
+                  src={qrModal.dataUrl}
+                  alt={qrModal.title}
                   className="w-52 h-52 object-contain"
                 />
               </div>
-              <p className="text-xs text-neutral-400">
-                Aponte a câmera do celular para acessar a cabine de fotos #SomosFire2026 sem login.
-              </p>
+              <p className="text-xs text-neutral-400">{qrModal.subtitle}</p>
               <button
                 type="button"
-                onClick={handleCopyLink}
-                className="w-full min-h-[42px] bg-cyan-400 hover:bg-cyan-300 text-neutral-950 font-bold text-xs rounded-xl cursor-pointer"
+                onClick={async () => {
+                  await copyTextSafely(qrModal.url);
+                  notify('Link copiado!', 'success');
+                }}
+                className="w-full min-h-[42px] bg-amber-400 hover:bg-amber-300 text-neutral-950 font-bold text-xs rounded-xl cursor-pointer"
               >
                 Copiar Link Público
               </button>

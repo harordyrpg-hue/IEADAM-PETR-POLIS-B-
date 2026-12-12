@@ -98,6 +98,10 @@ import {
   ChristmasAvatarGender,
   ChristmasAnimationSettings,
   ChristmasAnimationViewRecord,
+  LojaFireProductType,
+  LojaFireOrderStatus,
+  LojaFireOrderPhoto,
+  LojaFireOrder,
 } from '../types.js';
 import { createFileThumbnail } from '../utils/thumbnail.js';
 import {
@@ -331,6 +335,8 @@ const MIRRORED_COLLECTIONS = new Set([
   'confra_photo_events',
   'christmas_animation_settings',
   'christmas_animation_views',
+  'loja_fire_orders',
+  'loja_fire_order_photos',
 ]);
 
 async function fetchServerCollection<T>(col: string): Promise<T[]> {
@@ -6544,5 +6550,218 @@ export const api = {
       })
       .catch(() => {});
   },
+
+  // ==========================================
+  // LOJA FIRE — POLAROID & QUADRO DECORATIVO
+  // ==========================================
+  async submitLojaFireOrder(input: {
+    customerName: string;
+    customerPhone: string;
+    hasPolaroid: boolean;
+    polaroidPhotos: { filename: string; dataUrl: string }[];
+    hasQuadro: boolean;
+    quadroPhotos: { filename: string; dataUrl: string }[];
+    pixKey: string;
+  }): Promise<LojaFireOrder> {
+    const now = new Date().toISOString();
+    const rand = Math.random().toString(36).substring(2, 6).toUpperCase();
+    const orderId = `lf_${Date.now()}_${rand.toLowerCase()}`;
+    const orderCode = `LF-${String(Date.now()).slice(-4)}${rand.slice(0, 2)}`;
+
+    const hasPolaroid = Boolean(input.hasPolaroid && input.polaroidPhotos.length > 0);
+    const hasQuadro = Boolean(input.hasQuadro && input.quadroPhotos.length > 0);
+
+    if (!hasPolaroid && !hasQuadro) {
+      throw new Error('Escolha pelo menos um produto e adicione suas fotos.');
+    }
+
+    const safePolaroidPhotos = hasPolaroid ? input.polaroidPhotos.slice(0, 7) : [];
+    const safeQuadroPhotos = hasQuadro ? input.quadroPhotos.slice(0, 7) : [];
+
+    const savePhotoDoc = async (
+      productType: LojaFireProductType,
+      index: number,
+      item: { filename: string; dataUrl: string }
+    ): Promise<string> => {
+      const photoId = `${orderId}_${productType}_${index + 1}`;
+      const photoDoc: LojaFireOrderPhoto = {
+        id: photoId,
+        orderId,
+        productType,
+        index,
+        filename: (item.filename || `${productType}_${index + 1}.jpg`).slice(0, 140),
+        dataUrl: item.dataUrl,
+        createdAt: now,
+      };
+      try {
+        await Promise.race([
+          setDocById('loja_fire_order_photos', photoId, photoDoc),
+          new Promise<never>((_, reject) =>
+            setTimeout(() => reject(new Error('FIRESTORE_WRITE_TIMEOUT')), 9000)
+          ),
+        ]);
+      } catch (err: any) {
+        const msg = String(err?.message || '');
+        if (msg.includes('permission') || msg.includes('PERMISSION_DENIED')) {
+          throw err;
+        }
+        await putServerDoc('loja_fire_order_photos', photoId, photoDoc, false);
+      }
+      return photoId;
+    };
+
+    const polaroidPhotoIds = await Promise.all(
+      safePolaroidPhotos.map((p, idx) => savePhotoDoc('polaroid', idx, p))
+    );
+    const quadroPhotoIds = await Promise.all(
+      safeQuadroPhotos.map((p, idx) => savePhotoDoc('quadro', idx, p))
+    );
+
+    const totalAmount = (hasPolaroid ? 10 : 0) + (hasQuadro ? safeQuadroPhotos.length * 10 : 0);
+
+    const orderRecord: LojaFireOrder = {
+      id: orderId,
+      orderCode,
+      customerName: input.customerName.trim().slice(0, 140),
+      customerPhone: input.customerPhone.trim().slice(0, 40),
+      hasPolaroid,
+      polaroidCount: safePolaroidPhotos.length,
+      polaroidPhotoIds,
+      hasQuadro,
+      quadroCount: safeQuadroPhotos.length,
+      quadroPhotoIds,
+      totalAmount,
+      paymentStatus: 'pending',
+      paidAmount: 0,
+      paidConfirmedAt: null,
+      confirmedByAdminUid: null,
+      confirmedByAdminName: null,
+      orderStatus: 'anotado',
+      pixKey: (input.pixKey || 'fireegeracao@gmail.com').trim().slice(0, 160),
+      deliveryNote: 'Entrega dia 15/12 às 19:30 (terça-feira) na igreja',
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    try {
+      await Promise.race([
+        setDocById('loja_fire_orders', orderId, orderRecord),
+        new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error('FIRESTORE_WRITE_TIMEOUT')), 8000)
+        ),
+      ]);
+      return orderRecord;
+    } catch (err: any) {
+      const msg = String(err?.message || '');
+      if (msg.includes('permission') || msg.includes('PERMISSION_DENIED')) {
+        throw err;
+      }
+      await putServerDoc('loja_fire_orders', orderId, orderRecord, false);
+      return orderRecord;
+    }
+  },
+
+  subscribeLojaFireOrders(callback: (orders: LojaFireOrder[]) => void): () => void {
+    return subscribeCollection<LojaFireOrder>('loja_fire_orders', (items) => {
+      const sorted = [...items].sort(
+        (a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()
+      );
+      callback(sorted);
+    });
+  },
+
+  subscribeSingleLojaFireOrder(
+    idOrCode: string,
+    callback: (order: LojaFireOrder | null) => void
+  ): () => void {
+    return subscribeCollection<LojaFireOrder>('loja_fire_orders', (items) => {
+      const match = items.find((o) => o.id === idOrCode || o.orderCode === idOrCode);
+      callback(match || null);
+    });
+  },
+
+  async getLojaFireOrderPhotos(photoIds: string[]): Promise<LojaFireOrderPhoto[]> {
+    const cleanIds = Array.from(new Set(photoIds.filter(Boolean))).slice(0, 14);
+    if (cleanIds.length === 0) return [];
+    const results = await Promise.all(
+      cleanIds.map(async (photoId) => {
+        try {
+          const fbDoc = await getDocById<LojaFireOrderPhoto>('loja_fire_order_photos', photoId);
+          if (fbDoc?.dataUrl) return fbDoc;
+        } catch {}
+        try {
+          const srvDoc = await fetchServerDoc<LojaFireOrderPhoto>('loja_fire_order_photos', photoId);
+          if (srvDoc?.dataUrl) return srvDoc;
+        } catch {}
+        return null;
+      })
+    );
+    return results
+      .filter((item): item is LojaFireOrderPhoto => Boolean(item))
+      .sort((a, b) => (a.index ?? 0) - (b.index ?? 0));
+  },
+
+  async confirmLojaFireOrderPayment(
+    orderId: string,
+    amount: number,
+    adminUser?: { uid?: string; name?: string }
+  ): Promise<void> {
+    const effective = api.getEffectiveUser();
+    const now = new Date().toISOString();
+    await updateDocById('loja_fire_orders', orderId, {
+      paymentStatus: 'paid',
+      paidAmount: Math.max(0, Number(amount) || 0),
+      paidConfirmedAt: now,
+      confirmedByAdminUid: (adminUser?.uid || effective.uid).slice(0, 128),
+      confirmedByAdminName: (adminUser?.name || effective.displayName).slice(0, 120),
+      updatedAt: now,
+    });
+  },
+
+  async revertLojaFireOrderPayment(orderId: string): Promise<void> {
+    const now = new Date().toISOString();
+    await updateDocById('loja_fire_orders', orderId, {
+      paymentStatus: 'pending',
+      paidAmount: 0,
+      paidConfirmedAt: null,
+      confirmedByAdminUid: null,
+      confirmedByAdminName: null,
+      updatedAt: now,
+    });
+  },
+
+  async updateLojaFireOrderStatus(
+    orderId: string,
+    orderStatus: LojaFireOrderStatus
+  ): Promise<void> {
+    await updateDocById('loja_fire_orders', orderId, {
+      orderStatus,
+      updatedAt: new Date().toISOString(),
+    });
+  },
+
+  async deleteLojaFireOrder(order: LojaFireOrder): Promise<void> {
+    const effective = api.getEffectiveUser();
+    const allPhotoIds = [
+      ...(order.polaroidPhotoIds || []),
+      ...(order.quadroPhotoIds || []),
+    ];
+    await Promise.all(
+      allPhotoIds.map((pid) => deleteDocById('loja_fire_order_photos', pid).catch(() => {}))
+    );
+    await deleteDocById('loja_fire_orders', order.id);
+    await api
+      .addActivity({
+        userId: effective.uid,
+        userName: effective.displayName,
+        action: 'delete_loja_fire_order',
+        actionLabel: 'Excluiu pedido da Loja Fire',
+        targetType: 'public_event',
+        targetName: `${order.customerName} (${order.orderCode})`,
+        details: 'Pedido removido no painel Evento de Fotos / Loja Fire',
+      })
+      .catch(() => {});
+  },
 };
+
 

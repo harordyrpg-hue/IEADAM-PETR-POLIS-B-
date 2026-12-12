@@ -571,24 +571,25 @@ function renderDesign2Polaroid(ctx: CanvasRenderingContext2D, img: HTMLImageElem
 
 /**
  * DESIGN 3 — Molde Oficial Geração Fire (#SomosFire · Edição 2026)
- * Molde 1080x1350 com recorte transparente na área da foto, preservando a chama e óculos pixel sobrepostos
+ * Molde 4:5 com recorte transparente na área da foto, preservando a chama e óculos pixel sobrepostos
  */
 function renderDesign3GeracaoFire(
   ctx: CanvasRenderingContext2D,
   img: HTMLImageElement,
-  frameImg: HTMLImageElement
+  frameImg: HTMLImageElement,
+  targetW: number,
+  targetH: number
 ) {
-  const W = INSTAGRAM_FEED_SIZE;
-  const H = INSTAGRAM_PORTRAIT_HEIGHT;
+  const scale = targetW / INSTAGRAM_FEED_SIZE;
 
   ctx.fillStyle = '#090705';
-  ctx.fillRect(0, 0, W, H);
+  ctx.fillRect(0, 0, targetW, targetH);
 
-  // Inner transparent window is x: 167..898, y: 272..971 (draw with 2px bleed behind opaque borders)
-  const photoX = 165;
-  const photoY = 270;
-  const photoW = 736;
-  const photoH = 704;
+  // Inner transparent window at base 1080x1350 is x: 167..898, y: 272..971 (2px bleed behind opaque borders)
+  const photoX = 165 * scale;
+  const photoY = 270 * scale;
+  const photoW = 736 * scale;
+  const photoH = 704 * scale;
 
   ctx.save();
   ctx.beginPath();
@@ -597,26 +598,44 @@ function renderDesign3GeracaoFire(
   drawImageCover(ctx, img, photoX, photoY, photoW, photoH);
   ctx.restore();
 
-  ctx.drawImage(frameImg, 0, 0, W, H);
+  ctx.drawImage(frameImg, 0, 0, targetW, targetH);
 }
 
 /**
- * Generates an Instagram Feed PNG Data URL for Design 1 (1080x1080), Design 2 (1080x1080), or Design 3 (1080x1350).
+ * Generates an Instagram Feed Data URL.
+ * Design 3 defaults to ultra-crisp 2160x2700 high-quality JPEG so phones recognize it as a standard high-res camera photo.
  */
 export async function renderConfraPhotoDesign(
   imageSrc: string,
-  design: ConfraPhotoDesignId,
-  outputSize = INSTAGRAM_FEED_SIZE
+  design: ConfraPhotoDesignId = 'design3',
+  outputSize = 2160
 ): Promise<string> {
   await drawPixelFontLoadedCheck();
   const img = await loadImageElement(imageSrc);
 
-  const targetW = INSTAGRAM_FEED_SIZE;
-  const targetH = design === 'design3' ? INSTAGRAM_PORTRAIT_HEIGHT : INSTAGRAM_FEED_SIZE;
+  if (design === 'design3') {
+    const frameImg = await loadImageElement(confraMoldeGeracaoFire);
+    const targetW = Math.max(INSTAGRAM_FEED_SIZE, outputSize);
+    const targetH = Math.round((targetW * INSTAGRAM_PORTRAIT_HEIGHT) / INSTAGRAM_FEED_SIZE);
+
+    const canvas = document.createElement('canvas');
+    canvas.width = targetW;
+    canvas.height = targetH;
+
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      throw new Error('Navegador sem suporte a Canvas 2D.');
+    }
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+
+    renderDesign3GeracaoFire(ctx, img, frameImg, targetW, targetH);
+    return canvas.toDataURL('image/jpeg', 0.97);
+  }
 
   const canvas = document.createElement('canvas');
-  canvas.width = targetW;
-  canvas.height = targetH;
+  canvas.width = INSTAGRAM_FEED_SIZE;
+  canvas.height = INSTAGRAM_FEED_SIZE;
 
   const ctx = canvas.getContext('2d');
   if (!ctx) {
@@ -627,29 +646,161 @@ export async function renderConfraPhotoDesign(
 
   if (design === 'design1') {
     renderDesign1(ctx, img);
-  } else if (design === 'design2') {
-    renderDesign2Polaroid(ctx, img);
   } else {
-    const frameImg = await loadImageElement(confraMoldeGeracaoFire);
-    renderDesign3GeracaoFire(ctx, img, frameImg);
+    renderDesign2Polaroid(ctx, img);
   }
 
   if (outputSize !== INSTAGRAM_FEED_SIZE) {
-    const scaledW = outputSize;
-    const scaledH = Math.round((outputSize * targetH) / targetW);
     const scaled = document.createElement('canvas');
-    scaled.width = scaledW;
-    scaled.height = scaledH;
+    scaled.width = outputSize;
+    scaled.height = outputSize;
     const sCtx = scaled.getContext('2d');
     if (sCtx) {
       sCtx.imageSmoothingEnabled = true;
       sCtx.imageSmoothingQuality = 'high';
-      sCtx.drawImage(canvas, 0, 0, scaledW, scaledH);
-      return scaled.toDataURL('image/jpeg', 0.92);
+      sCtx.drawImage(canvas, 0, 0, outputSize, outputSize);
+      return scaled.toDataURL('image/jpeg', 0.96);
     }
   }
 
-  return canvas.toDataURL('image/png', 1.0);
+  return canvas.toDataURL('image/jpeg', 0.96);
+}
+
+export function isAppleMobileDevice(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent || '';
+  return (
+    /iPad|iPhone|iPod/i.test(ua) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+  );
+}
+
+async function dataUrlToJpegBlob(dataUrl: string): Promise<Blob> {
+  if (dataUrl.startsWith('data:image/jpeg')) {
+    const res = await fetch(dataUrl);
+    return await res.blob();
+  }
+  const img = await loadImageElement(dataUrl);
+  const canvas = document.createElement('canvas');
+  canvas.width = img.naturalWidth || img.width;
+  canvas.height = img.naturalHeight || img.height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    const res = await fetch(dataUrl);
+    return await res.blob();
+  }
+  ctx.fillStyle = '#090705';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(img, 0, 0);
+  return await new Promise<Blob>((resolve, reject) => {
+    canvas.toBlob(
+      (b) => (b ? resolve(b) : reject(new Error('Falha ao preparar foto.'))),
+      'image/jpeg',
+      0.97
+    );
+  });
+}
+
+export type SavePhotoResult = 'shared' | 'downloaded' | 'ios_hold_fallback' | 'cancelled';
+
+/**
+ * Saves the photo as a real high-quality JPEG image:
+ * - On iPhone/iPad: opens native Share Sheet with JPEG File so "Salvar Imagem" saves straight to Fotos (not Arquivos).
+ *   If Share API with files is blocked (in-app browser), returns 'ios_hold_fallback' so the UI shows a hold-to-save view.
+ * - On Android / Desktop: downloads a clean .jpg Blob so it lands straight in Galeria / Imagens.
+ */
+export async function saveConfraPhotoToGallery(
+  dataUrl: string,
+  filenameBase = 'confra_fire_2026_foto'
+): Promise<SavePhotoResult> {
+  const safeBase = filenameBase.replace(/\.(png|jpg|jpeg)$/i, '');
+  const jpegName = `${safeBase}.jpg`;
+  const blob = await dataUrlToJpegBlob(dataUrl);
+
+  if (isAppleMobileDevice()) {
+    try {
+      const file = new File([blob], jpegName, { type: 'image/jpeg' });
+      const nav = navigator as Navigator & {
+        canShare?: (data?: ShareData) => boolean;
+      };
+      if (typeof nav.share === 'function' && (!nav.canShare || nav.canShare({ files: [file] }))) {
+        await nav.share({
+          files: [file],
+          title: 'Confra Fire 2026 · Geração Fire',
+        });
+        return 'shared';
+      }
+    } catch (err: any) {
+      if (err?.name === 'AbortError') {
+        return 'cancelled';
+      }
+    }
+    return 'ios_hold_fallback';
+  }
+
+  const objectUrl = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = objectUrl;
+  link.download = jpegName;
+  link.style.display = 'none';
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  window.setTimeout(() => URL.revokeObjectURL(objectUrl), 10000);
+  return 'downloaded';
+}
+
+/**
+ * Normalizes & compresses customer photos for Loja Fire orders (<= ~600 KB JPEG, max 1440px),
+ * ensuring crisp print quality for Polaroid & Wall Frames while fitting safely inside Firestore documents.
+ */
+export async function compressOrderPhotoForUpload(sourceUrl: string): Promise<string> {
+  const img = await loadImageElement(sourceUrl);
+  const sw = img.naturalWidth || img.width;
+  const sh = img.naturalHeight || img.height;
+  if (!sw || !sh) {
+    throw new Error('Imagem inválida.');
+  }
+
+  const maxDim = 1440;
+  const scale = Math.min(1, maxDim / Math.max(sw, sh));
+  const dw = Math.max(1, Math.round(sw * scale));
+  const dh = Math.max(1, Math.round(sh * scale));
+
+  const canvas = document.createElement('canvas');
+  canvas.width = dw;
+  canvas.height = dh;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    throw new Error('Navegador sem suporte a Canvas 2D.');
+  }
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, dw, dh);
+  ctx.drawImage(img, 0, 0, dw, dh);
+
+  for (const quality of [0.88, 0.78, 0.68]) {
+    const out = canvas.toDataURL('image/jpeg', quality);
+    if (out.length <= 720000) {
+      return out;
+    }
+  }
+
+  // Fallback downscale to 1080px if still large
+  const smallerScale = Math.min(1, 1080 / Math.max(dw, dh));
+  const smallCanvas = document.createElement('canvas');
+  smallCanvas.width = Math.round(dw * smallerScale);
+  smallCanvas.height = Math.round(dh * smallerScale);
+  const sCtx = smallCanvas.getContext('2d');
+  if (sCtx) {
+    sCtx.imageSmoothingEnabled = true;
+    sCtx.imageSmoothingQuality = 'high';
+    sCtx.drawImage(canvas, 0, 0, smallCanvas.width, smallCanvas.height);
+    return smallCanvas.toDataURL('image/jpeg', 0.76);
+  }
+
+  return canvas.toDataURL('image/jpeg', 0.68);
 }
 
 export function triggerPngDownload(dataUrl: string, filename: string): void {
@@ -661,3 +812,4 @@ export function triggerPngDownload(dataUrl: string, filename: string): void {
   link.click();
   document.body.removeChild(link);
 }
+

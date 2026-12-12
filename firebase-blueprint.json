@@ -522,6 +522,50 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "viewerName", "avatarGender", "completed", "startedAt"]
+    },
+    "LojaFireOrder": {
+      "title": "LojaFireOrder",
+      "description": "Customer order from Loja Fire (Caixa de Polaroid com fotos and/or Quadro decorativo borda cor preta), Pix payment status, and chosen photo IDs",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "orderCode": { "type": "string", "maxLength": 32 },
+        "customerName": { "type": "string", "maxLength": 140 },
+        "customerPhone": { "type": "string", "maxLength": 40 },
+        "hasPolaroid": { "type": "boolean" },
+        "polaroidCount": { "type": "number" },
+        "polaroidPhotoIds": { "type": "array", "items": { "type": "string" } },
+        "hasQuadro": { "type": "boolean" },
+        "quadroCount": { "type": "number" },
+        "quadroPhotoIds": { "type": "array", "items": { "type": "string" } },
+        "totalAmount": { "type": "number" },
+        "paymentStatus": { "type": "string", "enum": ["pending", "paid"] },
+        "paidAmount": { "type": "number" },
+        "paidConfirmedAt": { "type": "string", "format": "date-time" },
+        "confirmedByAdminUid": { "type": "string", "maxLength": 128 },
+        "confirmedByAdminName": { "type": "string", "maxLength": 120 },
+        "orderStatus": { "type": "string", "enum": ["anotado", "encomendado", "entregue"] },
+        "pixKey": { "type": "string", "maxLength": 160 },
+        "deliveryNote": { "type": "string", "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "orderCode", "customerName", "customerPhone", "totalAmount", "paymentStatus", "orderStatus", "createdAt"]
+    },
+    "LojaFireOrderPhoto": {
+      "title": "LojaFireOrderPhoto",
+      "description": "High-quality compressed customer photo linked to a Loja Fire order for Polaroid or Wall Frame production",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 160 },
+        "orderId": { "type": "string", "maxLength": 128 },
+        "productType": { "type": "string", "enum": ["polaroid", "quadro"] },
+        "index": { "type": "number" },
+        "filename": { "type": "string", "maxLength": 160 },
+        "dataUrl": { "type": "string", "maxLength": 950000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "orderId", "productType", "index", "dataUrl", "createdAt"]
     }
   },
   "firestore": {
@@ -652,6 +696,14 @@
     "/christmas_animation_views/{viewId}": {
       "schema": { "$ref": "#/entities/ChristmasAnimationView" },
       "description": "Viewer log and metrics of people who watched the Christmas animation"
+    },
+    "/loja_fire_orders/{orderId}": {
+      "schema": { "$ref": "#/entities/LojaFireOrder" },
+      "description": "Customer orders from Loja Fire with products, Pix payment status, and photo references"
+    },
+    "/loja_fire_order_photos/{photoId}": {
+      "schema": { "$ref": "#/entities/LojaFireOrderPhoto" },
+      "description": "Customer-uploaded or photo-booth images attached to Loja Fire orders"
     }
   }
 }

@@ -257,17 +257,31 @@ const checkIsConfraPhotoRoute = () => {
     const hash = window.location.hash.toLowerCase();
     const searchParams = new URLSearchParams(window.location.search);
 
-    if (path === '/fotos' || path.startsWith('/fotos')) {
+    if (
+      path === '/fotos' ||
+      path.startsWith('/fotos') ||
+      path === '/loja-fire' ||
+      path.startsWith('/loja-fire') ||
+      path === '/lojafire' ||
+      path.startsWith('/lojafire')
+    ) {
       return true;
     }
-    if (hash === '#fotos' || hash.startsWith('#fotos')) {
+    if (
+      hash === '#fotos' ||
+      hash.startsWith('#fotos') ||
+      hash.includes('loja-fire') ||
+      hash.includes('lojafire')
+    ) {
       return true;
     }
     if (
       searchParams.has('fotos') ||
+      searchParams.has('loja') ||
       searchParams.get('tab') === 'fotos' ||
       searchParams.get('view') === 'fotos' ||
-      searchParams.get('page') === 'fotos'
+      searchParams.get('page') === 'fotos' ||
+      searchParams.get('page') === 'loja-fire'
     ) {
       return true;
     }
