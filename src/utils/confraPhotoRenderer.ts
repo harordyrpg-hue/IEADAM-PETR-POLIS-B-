@@ -1,6 +1,8 @@
 import { ConfraPhotoDesignId } from '../types.js';
+import confraMoldeGeracaoFire from '../assets/images/confra_molde_geracao_fire_2026.png';
 
 export const INSTAGRAM_FEED_SIZE = 1080;
+export const INSTAGRAM_PORTRAIT_HEIGHT = 1350;
 
 // ==========================================
 // 8-BIT PIXEL ART MATRICES FOR CANVAS RENDERING
@@ -568,7 +570,38 @@ function renderDesign2Polaroid(ctx: CanvasRenderingContext2D, img: HTMLImageElem
 }
 
 /**
- * Generates an Instagram Feed (1080x1080) PNG Data URL for Design 1 or Design 2.
+ * DESIGN 3 — Molde Oficial Geração Fire (#SomosFire · Edição 2026)
+ * Molde 1080x1350 com recorte transparente na área da foto, preservando a chama e óculos pixel sobrepostos
+ */
+function renderDesign3GeracaoFire(
+  ctx: CanvasRenderingContext2D,
+  img: HTMLImageElement,
+  frameImg: HTMLImageElement
+) {
+  const W = INSTAGRAM_FEED_SIZE;
+  const H = INSTAGRAM_PORTRAIT_HEIGHT;
+
+  ctx.fillStyle = '#090705';
+  ctx.fillRect(0, 0, W, H);
+
+  // Inner transparent window is x: 167..898, y: 272..971 (draw with 2px bleed behind opaque borders)
+  const photoX = 165;
+  const photoY = 270;
+  const photoW = 736;
+  const photoH = 704;
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(photoX, photoY, photoW, photoH);
+  ctx.clip();
+  drawImageCover(ctx, img, photoX, photoY, photoW, photoH);
+  ctx.restore();
+
+  ctx.drawImage(frameImg, 0, 0, W, H);
+}
+
+/**
+ * Generates an Instagram Feed PNG Data URL for Design 1 (1080x1080), Design 2 (1080x1080), or Design 3 (1080x1350).
  */
 export async function renderConfraPhotoDesign(
   imageSrc: string,
@@ -578,9 +611,12 @@ export async function renderConfraPhotoDesign(
   await drawPixelFontLoadedCheck();
   const img = await loadImageElement(imageSrc);
 
+  const targetW = INSTAGRAM_FEED_SIZE;
+  const targetH = design === 'design3' ? INSTAGRAM_PORTRAIT_HEIGHT : INSTAGRAM_FEED_SIZE;
+
   const canvas = document.createElement('canvas');
-  canvas.width = INSTAGRAM_FEED_SIZE;
-  canvas.height = INSTAGRAM_FEED_SIZE;
+  canvas.width = targetW;
+  canvas.height = targetH;
 
   const ctx = canvas.getContext('2d');
   if (!ctx) {
@@ -591,19 +627,24 @@ export async function renderConfraPhotoDesign(
 
   if (design === 'design1') {
     renderDesign1(ctx, img);
-  } else {
+  } else if (design === 'design2') {
     renderDesign2Polaroid(ctx, img);
+  } else {
+    const frameImg = await loadImageElement(confraMoldeGeracaoFire);
+    renderDesign3GeracaoFire(ctx, img, frameImg);
   }
 
   if (outputSize !== INSTAGRAM_FEED_SIZE) {
+    const scaledW = outputSize;
+    const scaledH = Math.round((outputSize * targetH) / targetW);
     const scaled = document.createElement('canvas');
-    scaled.width = outputSize;
-    scaled.height = outputSize;
+    scaled.width = scaledW;
+    scaled.height = scaledH;
     const sCtx = scaled.getContext('2d');
     if (sCtx) {
       sCtx.imageSmoothingEnabled = true;
       sCtx.imageSmoothingQuality = 'high';
-      sCtx.drawImage(canvas, 0, 0, outputSize, outputSize);
+      sCtx.drawImage(canvas, 0, 0, scaledW, scaledH);
       return scaled.toDataURL('image/jpeg', 0.92);
     }
   }

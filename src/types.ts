@@ -859,7 +859,7 @@ export interface MediaSurveyResponse {
 // EVENTO DE FOTOS — CONFRA FIRE (#SomosFire2026)
 // ==========================================
 export type ConfraPhotoEventStatus = 'aberto' | 'pausado' | 'encerrado';
-export type ConfraPhotoDesignId = 'design1' | 'design2';
+export type ConfraPhotoDesignId = 'design1' | 'design2' | 'design3';
 
 export interface ConfraPhotoEventState {
   id: string; // 'confrafire_2026'

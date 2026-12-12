@@ -51,9 +51,10 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
   const [qrModalOpen, setQrModalOpen] = useState(false);
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
 
-  // Rendered model previews of Design 1 and Design 2
+  // Rendered model previews of Design 1, Design 2 and Design 3
   const [modelDesign1Url, setModelDesign1Url] = useState<string | null>(null);
   const [modelDesign2Url, setModelDesign2Url] = useState<string | null>(null);
+  const [modelDesign3Url, setModelDesign3Url] = useState<string | null>(null);
   const [renderingModels, setRenderingModels] = useState(true);
 
   const publicLink = useMemo(() => buildPublicUrl('/?fotos=confrafire'), []);
@@ -68,18 +69,20 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
     return () => unsub();
   }, []);
 
-  // Render Design 1 and Design 2 with the built-in studio model portrait
+  // Render Design 1, Design 2 and Design 3 with the built-in studio model portrait
   useEffect(() => {
     let active = true;
     setRenderingModels(true);
     Promise.all([
       renderConfraPhotoDesign(confraModelPhoto, 'design1', 1080),
       renderConfraPhotoDesign(confraModelPhoto, 'design2', 1080),
+      renderConfraPhotoDesign(confraModelPhoto, 'design3', 1080),
     ])
-      .then(([art1, art2]) => {
+      .then(([art1, art2, art3]) => {
         if (!active) return;
         setModelDesign1Url(art1);
         setModelDesign2Url(art2);
+        setModelDesign3Url(art3);
       })
       .catch(() => {})
       .finally(() => {
@@ -425,6 +428,44 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
                 <img
                   src={modelDesign2Url}
                   alt="Modelo Design 2 Polaroid CONFRA FIRE #SomosFire2026"
+                  className="w-full h-full object-contain"
+                />
+              )}
+            </div>
+          </div>
+
+          {/* Model Preview: Design 3 Geração Fire Molde */}
+          <div className="md:col-span-2 md:max-w-lg md:mx-auto w-full bg-neutral-950 border border-neutral-800 rounded-2xl p-4 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <div className="text-[11px] font-bold uppercase tracking-wider text-amber-400">
+                  Design 3 · Molde Oficial Geração Fire (1080×1350)
+                </div>
+                <div className="text-xs text-neutral-300 font-semibold">
+                  Edição 2026 · #SomosFire · Confra Fire • Petrópolis B
+                </div>
+              </div>
+              {modelDesign3Url && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    triggerPngDownload(modelDesign3Url, 'modelo_confrafire_design3_geracao_fire.png')
+                  }
+                  className="px-2.5 min-h-[34px] bg-neutral-800 hover:bg-neutral-700 text-neutral-200 text-xs font-semibold rounded-lg border border-neutral-700 flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5 text-amber-400" />
+                  <span>Baixar Modelo</span>
+                </button>
+              )}
+            </div>
+
+            <div className="aspect-[4/5] w-full max-w-md mx-auto rounded-xl overflow-hidden border border-neutral-800 bg-neutral-900 flex items-center justify-center">
+              {renderingModels || !modelDesign3Url ? (
+                <span className="text-xs text-neutral-500">Renderizando modelo...</span>
+              ) : (
+                <img
+                  src={modelDesign3Url}
+                  alt="Modelo Design 3 Geração Fire #SomosFire"
                   className="w-full h-full object-contain"
                 />
               )}

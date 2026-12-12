@@ -42,10 +42,11 @@ export const PublicConfraPhotoPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [step, setStep] = useState<BoothStep>('intro');
 
-  // Photo source & rendered 1080x1080 Instagram Feed outputs
+  // Photo source & rendered Instagram Feed outputs
   const [sourcePhotoUrl, setSourcePhotoUrl] = useState<string | null>(null);
   const [design1Url, setDesign1Url] = useState<string | null>(null);
   const [design2Url, setDesign2Url] = useState<string | null>(null);
+  const [design3Url, setDesign3Url] = useState<string | null>(null);
   const [rendering, setRendering] = useState(false);
   const [renderError, setRenderError] = useState<string | null>(null);
   const [downloadedNotice, setDownloadedNotice] = useState<string | null>(null);
@@ -198,12 +199,14 @@ export const PublicConfraPhotoPage: React.FC = () => {
     setDownloadedNotice(null);
 
     try {
-      const [art1, art2] = await Promise.all([
+      const [art1, art2, art3] = await Promise.all([
         renderConfraPhotoDesign(photoUrl, 'design1', 1080),
         renderConfraPhotoDesign(photoUrl, 'design2', 1080),
+        renderConfraPhotoDesign(photoUrl, 'design3', 1080),
       ]);
       setDesign1Url(art1);
       setDesign2Url(art2);
+      setDesign3Url(art3);
     } catch (err: any) {
       setRenderError(
         err?.message || 'Não foi possível processar esta imagem. Tente outra foto.'
@@ -243,13 +246,16 @@ export const PublicConfraPhotoPage: React.FC = () => {
 
   // Every click on Download increments downloadClicks (+ design counter) by +1
   const handleDownloadDesign = (design: ConfraPhotoDesignId) => {
-    const targetUrl = design === 'design1' ? design1Url : design2Url;
+    const targetUrl =
+      design === 'design1' ? design1Url : design === 'design2' ? design2Url : design3Url;
     if (!targetUrl) return;
 
     const filename =
       design === 'design1'
         ? 'confra_fire_2026_somosfire_feed.png'
-        : 'confra_fire_2026_polaroid_feed.png';
+        : design === 'design2'
+        ? 'confra_fire_2026_polaroid_feed.png'
+        : 'confra_fire_2026_geracao_fire_molde.png';
 
     triggerPngDownload(targetUrl, filename);
     api.recordConfraPhotoDownloadClick(design).catch(() => {});
@@ -257,7 +263,9 @@ export const PublicConfraPhotoPage: React.FC = () => {
     setDownloadedNotice(
       design === 'design1'
         ? 'Design 1 (#SomosFire2026) baixado em formato Feed Instagram (1080×1080)!'
-        : 'Design 2 (Polaroid #SomosFire2026) baixado em formato Feed Instagram (1080×1080)!'
+        : design === 'design2'
+        ? 'Design 2 (Polaroid #SomosFire2026) baixado em formato Feed Instagram (1080×1080)!'
+        : 'Design 3 (Molde Geração Fire #SomosFire) baixado em formato Feed Instagram (1080×1350)!'
     );
   };
 
@@ -481,9 +489,10 @@ export const PublicConfraPhotoPage: React.FC = () => {
                     3
                   </div>
                   <div className="text-xs sm:text-sm text-slate-700">
-                    <strong className="text-slate-900 block">Veja os 2 designs e baixe o seu favorito</strong>
-                    Geramos automaticamente a <strong>Opção 1 (Status / Perfil)</strong> e a{' '}
-                    <strong>Opção 2 (Polaroid #SomosFire2026)</strong> no tamanho padrão de Feed do Instagram (1080×1080). Escolha e baixe quantas quiser!
+                    <strong className="text-slate-900 block">Veja os 3 designs e baixe o seu favorito</strong>
+                    Geramos automaticamente a <strong>Opção 1 (Status / Perfil)</strong>, a{' '}
+                    <strong>Opção 2 (Polaroid #SomosFire2026)</strong> e a{' '}
+                    <strong>Opção 3 (Molde Geração Fire #SomosFire)</strong>. Escolha e baixe quantas quiser!
                   </div>
                 </div>
               </div>
@@ -743,6 +752,60 @@ export const PublicConfraPhotoPage: React.FC = () => {
                     <span>Baixar Opção 2 Polaroid</span>
                   </button>
                 </div>
+
+                {/* DESIGN 3 — Molde Oficial Geração Fire (#SomosFire · Edição 2026) */}
+                <div className="md:col-span-2 md:max-w-sm md:mx-auto w-full bg-amber-50/70 border-2 border-amber-500 rounded-2xl p-4 flex flex-col gap-3 shadow-[4px_4px_0px_0px_#0F172A]">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <div className="font-pixel text-xs text-amber-700">
+                        OPÇÃO 03
+                      </div>
+                      <h3 className="font-bold text-sm text-slate-900">
+                        Molde Geração Fire · #SomosFire
+                      </h3>
+                    </div>
+                    <PixelFlame className="w-6 h-7 shrink-0" />
+                  </div>
+
+                  {design3Url ? (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setZoomedDesign({
+                          id: 'design3',
+                          title: 'Opção 03 · Molde Geração Fire #SomosFire (1080×1350)',
+                          url: design3Url,
+                        })
+                      }
+                      className="relative aspect-[4/5] w-full rounded-xl overflow-hidden border-2 border-slate-900 bg-neutral-950 cursor-zoom-in group"
+                      title="Toque para ampliar"
+                    >
+                      <img
+                        src={design3Url}
+                        alt="Design 3 Molde Geração Fire #SomosFire"
+                        className="w-full h-full object-cover group-hover:scale-[1.02] transition-transform"
+                      />
+                    </button>
+                  ) : (
+                    <div className="aspect-[4/5] w-full rounded-xl bg-slate-200 flex items-center justify-center text-xs text-slate-500">
+                      Prévia indisponível
+                    </div>
+                  )}
+
+                  <p className="text-xs text-slate-600 leading-relaxed">
+                    Moldura oficial <strong>Edição 2026 · Geração Fire</strong> com sua foto no centro (formato retrato Feed 1080×1350).
+                  </p>
+
+                  <button
+                    type="button"
+                    disabled={!design3Url}
+                    onClick={() => handleDownloadDesign('design3')}
+                    className="mt-auto w-full min-h-[48px] py-3 px-4 bg-amber-400 hover:bg-amber-300 disabled:opacity-50 text-slate-950 font-bold rounded-xl text-xs sm:text-sm flex items-center justify-center gap-2 shadow-[3px_3px_0px_0px_#0F172A] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none transition-all cursor-pointer"
+                  >
+                    <Download className="w-4 h-4 stroke-[2.5]" />
+                    <span>Baixar Opção 3 (Geração Fire)</span>
+                  </button>
+                </div>
               </div>
             )}
 
@@ -873,7 +936,9 @@ export const PublicConfraPhotoPage: React.FC = () => {
               <img
                 src={zoomedDesign.url}
                 alt={zoomedDesign.title}
-                className="w-full aspect-square object-contain rounded-xl border border-slate-300"
+                className={`w-full ${
+                  zoomedDesign.id === 'design3' ? 'aspect-[4/5] max-h-[68vh]' : 'aspect-square'
+                } object-contain rounded-xl border border-slate-300`}
               />
             </div>
             <div className="p-4 flex items-center gap-2">
@@ -883,7 +948,11 @@ export const PublicConfraPhotoPage: React.FC = () => {
                 className="flex-1 min-h-[46px] bg-[#FF6B1A] hover:bg-[#ff7f38] text-slate-950 font-bold text-sm rounded-xl flex items-center justify-center gap-2 cursor-pointer"
               >
                 <Download className="w-4 h-4 stroke-[2.5]" />
-                <span>Baixar Formato Feed (1080×1080)</span>
+                <span>
+                  {zoomedDesign.id === 'design3'
+                    ? 'Baixar Formato Feed (1080×1350)'
+                    : 'Baixar Formato Feed (1080×1080)'}
+                </span>
               </button>
             </div>
           </div>
