@@ -1,12 +1,65 @@
 import { jsPDF } from 'jspdf';
 import QRCode from 'qrcode';
 import { ConfraFireRegistration, ConfraFireSettings } from '../types.js';
+import { buildPublicUrl } from './publicUrl.js';
 
 export function formatConfraDateBR(dateStr?: string | null): string {
   if (!dateStr) return 'Não informada';
   const match = dateStr.match(/^(\d{4})-(\d{2})-(\d{2})/);
   if (match) return `${match[3]}/${match[2]}/${match[1]}`;
   return dateStr;
+}
+
+export function buildConfraVoucherUrl(registrationCode: string): string {
+  return buildPublicUrl(
+    `/?confrafire=comprovante&codigo=${encodeURIComponent(registrationCode.trim())}`
+  );
+}
+
+export function normalizeConfraWhatsAppDigits(phone?: string | null): string {
+  const digits = String(phone || '').replace(/\D/g, '');
+  if (!digits || digits.length < 8) return '';
+  if (digits.startsWith('55') && digits.length >= 12) return digits;
+  return `55${digits}`;
+}
+
+export function buildConfraWhatsAppReceiptUrl(
+  registration: ConfraFireRegistration,
+  settings?: ConfraFireSettings | null
+): string | null {
+  const targetPhone = registration.phone || registration.guardianPhone || '';
+  const waDigits = normalizeConfraWhatsAppDigits(targetPhone);
+  if (!waDigits) return null;
+
+  const voucherUrl = buildConfraVoucherUrl(registration.registrationCode);
+  const isPaid = registration.paymentStatus === 'paid';
+  const pixKey = settings?.pixKey || 'fireegeracao@gmail.com';
+
+  const lines = [
+    `Olá, *${registration.fullName}*!`,
+    ``,
+    `Aqui está o seu *Comprovante de Inscrição + QR Code* do *CONFRA FIRE · Geração Fire*!`,
+    ``,
+    `*Código:* ${registration.registrationCode}`,
+    `*Evento:* Dia 12/12, Sábado às 15h`,
+    settings?.eventLocation ? `*Local:* ${settings.eventLocation}` : null,
+    registration.cellName ? `*Célula:* ${registration.cellName}` : null,
+    `*Status:* ${
+      isPaid
+        ? `Contribuição Paga${
+            registration.paidAmount > 0 ? ` (R$ ${registration.paidAmount.toFixed(2)})` : ''
+          }`
+        : 'Contribuição Pendente'
+    }`,
+    !isPaid ? `*Chave Pix:* ${pixKey}` : null,
+    ``,
+    `*Acesse seu comprovante com QR Code aqui:*`,
+    voucherUrl,
+    ``,
+    `Apresente esse QR Code na entrada do evento para confirmar sua presença!`,
+  ].filter((line): line is string => line !== null);
+
+  return `https://wa.me/${waDigits}?text=${encodeURIComponent(lines.join('\n'))}`;
 }
 
 export async function generateConfraQRCode(

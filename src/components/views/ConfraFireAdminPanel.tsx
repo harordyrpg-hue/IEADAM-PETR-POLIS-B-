@@ -11,13 +11,16 @@ import {
   FileSpreadsheet,
   Flame,
   Lock,
+  MessageCircle,
   Pause,
   Phone,
   Play,
   QrCode,
   RotateCcw,
+  ScanLine,
   Search,
   Settings2,
+  Share2,
   ShieldAlert,
   Trash2,
   UserCheck,
@@ -39,10 +42,14 @@ import {
   isRunningOnDevPreviewOrigin,
 } from '../../utils/publicUrl.js';
 import {
+  buildConfraVoucherUrl,
+  buildConfraWhatsAppReceiptUrl,
   exportConfraFireAdminListPDF,
   exportConfraFireReceiptPDF,
   formatConfraDateBR,
+  generateConfraQRCode,
 } from '../../utils/confraFirePdf.js';
+import { ConfraQrScannerModal } from '../events/ConfraQrScannerModal.js';
 
 const STATUS_META: Record<
   ConfraFireFormStatus,
@@ -85,8 +92,14 @@ export const ConfraFireAdminPanel: React.FC = () => {
   const [processingId, setProcessingId] = useState<string | null>(null);
   const [sendingToFinance, setSendingToFinance] = useState(false);
 
-  // Quick QR/Code Check-In lookup
+  // Quick QR/Code Check-In lookup & Live Camera Scanner
   const [quickCode, setQuickCode] = useState('');
+  const [scannerOpen, setScannerOpen] = useState(false);
+
+  // Individual Participant QR & WhatsApp Modal
+  const [personQrReg, setPersonQrReg] = useState<ConfraFireRegistration | null>(null);
+  const [personQrDataUrl, setPersonQrDataUrl] = useState<string | null>(null);
+  const [copiedVoucherLink, setCopiedVoucherLink] = useState(false);
 
   const publicLink = useMemo(() => buildPublicUrl('/?confrafire=inscricao'), []);
   const runningOnDevPreview = useMemo(() => isRunningOnDevPreviewOrigin(), []);
@@ -180,6 +193,45 @@ export const ConfraFireAdminPanel: React.FC = () => {
       setQrModalOpen(true);
     } catch {
       notify('Não foi possível gerar o QR Code do formulário.', 'error');
+    }
+  };
+
+  const handleOpenPersonQr = async (reg: ConfraFireRegistration) => {
+    setPersonQrReg(reg);
+    setPersonQrDataUrl(null);
+    setCopiedVoucherLink(false);
+    try {
+      const url = await generateConfraQRCode(reg);
+      setPersonQrDataUrl(url);
+    } catch {
+      notify('Não foi possível gerar o QR Code deste participante.', 'error');
+    }
+  };
+
+  const handleShareQrImage = async (reg: ConfraFireRegistration, dataUrl: string) => {
+    try {
+      const base64 = dataUrl.split(',')[1] || '';
+      const bin = atob(base64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      const file = new File([bytes], `qrcode_${reg.registrationCode}.png`, {
+        type: 'image/png',
+      });
+      const nav = navigator as Navigator & { canShare?: (d?: ShareData) => boolean };
+      if (typeof nav.share === 'function' && (!nav.canShare || nav.canShare({ files: [file] }))) {
+        await nav.share({
+          files: [file],
+          title: `Comprovante CONFRA FIRE · ${reg.fullName}`,
+          text: `Comprovante CONFRA FIRE de ${reg.fullName} (${reg.registrationCode})\n${buildConfraVoucherUrl(reg.registrationCode)}`,
+        });
+        return;
+      }
+    } catch (err: any) {
+      if (err?.name === 'AbortError') return;
+    }
+    const waUrl = buildConfraWhatsAppReceiptUrl(reg, settings);
+    if (waUrl) {
+      window.open(waUrl, '_blank', 'noopener,noreferrer');
     }
   };
 
@@ -718,6 +770,15 @@ export const ConfraFireAdminPanel: React.FC = () => {
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
+              onClick={() => setScannerOpen(true)}
+              className="px-3.5 min-h-[38px] bg-cyan-400 hover:bg-cyan-300 text-neutral-950 text-xs font-extrabold rounded-xl flex items-center gap-1.5 cursor-pointer"
+            >
+              <ScanLine className="w-4 h-4 stroke-[2.4]" />
+              <span>Abrir Leitor QR (Check-in)</span>
+            </button>
+
+            <button
+              type="button"
               onClick={() => exportConfraFireAdminListPDF(registrations, settings)}
               className="px-3 min-h-[38px] bg-neutral-800 hover:bg-neutral-700 text-neutral-200 text-xs font-semibold rounded-xl border border-neutral-700 flex items-center gap-1.5 cursor-pointer"
             >
@@ -847,6 +908,15 @@ export const ConfraFireAdminPanel: React.FC = () => {
                           Contribuição Pendente
                         </span>
                       )}
+                      {r.checkedIn && r.checkInAt && (
+                        <div className="text-[11px] font-mono tabular-nums text-cyan-300 mt-0.5">
+                          Chegou às{' '}
+                          {new Date(r.checkInAt).toLocaleTimeString('pt-BR', {
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })}
+                        </div>
+                      )}
                     </div>
 
                     <div className="flex items-center gap-1.5 flex-wrap">
@@ -869,6 +939,31 @@ export const ConfraFireAdminPanel: React.FC = () => {
                           Reverter
                         </button>
                       )}
+
+                      {(() => {
+                        const waReceiptUrl = buildConfraWhatsAppReceiptUrl(r, settings);
+                        return waReceiptUrl ? (
+                          <a
+                            href={waReceiptUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="px-2.5 min-h-[34px] bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 text-xs font-bold rounded-xl flex items-center gap-1"
+                            title="Enviar comprovante com QR no WhatsApp"
+                          >
+                            <MessageCircle className="w-3.5 h-3.5" />
+                            <span>WhatsApp QR</span>
+                          </a>
+                        ) : null;
+                      })()}
+
+                      <button
+                        type="button"
+                        onClick={() => handleOpenPersonQr(r)}
+                        className="p-2 min-h-[34px] min-w-[34px] bg-neutral-800 text-cyan-400 rounded-xl cursor-pointer"
+                        title="Ver QR Code individual"
+                      >
+                        <QrCode className="w-4 h-4" />
+                      </button>
 
                       <button
                         type="button"
@@ -931,6 +1026,14 @@ export const ConfraFireAdminPanel: React.FC = () => {
                           <CheckCircle2 className="w-3.5 h-3.5" />
                           <span>{r.checkedIn ? 'Presente' : 'Check-in'}</span>
                         </button>
+                        {r.checkedIn && r.checkInAt && (
+                          <div className="text-[10px] font-mono tabular-nums text-cyan-400/80 mt-1">
+                            {new Date(r.checkInAt).toLocaleTimeString('pt-BR', {
+                              hour: '2-digit',
+                              minute: '2-digit',
+                            })}
+                          </div>
+                        )}
                       </td>
 
                       <td className="p-3.5">
@@ -946,17 +1049,21 @@ export const ConfraFireAdminPanel: React.FC = () => {
 
                       <td className="p-3.5">
                         <div className="font-mono tabular-nums text-neutral-200">{r.phone}</div>
-                        {waDigits && (
-                          <a
-                            href={`https://wa.me/${waDigits.startsWith('55') ? waDigits : `55${waDigits}`}`}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="text-[11px] text-emerald-400 hover:underline inline-flex items-center gap-1 mt-0.5"
-                          >
-                            <Phone className="w-3 h-3" />
-                            WhatsApp
-                          </a>
-                        )}
+                        {(() => {
+                          const waReceiptUrl = buildConfraWhatsAppReceiptUrl(r, settings);
+                          return waReceiptUrl ? (
+                            <a
+                              href={waReceiptUrl}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="text-[11px] text-emerald-400 hover:underline inline-flex items-center gap-1 mt-0.5 font-semibold"
+                              title="Enviar comprovante com QR Code via WhatsApp"
+                            >
+                              <MessageCircle className="w-3 h-3" />
+                              Enviar QR (wa.me)
+                            </a>
+                          ) : null;
+                        })()}
                       </td>
 
                       <td className="p-3.5 font-mono tabular-nums">
@@ -1040,6 +1147,15 @@ export const ConfraFireAdminPanel: React.FC = () => {
                               <span>Pendente</span>
                             </button>
                           )}
+
+                          <button
+                            type="button"
+                            onClick={() => handleOpenPersonQr(r)}
+                            className="p-1.5 hover:bg-neutral-800 text-cyan-400 hover:text-cyan-300 rounded-lg transition-colors cursor-pointer"
+                            title="Ver QR Code & Enviar no WhatsApp"
+                          >
+                            <QrCode className="w-4 h-4" />
+                          </button>
 
                           <button
                             type="button"
@@ -1173,6 +1289,134 @@ export const ConfraFireAdminPanel: React.FC = () => {
           </div>
         </div>
       )}
+
+      {/* Modal: Individual Participant QR Code + Send via WhatsApp (wa.me) */}
+      {personQrReg && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+          <div className="w-full max-w-sm bg-neutral-900 border border-neutral-700 rounded-2xl p-5 text-center space-y-4">
+            <div className="flex items-start justify-between gap-2 text-left">
+              <div className="min-w-0">
+                <h3 className="font-bold text-sm text-neutral-100 truncate">
+                  {personQrReg.fullName}
+                </h3>
+                <div className="text-xs font-mono tabular-nums text-amber-400">
+                  {personQrReg.registrationCode} · {personQrReg.phone}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPersonQrReg(null)}
+                className="text-neutral-400 hover:text-neutral-200 p-1 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-4 bg-white rounded-2xl inline-block">
+              {personQrDataUrl ? (
+                <img
+                  src={personQrDataUrl}
+                  alt={`QR Code ${personQrReg.fullName}`}
+                  className="w-52 h-52 mx-auto"
+                />
+              ) : (
+                <div className="w-52 h-52 flex items-center justify-center text-xs text-neutral-500">
+                  Gerando QR...
+                </div>
+              )}
+            </div>
+
+            <div className="space-y-2">
+              {(() => {
+                const waUrl = buildConfraWhatsAppReceiptUrl(personQrReg, settings);
+                return waUrl ? (
+                  <a
+                    href={waUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="w-full min-h-[44px] px-4 bg-emerald-500 hover:bg-emerald-400 text-neutral-950 font-extrabold text-xs rounded-xl flex items-center justify-center gap-2 transition-colors"
+                  >
+                    <MessageCircle className="w-4 h-4" />
+                    <span>Enviar Comprovante c/ QR no WhatsApp</span>
+                  </a>
+                ) : null;
+              })()}
+
+              <div className="grid grid-cols-2 gap-2">
+                {personQrDataUrl && (
+                  <a
+                    href={personQrDataUrl}
+                    download={`qrcode_${personQrReg.registrationCode}.png`}
+                    className="min-h-[40px] px-3 bg-neutral-800 hover:bg-neutral-700 text-neutral-100 font-semibold text-xs rounded-xl flex items-center justify-center gap-1.5"
+                  >
+                    <Download className="w-3.5 h-3.5 text-cyan-400" />
+                    <span>Baixar QR PNG</span>
+                  </a>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => exportConfraFireReceiptPDF(personQrReg, settings)}
+                  className="min-h-[40px] px-3 bg-neutral-800 hover:bg-neutral-700 text-neutral-100 font-semibold text-xs rounded-xl flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5 text-amber-400" />
+                  <span>Baixar PDF</span>
+                </button>
+              </div>
+
+              {personQrDataUrl && (
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleShareQrImage(personQrReg, personQrDataUrl)}
+                    className="min-h-[40px] px-3 bg-neutral-800 hover:bg-neutral-700 text-neutral-200 font-semibold text-xs rounded-xl flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <Share2 className="w-3.5 h-3.5 text-emerald-400" />
+                    <span>Compartilhar QR</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const link = buildConfraVoucherUrl(personQrReg.registrationCode);
+                      const ok = await copyTextSafely(link);
+                      if (ok) {
+                        setCopiedVoucherLink(true);
+                        window.setTimeout(() => setCopiedVoucherLink(false), 2500);
+                      }
+                    }}
+                    className="min-h-[40px] px-3 bg-neutral-800 hover:bg-neutral-700 text-neutral-200 font-semibold text-xs rounded-xl flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    {copiedVoucherLink ? (
+                      <>
+                        <Check className="w-3.5 h-3.5 text-emerald-400" />
+                        <span>Link Copiado!</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3.5 h-3.5 text-cyan-400" />
+                        <span>Copiar Link QR</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Live QR Code Scanner Modal for CONFRA FIRE Check-In */}
+      <ConfraQrScannerModal
+        isOpen={scannerOpen}
+        onClose={() => setScannerOpen(false)}
+        registrations={registrations}
+        settings={settings}
+        onConfirmPaymentRequest={(reg) => {
+          setScannerOpen(false);
+          openConfirmPayment(reg);
+        }}
+      />
     </div>
   );
 };

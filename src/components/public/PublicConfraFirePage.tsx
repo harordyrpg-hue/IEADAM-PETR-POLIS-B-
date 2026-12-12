@@ -67,11 +67,42 @@ function calculateAgeFromBirthDate(birthDateStr: string): number | null {
   return age;
 }
 
+function getVoucherCodeFromUrl(): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const direct =
+      params.get('codigo') || params.get('code') || params.get('id');
+    if (direct && direct.trim()) return direct.trim();
+
+    const confraParam = params.get('confrafire');
+    if (
+      confraParam &&
+      confraParam !== 'inscricao' &&
+      confraParam !== 'comprovante' &&
+      confraParam.toUpperCase().startsWith('CF-')
+    ) {
+      return confraParam.trim();
+    }
+
+    const hash = window.location.hash || '';
+    const qIdx = hash.indexOf('?');
+    if (qIdx >= 0) {
+      const hParams = new URLSearchParams(hash.slice(qIdx));
+      const hCode = hParams.get('codigo') || hParams.get('code') || hParams.get('id');
+      if (hCode && hCode.trim()) return hCode.trim();
+    }
+  } catch {}
+  return null;
+}
+
 export const PublicConfraFirePage: React.FC = () => {
   const [settings, setSettings] = useState<ConfraFireSettings>(() =>
     api.getDefaultConfraFireSettings()
   );
   const [loading, setLoading] = useState(true);
+  const [voucherCodeFromUrl] = useState<string | null>(() => getVoucherCodeFromUrl());
+  const [voucherNotFound, setVoucherNotFound] = useState(false);
 
   // Form fields
   const [fullName, setFullName] = useState('');
@@ -88,56 +119,81 @@ export const PublicConfraFirePage: React.FC = () => {
   const [pixCopied, setPixCopied] = useState(false);
   const [downloadingPdf, setDownloadingPdf] = useState(false);
 
-  // Load settings & restore active confirmation session if user returns from bank app
+  // Load settings & restore active confirmation session or URL voucher
   useEffect(() => {
     let active = true;
     const timer = window.setTimeout(() => {
       if (active) setLoading(false);
-    }, 2200);
+    }, 2500);
 
     api
       .getConfraFireSettings()
       .then((res) => {
         if (active) {
           setSettings(res);
-          setLoading(false);
+          if (!voucherCodeFromUrl) setLoading(false);
         }
       })
       .catch(() => {
-        if (active) setLoading(false);
+        if (active && !voucherCodeFromUrl) setLoading(false);
       });
 
     const unsubSettings = api.subscribeConfraFireSettings((live) => {
       if (active) {
         setSettings(live);
-        setLoading(false);
+        if (!voucherCodeFromUrl) setLoading(false);
       }
     });
 
-    try {
-      const savedId = sessionStorage.getItem(SESSION_KEY);
-      if (savedId) {
-        // Rehydrate via live subscription below
-        setSubmittedRecord((prev) =>
-          prev || ({ id: savedId, registrationCode: savedId } as ConfraFireRegistration)
-        );
-      }
-    } catch {}
+    if (voucherCodeFromUrl) {
+      api
+        .getConfraFireRegistrationByCode(voucherCodeFromUrl)
+        .then((found) => {
+          if (!active) return;
+          if (found) {
+            setSubmittedRecord(found);
+            setVoucherNotFound(false);
+            try {
+              sessionStorage.setItem(SESSION_KEY, found.id);
+            } catch {}
+          } else {
+            setVoucherNotFound(true);
+          }
+          setLoading(false);
+        })
+        .catch(() => {
+          if (active) {
+            setVoucherNotFound(true);
+            setLoading(false);
+          }
+        });
+    } else {
+      try {
+        const savedId = sessionStorage.getItem(SESSION_KEY);
+        if (savedId) {
+          setSubmittedRecord((prev) =>
+            prev || ({ id: savedId, registrationCode: savedId } as ConfraFireRegistration)
+          );
+        }
+      } catch {}
+    }
 
     return () => {
       active = false;
       window.clearTimeout(timer);
       unsubSettings();
     };
-  }, []);
+  }, [voucherCodeFromUrl]);
 
-  // Keep live registration synced silently so the PDF reflects Contribuição Paga / Pendente accurately
-  const activeRegId = submittedRecord?.id;
+  // Keep live registration synced silently (payment status + entrance check-in status)
+  const activeRegId = submittedRecord?.id || voucherCodeFromUrl;
   useEffect(() => {
     if (!activeRegId) return;
     const unsub = api.subscribeSingleConfraFireRegistration(activeRegId, (liveReg) => {
       if (liveReg) {
         setSubmittedRecord(liveReg);
+        setVoucherNotFound(false);
+        setLoading(false);
       }
     });
     return () => unsub();
@@ -412,6 +468,30 @@ export const PublicConfraFirePage: React.FC = () => {
                       <strong className="text-cyan-800">{submittedRecord.cellName}</strong>
                     </div>
                   )}
+                  <div>
+                    <span className="text-slate-500">Contribuição:</span>{' '}
+                    <strong
+                      className={
+                        submittedRecord.paymentStatus === 'paid'
+                          ? 'text-emerald-700'
+                          : 'text-amber-700'
+                      }
+                    >
+                      {submittedRecord.paymentStatus === 'paid'
+                        ? 'Paga ✓'
+                        : 'Pendente'}
+                    </strong>
+                  </div>
+                  <div>
+                    <span className="text-slate-500">Entrada (Check-in):</span>{' '}
+                    <strong
+                      className={
+                        submittedRecord.checkedIn ? 'text-cyan-700' : 'text-slate-700'
+                      }
+                    >
+                      {submittedRecord.checkedIn ? 'Presença Confirmada ✓' : 'Apresente o QR na entrada'}
+                    </strong>
+                  </div>
                   {submittedRecord.isMinor && submittedRecord.guardianName && (
                     <div className="text-amber-800 font-medium">
                       <span className="text-slate-500 font-normal">Responsável:</span>{' '}
@@ -422,20 +502,37 @@ export const PublicConfraFirePage: React.FC = () => {
               </div>
             </div>
 
-            {/* 1. Download PDF Button */}
-            <button
-              type="button"
-              onClick={handleDownloadPdf}
-              disabled={downloadingPdf}
-              className="w-full min-h-[48px] py-3 px-4 bg-[#FF6B1A] hover:bg-[#ff7f38] text-slate-950 font-bold rounded-xl text-sm flex items-center justify-center gap-2 shadow-[4px_4px_0px_0px_#0891B2] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none transition-all cursor-pointer"
-            >
-              <Download className="w-4 h-4 stroke-[2.5]" />
-              <span>
-                {downloadingPdf
-                  ? 'Gerando PDF...'
-                  : 'Baixar PDF do Comprovante de Inscrição'}
-              </span>
-            </button>
+            {voucherNotFound && (
+              <div className="p-3 bg-amber-50 border border-amber-300 rounded-xl text-xs text-amber-800">
+                Comprovante não localizado.
+              </div>
+            )}
+
+            {/* 1. Download PDF & QR Image Buttons */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <button
+                type="button"
+                onClick={handleDownloadPdf}
+                disabled={downloadingPdf}
+                className="w-full min-h-[48px] py-3 px-4 bg-[#FF6B1A] hover:bg-[#ff7f38] text-slate-950 font-bold rounded-xl text-sm flex items-center justify-center gap-2 shadow-[4px_4px_0px_0px_#0891B2] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none transition-all cursor-pointer"
+              >
+                <Download className="w-4 h-4 stroke-[2.5]" />
+                <span>
+                  {downloadingPdf ? 'Gerando PDF...' : 'Baixar PDF Comprovante'}
+                </span>
+              </button>
+
+              {qrCodeUrl && (
+                <a
+                  href={qrCodeUrl}
+                  download={`qrcode_${submittedRecord.registrationCode}.png`}
+                  className="w-full min-h-[48px] py-3 px-4 bg-white hover:bg-sky-50 border-2 border-cyan-600 text-cyan-900 font-bold rounded-xl text-sm flex items-center justify-center gap-2 transition-colors"
+                >
+                  <Download className="w-4 h-4 stroke-[2.5]" />
+                  <span>Salvar Imagem QR</span>
+                </a>
+              )}
+            </div>
 
             {/* 2. Pix Contribution Section */}
             <div className="bg-cyan-50/70 border-2 border-cyan-300 rounded-xl p-4 sm:p-5 space-y-3 text-center">

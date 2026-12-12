@@ -5900,12 +5900,37 @@ export const api = {
     idOrCode: string,
     callback: (reg: ConfraFireRegistration | null) => void
   ): () => void {
+    const needle = idOrCode.trim().toLowerCase();
     return subscribeCollection<ConfraFireRegistration>('confra_registrations', (items) => {
       const match = items.find(
-        (r) => r.id === idOrCode || r.registrationCode === idOrCode
+        (r) =>
+          r.id.toLowerCase() === needle ||
+          r.registrationCode.toLowerCase() === needle
       );
       callback(match || null);
     });
+  },
+
+  async getConfraFireRegistrationByCode(
+    idOrCode: string
+  ): Promise<ConfraFireRegistration | null> {
+    const clean = idOrCode.trim();
+    if (!clean) return null;
+    const needle = clean.toLowerCase();
+    if (needle.startsWith('cf_')) {
+      const direct = await getDocById<ConfraFireRegistration>('confra_registrations', clean).catch(
+        () => null
+      );
+      if (direct) return direct;
+    }
+    const items = await listCol<ConfraFireRegistration>('confra_registrations');
+    return (
+      items.find(
+        (r) =>
+          r.id.toLowerCase() === needle ||
+          r.registrationCode.toLowerCase() === needle
+      ) || null
+    );
   },
 
   async confirmConfraFirePayment(
