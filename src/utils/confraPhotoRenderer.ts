@@ -168,7 +168,9 @@ function drawPixelFontLoadedCheck(): Promise<void> {
 export async function loadImageElement(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const img = new Image();
-    img.crossOrigin = 'anonymous';
+    if (/^https?:\/\//i.test(src) && typeof window !== 'undefined' && !src.startsWith(window.location.origin)) {
+      img.crossOrigin = 'anonymous';
+    }
     img.onload = () => resolve(img);
     img.onerror = () => reject(new Error('Não foi possível carregar a imagem selecionada.'));
     img.src = src;
@@ -610,7 +612,9 @@ export async function renderConfraPhotoDesign(
   design: ConfraPhotoDesignId = 'design3',
   outputSize = 2160
 ): Promise<string> {
-  await drawPixelFontLoadedCheck();
+  if (design !== 'design3') {
+    await drawPixelFontLoadedCheck();
+  }
   const img = await loadImageElement(imageSrc);
 
   if (design === 'design3') {
@@ -676,9 +680,14 @@ export function isAppleMobileDevice(): boolean {
 }
 
 async function dataUrlToJpegBlob(dataUrl: string): Promise<Blob> {
-  if (dataUrl.startsWith('data:image/jpeg')) {
-    const res = await fetch(dataUrl);
-    return await res.blob();
+  if (dataUrl.startsWith('data:image/jpeg;base64,')) {
+    const base64 = dataUrl.slice('data:image/jpeg;base64,'.length);
+    const binary = atob(base64);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    return new Blob([bytes], { type: 'image/jpeg' });
   }
   const img = await loadImageElement(dataUrl);
   const canvas = document.createElement('canvas');
@@ -747,6 +756,62 @@ export async function saveConfraPhotoToGallery(
   link.click();
   document.body.removeChild(link);
   window.setTimeout(() => URL.revokeObjectURL(objectUrl), 10000);
+  return 'downloaded';
+}
+
+export async function saveMultipleConfraPhotosToGallery(
+  items: { dataUrl: string; filenameBase: string }[]
+): Promise<SavePhotoResult> {
+  if (items.length === 0) return 'cancelled';
+  if (items.length === 1) {
+    return await saveConfraPhotoToGallery(items[0].dataUrl, items[0].filenameBase);
+  }
+
+  const files: File[] = [];
+  const blobs: { blob: Blob; name: string }[] = [];
+  for (const item of items) {
+    const safeBase = item.filenameBase.replace(/\.(png|jpg|jpeg)$/i, '');
+    const name = `${safeBase}.jpg`;
+    const blob = await dataUrlToJpegBlob(item.dataUrl);
+    blobs.push({ blob, name });
+    files.push(new File([blob], name, { type: 'image/jpeg' }));
+  }
+
+  if (isAppleMobileDevice()) {
+    try {
+      const nav = navigator as Navigator & {
+        canShare?: (data?: ShareData) => boolean;
+      };
+      if (typeof nav.share === 'function' && (!nav.canShare || nav.canShare({ files }))) {
+        await nav.share({
+          files,
+          title: 'Confra Fire 2026 · Fotos',
+        });
+        return 'shared';
+      }
+    } catch (err: any) {
+      if (err?.name === 'AbortError') {
+        return 'cancelled';
+      }
+    }
+    return 'ios_hold_fallback';
+  }
+
+  for (let i = 0; i < blobs.length; i++) {
+    const { blob, name } = blobs[i];
+    const objectUrl = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = objectUrl;
+    link.download = name;
+    link.style.display = 'none';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    window.setTimeout(() => URL.revokeObjectURL(objectUrl), 10000);
+    if (i < blobs.length - 1) {
+      await new Promise((r) => setTimeout(r, 220));
+    }
+  }
   return 'downloaded';
 }
 

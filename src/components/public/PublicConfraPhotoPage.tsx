@@ -18,6 +18,7 @@ import { api } from '../../services/api.js';
 import {
   renderConfraPhotoDesign,
   saveConfraPhotoToGallery,
+  saveMultipleConfraPhotosToGallery,
 } from '../../utils/confraPhotoRenderer.js';
 import confraMoldePreview from '../../assets/images/confra_molde_geracao_fire_2026.png';
 import { BoothSessionPhoto, PublicLojaFirePage } from './PublicLojaFirePage.js';
@@ -52,19 +53,25 @@ export const PublicConfraPhotoPage: React.FC = () => {
     isLojaFireUrl() ? 'loja' : 'booth'
   );
 
-  // Up to 7 booth photos
+  // Up to 7 booth photos (with ref to avoid stale closures on rapid capture)
   const [photos, setPhotos] = useState<BoothSessionPhoto[]>([]);
+  const photosRef = useRef<BoothSessionPhoto[]>([]);
+  photosRef.current = photos;
+
   const [processingCount, setProcessingCount] = useState(0);
+  const [savingAll, setSavingAll] = useState(false);
   const [renderError, setRenderError] = useState<string | null>(null);
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
   const [startedTracked, setStartedTracked] = useState(false);
 
   // Live Camera modal state
   const [cameraModalOpen, setCameraModalOpen] = useState(false);
+  const [cameraReady, setCameraReady] = useState(false);
   const [facingMode, setFacingMode] = useState<'user' | 'environment'>('user');
   const [cameraError, setCameraError] = useState<string | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const gallerySectionRef = useRef<HTMLElement | null>(null);
 
   // Hidden file inputs
   const galleryInputRef = useRef<HTMLInputElement | null>(null);
@@ -165,11 +172,13 @@ export const PublicConfraPhotoPage: React.FC = () => {
       });
       streamRef.current = null;
     }
+    setCameraReady(false);
   };
 
   const startLiveCamera = async (mode: 'user' | 'environment') => {
     stopCameraStream();
     setCameraError(null);
+    setCameraReady(false);
 
     if (
       typeof navigator === 'undefined' ||
@@ -191,19 +200,27 @@ export const PublicConfraPhotoPage: React.FC = () => {
         audio: false,
       });
       streamRef.current = stream;
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-        await videoRef.current.play().catch(() => {});
+      const video = videoRef.current;
+      if (video) {
+        video.srcObject = stream;
+        video.onloadedmetadata = () => {
+          video.play().catch(() => {});
+          setCameraReady(true);
+        };
+        await video.play().catch(() => {});
+        if (video.videoWidth > 0) {
+          setCameraReady(true);
+        }
       }
     } catch {
       setCameraError(
-        'Não foi possível abrir a câmera no navegador. Use o botão abaixo para abrir a câmera do celular ou escolher fotos da galeria.'
+        'Não foi possível abrir a câmera pelo navegador. Toque abaixo para usar a câmera do celular ou escolher da galeria.'
       );
     }
   };
 
   const handleOpenCamera = () => {
-    if (photos.length >= MAX_BOOTH_PHOTOS) {
+    if (photosRef.current.length >= MAX_BOOTH_PHOTOS) {
       setRenderError(`Você já atingiu o limite de ${MAX_BOOTH_PHOTOS} fotos na cabine.`);
       return;
     }
@@ -227,7 +244,8 @@ export const PublicConfraPhotoPage: React.FC = () => {
     setRenderError(null);
     setStatusNotice(null);
 
-    const remaining = MAX_BOOTH_PHOTOS - photos.length;
+    const hadZero = photosRef.current.length === 0;
+    const remaining = MAX_BOOTH_PHOTOS - photosRef.current.length;
     if (remaining <= 0) {
       setRenderError(`Limite máximo de ${MAX_BOOTH_PHOTOS} fotos atingido.`);
       return;
@@ -236,7 +254,7 @@ export const PublicConfraPhotoPage: React.FC = () => {
     const batch = rawUrls.slice(0, remaining);
     if (rawUrls.length > remaining) {
       setRenderError(
-        `Apenas ${remaining} foto(s) foram adicionadas para respeitar o limite de ${MAX_BOOTH_PHOTOS} fotos.`
+        `Foram adicionadas ${remaining} foto(s) para respeitar o limite de ${MAX_BOOTH_PHOTOS} fotos.`
       );
     }
 
@@ -251,7 +269,19 @@ export const PublicConfraPhotoPage: React.FC = () => {
           framedUrl,
         });
       }
-      setPhotos((prev) => [...prev, ...generated].slice(0, MAX_BOOTH_PHOTOS));
+      setPhotos((prev) => {
+        const next = [...prev, ...generated].slice(0, MAX_BOOTH_PHOTOS);
+        photosRef.current = next;
+        return next;
+      });
+      if (hadZero && generated.length > 0) {
+        window.setTimeout(() => {
+          gallerySectionRef.current?.scrollIntoView({
+            behavior: 'smooth',
+            block: 'start',
+          });
+        }, 120);
+      }
     } catch (err: any) {
       setRenderError(
         err?.message || 'Não foi possível montar uma das fotos. Tente outra imagem.'
@@ -264,6 +294,7 @@ export const PublicConfraPhotoPage: React.FC = () => {
   const handleCaptureFrame = () => {
     const video = videoRef.current;
     if (!video || !video.videoWidth || !video.videoHeight) return;
+    if (photosRef.current.length >= MAX_BOOTH_PHOTOS) return;
 
     const canvas = document.createElement('canvas');
     canvas.width = video.videoWidth;
@@ -278,12 +309,12 @@ export const PublicConfraPhotoPage: React.FC = () => {
     ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
 
     const dataUrl = canvas.toDataURL('image/jpeg', 0.96);
-    const willHitLimit = photos.length + 1 >= MAX_BOOTH_PHOTOS;
+    const willHitLimit = photosRef.current.length + 1 >= MAX_BOOTH_PHOTOS;
     if (willHitLimit) {
       stopCameraStream();
       setCameraModalOpen(false);
     }
-    addRawPhotosToBooth([dataUrl]);
+    void addRawPhotosToBooth([dataUrl]);
   };
 
   const handleFileInputChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -292,9 +323,11 @@ export const PublicConfraPhotoPage: React.FC = () => {
     if (!fileList || fileList.length === 0) return;
 
     markBoothStarted();
-    const remaining = Math.max(0, MAX_BOOTH_PHOTOS - photos.length);
+    const remaining = Math.max(0, MAX_BOOTH_PHOTOS - photosRef.current.length);
     if (remaining === 0) {
-      setRenderError(`Limite de ${MAX_BOOTH_PHOTOS} fotos atingido. Remova uma foto para adicionar outra.`);
+      setRenderError(
+        `Limite de ${MAX_BOOTH_PHOTOS} fotos atingido. Remova alguma foto para adicionar outra.`
+      );
       return;
     }
 
@@ -349,8 +382,45 @@ export const PublicConfraPhotoPage: React.FC = () => {
     }
   };
 
+  const handleDownloadAllPhotos = async () => {
+    if (photos.length === 0 || savingAll) return;
+    setStatusNotice(null);
+    setRenderError(null);
+    setSavingAll(true);
+    try {
+      const result = await saveMultipleConfraPhotosToGallery(
+        photos.map((p, idx) => ({
+          dataUrl: p.framedUrl,
+          filenameBase: `confra_fire_2026_foto_${idx + 1}`,
+        }))
+      );
+      if (result === 'cancelled') return;
+
+      api.recordConfraPhotoDownloadClick('design3').catch(() => {});
+
+      if (result === 'ios_hold_fallback') {
+        setZoomedPhoto({ photo: photos[0], index: 0, iosHoldHint: true });
+        return;
+      }
+
+      setStatusNotice(
+        result === 'shared'
+          ? `${photos.length} fotos prontas! Toque em "Salvar Imagens" para guardar direto no app Fotos.`
+          : `${photos.length} fotos salvas em alta qualidade na sua galeria!`
+      );
+    } catch {
+      setRenderError('Não foi possível baixar todas as fotos de uma vez. Tente baixar uma por uma.');
+    } finally {
+      setSavingAll(false);
+    }
+  };
+
   const handleRemovePhoto = (id: string) => {
-    setPhotos((prev) => prev.filter((p) => p.id !== id));
+    setPhotos((prev) => {
+      const next = prev.filter((p) => p.id !== id);
+      photosRef.current = next;
+      return next;
+    });
     if (zoomedPhoto?.photo.id === id) {
       setZoomedPhoto(null);
     }
@@ -501,13 +571,13 @@ export const PublicConfraPhotoPage: React.FC = () => {
                 Cabine de Fotos Geração Fire
               </h1>
               <p className="text-sm sm:text-base text-stone-300 leading-relaxed max-w-xl">
-                Tire ou escolha até <strong className="text-amber-300">7 fotos</strong> na moldura oficial Edição 2026 e salve direto na galeria do seu celular com qualidade máxima.
+                Tire ou escolha até <strong className="text-amber-300">7 fotos</strong> na moldura oficial Edição 2026 e salve como foto normal em alta qualidade na galeria do seu celular.
               </p>
             </div>
 
             <div className="space-y-4">
               <div className="flex items-center justify-between text-xs text-stone-400 border-b border-white/10 pb-3">
-                <span>Fotos nesta sessão</span>
+                <span>Suas fotos nesta sessão</span>
                 <span className="font-mono tabular-nums font-bold text-amber-300">
                   {photos.length} de {MAX_BOOTH_PHOTOS}
                 </span>
@@ -553,12 +623,13 @@ export const PublicConfraPhotoPage: React.FC = () => {
             </div>
           </div>
 
-          {/* Right: Frame Preview (Shown before first photo or as reference) */}
+          {/* Right: Frame Preview */}
           <div className="rounded-2xl bg-[#14110E] border border-amber-200/15 p-5 flex flex-col items-center justify-center gap-3">
             <div className="w-full max-w-[260px] aspect-[4/5] rounded-xl overflow-hidden border border-amber-300/25 bg-[#090705] relative">
               <img
                 src={photos.length > 0 ? photos[photos.length - 1].framedUrl : confraMoldePreview}
                 alt="Molde oficial Geração Fire Edição 2026"
+                referrerPolicy="no-referrer"
                 className="w-full h-full object-cover"
               />
               {photos.length === 0 && (
@@ -571,8 +642,8 @@ export const PublicConfraPhotoPage: React.FC = () => {
             </div>
             <div className="text-xs text-stone-400 text-center">
               {photos.length > 0
-                ? `Prévia da última foto (#${photos.length}) · 2160×2700px`
-                : 'Molde único oficial · Edição 2026 (#SomosFire)'}
+                ? `Prévia da última foto (#${photos.length}) · Alta qualidade`
+                : 'Moldura oficial única · Edição 2026 (#SomosFire)'}
             </div>
           </div>
         </section>
@@ -602,8 +673,8 @@ export const PublicConfraPhotoPage: React.FC = () => {
             VISUALIZATION PAGE / GALLERY (UP TO 7 PHOTOS)
             ====================================================== */}
         {photos.length > 0 && (
-          <section className="space-y-5">
-            <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-white/10 pb-3">
+          <section ref={gallerySectionRef} className="space-y-5 scroll-mt-20">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-3.5">
               <div>
                 <h2
                   className="text-xl sm:text-2xl font-extrabold text-[#F7F3EA]"
@@ -612,12 +683,25 @@ export const PublicConfraPhotoPage: React.FC = () => {
                   Visualização das suas Fotos
                 </h2>
                 <p className="text-xs sm:text-sm text-stone-400 mt-0.5">
-                  Toque em Download em cada foto para salvar como imagem normal em alta qualidade na sua galeria.
+                  Toque em Baixar Foto para salvar como imagem normal em alta qualidade na galeria.
                 </p>
               </div>
-              <span className="text-xs font-mono tabular-nums font-bold text-amber-300">
-                {photos.length} / {MAX_BOOTH_PHOTOS}
-              </span>
+              <div className="flex items-center gap-3">
+                <span className="text-xs font-mono tabular-nums font-bold text-amber-300">
+                  {photos.length} / {MAX_BOOTH_PHOTOS}
+                </span>
+                {photos.length > 1 && (
+                  <button
+                    type="button"
+                    disabled={savingAll}
+                    onClick={handleDownloadAllPhotos}
+                    className="min-h-[40px] px-4 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-50 text-[#090705] text-xs font-extrabold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    <Download className="w-3.5 h-3.5 stroke-[2.4]" />
+                    <span>{savingAll ? 'Preparando...' : `Baixar Todas (${photos.length})`}</span>
+                  </button>
+                )}
+              </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
@@ -633,7 +717,7 @@ export const PublicConfraPhotoPage: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => handleRemovePhoto(photo.id)}
-                      className="min-h-[34px] px-2.5 rounded-lg text-stone-400 hover:text-rose-300 hover:bg-rose-500/10 flex items-center gap-1 transition-colors cursor-pointer"
+                      className="min-h-[36px] px-2.5 rounded-lg text-stone-400 hover:text-rose-300 hover:bg-rose-500/10 flex items-center gap-1 transition-colors cursor-pointer"
                       aria-label={`Remover foto ${index + 1}`}
                     >
                       <Trash2 className="w-3.5 h-3.5" />
@@ -650,6 +734,7 @@ export const PublicConfraPhotoPage: React.FC = () => {
                     <img
                       src={photo.framedUrl}
                       alt={`Foto ${index + 1} Confra Fire Edição 2026`}
+                      referrerPolicy="no-referrer"
                       className="w-full h-full object-cover transition-transform duration-200 group-hover:scale-[1.02]"
                     />
                     <span className="absolute bottom-2.5 right-2.5 w-8 h-8 rounded-lg bg-black/70 text-amber-200 flex items-center justify-center">
@@ -681,10 +766,12 @@ export const PublicConfraPhotoPage: React.FC = () => {
               className="text-lg sm:text-xl font-bold text-[#F7F3EA]"
               style={{ fontFamily: '"Outfit", sans-serif' }}
             >
-              Quer encomendar suas fotos em Polaroid ou Quadro na parede?
+              {photos.length > 0
+                ? `Encomende suas ${photos.length} foto(s) em Polaroid ou Quadro na Loja Fire`
+                : 'Quer encomendar suas fotos em Polaroid ou Quadro na parede?'}
             </h2>
             <p className="text-xs sm:text-sm text-stone-300">
-              Entrega no dia 15/12 às 19:30 (terça-feira) na igreja. A partir de R$ 10,00.
+              Entrega no dia 15/12 às 19:30 (terça-feira) na igreja. A partir de R$ 10,00 · Recomendado por R$ 20,00.
             </p>
           </div>
           <button
@@ -717,7 +804,7 @@ export const PublicConfraPhotoPage: React.FC = () => {
                   stopCameraStream();
                   setCameraModalOpen(false);
                 }}
-                className="min-h-[38px] min-w-[38px] rounded-lg bg-white/10 hover:bg-white/15 text-stone-200 flex items-center justify-center cursor-pointer"
+                className="min-h-[40px] min-w-[40px] rounded-lg bg-white/10 hover:bg-white/15 text-stone-200 flex items-center justify-center cursor-pointer"
                 aria-label="Fechar câmera"
               >
                 <X className="w-4 h-4" />
@@ -760,6 +847,11 @@ export const PublicConfraPhotoPage: React.FC = () => {
                         facingMode === 'user' ? 'scale-x-[-1]' : ''
                       }`}
                     />
+                    {!cameraReady && (
+                      <div className="absolute inset-0 flex items-center justify-center bg-black/70 text-xs text-amber-200">
+                        Abrindo câmera...
+                      </div>
+                    )}
                   </div>
 
                   <div className="flex items-center gap-2.5">
@@ -774,7 +866,7 @@ export const PublicConfraPhotoPage: React.FC = () => {
 
                     <button
                       type="button"
-                      disabled={photos.length >= MAX_BOOTH_PHOTOS}
+                      disabled={photos.length >= MAX_BOOTH_PHOTOS || !cameraReady}
                       onClick={handleCaptureFrame}
                       className="flex-1 min-h-[48px] px-5 bg-amber-400 hover:bg-amber-300 disabled:opacity-45 text-[#090705] font-extrabold text-sm rounded-xl flex items-center justify-center gap-2 cursor-pointer"
                     >
@@ -808,7 +900,7 @@ export const PublicConfraPhotoPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setZoomedPhoto(null)}
-                className="min-h-[38px] min-w-[38px] rounded-lg bg-white/10 hover:bg-white/15 text-stone-200 flex items-center justify-center cursor-pointer"
+                className="min-h-[40px] min-w-[40px] rounded-lg bg-white/10 hover:bg-white/15 text-stone-200 flex items-center justify-center cursor-pointer"
                 aria-label="Fechar visualização"
               >
                 <X className="w-4 h-4" />
@@ -817,7 +909,7 @@ export const PublicConfraPhotoPage: React.FC = () => {
 
             {zoomedPhoto.iosHoldHint && (
               <div className="mx-4 mt-4 p-3 rounded-xl bg-amber-400/15 border border-amber-300/35 text-xs text-amber-100 leading-relaxed">
-                <strong>No iPhone:</strong> toque e segure a imagem abaixo por 1 segundo e selecione{' '}
+                <strong>No iPhone:</strong> toque e segure a foto abaixo por 1 segundo e escolha{' '}
                 <strong>“Salvar em Fotos”</strong> para ir direto para sua galeria (não para Arquivos).
               </div>
             )}
@@ -826,6 +918,7 @@ export const PublicConfraPhotoPage: React.FC = () => {
               <img
                 src={zoomedPhoto.photo.framedUrl}
                 alt={`Foto ${zoomedPhoto.index + 1} Confra Fire 2026`}
+                referrerPolicy="no-referrer"
                 className="w-full max-h-[64vh] aspect-[4/5] object-contain rounded-xl border border-white/10"
               />
             </div>

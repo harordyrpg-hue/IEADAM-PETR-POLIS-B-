@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowLeft,
@@ -10,16 +10,20 @@ import {
   Frame,
   ImagePlus,
   ShoppingBag,
+  Sparkles,
   Trash2,
   Upload,
 } from 'lucide-react';
 import { ConfraFireSettings, LojaFireOrder } from '../../types.js';
 import { api } from '../../services/api.js';
 import { copyTextSafely } from '../../utils/publicUrl.js';
-import { compressOrderPhotoForUpload } from '../../utils/confraPhotoRenderer.js';
-import lojaPolaroidBoxImg from '../../assets/images/loja_fire_polaroid_box_1797085919736.jpg';
-import lojaBlackFrameImg from '../../assets/images/loja_fire_black_frame_1797085920954.jpg';
-import lojaComboRecomendadoImg from '../../assets/images/loja_fire_combo_recomendado_1797086953647.jpg';
+import {
+  compressOrderPhotoForUpload,
+  renderConfraPhotoDesign,
+} from '../../utils/confraPhotoRenderer.js';
+import lojaPolaroidBoxImg from '../../assets/images/loja_fire_polaroid_confra_1797088916509.jpg';
+import lojaBlackFrameImg from '../../assets/images/loja_fire_quadro_confra_1797088906475.jpg';
+import lojaComboRecomendadoImg from '../../assets/images/loja_fire_combo_confra_1797088905862.jpg';
 
 export interface BoothSessionPhoto {
   id: string;
@@ -44,6 +48,7 @@ const MAX_PHOTOS_PER_PRODUCT = 7;
 const POLAROID_PRICE = 10;
 const QUADRO_PRICE_PER_PHOTO = 10;
 const LOJA_LAST_ORDER_KEY = 'loja_fire_last_order_id';
+const LOJA_ACTIVE_VIEW_KEY = 'loja_fire_active_view';
 
 function formatPhoneBR(raw: string): string {
   const digits = raw.replace(/\D/g, '').slice(0, 11);
@@ -66,22 +71,39 @@ export const PublicLojaFirePage: React.FC<PublicLojaFirePageProps> = ({
   onBackToBooth,
   boothPhotos = [],
 }) => {
-  const [view, setView] = useState<StoreView>('catalog');
+  const [view, setView] = useState<StoreView>(() => {
+    try {
+      const savedView = sessionStorage.getItem(LOJA_ACTIVE_VIEW_KEY);
+      const savedId = sessionStorage.getItem(LOJA_LAST_ORDER_KEY);
+      if (savedView === 'confirmed' && savedId) return 'confirmed';
+    } catch {}
+    return 'catalog';
+  });
+
   const [confraSettings, setConfraSettings] = useState<ConfraFireSettings>(() =>
     api.getDefaultConfraFireSettings()
   );
 
-  // Selected products (user can choose 1 or BOTH)
+  // Selected products (user can choose 1, both, or Recommended combo)
   const [selectPolaroid, setSelectPolaroid] = useState(false);
   const [selectQuadro, setSelectQuadro] = useState(false);
+
+  // Automatically apply Confra Fire Edição 2026 art on uploaded photos for Polaroid & Quadro
+  const [applyConfraArt, setApplyConfraArt] = useState(true);
 
   // Checkout customer fields
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
 
-  // Selected photos per product (each up to 7)
+  // Selected photos per product (each up to 7) + refs to avoid stale closures
   const [polaroidPhotos, setPolaroidPhotos] = useState<OrderDraftPhoto[]>([]);
+  const polaroidPhotosRef = useRef<OrderDraftPhoto[]>([]);
+  polaroidPhotosRef.current = polaroidPhotos;
+
   const [quadroPhotos, setQuadroPhotos] = useState<OrderDraftPhoto[]>([]);
+  const quadroPhotosRef = useRef<OrderDraftPhoto[]>([]);
+  quadroPhotosRef.current = quadroPhotos;
+
   const [compressingTarget, setCompressingTarget] = useState<'polaroid' | 'quadro' | null>(null);
 
   // Image broken fallback flags
@@ -98,6 +120,15 @@ export const PublicLojaFirePage: React.FC<PublicLojaFirePageProps> = ({
     polaroid: OrderDraftPhoto[];
     quadro: OrderDraftPhoto[];
   }>({ polaroid: [], quadro: [] });
+  const [lastSavedOrderId, setLastSavedOrderId] = useState<string | null>(() => {
+    try {
+      return sessionStorage.getItem(LOJA_LAST_ORDER_KEY);
+    } catch {
+      return null;
+    }
+  });
+
+  const errorBannerRef = useRef<HTMLDivElement | null>(null);
 
   // Hidden file inputs
   const polaroidFileRef = useRef<HTMLInputElement | null>(null);
@@ -124,15 +155,59 @@ export const PublicLojaFirePage: React.FC<PublicLojaFirePageProps> = ({
     };
   }, []);
 
-  // Keep confirmed order live-synced so payment confirmation updates automatically
-  const activeOrderId = confirmedOrder?.id;
+  // Keep confirmed order live-synced (and rehydrate after page reload)
+  const trackedOrderId = confirmedOrder?.id || (view === 'confirmed' ? lastSavedOrderId : null);
   useEffect(() => {
-    if (!activeOrderId) return;
-    const unsub = api.subscribeSingleLojaFireOrder(activeOrderId, (live) => {
-      if (live) setConfirmedOrder(live);
+    if (!trackedOrderId) return;
+    let active = true;
+    const unsub = api.subscribeSingleLojaFireOrder(trackedOrderId, (live) => {
+      if (!active) return;
+      if (live) {
+        setConfirmedOrder(live);
+      } else if (view === 'confirmed' && !confirmedOrder) {
+        // Order no longer exists; return safely to catalog
+        setView('catalog');
+      }
     });
-    return () => unsub();
-  }, [activeOrderId]);
+    return () => {
+      active = false;
+      unsub();
+    };
+  }, [trackedOrderId, view]);
+
+  // Rehydrate confirmed order photos if user refreshed on PEDIDO ANOTADO
+  useEffect(() => {
+    if (view !== 'confirmed' || !confirmedOrder) return;
+    const alreadyHasThumbs =
+      confirmedPreviewPhotos.polaroid.length > 0 || confirmedPreviewPhotos.quadro.length > 0;
+    if (alreadyHasThumbs) return;
+
+    const allIds = [
+      ...(confirmedOrder.polaroidPhotoIds || []),
+      ...(confirmedOrder.quadroPhotoIds || []),
+    ];
+    if (allIds.length === 0) return;
+
+    let active = true;
+    api
+      .getLojaFireOrderPhotos(allIds)
+      .then((photos) => {
+        if (!active) return;
+        setConfirmedPreviewPhotos({
+          polaroid: photos
+            .filter((p) => p.productType === 'polaroid')
+            .map((p) => ({ id: p.id, filename: p.filename, dataUrl: p.dataUrl })),
+          quadro: photos
+            .filter((p) => p.productType === 'quadro')
+            .map((p) => ({ id: p.id, filename: p.filename, dataUrl: p.dataUrl })),
+        });
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+    };
+  }, [view, confirmedOrder?.id]);
 
   const pixKey = confraSettings.pixKey || 'fireegeracao@gmail.com';
 
@@ -143,61 +218,67 @@ export const PublicLojaFirePage: React.FC<PublicLojaFirePageProps> = ({
   const catalogEstimateTotal =
     (selectPolaroid ? POLAROID_PRICE : 0) + (selectQuadro ? QUADRO_PRICE_PER_PHOTO : 0);
 
+  const goToCheckout = () => {
+    setFormError(null);
+    setView('checkout');
+    try {
+      sessionStorage.setItem(LOJA_ACTIVE_VIEW_KEY, 'checkout');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } catch {}
+  };
+
   const handleChooseSingleProduct = (product: 'polaroid' | 'quadro') => {
     if (product === 'polaroid') {
       setSelectPolaroid(true);
     } else {
       setSelectQuadro(true);
     }
-    setFormError(null);
-    setView('checkout');
-    try {
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    } catch {}
+    goToCheckout();
   };
 
   const handleContinueFromCatalog = () => {
     if (!selectPolaroid && !selectQuadro) {
       setSelectPolaroid(true);
     }
-    setFormError(null);
-    setView('checkout');
-    try {
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    } catch {}
+    goToCheckout();
   };
 
   const handleChooseBothProducts = () => {
     setSelectPolaroid(true);
     setSelectQuadro(true);
-    setFormError(null);
-    setView('checkout');
-    try {
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    } catch {}
+    goToCheckout();
   };
 
   const handleChooseRecommended = () => {
     setSelectPolaroid(true);
     setSelectQuadro(true);
-    setFormError(null);
-    setView('checkout');
-    try {
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    } catch {}
+    goToCheckout();
   };
 
   const handleReuseFirstPolaroidInQuadro = () => {
-    if (polaroidPhotos.length === 0 || quadroPhotos.length >= MAX_PHOTOS_PER_PRODUCT) return;
-    const first = polaroidPhotos[0];
-    setQuadroPhotos((prev) => [
-      ...prev,
-      {
-        id: `reuse_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-        filename: first.filename || 'foto_quadro.jpg',
-        dataUrl: first.dataUrl,
-      },
-    ]);
+    if (polaroidPhotosRef.current.length === 0 || quadroPhotosRef.current.length >= MAX_PHOTOS_PER_PRODUCT) {
+      return;
+    }
+    const first = polaroidPhotosRef.current[0];
+    setQuadroPhotos((prev) => {
+      const next = [
+        ...prev,
+        {
+          id: `reuse_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          filename: first.filename || 'foto_quadro.jpg',
+          dataUrl: first.dataUrl,
+        },
+      ].slice(0, MAX_PHOTOS_PER_PRODUCT);
+      quadroPhotosRef.current = next;
+      return next;
+    });
+  };
+
+  const preparePhotoWithOptionalConfraArt = async (rawUrl: string): Promise<string> => {
+    const sourceForUpload = applyConfraArt
+      ? await renderConfraPhotoDesign(rawUrl, 'design3', 1440)
+      : rawUrl;
+    return await compressOrderPhotoForUpload(sourceForUpload);
   };
 
   const handleAddFiles = async (
@@ -207,7 +288,7 @@ export const PublicLojaFirePage: React.FC<PublicLojaFirePageProps> = ({
     if (!fileList || fileList.length === 0) return;
     setFormError(null);
 
-    const currentList = target === 'polaroid' ? polaroidPhotos : quadroPhotos;
+    const currentList = target === 'polaroid' ? polaroidPhotosRef.current : quadroPhotosRef.current;
     const remaining = MAX_PHOTOS_PER_PRODUCT - currentList.length;
     if (remaining <= 0) {
       setFormError(`Limite máximo de ${MAX_PHOTOS_PER_PRODUCT} fotos atingido para este item.`);
@@ -234,18 +315,26 @@ export const PublicLojaFirePage: React.FC<PublicLojaFirePageProps> = ({
           reader.onerror = () => reject(new Error('Erro ao abrir foto.'));
           reader.readAsDataURL(file);
         });
-        const compressedUrl = await compressOrderPhotoForUpload(rawUrl);
+        const preparedUrl = await preparePhotoWithOptionalConfraArt(rawUrl);
         processed.push({
           id: `ph_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
           filename: file.name || `foto_${Date.now()}.jpg`,
-          dataUrl: compressedUrl,
+          dataUrl: preparedUrl,
         });
       }
 
       if (target === 'polaroid') {
-        setPolaroidPhotos((prev) => [...prev, ...processed].slice(0, MAX_PHOTOS_PER_PRODUCT));
+        setPolaroidPhotos((prev) => {
+          const next = [...prev, ...processed].slice(0, MAX_PHOTOS_PER_PRODUCT);
+          polaroidPhotosRef.current = next;
+          return next;
+        });
       } else {
-        setQuadroPhotos((prev) => [...prev, ...processed].slice(0, MAX_PHOTOS_PER_PRODUCT));
+        setQuadroPhotos((prev) => {
+          const next = [...prev, ...processed].slice(0, MAX_PHOTOS_PER_PRODUCT);
+          quadroPhotosRef.current = next;
+          return next;
+        });
       }
     } catch (err: any) {
       setFormError(err?.message || 'Não foi possível processar uma das fotos selecionadas.');
@@ -257,7 +346,7 @@ export const PublicLojaFirePage: React.FC<PublicLojaFirePageProps> = ({
   const handleImportFromBooth = async (target: 'polaroid' | 'quadro') => {
     if (boothPhotos.length === 0) return;
     setFormError(null);
-    const currentList = target === 'polaroid' ? polaroidPhotos : quadroPhotos;
+    const currentList = target === 'polaroid' ? polaroidPhotosRef.current : quadroPhotosRef.current;
     const remaining = MAX_PHOTOS_PER_PRODUCT - currentList.length;
     if (remaining <= 0) {
       setFormError(`Limite máximo de ${MAX_PHOTOS_PER_PRODUCT} fotos atingido para este item.`);
@@ -269,17 +358,27 @@ export const PublicLojaFirePage: React.FC<PublicLojaFirePageProps> = ({
       const toImport = boothPhotos.slice(0, remaining);
       const processed: OrderDraftPhoto[] = [];
       for (let i = 0; i < toImport.length; i++) {
-        const compressed = await compressOrderPhotoForUpload(toImport[i].rawUrl);
+        // Use the already framed Confra Fire artwork photo (or raw if user turned art toggle off)
+        const src = applyConfraArt ? toImport[i].framedUrl : toImport[i].rawUrl;
+        const compressed = await compressOrderPhotoForUpload(src);
         processed.push({
           id: `booth_${Date.now()}_${i}_${Math.random().toString(36).slice(2, 6)}`,
-          filename: `cabine_foto_${i + 1}.jpg`,
+          filename: `cabine_confrafire_${i + 1}.jpg`,
           dataUrl: compressed,
         });
       }
       if (target === 'polaroid') {
-        setPolaroidPhotos((prev) => [...prev, ...processed].slice(0, MAX_PHOTOS_PER_PRODUCT));
+        setPolaroidPhotos((prev) => {
+          const next = [...prev, ...processed].slice(0, MAX_PHOTOS_PER_PRODUCT);
+          polaroidPhotosRef.current = next;
+          return next;
+        });
       } else {
-        setQuadroPhotos((prev) => [...prev, ...processed].slice(0, MAX_PHOTOS_PER_PRODUCT));
+        setQuadroPhotos((prev) => {
+          const next = [...prev, ...processed].slice(0, MAX_PHOTOS_PER_PRODUCT);
+          quadroPhotosRef.current = next;
+          return next;
+        });
       }
     } catch {
       setFormError('Erro ao importar fotos da cabine.');
@@ -290,9 +389,17 @@ export const PublicLojaFirePage: React.FC<PublicLojaFirePageProps> = ({
 
   const handleRemovePhoto = (target: 'polaroid' | 'quadro', photoId: string) => {
     if (target === 'polaroid') {
-      setPolaroidPhotos((prev) => prev.filter((p) => p.id !== photoId));
+      setPolaroidPhotos((prev) => {
+        const next = prev.filter((p) => p.id !== photoId);
+        polaroidPhotosRef.current = next;
+        return next;
+      });
     } else {
-      setQuadroPhotos((prev) => prev.filter((p) => p.id !== photoId));
+      setQuadroPhotos((prev) => {
+        const next = prev.filter((p) => p.id !== photoId);
+        quadroPhotosRef.current = next;
+        return next;
+      });
     }
   };
 
@@ -304,28 +411,35 @@ export const PublicLojaFirePage: React.FC<PublicLojaFirePageProps> = ({
     }
   };
 
+  const showFormValidationError = (msg: string) => {
+    setFormError(msg);
+    window.setTimeout(() => {
+      errorBannerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 40);
+  };
+
   const handleSubmitOrder = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
 
     if (!selectPolaroid && !selectQuadro) {
-      setFormError('Selecione pelo menos um produto para concluir seu pedido.');
+      showFormValidationError('Selecione pelo menos um produto para concluir seu pedido.');
       return;
     }
     if (!customerName.trim()) {
-      setFormError('Informe seu nome completo.');
+      showFormValidationError('Informe seu nome completo.');
       return;
     }
     if (customerPhone.replace(/\D/g, '').length < 10) {
-      setFormError('Informe um telefone / WhatsApp válido com DDD.');
+      showFormValidationError('Informe um telefone / WhatsApp válido com DDD.');
       return;
     }
     if (selectPolaroid && polaroidPhotos.length === 0) {
-      setFormError('Escolha pelo menos 1 foto (até 7) para a Caixa de Polaroid.');
+      showFormValidationError('Escolha pelo menos 1 foto (até 7) para a Caixa de Polaroid.');
       return;
     }
     if (selectQuadro && quadroPhotos.length === 0) {
-      setFormError('Escolha pelo menos 1 foto (até 7) para o Quadro decorativo.');
+      showFormValidationError('Escolha pelo menos 1 foto (até 7) para o Quadro decorativo.');
       return;
     }
 
@@ -349,7 +463,9 @@ export const PublicLojaFirePage: React.FC<PublicLojaFirePageProps> = ({
 
       try {
         sessionStorage.setItem(LOJA_LAST_ORDER_KEY, created.id);
+        sessionStorage.setItem(LOJA_ACTIVE_VIEW_KEY, 'confirmed');
       } catch {}
+      setLastSavedOrderId(created.id);
 
       setConfirmedPreviewPhotos({
         polaroid: selectPolaroid ? [...polaroidPhotos] : [],
@@ -363,7 +479,7 @@ export const PublicLojaFirePage: React.FC<PublicLojaFirePageProps> = ({
         window.scrollTo(0, 0);
       }
     } catch (err: any) {
-      setFormError(
+      showFormValidationError(
         err?.message || 'Não foi possível concluir seu pedido agora. Tente novamente.'
       );
     } finally {
@@ -375,11 +491,24 @@ export const PublicLojaFirePage: React.FC<PublicLojaFirePageProps> = ({
     setSelectPolaroid(false);
     setSelectQuadro(false);
     setPolaroidPhotos([]);
+    polaroidPhotosRef.current = [];
     setQuadroPhotos([]);
+    quadroPhotosRef.current = [];
     setConfirmedOrder(null);
+    setConfirmedPreviewPhotos({ polaroid: [], quadro: [] });
     setFormError(null);
     setView('catalog');
     try {
+      sessionStorage.setItem(LOJA_ACTIVE_VIEW_KEY, 'catalog');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } catch {}
+  };
+
+  const handleReopenLastOrder = () => {
+    if (!lastSavedOrderId) return;
+    setView('confirmed');
+    try {
+      sessionStorage.setItem(LOJA_ACTIVE_VIEW_KEY, 'confirmed');
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch {}
   };
@@ -445,6 +574,9 @@ export const PublicLojaFirePage: React.FC<PublicLojaFirePageProps> = ({
             onClick={() => {
               if (view === 'checkout') {
                 setView('catalog');
+                try {
+                  sessionStorage.setItem(LOJA_ACTIVE_VIEW_KEY, 'catalog');
+                } catch {}
               } else {
                 onBackToBooth();
               }
@@ -471,9 +603,7 @@ export const PublicLojaFirePage: React.FC<PublicLojaFirePageProps> = ({
               >
                 <ShoppingBag className="w-4 h-4" />
                 <span>
-                  {selectedCount > 0
-                    ? `Pedido (${selectedCount})`
-                    : 'Fazer Pedido'}
+                  {selectedCount > 0 ? `Pedido (${selectedCount})` : 'Fazer Pedido'}
                 </span>
               </button>
             ) : (
@@ -491,25 +621,37 @@ export const PublicLojaFirePage: React.FC<PublicLojaFirePageProps> = ({
 
       <main className="flex-1 w-full max-w-5xl mx-auto px-4 sm:px-6 py-6 sm:py-10 pb-[max(3rem,env(safe-area-inset-bottom))]">
         {/* ======================================================
-            VIEW 1: CATALOGO DA LOJA FIRE (2 PRODUTOS)
+            VIEW 1: CATALOGO DA LOJA FIRE (RECOMENDADO + 2 PRODUTOS)
             ====================================================== */}
         {view === 'catalog' && (
           <div className="space-y-8">
             {/* Editorial Intro */}
-            <div className="space-y-3 max-w-2xl">
-              <div className="text-xs font-medium text-amber-300/80 tracking-wide">
-                Confra Fire · Edição 2026 · IEADAM Petrópolis B
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+              <div className="space-y-2.5 max-w-2xl">
+                <div className="text-xs font-medium text-amber-300/80 tracking-wide">
+                  Confra Fire · Edição 2026 · IEADAM Petrópolis B
+                </div>
+                <h1
+                  className="text-3xl sm:text-4xl font-extrabold tracking-tight text-[#F7F3EA] text-balance"
+                  style={{ fontFamily: '"Outfit", sans-serif' }}
+                >
+                  Leve a arte do Confra Fire em Polaroid e Quadro
+                </h1>
+                <p className="text-sm sm:text-base text-stone-300 leading-relaxed">
+                  Escolha nosso kit recomendado, peça os itens separados ou combine os dois. Entrega dia{' '}
+                  <strong className="text-amber-300">15/12 às 19:30 (terça-feira) na igreja</strong>.
+                </p>
               </div>
-              <h1
-                className="text-3xl sm:text-4xl font-extrabold tracking-tight text-[#F7F3EA] text-balance"
-                style={{ fontFamily: '"Outfit", sans-serif' }}
-              >
-                Leve suas memórias do Confra Fire para casa
-              </h1>
-              <p className="text-sm sm:text-base text-stone-300 leading-relaxed">
-                Escolha um produto ou combine os dois no mesmo pedido. A entrega será feita no dia{' '}
-                <strong className="text-amber-300">15/12 às 19:30 (terça-feira) na igreja</strong>.
-              </p>
+
+              {lastSavedOrderId && (
+                <button
+                  type="button"
+                  onClick={handleReopenLastOrder}
+                  className="min-h-[42px] px-4 rounded-xl bg-[#14110E] hover:bg-white/10 border border-amber-300/30 text-amber-200 text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  Ver meu último pedido
+                </button>
+              )}
             </div>
 
             {/* NOSSO RECOMENDADO: Caixa de Polaroid e uma foto (R$ 20,00) */}
@@ -525,7 +667,7 @@ export const PublicLojaFirePage: React.FC<PublicLojaFirePageProps> = ({
                   {!comboImgError ? (
                     <img
                       src={lojaComboRecomendadoImg}
-                      alt="Nosso Recomendado: Caixa de Polaroid e uma foto — Loja Fire"
+                      alt="Nosso Recomendado: Caixa de Polaroid e uma foto com arte Confra Fire"
                       referrerPolicy="no-referrer"
                       onError={() => setComboImgError(true)}
                       className="w-full h-full object-cover transition-transform duration-300 hover:scale-[1.03]"
@@ -557,14 +699,10 @@ export const PublicLojaFirePage: React.FC<PublicLojaFirePageProps> = ({
                       </span>
                     </div>
                     <p className="text-sm text-stone-300 leading-relaxed">
-                      Leve a{' '}
-                      <strong className="text-[#F7F3EA]">Caixa de Polaroid com até 7 fotos</strong>{' '}
-                      junto com{' '}
-                      <strong className="text-[#F7F3EA]">1 Quadro decorativo borda cor preta (1 foto)</strong>
-                      . Se desejar fotos extras para quadro, cada quadro adicional soma R$ 10,00.
+                      Caixinha temática Confra Fire com até 7 fotos em Polaroid com a arte oficial + 1 Quadro decorativo borda cor preta com a sua foto na arte do Confra Fire.
                     </p>
                     <div className="text-xs text-stone-400 pt-1">
-                      Inclui: Caixa de Polaroid (R$ 10,00) + 1 Foto no Quadro (R$ 10,00) · Entrega dia 15/12 às 19:30 na igreja
+                      Caixa de Polaroid (R$ 10,00) + 1 Quadro borda preta (R$ 10,00) · Cada quadro adicional soma R$ 10,00
                     </div>
                   </div>
 
@@ -595,7 +733,7 @@ export const PublicLojaFirePage: React.FC<PublicLojaFirePageProps> = ({
                   {!polaroidImgError ? (
                     <img
                       src={lojaPolaroidBoxImg}
-                      alt="Caixa de Polaroid com fotos — Loja Fire"
+                      alt="Caixa de Polaroid com fotos na arte do Confra Fire"
                       referrerPolicy="no-referrer"
                       onError={() => setPolaroidImgError(true)}
                       className="w-full h-full object-cover transition-transform duration-300 hover:scale-[1.03]"
@@ -611,7 +749,7 @@ export const PublicLojaFirePage: React.FC<PublicLojaFirePageProps> = ({
                 <div className="p-5 sm:p-6 flex-1 flex flex-col justify-between gap-5">
                   <div className="space-y-2">
                     <div className="text-xs font-medium text-amber-300/80">
-                      Memórias impressas · Até 7 fotos
+                      Caixinha temática · Até 7 fotos com arte Confra Fire
                     </div>
                     <div className="flex items-baseline justify-between gap-3">
                       <h2
@@ -625,7 +763,7 @@ export const PublicLojaFirePage: React.FC<PublicLojaFirePageProps> = ({
                       </span>
                     </div>
                     <p className="text-sm text-stone-300 leading-relaxed">
-                      Caixinha especial com até 7 fotos reveladas no estilo Polaroid para guardar ou presentear. Valor único de 10 reais.
+                      Caixinha modelo câmera Confra Fire com até 7 fotos em Polaroid personalizadas com a arte oficial Geração Fire. Valor único de 10 reais.
                     </p>
                   </div>
 
@@ -665,7 +803,7 @@ export const PublicLojaFirePage: React.FC<PublicLojaFirePageProps> = ({
                   {!quadroImgError ? (
                     <img
                       src={lojaBlackFrameImg}
-                      alt="Quadro decorativo para parede borda cor preta — Loja Fire"
+                      alt="Quadro decorativo para parede borda cor preta com arte do Confra Fire"
                       referrerPolicy="no-referrer"
                       onError={() => setQuadroImgError(true)}
                       className="w-full h-full object-cover transition-transform duration-300 hover:scale-[1.03]"
@@ -683,7 +821,7 @@ export const PublicLojaFirePage: React.FC<PublicLojaFirePageProps> = ({
                 <div className="p-5 sm:p-6 flex-1 flex flex-col justify-between gap-5">
                   <div className="space-y-2">
                     <div className="text-xs font-medium text-amber-300/80">
-                      Moldura preta · R$ 10,00 por foto (até 7)
+                      Borda cor preta · R$ 10,00 por foto (até 7)
                     </div>
                     <div className="flex items-baseline justify-between gap-3">
                       <h2
@@ -697,7 +835,7 @@ export const PublicLojaFirePage: React.FC<PublicLojaFirePageProps> = ({
                       </span>
                     </div>
                     <p className="text-sm text-stone-300 leading-relaxed">
-                      Quadro decorativo de parede com borda preta para suas fotos favoritas. Cada foto escolhida equivale a 1 quadro (+R$ 10,00), até 7 fotos.
+                      Quadro decorativo de parede com borda preta e a sua foto na arte do Confra Fire. Cada foto escolhida adiciona 1 quadro (+R$ 10,00), até 7 fotos.
                     </p>
                   </div>
 
@@ -791,7 +929,10 @@ export const PublicLojaFirePage: React.FC<PublicLojaFirePageProps> = ({
             </div>
 
             {formError && (
-              <div className="p-4 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-200 text-xs sm:text-sm flex items-start gap-2.5">
+              <div
+                ref={errorBannerRef}
+                className="p-4 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-200 text-xs sm:text-sm flex items-start gap-2.5"
+              >
                 <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
                 <span>{formError}</span>
               </div>
@@ -928,6 +1069,36 @@ export const PublicLojaFirePage: React.FC<PublicLojaFirePageProps> = ({
                   </div>
                 </section>
 
+                {/* Art Toggle Banner (Confra Fire art automatically applied on Polaroid & Quadro photos) */}
+                {(selectPolaroid || selectQuadro) && (
+                  <button
+                    type="button"
+                    onClick={() => setApplyConfraArt((v) => !v)}
+                    className="w-full p-4 rounded-2xl bg-[#14110E] border border-amber-300/25 hover:border-amber-300/45 flex items-center justify-between gap-3 text-left transition-colors cursor-pointer"
+                  >
+                    <div className="flex items-start gap-3">
+                      <Sparkles className="w-4 h-4 text-amber-300 shrink-0 mt-0.5" />
+                      <div>
+                        <div className="text-xs sm:text-sm font-bold text-[#F7F3EA]">
+                          Aplicar arte do Confra Fire nas fotos escolhidas
+                        </div>
+                        <div className="text-[11px] sm:text-xs text-stone-400 mt-0.5">
+                          Deixa seus Polaroids e Quadros já com a moldura oficial Geração Fire · Edição 2026 (#SomosFire).
+                        </div>
+                      </div>
+                    </div>
+                    <div
+                      className={`w-5 h-5 rounded-md border flex items-center justify-center shrink-0 ${
+                        applyConfraArt
+                          ? 'bg-amber-400 border-amber-400 text-[#090705]'
+                          : 'border-white/30'
+                      }`}
+                    >
+                      {applyConfraArt && <Check className="w-3.5 h-3.5 stroke-[3]" />}
+                    </div>
+                  </button>
+                )}
+
                 {/* 3A. Polaroid Photo Picker */}
                 {selectPolaroid && (
                   <section className="rounded-2xl bg-[#14110E] border border-amber-200/15 p-5 space-y-4">
@@ -937,7 +1108,7 @@ export const PublicLojaFirePage: React.FC<PublicLojaFirePageProps> = ({
                           className="text-base font-bold text-[#F7F3EA]"
                           style={{ fontFamily: '"Outfit", sans-serif' }}
                         >
-                          Fotos — Caixa de Polaroid (R$ 10,00)
+                          3A. Fotos — Caixa de Polaroid (R$ 10,00)
                         </h2>
                         <p className="text-xs text-stone-400">
                           Escolha até {MAX_PHOTOS_PER_PRODUCT} fotos para a sua caixa de Polaroid.
@@ -961,7 +1132,7 @@ export const PublicLojaFirePage: React.FC<PublicLojaFirePageProps> = ({
                         <Upload className="w-4 h-4" />
                         <span>
                           {compressingTarget === 'polaroid'
-                            ? 'Carregando...'
+                            ? 'Aplicando arte...'
                             : 'Escolher da Galeria'}
                         </span>
                       </button>
@@ -997,22 +1168,23 @@ export const PublicLojaFirePage: React.FC<PublicLojaFirePageProps> = ({
                         {polaroidPhotos.map((photo, idx) => (
                           <div
                             key={photo.id}
-                            className="relative aspect-square rounded-xl overflow-hidden bg-[#1B1712] border border-white/15"
+                            className="relative aspect-[4/5] rounded-xl overflow-hidden bg-[#1B1712] border border-white/15"
                           >
                             <img
                               src={photo.dataUrl}
                               alt={`Polaroid ${idx + 1}`}
+                              referrerPolicy="no-referrer"
                               className="w-full h-full object-cover"
                             />
                             <button
                               type="button"
                               onClick={() => handleRemovePhoto('polaroid', photo.id)}
                               aria-label={`Remover foto ${idx + 1}`}
-                              className="absolute top-1.5 right-1.5 w-7 h-7 rounded-lg bg-black/75 hover:bg-rose-600 text-white flex items-center justify-center transition-colors cursor-pointer"
+                              className="absolute top-1.5 right-1.5 w-8 h-8 rounded-lg bg-black/75 hover:bg-rose-600 text-white flex items-center justify-center transition-colors cursor-pointer"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
-                            <div className="absolute bottom-0 inset-x-0 px-2 py-1 bg-black/70 text-[10px] font-mono tabular-nums text-amber-200">
+                            <div className="absolute bottom-0 inset-x-0 px-2 py-1 bg-black/75 text-[10px] font-mono tabular-nums text-amber-200">
                               Polaroid #{idx + 1}
                             </div>
                           </div>
@@ -1031,10 +1203,12 @@ export const PublicLojaFirePage: React.FC<PublicLojaFirePageProps> = ({
                           className="text-base font-bold text-[#F7F3EA]"
                           style={{ fontFamily: '"Outfit", sans-serif' }}
                         >
-                          Fotos — Quadro borda preta (R$ 10,00 cada)
+                          {selectPolaroid ? '3B.' : '3.'} Fotos — Quadro borda preta (R$ 10,00 cada)
                         </h2>
                         <p className="text-xs text-stone-400">
-                          Cada foto escolhida adiciona 1 quadro (+R$ 10,00), até {MAX_PHOTOS_PER_PRODUCT} fotos.
+                          {selectPolaroid
+                            ? `No kit recomendado (R$ 20,00), escolha 1 foto para o quadro. Cada foto extra adiciona R$ 10,00 (máx. ${MAX_PHOTOS_PER_PRODUCT}).`
+                            : `Cada foto escolhida adiciona 1 quadro (+R$ 10,00), até ${MAX_PHOTOS_PER_PRODUCT} fotos.`}
                         </p>
                       </div>
                       <span className="text-xs font-mono tabular-nums font-bold text-amber-300">
@@ -1055,7 +1229,7 @@ export const PublicLojaFirePage: React.FC<PublicLojaFirePageProps> = ({
                         <Upload className="w-4 h-4" />
                         <span>
                           {compressingTarget === 'quadro'
-                            ? 'Carregando...'
+                            ? 'Aplicando arte...'
                             : 'Escolher da Galeria'}
                         </span>
                       </button>
@@ -1102,22 +1276,23 @@ export const PublicLojaFirePage: React.FC<PublicLojaFirePageProps> = ({
                         {quadroPhotos.map((photo, idx) => (
                           <div
                             key={photo.id}
-                            className="relative aspect-square rounded-xl overflow-hidden bg-[#1B1712] border border-white/15"
+                            className="relative aspect-[4/5] rounded-xl overflow-hidden bg-[#1B1712] border border-white/15"
                           >
                             <img
                               src={photo.dataUrl}
                               alt={`Quadro ${idx + 1}`}
+                              referrerPolicy="no-referrer"
                               className="w-full h-full object-cover"
                             />
                             <button
                               type="button"
                               onClick={() => handleRemovePhoto('quadro', photo.id)}
                               aria-label={`Remover quadro ${idx + 1}`}
-                              className="absolute top-1.5 right-1.5 w-7 h-7 rounded-lg bg-black/75 hover:bg-rose-600 text-white flex items-center justify-center transition-colors cursor-pointer"
+                              className="absolute top-1.5 right-1.5 w-8 h-8 rounded-lg bg-black/75 hover:bg-rose-600 text-white flex items-center justify-center transition-colors cursor-pointer"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
-                            <div className="absolute bottom-0 inset-x-0 px-2 py-1 bg-black/70 text-[10px] font-mono tabular-nums text-amber-200">
+                            <div className="absolute bottom-0 inset-x-0 px-2 py-1 bg-black/75 text-[10px] font-mono tabular-nums text-amber-200">
                               Quadro #{idx + 1} · R$ 10
                             </div>
                           </div>
@@ -1325,7 +1500,8 @@ export const PublicLojaFirePage: React.FC<PublicLojaFirePageProps> = ({
                             key={p.id}
                             src={p.dataUrl}
                             alt={`Polaroid ${idx + 1}`}
-                            className="aspect-square w-full object-cover rounded-lg border border-white/15"
+                            referrerPolicy="no-referrer"
+                            className="aspect-[4/5] w-full object-cover rounded-lg border border-white/15"
                           />
                         ))}
                       </div>
@@ -1350,7 +1526,8 @@ export const PublicLojaFirePage: React.FC<PublicLojaFirePageProps> = ({
                             key={p.id}
                             src={p.dataUrl}
                             alt={`Quadro ${idx + 1}`}
-                            className="aspect-square w-full object-cover rounded-lg border border-white/15"
+                            referrerPolicy="no-referrer"
+                            className="aspect-[4/5] w-full object-cover rounded-lg border border-white/15"
                           />
                         ))}
                       </div>
