@@ -245,6 +245,22 @@ input[type='range'].studio-range::-moz-range-thumb {
   will-change: transform;
 }
 
+@keyframes qr-scan-beam {
+  0%, 100% {
+    transform: translateY(-45%);
+    opacity: 0.65;
+  }
+  50% {
+    transform: translateY(45%);
+    opacity: 1;
+  }
+}
+
+.animate-qr-beam {
+  animation: qr-scan-beam 2.1s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-confra-float,
   .animate-confra-bob,
@@ -255,7 +271,8 @@ input[type='range'].studio-range::-moz-range-thumb {
   .animate-studio-float,
   .animate-studio-bob,
   .animate-studio-strip,
-  .animate-david-breathe {
+  .animate-david-breathe,
+  .animate-qr-beam {
     animation: none;
   }
 }
