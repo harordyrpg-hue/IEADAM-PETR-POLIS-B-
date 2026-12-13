@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Camera,
   Check,
@@ -11,6 +11,7 @@ import {
   FileArchive,
   Frame,
   Image as ImageIcon,
+  Images,
   Lock,
   MessageCircle,
   MousePointerClick,
@@ -19,11 +20,14 @@ import {
   Phone,
   Play,
   QrCode,
+  RefreshCw,
   RotateCcw,
+  ScanFace,
   Search,
   ShoppingBag,
   Sparkles,
   Trash2,
+  Upload,
   User,
   X,
 } from 'lucide-react';
@@ -31,6 +35,8 @@ import QRCode from 'qrcode';
 import JSZip from 'jszip';
 import { useApp } from '../../context/AppContext.js';
 import {
+  ConfraGalleryMoment,
+  ConfraGalleryPhoto,
   ConfraPhotoEventState,
   ConfraPhotoEventStatus,
   LojaFireOrder,
@@ -43,6 +49,11 @@ import {
   copyTextSafely,
   isRunningOnDevPreviewOrigin,
 } from '../../utils/publicUrl.js';
+import {
+  extractAllFacesFromSource,
+  prepareGalleryImageAssets,
+  reindexGalleryPhotoFromDataUrl,
+} from '../../utils/confraFaceRecognition.js';
 import {
   renderConfraPhotoDesign,
   saveConfraPhotoToGallery,
@@ -63,6 +74,25 @@ const ORDER_STATUS_LABELS: Record<LojaFireOrderStatus, string> = {
   encomendado: 'Encomendado',
   entregue: 'Entregue',
 };
+
+const GALLERY_MOMENTS: ConfraGalleryMoment[] = [
+  'Geral',
+  'Louvor',
+  'Palavra',
+  'Comunhão',
+  'Cabine',
+  'Batismo',
+];
+
+interface QueuedGalleryUploadItem {
+  id: string;
+  file: File;
+  previewUrl: string;
+  title: string;
+  moment: ConfraGalleryMoment;
+  status: 'pending' | 'processing' | 'done' | 'error';
+  faceCount?: number;
+}
 
 function formatCurrencyBR(value: number): string {
   return `R$ ${Number(value || 0).toFixed(2).replace('.', ',')}`;
@@ -110,7 +140,43 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
   const [orders, setOrders] = useState<LojaFireOrder[]>([]);
   const [ordersLoading, setOrdersLoading] = useState(true);
 
-  const [activeSubTab, setActiveSubTab] = useState<'pedidos' | 'moldura'>('pedidos');
+  // GALERIA CONFRA FIRE 2026 admin state
+  const [galleryPhotos, setGalleryPhotos] = useState<ConfraGalleryPhoto[]>([]);
+  const [galleryLoading, setGalleryLoading] = useState(true);
+  const [galleryUploadMoment, setGalleryUploadMoment] =
+    useState<ConfraGalleryMoment>('Geral');
+  const [galleryUploadPhotographer, setGalleryUploadPhotographer] =
+    useState('Equipe de Mídia');
+  const [galleryUploading, setGalleryUploading] = useState(false);
+  const [galleryUploadProgress, setGalleryUploadProgress] = useState<{
+    current: number;
+    total: number;
+    stage: string;
+  } | null>(null);
+  const [gallerySearch, setGallerySearch] = useState('');
+  const [galleryMomentFilter, setGalleryMomentFilter] = useState<
+    'Todas' | ConfraGalleryMoment
+  >('Todas');
+  const [reindexingPhotoId, setReindexingPhotoId] = useState<string | null>(null);
+  const [queuedGalleryFiles, setQueuedGalleryFiles] = useState<QueuedGalleryUploadItem[]>([]);
+  const queuedGalleryRef = useRef<QueuedGalleryUploadItem[]>([]);
+  queuedGalleryRef.current = queuedGalleryFiles;
+  const [isDragOverGallery, setIsDragOverGallery] = useState(false);
+  const galleryFileInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    return () => {
+      queuedGalleryRef.current.forEach((item) => {
+        try {
+          URL.revokeObjectURL(item.previewUrl);
+        } catch {}
+      });
+    };
+  }, []);
+
+  const [activeSubTab, setActiveSubTab] = useState<'pedidos' | 'galeria' | 'moldura'>(
+    'pedidos'
+  );
   const [orderSearch, setOrderSearch] = useState('');
   const [orderFilter, setOrderFilter] = useState<
     'all' | 'pending' | 'paid' | 'polaroid' | 'quadro'
@@ -131,7 +197,9 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
   } | null>(null);
 
   // Link copy & QR modal
-  const [copiedTarget, setCopiedTarget] = useState<'fotos' | 'loja' | null>(null);
+  const [copiedTarget, setCopiedTarget] = useState<'fotos' | 'loja' | 'galeria' | null>(
+    null
+  );
   const [qrModal, setQrModal] = useState<{
     title: string;
     subtitle: string;
@@ -145,6 +213,7 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
 
   const photoBoothLink = useMemo(() => buildPublicUrl('/?fotos=confrafire'), []);
   const lojaFireLink = useMemo(() => buildPublicUrl('/?loja=fire'), []);
+  const galleryLink = useMemo(() => buildPublicUrl('/?galeria=confrafire'), []);
   const runningOnDevPreview = useMemo(() => isRunningOnDevPreviewOrigin(), []);
 
   useEffect(() => {
@@ -158,9 +227,15 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
       setOrders(list);
       setOrdersLoading(false);
     });
+    setGalleryLoading(true);
+    const unsubGallery = api.subscribeConfraGalleryPhotos((list) => {
+      setGalleryPhotos(list);
+      setGalleryLoading(false);
+    });
     return () => {
       unsubEvent();
       unsubOrders();
+      unsubGallery();
     };
   }, []);
 
@@ -181,8 +256,13 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
     };
   }, []);
 
-  const handleCopyUrl = async (target: 'fotos' | 'loja', url: string) => {
-    const label = target === 'fotos' ? 'Cabine de Fotos' : 'Loja Fire';
+  const handleCopyUrl = async (target: 'fotos' | 'loja' | 'galeria', url: string) => {
+    const label =
+      target === 'fotos'
+        ? 'Cabine de Fotos'
+        : target === 'loja'
+        ? 'Loja Fire'
+        : 'GALERIA CONFRA FIRE 2026';
     const ok = await copyTextSafely(url);
     if (ok) {
       setCopiedTarget(target);
@@ -193,16 +273,25 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
     }
   };
 
-  const handleOpenQrModal = async (target: 'fotos' | 'loja') => {
-    const url = target === 'fotos' ? photoBoothLink : lojaFireLink;
+  const handleOpenQrModal = async (target: 'fotos' | 'loja' | 'galeria') => {
+    const url =
+      target === 'fotos'
+        ? photoBoothLink
+        : target === 'loja'
+        ? lojaFireLink
+        : galleryLink;
     const title =
       target === 'fotos'
         ? 'QR Code — Cabine de Fotos'
-        : 'QR Code — Loja Fire';
+        : target === 'loja'
+        ? 'QR Code — Loja Fire'
+        : 'QR Code — GALERIA CONFRA FIRE 2026';
     const subtitle =
       target === 'fotos'
         ? 'Aponte a câmera para tirar até 7 fotos com a moldura oficial #SomosFire.'
-        : 'Aponte a câmera para encomendar Caixa de Polaroid ou Quadro Decorativo.';
+        : target === 'loja'
+        ? 'Aponte a câmera para encomendar Caixa de Polaroid ou Quadro Decorativo.'
+        : 'Aponte a câmera para acessar o álbum oficial e encontrar suas fotos por reconhecimento facial.';
     try {
       const dataUrl = await QRCode.toDataURL(url, {
         width: 400,
@@ -295,6 +384,244 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
       return true;
     });
   }, [orders, orderFilter, orderSearch]);
+
+  const galleryStats = useMemo(() => {
+    const totalFaces = galleryPhotos.reduce(
+      (acc, p) => acc + (p.faceCount ?? p.faces?.length ?? 0),
+      0
+    );
+    const photosWithFaces = galleryPhotos.filter(
+      (p) => (p.faceCount ?? p.faces?.length ?? 0) > 0
+    ).length;
+    return {
+      total: galleryPhotos.length,
+      totalFaces,
+      photosWithFaces,
+    };
+  }, [galleryPhotos]);
+
+  const filteredGalleryPhotos = useMemo(() => {
+    const q = gallerySearch.trim().toLowerCase();
+    return galleryPhotos.filter((photo) => {
+      if (galleryMomentFilter !== 'Todas' && photo.moment !== galleryMomentFilter) {
+        return false;
+      }
+      if (q) {
+        const matchTitle = (photo.title || '').toLowerCase().includes(q);
+        const matchPhotog = (photo.photographer || '').toLowerCase().includes(q);
+        const matchMoment = (photo.moment || '').toLowerCase().includes(q);
+        if (!matchTitle && !matchPhotog && !matchMoment) return false;
+      }
+      return true;
+    });
+  }, [galleryPhotos, galleryMomentFilter, gallerySearch]);
+
+  const enqueueGalleryFiles = (rawFiles: File[]) => {
+    const imageFiles = rawFiles.filter(
+      (f) => f.type.startsWith('image/') || /\.(jpg|jpeg|png|webp|heic|heif)$/i.test(f.name)
+    );
+    if (imageFiles.length === 0) {
+      notify('Selecione arquivos de imagem válidos (JPG, PNG, WebP).', 'error');
+      return;
+    }
+
+    const newItems: QueuedGalleryUploadItem[] = imageFiles.map((file, idx) => {
+      const cleanName = (file.name || `confra_fire_${Date.now()}.jpg`)
+        .replace(/\.[^.]+$/, '')
+        .replace(/[_-]+/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, 120);
+      return {
+        id: `q_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 7)}`,
+        file,
+        previewUrl: URL.createObjectURL(file),
+        title: cleanName || 'Confra Fire 2026',
+        moment: galleryUploadMoment,
+        status: 'pending',
+      };
+    });
+
+    setQueuedGalleryFiles((prev) => [...prev, ...newItems]);
+    notify(
+      `${newItems.length} foto(s) adicionada(s) à fila. Clique em "Subir para Página Pública" para publicar.`,
+      'info'
+    );
+  };
+
+  const handleGalleryUploadFiles = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    e.target.value = '';
+    if (files.length === 0) return;
+    enqueueGalleryFiles(files);
+  };
+
+  const handleRemoveQueuedPhoto = (id: string) => {
+    setQueuedGalleryFiles((prev) => {
+      const target = prev.find((item) => item.id === id);
+      if (target) {
+        try {
+          URL.revokeObjectURL(target.previewUrl);
+        } catch {}
+      }
+      return prev.filter((item) => item.id !== id);
+    });
+  };
+
+  const handleClearQueuedPhotos = () => {
+    setQueuedGalleryFiles((prev) => {
+      prev.forEach((item) => {
+        try {
+          URL.revokeObjectURL(item.previewUrl);
+        } catch {}
+      });
+      return [];
+    });
+  };
+
+  const handleUpdateQueuedPhoto = (
+    id: string,
+    updates: Partial<Pick<QueuedGalleryUploadItem, 'title' | 'moment'>>
+  ) => {
+    setQueuedGalleryFiles((prev) =>
+      prev.map((item) => (item.id === id ? { ...item, ...updates } : item))
+    );
+  };
+
+  const handlePublishQueuedPhotos = async () => {
+    const pendingItems = queuedGalleryRef.current.filter(
+      (item) => item.status === 'pending' || item.status === 'error'
+    );
+    if (pendingItems.length === 0 || galleryUploading) return;
+
+    setGalleryUploading(true);
+    let uploadedCount = 0;
+    let totalFacesDetected = 0;
+
+    try {
+      for (let i = 0; i < pendingItems.length; i++) {
+        const item = pendingItems[i];
+        setQueuedGalleryFiles((prev) =>
+          prev.map((q) => (q.id === item.id ? { ...q, status: 'processing' } : q))
+        );
+        setGalleryUploadProgress({
+          current: i + 1,
+          total: pendingItems.length,
+          stage: 'Otimizando foto e detectando rostos...',
+        });
+
+        try {
+          const assets = await prepareGalleryImageAssets(item.file);
+          const faces = await extractAllFacesFromSource(assets.analysisCanvas, 'admin');
+          totalFacesDetected += faces.length;
+
+          setGalleryUploadProgress({
+            current: i + 1,
+            total: pendingItems.length,
+            stage: `Publicando no álbum (${faces.length} rosto(s))...`,
+          });
+
+          await api.uploadConfraGalleryPhoto({
+            title: item.title.trim() || assets.title,
+            moment: item.moment || galleryUploadMoment,
+            photographer: galleryUploadPhotographer.trim() || 'Equipe de Mídia',
+            filename: assets.filename,
+            thumbnailDataUrl: assets.thumbnailDataUrl,
+            fullDataUrl: assets.fullDataUrl,
+            width: assets.width,
+            height: assets.height,
+            faces,
+          });
+          uploadedCount++;
+          setQueuedGalleryFiles((prev) =>
+            prev.map((q) =>
+              q.id === item.id
+                ? { ...q, status: 'done', faceCount: faces.length }
+                : q
+            )
+          );
+        } catch (fileErr) {
+          console.error('Erro ao subir foto da galeria:', item.file.name, fileErr);
+          setQueuedGalleryFiles((prev) =>
+            prev.map((q) => (q.id === item.id ? { ...q, status: 'error' } : q))
+          );
+        }
+      }
+
+      if (uploadedCount > 0) {
+        notify(
+          `${uploadedCount} foto(s) publicada(s) na GALERIA CONFRA FIRE 2026 (${totalFacesDetected} rosto(s) indexado(s))!`,
+          'success'
+        );
+        // Automatically clear successfully published items after short pause while keeping any failed items for retry
+        setQueuedGalleryFiles((prev) => {
+          prev.forEach((item) => {
+            if (item.status === 'done') {
+              try {
+                URL.revokeObjectURL(item.previewUrl);
+              } catch {}
+            }
+          });
+          return prev.filter((item) => item.status !== 'done');
+        });
+      } else {
+        notify('Não foi possível publicar as fotos selecionadas.', 'error');
+      }
+    } finally {
+      setGalleryUploading(false);
+      setGalleryUploadProgress(null);
+    }
+  };
+
+  const handleGalleryMomentChange = async (
+    photo: ConfraGalleryPhoto,
+    moment: ConfraGalleryMoment
+  ) => {
+    try {
+      await api.updateConfraGalleryPhoto(photo.id, { moment });
+      notify(`Categoria da foto atualizada para ${moment}.`, 'success');
+    } catch {
+      notify('Erro ao atualizar categoria da foto.', 'error');
+    }
+  };
+
+  const handleReindexGalleryPhoto = async (photo: ConfraGalleryPhoto) => {
+    try {
+      setReindexingPhotoId(photo.id);
+      const fileDoc = await api.getConfraGalleryPhotoFile(photo.id);
+      const sourceUrl = fileDoc?.dataUrl || photo.thumbnailDataUrl;
+      const faces = await reindexGalleryPhotoFromDataUrl(sourceUrl);
+      await api.updateConfraGalleryPhoto(photo.id, {
+        faces,
+        faceCount: faces.length,
+      });
+      notify(
+        `Reconhecimento facial atualizado: ${faces.length} rosto(s) encontrado(s).`,
+        'success'
+      );
+    } catch {
+      notify('Erro ao reprocessar rostos desta foto.', 'error');
+    } finally {
+      setReindexingPhotoId(null);
+    }
+  };
+
+  const handleDeleteGalleryPhoto = async (photo: ConfraGalleryPhoto) => {
+    const ok = await requestConfirm({
+      title: 'Excluir foto da GALERIA CONFRA FIRE 2026',
+      message: `Deseja remover "${photo.title}" permanentemente do álbum público?`,
+      confirmLabel: 'Excluir Foto',
+      danger: true,
+    });
+    if (!ok) return;
+
+    try {
+      await api.deleteConfraGalleryPhoto(photo.id);
+      notify('Foto removida da galeria pública.', 'info');
+    } catch {
+      notify('Erro ao excluir foto da galeria.', 'error');
+    }
+  };
 
   const loadOrderPhotos = async (order: LojaFireOrder): Promise<LojaFireOrderPhoto[]> => {
     const cached = orderPhotosMap[order.id];
@@ -526,8 +853,17 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
 
             <button
               type="button"
+              onClick={() => setActiveSubTab('galeria')}
+              className="px-3 min-h-[38px] bg-amber-400 hover:bg-amber-300 text-neutral-950 text-xs font-bold rounded-xl flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <Upload className="w-3.5 h-3.5" />
+              <span>Subir Fotos no Álbum</span>
+            </button>
+
+            <button
+              type="button"
               onClick={handleResetCounters}
-              className="px-3 min-h-[38px] bg-neutral-800 hover:bg-neutral-700 text-neutral-300 text-xs font-semibold rounded-xl border border-neutral-700 flex items-center gap-1.5 cursor-pointer"
+              className="px-3 min-h-[38px] bg-neutral-800 hover:bg-neutral-700 text-neutral-300 text-xs font-semibold rounded-xl border border-neutral-700 flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
               title="Zerar contagem de cliques da cabine"
             >
               <RotateCcw className="w-3.5 h-3.5 text-amber-400" />
@@ -536,9 +872,54 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
           </div>
         </div>
 
-        {/* Two Public Links Grid */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
-          {/* Link 1: Cabine de Fotos */}
+        {/* Three Public Links Grid (Galeria + Cabine + Loja Fire) */}
+        <div className="grid grid-cols-1 xl:grid-cols-3 gap-3">
+          {/* Link 1: GALERIA CONFRA FIRE 2026 */}
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 p-3 bg-neutral-950 border border-amber-500/30 rounded-xl">
+            <div className="flex-1 min-w-0">
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
+                <ScanFace className="w-3 h-3 text-amber-400" />
+                <span>Link Público · GALERIA CONFRA FIRE 2026</span>
+              </div>
+              <div className="text-xs font-mono text-amber-200 truncate mt-0.5 select-all">
+                {galleryLink}
+              </div>
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
+              <button
+                type="button"
+                onClick={() => handleCopyUrl('galeria', galleryLink)}
+                className="px-3 min-h-[36px] bg-amber-400 hover:bg-amber-300 text-neutral-950 text-xs font-bold rounded-lg flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+              >
+                {copiedTarget === 'galeria' ? (
+                  <Check className="w-3.5 h-3.5" />
+                ) : (
+                  <Copy className="w-3.5 h-3.5" />
+                )}
+                <span>{copiedTarget === 'galeria' ? 'Copiado' : 'Copiar'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  window.location.hash = '#galeria';
+                }}
+                className="px-2.5 min-h-[36px] bg-neutral-800 hover:bg-neutral-700 text-neutral-200 text-xs font-semibold rounded-lg border border-neutral-700 flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <ExternalLink className="w-3.5 h-3.5 text-amber-400" />
+                <span>Abrir</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleOpenQrModal('galeria')}
+                className="px-2.5 min-h-[36px] bg-neutral-800 hover:bg-neutral-700 text-neutral-200 text-xs font-semibold rounded-lg border border-neutral-700 flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
+                title="Gerar QR Code da Galeria"
+              >
+                <QrCode className="w-3.5 h-3.5 text-amber-400" />
+              </button>
+            </div>
+          </div>
+
+          {/* Link 2: Cabine de Fotos */}
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 p-3 bg-neutral-950 border border-neutral-800 rounded-xl">
             <div className="flex-1 min-w-0">
               <div className="text-[10px] font-semibold uppercase tracking-wider text-neutral-400 flex items-center gap-1.5">
@@ -553,7 +934,7 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
               <button
                 type="button"
                 onClick={() => handleCopyUrl('fotos', photoBoothLink)}
-                className="px-3 min-h-[36px] bg-amber-400 hover:bg-amber-300 text-neutral-950 text-xs font-bold rounded-lg flex items-center gap-1.5 cursor-pointer"
+                className="px-3 min-h-[36px] bg-amber-400 hover:bg-amber-300 text-neutral-950 text-xs font-bold rounded-lg flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
               >
                 {copiedTarget === 'fotos' ? (
                   <Check className="w-3.5 h-3.5" />
@@ -567,7 +948,7 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
                 onClick={() => {
                   window.location.hash = '#fotos';
                 }}
-                className="px-2.5 min-h-[36px] bg-neutral-800 hover:bg-neutral-700 text-neutral-200 text-xs font-semibold rounded-lg border border-neutral-700 flex items-center gap-1 cursor-pointer"
+                className="px-2.5 min-h-[36px] bg-neutral-800 hover:bg-neutral-700 text-neutral-200 text-xs font-semibold rounded-lg border border-neutral-700 flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
               >
                 <ExternalLink className="w-3.5 h-3.5 text-amber-400" />
                 <span>Abrir</span>
@@ -575,7 +956,7 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
               <button
                 type="button"
                 onClick={() => handleOpenQrModal('fotos')}
-                className="px-2.5 min-h-[36px] bg-neutral-800 hover:bg-neutral-700 text-neutral-200 text-xs font-semibold rounded-lg border border-neutral-700 flex items-center gap-1 cursor-pointer"
+                className="px-2.5 min-h-[36px] bg-neutral-800 hover:bg-neutral-700 text-neutral-200 text-xs font-semibold rounded-lg border border-neutral-700 flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
                 title="Gerar QR Code da Cabine"
               >
                 <QrCode className="w-3.5 h-3.5 text-amber-400" />
@@ -583,7 +964,7 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
             </div>
           </div>
 
-          {/* Link 2: Loja Fire */}
+          {/* Link 3: Loja Fire */}
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 p-3 bg-neutral-950 border border-neutral-800 rounded-xl">
             <div className="flex-1 min-w-0">
               <div className="text-[10px] font-semibold uppercase tracking-wider text-neutral-400 flex items-center gap-1.5">
@@ -598,7 +979,7 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
               <button
                 type="button"
                 onClick={() => handleCopyUrl('loja', lojaFireLink)}
-                className="px-3 min-h-[36px] bg-emerald-500 hover:bg-emerald-400 text-neutral-950 text-xs font-bold rounded-lg flex items-center gap-1.5 cursor-pointer"
+                className="px-3 min-h-[36px] bg-emerald-500 hover:bg-emerald-400 text-neutral-950 text-xs font-bold rounded-lg flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
               >
                 {copiedTarget === 'loja' ? (
                   <Check className="w-3.5 h-3.5" />
@@ -612,7 +993,7 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
                 onClick={() => {
                   window.location.hash = '#loja-fire';
                 }}
-                className="px-2.5 min-h-[36px] bg-neutral-800 hover:bg-neutral-700 text-neutral-200 text-xs font-semibold rounded-lg border border-neutral-700 flex items-center gap-1 cursor-pointer"
+                className="px-2.5 min-h-[36px] bg-neutral-800 hover:bg-neutral-700 text-neutral-200 text-xs font-semibold rounded-lg border border-neutral-700 flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
               >
                 <ExternalLink className="w-3.5 h-3.5 text-emerald-400" />
                 <span>Abrir</span>
@@ -620,7 +1001,7 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
               <button
                 type="button"
                 onClick={() => handleOpenQrModal('loja')}
-                className="px-2.5 min-h-[36px] bg-neutral-800 hover:bg-neutral-700 text-neutral-200 text-xs font-semibold rounded-lg border border-neutral-700 flex items-center gap-1 cursor-pointer"
+                className="px-2.5 min-h-[36px] bg-neutral-800 hover:bg-neutral-700 text-neutral-200 text-xs font-semibold rounded-lg border border-neutral-700 flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
                 title="Gerar QR Code da Loja Fire"
               >
                 <QrCode className="w-3.5 h-3.5 text-emerald-400" />
@@ -696,7 +1077,7 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
         <button
           type="button"
           onClick={() => setActiveSubTab('pedidos')}
-          className={`px-4 min-h-[38px] rounded-lg text-xs font-semibold flex items-center gap-2 cursor-pointer transition-colors ${
+          className={`px-4 min-h-[38px] rounded-lg text-xs font-semibold flex items-center gap-2 cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
             activeSubTab === 'pedidos'
               ? 'bg-amber-400 text-neutral-950 font-bold'
               : 'text-neutral-300 hover:text-white hover:bg-neutral-800'
@@ -708,8 +1089,21 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
 
         <button
           type="button"
+          onClick={() => setActiveSubTab('galeria')}
+          className={`px-4 min-h-[38px] rounded-lg text-xs font-semibold flex items-center gap-2 cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
+            activeSubTab === 'galeria'
+              ? 'bg-amber-400 text-neutral-950 font-bold'
+              : 'text-neutral-300 hover:text-white hover:bg-neutral-800'
+          }`}
+        >
+          <Images className="w-3.5 h-3.5" />
+          <span>Álbum Público / Subir Fotos ({galleryPhotos.length})</span>
+        </button>
+
+        <button
+          type="button"
           onClick={() => setActiveSubTab('moldura')}
-          className={`px-4 min-h-[38px] rounded-lg text-xs font-semibold flex items-center gap-2 cursor-pointer transition-colors ${
+          className={`px-4 min-h-[38px] rounded-lg text-xs font-semibold flex items-center gap-2 cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
             activeSubTab === 'moldura'
               ? 'bg-amber-400 text-neutral-950 font-bold'
               : 'text-neutral-300 hover:text-white hover:bg-neutral-800'
@@ -1139,8 +1533,403 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
             </div>
           )}
         </div>
+      ) : activeSubTab === 'galeria' ? (
+        /* 4B. GALERIA CONFRA FIRE 2026 — UPLOAD EM LOTE E INDEXAÇÃO FACIAL */
+        <div className="bg-neutral-900 border border-neutral-800 rounded-2xl p-4 sm:p-5 space-y-5">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div>
+              <h3 className="text-sm sm:text-base font-bold text-neutral-100 flex items-center gap-2">
+                <ScanFace className="w-4 h-4 text-amber-400" />
+                <span>GALERIA CONFRA FIRE 2026 · Subir Várias Fotos</span>
+              </h3>
+              <p className="text-xs text-neutral-400 mt-0.5">
+                Escolha quantas fotos quiser de uma só vez (ou arraste aqui) para publicar imediatamente na página pública do álbum com busca por rosto.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3">
+              <div className="flex flex-wrap items-center gap-2 text-xs font-mono tabular-nums text-neutral-300">
+                <span>{galleryStats.total} foto(s) no ar</span>
+                <span className="text-neutral-600">·</span>
+                <span className="text-amber-300">
+                  {galleryStats.totalFaces} rosto(s)
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  window.location.hash = '#galeria';
+                }}
+                className="px-3 min-h-[36px] bg-neutral-800 hover:bg-neutral-700 text-amber-300 border border-neutral-700 text-xs font-bold rounded-xl flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <ExternalLink className="w-3.5 h-3.5" />
+                <span>Ver Álbum Público</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Upload Batch Panel + Drag & Drop */}
+          <div className="p-4 bg-neutral-950 border border-neutral-800 rounded-2xl space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <label className="text-[11px] font-semibold uppercase tracking-wider text-neutral-400 block">
+                  Momento padrão do lote
+                </label>
+                <select
+                  value={galleryUploadMoment}
+                  onChange={(e) =>
+                    setGalleryUploadMoment(e.target.value as ConfraGalleryMoment)
+                  }
+                  disabled={galleryUploading}
+                  className="w-full min-h-[40px] px-3 bg-neutral-900 border border-neutral-700 focus:border-amber-400 rounded-xl text-xs font-semibold text-neutral-100 focus:outline-none"
+                >
+                  {GALLERY_MOMENTS.map((m) => (
+                    <option key={m} value={m}>
+                      {m}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[11px] font-semibold uppercase tracking-wider text-neutral-400 block">
+                  Crédito / Fotógrafo
+                </label>
+                <input
+                  type="text"
+                  value={galleryUploadPhotographer}
+                  onChange={(e) => setGalleryUploadPhotographer(e.target.value)}
+                  disabled={galleryUploading}
+                  placeholder="Equipe de Mídia"
+                  className="w-full min-h-[40px] px-3 bg-neutral-900 border border-neutral-700 focus:border-amber-400 rounded-xl text-xs text-neutral-100 placeholder-neutral-500 focus:outline-none"
+                />
+              </div>
+            </div>
+
+            {/* Drag & Drop + Multi-Select Area */}
+            <input
+              ref={galleryFileInputRef}
+              type="file"
+              accept="image/*"
+              multiple
+              onChange={handleGalleryUploadFiles}
+              className="sr-only"
+            />
+
+            <div
+              onDragOver={(e) => {
+                e.preventDefault();
+                if (!galleryUploading) setIsDragOverGallery(true);
+              }}
+              onDragLeave={() => setIsDragOverGallery(false)}
+              onDrop={(e) => {
+                e.preventDefault();
+                setIsDragOverGallery(false);
+                if (galleryUploading) return;
+                const dropped = Array.from(e.dataTransfer?.files || []);
+                if (dropped.length > 0) enqueueGalleryFiles(dropped);
+              }}
+              onClick={() => {
+                if (!galleryUploading) galleryFileInputRef.current?.click();
+              }}
+              role="button"
+              tabIndex={0}
+              onKeyDown={(e) => {
+                if ((e.key === 'Enter' || e.key === ' ') && !galleryUploading) {
+                  e.preventDefault();
+                  galleryFileInputRef.current?.click();
+                }
+              }}
+              className={`rounded-2xl border-2 border-dashed p-5 text-center transition-colors cursor-pointer space-y-2 ${
+                isDragOverGallery
+                  ? 'border-amber-400 bg-amber-400/10'
+                  : 'border-neutral-700 hover:border-amber-400/60 bg-neutral-900/50'
+              }`}
+            >
+              <Upload className="w-7 h-7 text-amber-400 mx-auto" />
+              <div className="text-sm font-bold text-neutral-100">
+                Clique para escolher várias fotos de uma vez (ou arraste aqui)
+              </div>
+              <p className="text-xs text-neutral-400">
+                Selecione 2, 10, 30 ou mais fotos juntas. Cada foto tem os rostos mapeados automaticamente ao subir.
+              </p>
+            </div>
+
+            {/* Queued Multi-Photo Staging Preview */}
+            {queuedGalleryFiles.length > 0 && (
+              <div className="space-y-3 pt-2 border-t border-neutral-800">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-xs font-bold text-amber-300 font-mono tabular-nums">
+                    {queuedGalleryFiles.length} foto(s) pronta(s) para subir ao álbum público
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={galleryUploading}
+                      onClick={() => galleryFileInputRef.current?.click()}
+                      className="px-3 min-h-[36px] bg-neutral-800 hover:bg-neutral-700 text-neutral-200 border border-neutral-700 text-xs font-semibold rounded-xl cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                    >
+                      + Adicionar Mais Fotos
+                    </button>
+                    <button
+                      type="button"
+                      disabled={galleryUploading}
+                      onClick={handleClearQueuedPhotos}
+                      className="px-3 min-h-[36px] bg-neutral-900 hover:bg-neutral-800 text-neutral-400 hover:text-neutral-200 border border-neutral-800 text-xs font-semibold rounded-xl cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                    >
+                      Limpar Fila
+                    </button>
+                    <button
+                      type="button"
+                      disabled={galleryUploading}
+                      onClick={handlePublishQueuedPhotos}
+                      className="px-4 min-h-[38px] bg-amber-400 hover:bg-amber-300 text-neutral-950 text-xs font-extrabold rounded-xl flex items-center gap-1.5 cursor-pointer disabled:opacity-60 whitespace-nowrap"
+                    >
+                      <Upload className="w-3.5 h-3.5" />
+                      <span>
+                        {galleryUploading
+                          ? 'Subindo fotos...'
+                          : `Subir ${queuedGalleryFiles.length} Foto(s) para o Site`}
+                      </span>
+                    </button>
+                  </div>
+                </div>
+
+                {galleryUploadProgress && (
+                  <div className="p-3 bg-neutral-900 border border-amber-500/30 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div className="text-xs font-semibold text-amber-300 font-mono tabular-nums">
+                      Foto {galleryUploadProgress.current} de {galleryUploadProgress.total} ·{' '}
+                      {galleryUploadProgress.stage}
+                    </div>
+                    <div className="w-full sm:w-48 h-1.5 bg-neutral-800 rounded-full overflow-hidden">
+                      <div
+                        className="h-full bg-amber-400 transition-all duration-300"
+                        style={{
+                          width: `${Math.round(
+                            (galleryUploadProgress.current / galleryUploadProgress.total) * 100
+                          )}%`,
+                        }}
+                      />
+                    </div>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2.5 max-h-[420px] overflow-y-auto pr-1">
+                  {queuedGalleryFiles.map((item) => (
+                    <div
+                      key={item.id}
+                      className="bg-neutral-900 border border-neutral-800 rounded-xl overflow-hidden flex flex-col"
+                    >
+                      <div className="relative aspect-[4/3] bg-black">
+                        <img
+                          src={item.previewUrl}
+                          alt={item.title}
+                          className="w-full h-full object-cover"
+                        />
+                        {!galleryUploading && item.status !== 'done' && (
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveQueuedPhoto(item.id)}
+                            aria-label={`Remover ${item.title} da fila`}
+                            className="absolute top-1.5 right-1.5 w-7 h-7 rounded-lg bg-black/75 hover:bg-rose-600 text-white flex items-center justify-center cursor-pointer"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                      <div className="p-2 space-y-1.5">
+                        <input
+                          type="text"
+                          value={item.title}
+                          disabled={galleryUploading}
+                          onChange={(e) =>
+                            handleUpdateQueuedPhoto(item.id, { title: e.target.value })
+                          }
+                          aria-label="Título da foto"
+                          className="w-full px-2 py-1 rounded-lg bg-neutral-950 border border-neutral-800 text-[11px] text-neutral-100 focus:outline-none focus:border-amber-400"
+                        />
+                        <div className="flex items-center justify-between gap-1.5">
+                          <select
+                            value={item.moment}
+                            disabled={galleryUploading}
+                            onChange={(e) =>
+                              handleUpdateQueuedPhoto(item.id, {
+                                moment: e.target.value as ConfraGalleryMoment,
+                              })
+                            }
+                            aria-label="Momento da foto"
+                            className="flex-1 min-w-0 px-1.5 py-1 rounded-lg bg-neutral-950 border border-neutral-800 text-[11px] text-neutral-300 focus:outline-none"
+                          >
+                            {GALLERY_MOMENTS.map((m) => (
+                              <option key={m} value={m}>
+                                {m}
+                              </option>
+                            ))}
+                          </select>
+                          <span
+                            className={`text-[10px] font-mono shrink-0 ${
+                              item.status === 'done'
+                                ? 'text-emerald-400'
+                                : item.status === 'processing'
+                                ? 'text-amber-300'
+                                : item.status === 'error'
+                                ? 'text-rose-400'
+                                : 'text-neutral-500'
+                            }`}
+                          >
+                            {item.status === 'done'
+                              ? 'Publicada'
+                              : item.status === 'processing'
+                              ? 'Subindo...'
+                              : item.status === 'error'
+                              ? 'Erro'
+                              : 'Na fila'}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Search & Moment Filters */}
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(['Todas', ...GALLERY_MOMENTS] as const).map((moment) => (
+                <button
+                  key={moment}
+                  type="button"
+                  onClick={() => setGalleryMomentFilter(moment)}
+                  className={`px-3 min-h-[34px] rounded-lg text-xs font-semibold cursor-pointer transition-colors border whitespace-nowrap shrink-0 ${
+                    galleryMomentFilter === moment
+                      ? 'bg-amber-400 text-neutral-950 border-amber-400 font-bold'
+                      : 'bg-neutral-950 text-neutral-300 border-neutral-800 hover:border-neutral-700'
+                  }`}
+                >
+                  {moment}
+                </button>
+              ))}
+            </div>
+
+            <div className="relative w-full lg:w-72">
+              <Search className="w-4 h-4 text-neutral-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={gallerySearch}
+                onChange={(e) => setGallerySearch(e.target.value)}
+                placeholder="Buscar título, momento ou fotógrafo..."
+                className="w-full min-h-[38px] pl-9 pr-3 bg-neutral-950 border border-neutral-800 focus:border-amber-400 rounded-xl text-xs text-neutral-100 placeholder-neutral-500 focus:outline-none"
+              />
+            </div>
+          </div>
+
+          {/* Admin Gallery Grid */}
+          {galleryLoading ? (
+            <div className="py-12 text-center text-xs text-neutral-400">
+              Carregando álbum GALERIA CONFRA FIRE 2026...
+            </div>
+          ) : filteredGalleryPhotos.length === 0 ? (
+            <div className="py-12 px-4 text-center bg-neutral-950 border border-neutral-800 rounded-2xl space-y-2">
+              <Images className="w-7 h-7 text-neutral-600 mx-auto" />
+              <div className="text-sm font-semibold text-neutral-300">
+                Nenhuma foto no álbum ainda
+              </div>
+              <p className="text-xs text-neutral-500 max-w-md mx-auto">
+                Clique em &ldquo;Subir Fotos e Detectar Rostos&rdquo; para publicar fotos na página pública da GALERIA CONFRA FIRE 2026.
+              </p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
+              {filteredGalleryPhotos.map((photo) => {
+                const faceCount = photo.faceCount ?? photo.faces?.length ?? 0;
+                const isReindexing = reindexingPhotoId === photo.id;
+                return (
+                  <article
+                    key={photo.id}
+                    className="bg-neutral-950 border border-neutral-800 rounded-2xl overflow-hidden flex flex-col"
+                  >
+                    <div className="aspect-[4/3] w-full bg-neutral-900 overflow-hidden">
+                      <img
+                        src={photo.thumbnailDataUrl}
+                        alt={photo.title}
+                        referrerPolicy="no-referrer"
+                        className="w-full h-full object-cover"
+                      />
+                    </div>
+                    <div className="p-3 space-y-2.5 flex-1 flex flex-col justify-between">
+                      <div className="space-y-1.5">
+                        <div className="text-xs font-bold text-neutral-100 truncate">
+                          {photo.title}
+                        </div>
+                        <div className="flex items-center justify-between gap-2 text-[11px] font-mono tabular-nums">
+                          <span
+                            className={
+                              faceCount > 0 ? 'text-emerald-400' : 'text-neutral-500'
+                            }
+                          >
+                            {faceCount > 0
+                              ? `${faceCount} rosto(s) indexado(s)`
+                              : '0 rosto detectado'}
+                          </span>
+                          <span className="text-neutral-500 truncate">
+                            {photo.photographer}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 pt-2 border-t border-neutral-900">
+                        <select
+                          value={photo.moment}
+                          onChange={(e) =>
+                            handleGalleryMomentChange(
+                              photo,
+                              e.target.value as ConfraGalleryMoment
+                            )
+                          }
+                          aria-label={`Momento da foto ${photo.title}`}
+                          className="flex-1 min-w-0 min-h-[34px] px-2 bg-neutral-900 border border-neutral-800 rounded-lg text-[11px] font-semibold text-neutral-200 focus:outline-none focus:border-amber-400"
+                        >
+                          {GALLERY_MOMENTS.map((m) => (
+                            <option key={m} value={m}>
+                              {m}
+                            </option>
+                          ))}
+                        </select>
+
+                        <button
+                          type="button"
+                          disabled={isReindexing}
+                          onClick={() => handleReindexGalleryPhoto(photo)}
+                          title="Reprocessar detecção facial desta foto"
+                          className="px-2.5 min-h-[34px] bg-neutral-900 hover:bg-neutral-800 text-amber-300 border border-neutral-800 rounded-lg text-[11px] font-semibold flex items-center gap-1 cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0"
+                        >
+                          <RefreshCw
+                            className={`w-3.5 h-3.5 ${isReindexing ? 'animate-spin' : ''}`}
+                          />
+                          <span>{isReindexing ? '...' : 'Rostos'}</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteGalleryPhoto(photo)}
+                          title="Excluir foto da galeria"
+                          className="px-2.5 min-h-[34px] bg-neutral-900 hover:bg-rose-500/20 text-neutral-400 hover:text-rose-300 border border-neutral-800 rounded-lg flex items-center justify-center cursor-pointer shrink-0"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </div>
       ) : (
-        /* 4B. MOLDURA OFICIAL ÚNICA (GERAÇÃO FIRE · EDIÇÃO 2026) */
+        /* 4C. MOLDURA OFICIAL ÚNICA (GERAÇÃO FIRE · EDIÇÃO 2026) */
         <div className="bg-neutral-900 border border-neutral-800 rounded-2xl p-4 sm:p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>

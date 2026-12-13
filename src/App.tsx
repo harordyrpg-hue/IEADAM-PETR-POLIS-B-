@@ -41,6 +41,12 @@ const PublicConfraPhotoPage = lazy(() =>
   }))
 );
 
+const PublicConfraGalleryPage = lazy(() =>
+  import('./components/public/PublicConfraGalleryPage.js').then((m) => ({
+    default: m.PublicConfraGalleryPage,
+  }))
+);
+
 const PublicChristmasAnimationPage = lazy(() =>
   import('./components/public/PublicChristmasAnimationPage.js').then((m) => ({
     default: m.PublicChristmasAnimationPage,
@@ -250,12 +256,54 @@ const checkIsMediaSurveyRoute = () => {
   return false;
 };
 
+const checkIsConfraGalleryRoute = () => {
+  if (typeof window === 'undefined') return false;
+  try {
+    const path = window.location.pathname.toLowerCase();
+    const hash = window.location.hash.toLowerCase();
+    const searchParams = new URLSearchParams(window.location.search);
+
+    if (
+      hash === '#fotos' ||
+      hash.startsWith('#fotos') ||
+      hash.includes('loja-fire') ||
+      hash.includes('lojafire') ||
+      searchParams.has('fotos') ||
+      searchParams.has('loja') ||
+      searchParams.get('page') === 'loja-fire' ||
+      searchParams.get('page') === 'fotos'
+    ) {
+      return false;
+    }
+
+    if (path === '/galeria' || path.startsWith('/galeria')) {
+      return true;
+    }
+    if (hash === '#galeria' || hash.startsWith('#galeria')) {
+      return true;
+    }
+    if (
+      searchParams.has('galeria') ||
+      searchParams.get('tab') === 'galeria' ||
+      searchParams.get('view') === 'galeria' ||
+      searchParams.get('page') === 'galeria'
+    ) {
+      return true;
+    }
+  } catch {}
+  return false;
+};
+
 const checkIsConfraPhotoRoute = () => {
   if (typeof window === 'undefined') return false;
   try {
     const path = window.location.pathname.toLowerCase();
     const hash = window.location.hash.toLowerCase();
     const searchParams = new URLSearchParams(window.location.search);
+
+    if (hash === '#galeria' || hash.startsWith('#galeria')) {
+      return false;
+    }
 
     if (
       path === '/fotos' ||
@@ -357,6 +405,7 @@ export default function App() {
   const [isChurchPage, setIsChurchPage] = useState(checkIsChurchRoute);
   const [isConfraFirePage, setIsConfraFirePage] = useState(checkIsConfraFireRoute);
   const [isMediaSurveyPage, setIsMediaSurveyPage] = useState(checkIsMediaSurveyRoute);
+  const [isConfraGalleryPage, setIsConfraGalleryPage] = useState(checkIsConfraGalleryRoute);
   const [isConfraPhotoPage, setIsConfraPhotoPage] = useState(checkIsConfraPhotoRoute);
   const [isChristmasAnimationPage, setIsChristmasAnimationPage] = useState(
     checkIsChristmasAnimationRoute
@@ -370,6 +419,7 @@ export default function App() {
       setIsChurchPage(checkIsChurchRoute());
       setIsConfraFirePage(checkIsConfraFireRoute());
       setIsMediaSurveyPage(checkIsMediaSurveyRoute());
+      setIsConfraGalleryPage(checkIsConfraGalleryRoute());
       setIsConfraPhotoPage(checkIsConfraPhotoRoute());
       setIsChristmasAnimationPage(checkIsChristmasAnimationRoute());
       setIsDavidDreamPage(checkIsDavidDreamRoute());
@@ -391,6 +441,8 @@ export default function App() {
           <PublicDavidDreamPage />
         ) : isChristmasAnimationPage ? (
           <PublicChristmasAnimationPage />
+        ) : isConfraGalleryPage ? (
+          <PublicConfraGalleryPage />
         ) : isConfraPhotoPage ? (
           <PublicConfraPhotoPage />
         ) : isMediaSurveyPage ? (

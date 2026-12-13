@@ -953,3 +953,47 @@ export interface LojaFireOrder {
   updatedAt: string;
 }
 
+// ==========================================
+// GALERIA CONFRA FIRE 2026 — ÁLBUM COM RECONHECIMENTO FACIAL
+// ==========================================
+export type ConfraGalleryMoment =
+  | 'Geral'
+  | 'Louvor'
+  | 'Palavra'
+  | 'Comunhão'
+  | 'Cabine'
+  | 'Batismo';
+
+export interface ConfraGalleryFaceVector {
+  x: number; // Normalized 0..1
+  y: number;
+  w: number;
+  h: number;
+  descriptor: number[]; // 128-dim facial embedding rounded to 4 decimals
+}
+
+export interface ConfraGalleryPhoto {
+  id: string;
+  albumName: string;
+  title: string;
+  moment: ConfraGalleryMoment;
+  photographer: string;
+  thumbnailDataUrl: string;
+  width: number;
+  height: number;
+  faceCount: number;
+  faces: ConfraGalleryFaceVector[];
+  uploadedByUid: string;
+  uploadedByName: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ConfraGalleryPhotoFile {
+  id: string;
+  photoId: string;
+  filename: string;
+  dataUrl: string;
+  createdAt: string;
+}
+

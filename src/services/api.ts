@@ -102,6 +102,10 @@ import {
   LojaFireOrderStatus,
   LojaFireOrderPhoto,
   LojaFireOrder,
+  ConfraGalleryMoment,
+  ConfraGalleryFaceVector,
+  ConfraGalleryPhoto,
+  ConfraGalleryPhotoFile,
 } from '../types.js';
 import { createFileThumbnail } from '../utils/thumbnail.js';
 import {
@@ -337,6 +341,8 @@ const MIRRORED_COLLECTIONS = new Set([
   'christmas_animation_views',
   'loja_fire_orders',
   'loja_fire_order_photos',
+  'confra_gallery_photos',
+  'confra_gallery_photo_files',
 ]);
 
 async function fetchServerCollection<T>(col: string): Promise<T[]> {
@@ -6795,6 +6801,138 @@ export const api = {
       })
       .catch(() => {});
   },
+
+  // ==========================================
+  // GALERIA CONFRA FIRE 2026 — ÁLBUM COM RECONHECIMENTO FACIAL
+  // ==========================================
+  async uploadConfraGalleryPhoto(input: {
+    title: string;
+    moment: ConfraGalleryMoment;
+    photographer?: string;
+    filename: string;
+    thumbnailDataUrl: string;
+    fullDataUrl: string;
+    width: number;
+    height: number;
+    faces: ConfraGalleryFaceVector[];
+  }): Promise<ConfraGalleryPhoto> {
+    const effective = api.getEffectiveUser();
+    const now = new Date().toISOString();
+    const rand = Math.random().toString(36).substring(2, 7);
+    const photoId = `cg_${Date.now()}_${rand}`;
+
+    const fileDoc: ConfraGalleryPhotoFile = {
+      id: photoId,
+      photoId,
+      filename: (input.filename || `confra_fire_2026_${Date.now()}.jpg`).slice(0, 175),
+      dataUrl: input.fullDataUrl,
+      createdAt: now,
+    };
+
+    try {
+      await Promise.race([
+        setDocById('confra_gallery_photo_files', photoId, fileDoc),
+        new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error('FIRESTORE_WRITE_TIMEOUT')), 10000)
+        ),
+      ]);
+    } catch (err: any) {
+      const msg = String(err?.message || '');
+      if (msg.includes('permission') || msg.includes('PERMISSION_DENIED')) {
+        throw err;
+      }
+      await putServerDoc('confra_gallery_photo_files', photoId, fileDoc, false);
+    }
+
+    const safeFaces = (input.faces || []).slice(0, 30);
+    const photoRecord: ConfraGalleryPhoto = {
+      id: photoId,
+      albumName: 'GALERIA CONFRA FIRE 2026',
+      title: (input.title || 'Confra Fire 2026').trim().slice(0, 155) || 'Confra Fire 2026',
+      moment: input.moment || 'Geral',
+      photographer: (input.photographer || 'Equipe de Mídia').trim().slice(0, 95) || 'Equipe de Mídia',
+      thumbnailDataUrl: input.thumbnailDataUrl,
+      width: Math.max(1, Math.round(input.width || 1200)),
+      height: Math.max(1, Math.round(input.height || 900)),
+      faceCount: safeFaces.length,
+      faces: safeFaces,
+      uploadedByUid: (effective.uid || 'admin').slice(0, 128),
+      uploadedByName: (effective.displayName || 'Equipe de Mídia').slice(0, 120),
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    try {
+      await Promise.race([
+        setDocById('confra_gallery_photos', photoId, photoRecord),
+        new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error('FIRESTORE_WRITE_TIMEOUT')), 9000)
+        ),
+      ]);
+      return photoRecord;
+    } catch (err: any) {
+      const msg = String(err?.message || '');
+      if (msg.includes('permission') || msg.includes('PERMISSION_DENIED')) {
+        throw err;
+      }
+      await putServerDoc('confra_gallery_photos', photoId, photoRecord, false);
+      return photoRecord;
+    }
+  },
+
+  subscribeConfraGalleryPhotos(
+    callback: (photos: ConfraGalleryPhoto[]) => void
+  ): () => void {
+    return subscribeCollection<ConfraGalleryPhoto>('confra_gallery_photos', (items) => {
+      const sorted = [...items].sort(
+        (a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()
+      );
+      callback(sorted);
+    });
+  },
+
+  async getConfraGalleryPhotoFile(photoId: string): Promise<ConfraGalleryPhotoFile | null> {
+    if (!photoId) return null;
+    try {
+      const fbDoc = await getDocById<ConfraGalleryPhotoFile>('confra_gallery_photo_files', photoId);
+      if (fbDoc?.dataUrl) return fbDoc;
+    } catch {}
+    try {
+      const srvDoc = await fetchServerDoc<ConfraGalleryPhotoFile>('confra_gallery_photo_files', photoId);
+      if (srvDoc?.dataUrl) return srvDoc;
+    } catch {}
+    return null;
+  },
+
+  async updateConfraGalleryPhoto(
+    photoId: string,
+    updates: Partial<Pick<ConfraGalleryPhoto, 'title' | 'moment' | 'photographer' | 'faces' | 'faceCount'>>
+  ): Promise<void> {
+    const safeUpdates: Record<string, any> = {
+      updatedAt: new Date().toISOString(),
+    };
+    if (typeof updates.title === 'string') {
+      safeUpdates.title = updates.title.trim().slice(0, 155) || 'Confra Fire 2026';
+    }
+    if (updates.moment) {
+      safeUpdates.moment = updates.moment;
+    }
+    if (typeof updates.photographer === 'string') {
+      safeUpdates.photographer = updates.photographer.trim().slice(0, 95) || 'Equipe de Mídia';
+    }
+    if (Array.isArray(updates.faces)) {
+      const bounded = updates.faces.slice(0, 30);
+      safeUpdates.faces = bounded;
+      safeUpdates.faceCount = bounded.length;
+    }
+    await updateDocById('confra_gallery_photos', photoId, safeUpdates);
+  },
+
+  async deleteConfraGalleryPhoto(photoId: string): Promise<void> {
+    await deleteDocById('confra_gallery_photo_files', photoId).catch(() => {});
+    await deleteDocById('confra_gallery_photos', photoId);
+  },
 };
+
 
 

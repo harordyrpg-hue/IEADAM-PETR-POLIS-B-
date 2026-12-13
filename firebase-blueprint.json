@@ -567,6 +567,41 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "orderId", "productType", "index", "dataUrl", "createdAt"]
+    },
+    "ConfraGalleryPhoto": {
+      "title": "ConfraGalleryPhoto",
+      "description": "Public gallery photo metadata, thumbnail, and detected facial embedding descriptors for GALERIA CONFRA FIRE 2026",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "albumName": { "type": "string", "maxLength": 120 },
+        "title": { "type": "string", "maxLength": 160 },
+        "moment": { "type": "string", "enum": ["Geral", "Louvor", "Palavra", "Comunhão", "Cabine", "Batismo"] },
+        "photographer": { "type": "string", "maxLength": 100 },
+        "thumbnailDataUrl": { "type": "string", "maxLength": 350000 },
+        "width": { "type": "number" },
+        "height": { "type": "number" },
+        "faceCount": { "type": "number" },
+        "faces": { "type": "array" },
+        "uploadedByUid": { "type": "string", "maxLength": 128 },
+        "uploadedByName": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "albumName", "title", "moment", "thumbnailDataUrl", "width", "height", "faceCount", "faces", "createdAt", "updatedAt"]
+    },
+    "ConfraGalleryPhotoFile": {
+      "title": "ConfraGalleryPhotoFile",
+      "description": "High-resolution downloadable image file linked to a GALERIA CONFRA FIRE 2026 entry",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "photoId": { "type": "string", "maxLength": 128 },
+        "filename": { "type": "string", "maxLength": 180 },
+        "dataUrl": { "type": "string", "maxLength": 950000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "photoId", "filename", "dataUrl", "createdAt"]
     }
   },
   "firestore": {
@@ -705,6 +740,14 @@
     "/loja_fire_order_photos/{photoId}": {
       "schema": { "$ref": "#/entities/LojaFireOrderPhoto" },
       "description": "Customer-uploaded or photo-booth images attached to Loja Fire orders"
+    },
+    "/confra_gallery_photos/{photoId}": {
+      "schema": { "$ref": "#/entities/ConfraGalleryPhoto" },
+      "description": "GALERIA CONFRA FIRE 2026 album thumbnails, metadata, and 128-D face descriptors for public facial search"
+    },
+    "/confra_gallery_photo_files/{photoId}": {
+      "schema": { "$ref": "#/entities/ConfraGalleryPhotoFile" },
+      "description": "High-resolution images for viewing and downloading from GALERIA CONFRA FIRE 2026"
     }
   }
 }

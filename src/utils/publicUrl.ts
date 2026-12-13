@@ -60,3 +60,53 @@ export async function copyTextSafely(text: string): Promise<boolean> {
 
   return false;
 }
+
+export type PublicConfraSection = 'galeria' | 'fotos' | 'loja-fire';
+
+export const LOJA_FIRE_GALLERY_TRANSFER_KEY = 'loja_fire_gallery_photos_v1';
+
+export function navigatePublicConfraSection(section: PublicConfraSection): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const url = new URL(window.location.href);
+    const lowerPath = url.pathname.toLowerCase();
+    if (
+      lowerPath === '/galeria' ||
+      lowerPath.startsWith('/galeria') ||
+      lowerPath === '/fotos' ||
+      lowerPath.startsWith('/fotos') ||
+      lowerPath === '/loja-fire' ||
+      lowerPath.startsWith('/loja-fire') ||
+      lowerPath === '/lojafire' ||
+      lowerPath.startsWith('/lojafire')
+    ) {
+      url.pathname = '/';
+    }
+
+    url.searchParams.delete('galeria');
+    url.searchParams.delete('fotos');
+    url.searchParams.delete('loja');
+    url.searchParams.delete('page');
+    url.searchParams.delete('view');
+    url.searchParams.delete('tab');
+
+    if (section === 'galeria') {
+      url.searchParams.set('galeria', 'confrafire');
+      url.hash = '#galeria';
+    } else if (section === 'loja-fire') {
+      url.searchParams.set('loja', 'fire');
+      url.hash = '#loja-fire';
+    } else {
+      url.searchParams.set('fotos', 'confrafire');
+      url.hash = '#fotos';
+    }
+
+    window.history.pushState({}, '', `${url.pathname}${url.search}${url.hash}`);
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  } catch {
+    window.location.hash =
+      section === 'galeria' ? '#galeria' : section === 'loja-fire' ? '#loja-fire' : '#fotos';
+  }
+}
+

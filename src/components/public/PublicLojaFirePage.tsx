@@ -9,13 +9,19 @@ import {
   Copy,
   Frame,
   ImagePlus,
+  Images,
   ShoppingBag,
   Trash2,
   Upload,
+  X,
 } from 'lucide-react';
 import { ConfraFireSettings, LojaFireOrder } from '../../types.js';
 import { api } from '../../services/api.js';
-import { copyTextSafely } from '../../utils/publicUrl.js';
+import {
+  copyTextSafely,
+  LOJA_FIRE_GALLERY_TRANSFER_KEY,
+  navigatePublicConfraSection,
+} from '../../utils/publicUrl.js';
 import {
   compressOrderPhotoForUpload,
   renderConfraPhotoDesign,
@@ -101,6 +107,7 @@ export const PublicLojaFirePage: React.FC<PublicLojaFirePageProps> = ({
   quadroPhotosRef.current = quadroPhotos;
 
   const [compressingTarget, setCompressingTarget] = useState<'polaroid' | 'quadro' | null>(null);
+  const [galleryTransferPhotos, setGalleryTransferPhotos] = useState<OrderDraftPhoto[]>([]);
 
   // Image fallback flags
   const [comboImgError, setComboImgError] = useState(false);
@@ -144,6 +151,22 @@ export const PublicLojaFirePage: React.FC<PublicLojaFirePageProps> = ({
     const unsubSettings = api.subscribeConfraFireSettings((live) => {
       if (active) setConfraSettings(live);
     });
+
+    // Pick up any photo sent directly from GALERIA CONFRA FIRE 2026
+    try {
+      const rawTransfer = sessionStorage.getItem(LOJA_FIRE_GALLERY_TRANSFER_KEY);
+      if (rawTransfer) {
+        const parsed = JSON.parse(rawTransfer);
+        if (Array.isArray(parsed) && parsed.length > 0 && active) {
+          const valid = parsed.filter(
+            (p) => p && typeof p.dataUrl === 'string' && p.dataUrl.startsWith('data:image/')
+          );
+          if (valid.length > 0) {
+            setGalleryTransferPhotos(valid.slice(0, MAX_PHOTOS_PER_PRODUCT));
+          }
+        }
+      }
+    } catch {}
 
     return () => {
       active = false;
@@ -220,22 +243,66 @@ export const PublicLojaFirePage: React.FC<PublicLojaFirePageProps> = ({
     } catch {}
   };
 
+  const applyTransferredGalleryPhotos = async (
+    targetPolaroid: boolean,
+    targetQuadro: boolean
+  ) => {
+    if (galleryTransferPhotos.length === 0) return;
+    setCompressingTarget(targetPolaroid ? 'polaroid' : 'quadro');
+    try {
+      const compressedList: OrderDraftPhoto[] = [];
+      for (let i = 0; i < galleryTransferPhotos.length; i++) {
+        const g = galleryTransferPhotos[i];
+        let framed: string;
+        try {
+          framed = await renderConfraPhotoDesign(g.dataUrl, 'design3', 1440);
+        } catch {
+          framed = g.dataUrl;
+        }
+        const compressed = await compressOrderPhotoForUpload(framed);
+        compressedList.push({
+          id: `${g.id}_${Date.now()}_${i}`,
+          filename: g.filename || `galeria_${i + 1}.jpg`,
+          dataUrl: compressed,
+        });
+      }
+      if (targetPolaroid && polaroidPhotosRef.current.length === 0) {
+        setPolaroidPhotos(compressedList.slice(0, MAX_PHOTOS_PER_PRODUCT));
+        polaroidPhotosRef.current = compressedList.slice(0, MAX_PHOTOS_PER_PRODUCT);
+      }
+      if (targetQuadro && quadroPhotosRef.current.length === 0) {
+        setQuadroPhotos(compressedList.slice(0, MAX_PHOTOS_PER_PRODUCT));
+        quadroPhotosRef.current = compressedList.slice(0, MAX_PHOTOS_PER_PRODUCT);
+      }
+      setGalleryTransferPhotos([]);
+      try {
+        sessionStorage.removeItem(LOJA_FIRE_GALLERY_TRANSFER_KEY);
+      } catch {}
+    } catch {
+    } finally {
+      setCompressingTarget(null);
+    }
+  };
+
   const handleChoosePolaroidOnly = () => {
     setSelectPolaroid(true);
     setSelectQuadro(false);
     goToCheckout();
+    void applyTransferredGalleryPhotos(true, false);
   };
 
   const handleChooseQuadroOnly = () => {
     setSelectPolaroid(false);
     setSelectQuadro(true);
     goToCheckout();
+    void applyTransferredGalleryPhotos(false, true);
   };
 
   const handleChooseBothProducts = () => {
     setSelectPolaroid(true);
     setSelectQuadro(true);
     goToCheckout();
+    void applyTransferredGalleryPhotos(true, true);
   };
 
   const handleReuseFirstPolaroidInQuadro = () => {
@@ -553,26 +620,47 @@ export const PublicLojaFirePage: React.FC<PublicLojaFirePageProps> = ({
         className="sr-only"
       />
 
+      {/* Top Credit Bar */}
+      <div className="bg-[#120F0B] border-b border-amber-300/15 px-4 py-2 text-center">
+        <p className="text-xs font-semibold text-amber-200 leading-snug">
+          Feito pela equipe de mídia
+        </p>
+        <p className="text-[11px] text-stone-300 leading-snug">
+          Programador: Pedro Henrique
+        </p>
+      </div>
+
       {/* Minimal Top Bar */}
       <header className="sticky top-0 z-30 bg-[#090705]/92 backdrop-blur-md border-b border-white/10">
         <div className="max-w-4xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-4">
-          <button
-            type="button"
-            onClick={() => {
-              if (view === 'checkout') {
-                setView('catalog');
-                try {
-                  sessionStorage.setItem(LOJA_ACTIVE_VIEW_KEY, 'catalog');
-                } catch {}
-              } else {
-                onBackToBooth();
-              }
-            }}
-            className="min-h-[40px] px-2 -ml-2 rounded-xl text-xs sm:text-sm font-semibold text-stone-300 hover:text-amber-300 transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            <span>{view === 'checkout' ? 'Produtos' : 'Cabine'}</span>
-          </button>
+          <div className="flex items-center gap-3 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                if (view === 'checkout') {
+                  setView('catalog');
+                  try {
+                    sessionStorage.setItem(LOJA_ACTIVE_VIEW_KEY, 'catalog');
+                  } catch {}
+                } else {
+                  onBackToBooth();
+                }
+              }}
+              className="min-h-[40px] px-2 -ml-2 rounded-xl text-xs sm:text-sm font-semibold text-stone-300 hover:text-amber-300 transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              <span>{view === 'checkout' ? 'Produtos' : 'Cabine'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => navigatePublicConfraSection('galeria')}
+              className="min-h-[40px] px-2 rounded-xl text-xs sm:text-sm font-semibold text-stone-300 hover:text-amber-300 transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Images className="w-4 h-4 text-amber-300" />
+              <span>Galeria</span>
+            </button>
+          </div>
 
           <span
             className="text-base font-extrabold tracking-tight text-amber-300 whitespace-nowrap shrink-0"
@@ -620,6 +708,39 @@ export const PublicLojaFirePage: React.FC<PublicLojaFirePageProps> = ({
                 Entrega dia <strong className="text-stone-200">15/12 às 19:30 (terça-feira) na igreja</strong>.
               </p>
             </div>
+
+            {galleryTransferPhotos.length > 0 && (
+              <div className="rounded-2xl bg-[#14110E] border border-emerald-500/35 p-4 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <img
+                    src={galleryTransferPhotos[0].dataUrl}
+                    alt="Foto selecionada da Galeria"
+                    className="w-12 h-12 rounded-xl object-cover border border-white/15 shrink-0"
+                  />
+                  <div className="min-w-0">
+                    <div className="text-xs sm:text-sm font-bold text-emerald-300">
+                      Foto da Galeria pronta para o seu pedido
+                    </div>
+                    <p className="text-xs text-stone-400 truncate">
+                      Escolha Polaroid, Quadro ou o Recomendado abaixo para já incluir esta foto.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setGalleryTransferPhotos([]);
+                    try {
+                      sessionStorage.removeItem(LOJA_FIRE_GALLERY_TRANSFER_KEY);
+                    } catch {}
+                  }}
+                  aria-label="Limpar foto da galeria"
+                  className="min-h-[36px] min-w-[36px] rounded-lg bg-white/10 hover:bg-white/15 text-stone-300 flex items-center justify-center shrink-0 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            )}
 
             {/* NOSSO RECOMENDADO */}
             <article className="rounded-2xl overflow-hidden bg-[#14110E] border border-amber-300/35">
@@ -1302,10 +1423,10 @@ export const PublicLojaFirePage: React.FC<PublicLojaFirePageProps> = ({
                 </button>
                 <button
                   type="button"
-                  onClick={onBackToBooth}
+                  onClick={() => navigatePublicConfraSection('galeria')}
                   className="flex-1 min-h-[46px] px-4 rounded-xl bg-white/10 hover:bg-white/15 text-[#F7F3EA] text-sm font-bold transition-colors cursor-pointer"
                 >
-                  Voltar para Cabine
+                  Ir para Galeria 2026
                 </button>
               </div>
             </div>

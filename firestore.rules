@@ -337,5 +337,64 @@ service cloud.firestore {
       allow create, update: if isValidLojaFireId(photoId) && isValidLojaFireOrderPhoto(request.resource.data);
       allow delete: if isValidLojaFireId(photoId);
     }
+
+    // 13. GALERIA CONFRA FIRE 2026 — Álbum Público com Reconhecimento Facial
+    function isValidGalleryId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidConfraGalleryPhoto(data) {
+      return data.keys().hasAll([
+          'id', 'albumName', 'title', 'moment', 'photographer',
+          'thumbnailDataUrl', 'width', 'height', 'faceCount', 'faces',
+          'uploadedByUid', 'uploadedByName', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'albumName', 'title', 'moment', 'photographer',
+          'thumbnailDataUrl', 'width', 'height', 'faceCount', 'faces',
+          'uploadedByUid', 'uploadedByName', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id is string && data.id.size() <= 128 &&
+        data.albumName is string && data.albumName.size() >= 1 && data.albumName.size() <= 120 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+        data.moment in ['Geral', 'Louvor', 'Palavra', 'Comunhão', 'Cabine', 'Batismo'] &&
+        data.photographer is string && data.photographer.size() <= 100 &&
+        data.thumbnailDataUrl is string && data.thumbnailDataUrl.size() >= 10 && data.thumbnailDataUrl.size() <= 350000 &&
+        data.width is number && data.width >= 1 && data.width <= 12000 &&
+        data.height is number && data.height >= 1 && data.height <= 12000 &&
+        data.faceCount is number && data.faceCount >= 0 && data.faceCount <= 30 &&
+        data.faces is list && data.faces.size() <= 30 &&
+        (data.faces.size() == 0 || data.faces[0] is map) &&
+        data.uploadedByUid is string && data.uploadedByUid.size() <= 128 &&
+        data.uploadedByName is string && data.uploadedByName.size() <= 120 &&
+        data.createdAt is string && data.createdAt.size() <= 64 &&
+        data.updatedAt is string && data.updatedAt.size() <= 64;
+    }
+
+    function isValidConfraGalleryPhotoFile(data) {
+      return data.keys().hasAll([
+          'id', 'photoId', 'filename', 'dataUrl', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'photoId', 'filename', 'dataUrl', 'createdAt'
+        ]) &&
+        data.id is string && data.id.size() <= 128 &&
+        data.photoId is string && data.photoId.size() <= 128 &&
+        data.filename is string && data.filename.size() >= 1 && data.filename.size() <= 180 &&
+        data.dataUrl is string && data.dataUrl.size() >= 10 && data.dataUrl.size() <= 950000 &&
+        data.createdAt is string && data.createdAt.size() <= 64;
+    }
+
+    match /confra_gallery_photos/{photoId} {
+      allow read: if true;
+      allow create, update: if isValidGalleryId(photoId) && isValidConfraGalleryPhoto(request.resource.data);
+      allow delete: if isValidGalleryId(photoId);
+    }
+
+    match /confra_gallery_photo_files/{photoId} {
+      allow read: if true;
+      allow create, update: if isValidGalleryId(photoId) && isValidConfraGalleryPhotoFile(request.resource.data);
+      allow delete: if isValidGalleryId(photoId);
+    }
   }
 }

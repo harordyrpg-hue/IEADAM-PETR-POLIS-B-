@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   Clock,
   Download,
+  Images,
   Lock,
   ShoppingBag,
   SwitchCamera,
@@ -22,6 +23,7 @@ import {
 } from '../../utils/confraPhotoRenderer.js';
 import confraMoldePreview from '../../assets/images/confra_molde_geracao_fire_2026.png';
 import { BoothSessionPhoto, PublicLojaFirePage } from './PublicLojaFirePage.js';
+import { navigatePublicConfraSection } from '../../utils/publicUrl.js';
 
 const MAX_BOOTH_PHOTOS = 7;
 
@@ -145,22 +147,18 @@ export const PublicConfraPhotoPage: React.FC = () => {
     stopCameraStream();
     setCameraModalOpen(false);
     setPageMode('loja');
-    try {
-      if (!window.location.hash.includes('loja-fire')) {
-        window.location.hash = '#loja-fire';
-      }
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    } catch {}
+    navigatePublicConfraSection('loja-fire');
+  };
+
+  const openGaleriaPage = () => {
+    stopCameraStream();
+    setCameraModalOpen(false);
+    navigatePublicConfraSection('galeria');
   };
 
   const backToBoothPage = () => {
     setPageMode('booth');
-    try {
-      if (window.location.hash.includes('loja-fire')) {
-        window.location.hash = '#fotos';
-      }
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    } catch {}
+    navigatePublicConfraSection('fotos');
   };
 
   const stopCameraStream = () => {
@@ -555,6 +553,16 @@ export const PublicConfraPhotoPage: React.FC = () => {
         className="sr-only"
       />
 
+      {/* Top Credit Bar */}
+      <div className="bg-[#120F0B] border-b border-amber-300/15 px-4 py-2 text-center">
+        <p className="text-xs font-semibold text-amber-200 leading-snug">
+          Feito pela equipe de mídia
+        </p>
+        <p className="text-[11px] text-stone-300 leading-snug">
+          Programador: Pedro Henrique
+        </p>
+      </div>
+
       {/* Minimal Top Bar */}
       <header className="sticky top-0 z-30 bg-[#090705]/92 backdrop-blur-md border-b border-white/10">
         <div className="max-w-4xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-4">
@@ -565,9 +573,18 @@ export const PublicConfraPhotoPage: React.FC = () => {
             CONFRA FIRE
           </span>
 
-          <span className="text-xs font-mono tabular-nums text-stone-400 whitespace-nowrap">
-            {photos.length}/{MAX_BOOTH_PHOTOS} fotos
-          </span>
+          <nav className="flex items-center gap-4 sm:gap-5 text-xs sm:text-sm font-semibold text-stone-300">
+            <button
+              type="button"
+              onClick={openGaleriaPage}
+              className="hover:text-amber-300 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              Galeria 2026
+            </button>
+            <span className="text-xs font-mono tabular-nums text-stone-500 whitespace-nowrap hidden sm:inline">
+              {photos.length}/{MAX_BOOTH_PHOTOS} fotos
+            </span>
+          </nav>
 
           <button
             type="button"
@@ -737,15 +754,20 @@ export const PublicConfraPhotoPage: React.FC = () => {
           </section>
         )}
 
-        {/* Simple Store Link */}
-        <section className="pt-4 border-t border-white/10 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-          <p className="text-sm text-stone-300">
-            Quer encomendar Polaroids ou Quadros com suas fotos?
-          </p>
+        {/* Simple Galeria & Store Links */}
+        <section className="pt-4 border-t border-white/10 grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <button
+            type="button"
+            onClick={openGaleriaPage}
+            className="min-h-[52px] px-5 rounded-xl bg-[#14110E] hover:bg-white/10 border border-white/15 text-[#F7F3EA] font-bold text-sm flex items-center justify-center gap-2 transition-colors whitespace-nowrap cursor-pointer"
+          >
+            <Images className="w-4 h-4 text-amber-300" />
+            <span>Ver GALERIA CONFRA FIRE 2026</span>
+          </button>
           <button
             type="button"
             onClick={openLojaPage}
-            className="w-full sm:w-auto min-h-[46px] px-5 rounded-xl bg-[#14110E] hover:bg-white/10 border border-amber-300/35 text-amber-200 font-bold text-sm flex items-center justify-center gap-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="min-h-[52px] px-5 rounded-xl bg-[#14110E] hover:bg-white/10 border border-amber-300/35 text-amber-200 font-bold text-sm flex items-center justify-center gap-2 transition-colors whitespace-nowrap cursor-pointer"
           >
             <ShoppingBag className="w-4 h-4" />
             <span>Ir para LOJA FIRE</span>
