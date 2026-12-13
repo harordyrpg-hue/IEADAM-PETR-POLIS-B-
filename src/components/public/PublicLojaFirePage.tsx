@@ -712,17 +712,26 @@ export const PublicLojaFirePage: React.FC<PublicLojaFirePageProps> = ({
             {galleryTransferPhotos.length > 0 && (
               <div className="rounded-2xl bg-[#14110E] border border-emerald-500/35 p-4 flex items-center justify-between gap-3">
                 <div className="flex items-center gap-3 min-w-0">
-                  <img
-                    src={galleryTransferPhotos[0].dataUrl}
-                    alt="Foto selecionada da Galeria"
-                    className="w-12 h-12 rounded-xl object-cover border border-white/15 shrink-0"
-                  />
+                  <div className="flex items-center -space-x-2 shrink-0">
+                    {galleryTransferPhotos.slice(0, 3).map((item, idx) => (
+                      <img
+                        key={item.id || idx}
+                        src={item.dataUrl}
+                        alt={`Foto selecionada ${idx + 1}`}
+                        className="w-11 h-11 rounded-xl object-cover border-2 border-[#14110E] ring-1 ring-white/15 bg-[#1B1712]"
+                      />
+                    ))}
+                  </div>
                   <div className="min-w-0">
                     <div className="text-xs sm:text-sm font-bold text-emerald-300">
-                      Foto da Galeria pronta para o seu pedido
+                      {galleryTransferPhotos.length === 1
+                        ? '1 foto da Galeria pronta para o seu pedido'
+                        : `${galleryTransferPhotos.length} fotos da Galeria prontas para o seu pedido`}
                     </div>
                     <p className="text-xs text-stone-400 truncate">
-                      Escolha Polaroid, Quadro ou o Recomendado abaixo para já incluir esta foto.
+                      {galleryTransferPhotos.length === 1
+                        ? 'Escolha Polaroid, Quadro ou o Recomendado abaixo para já incluir esta foto.'
+                        : 'Escolha Polaroid, Quadro ou o Recomendado abaixo para já incluir suas fotos.'}
                     </p>
                   </div>
                 </div>
@@ -734,7 +743,7 @@ export const PublicLojaFirePage: React.FC<PublicLojaFirePageProps> = ({
                       sessionStorage.removeItem(LOJA_FIRE_GALLERY_TRANSFER_KEY);
                     } catch {}
                   }}
-                  aria-label="Limpar foto da galeria"
+                  aria-label="Limpar fotos da galeria"
                   className="min-h-[36px] min-w-[36px] rounded-lg bg-white/10 hover:bg-white/15 text-stone-300 flex items-center justify-center shrink-0 cursor-pointer"
                 >
                   <X className="w-4 h-4" />
