@@ -17,7 +17,7 @@ import {
   Upload,
   X,
 } from 'lucide-react';
-import { ConfraGalleryMoment, ConfraGalleryPhoto } from '../../types.js';
+import { ConfraGalleryPhoto } from '../../types.js';
 import { api } from '../../services/api.js';
 import {
   saveConfraPhotoToGallery,
@@ -34,16 +34,6 @@ import {
   navigatePublicConfraSection,
 } from '../../utils/publicUrl.js';
 
-const MOMENT_FILTERS: ('Todas' | ConfraGalleryMoment)[] = [
-  'Todas',
-  'Louvor',
-  'Palavra',
-  'Comunhão',
-  'Cabine',
-  'Batismo',
-  'Geral',
-];
-
 type FaceSensitivity = 'precise' | 'normal' | 'broad';
 
 const SENSITIVITY_THRESHOLDS: Record<FaceSensitivity, number> = {
@@ -56,9 +46,8 @@ export const PublicConfraGalleryPage: React.FC = () => {
   const [photos, setPhotos] = useState<ConfraGalleryPhoto[]>([]);
   const [loading, setLoading] = useState(true);
 
-  // Manual search, filter & layout
+  // Manual search & sort
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedMoment, setSelectedMoment] = useState<'Todas' | ConfraGalleryMoment>('Todas');
   const [sortOrder, setSortOrder] = useState<'newest' | 'oldest'>('newest');
 
   // Batch multi-select mode
@@ -87,7 +76,6 @@ export const PublicConfraGalleryPage: React.FC = () => {
   // Fullscreen Lightbox, Swipe & Download state
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const [highResCache, setHighResCache] = useState<Record<string, string>>({});
-  const [loadingFullId, setLoadingFullId] = useState<string | null>(null);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [downloadingBatch, setDownloadingBatch] = useState(false);
   const [sendingToStoreId, setSendingToStoreId] = useState<string | null>(null);
@@ -114,6 +102,13 @@ export const PublicConfraGalleryPage: React.FC = () => {
       unsub();
     };
   }, []);
+
+  // Auto-dismiss brief feedback notices so they never linger like logs
+  useEffect(() => {
+    if (!statusNotice) return;
+    const timer = window.setTimeout(() => setStatusNotice(null), 3500);
+    return () => window.clearTimeout(timer);
+  }, [statusNotice]);
 
   const stopSelfieCamera = useCallback(() => {
     if (streamRef.current) {
@@ -215,14 +210,14 @@ export const PublicConfraGalleryPage: React.FC = () => {
       const result = await extractSelfieDescriptorFromDataUrl(dataUrl);
       if (!result) {
         setFaceError(
-          'Não conseguimos identificar um rosto nítido na selfie. Tente novamente em um local mais iluminado.'
+          'Não identificamos um rosto nítido na selfie. Tente novamente em um local iluminado.'
         );
         return;
       }
       setSelfieDescriptor(result.descriptor);
       setSelfiePreviewUrl(result.previewUrl);
     } catch {
-      setFaceError('Não foi possível processar a selfie agora. Tente escolher uma foto da galeria.');
+      setFaceError('Não foi possível processar a selfie. Tente enviar uma foto da galeria.');
     } finally {
       setAnalyzingSelfie(false);
     }
@@ -243,14 +238,14 @@ export const PublicConfraGalleryPage: React.FC = () => {
       const result = await extractSelfieDescriptorFromFile(file);
       if (!result) {
         setFaceError(
-          'Nenhum rosto foi identificado nesta foto. Escolha uma foto em que seu rosto esteja bem visível.'
+          'Nenhum rosto identificado nesta foto. Escolha uma foto com o rosto bem visível.'
         );
         return;
       }
       setSelfieDescriptor(result.descriptor);
       setSelfiePreviewUrl(result.previewUrl);
     } catch {
-      setFaceError('Erro ao analisar a foto selecionada. Tente outra imagem.');
+      setFaceError('Não foi possível abrir esta foto. Tente outra imagem.');
     } finally {
       setAnalyzingSelfie(false);
     }
@@ -274,23 +269,14 @@ export const PublicConfraGalleryPage: React.FC = () => {
     setSelectedPhotoIds((prev) => {
       if (prev.includes(photoId)) return prev.filter((id) => id !== photoId);
       if (prev.length >= 10) {
-        setStatusNotice('Máximo de 10 fotos selecionadas por vez.');
+        setStatusNotice('Máximo de 10 fotos por vez.');
         return prev;
       }
       return [...prev, photoId];
     });
   };
 
-  // Moment counts for quiet metadata inside filter bar
-  const momentCounts = useMemo(() => {
-    const counts: Record<string, number> = { Todas: photos.length };
-    for (const p of photos) {
-      counts[p.moment] = (counts[p.moment] || 0) + 1;
-    }
-    return counts;
-  }, [photos]);
-
-  // Compute facial matches + manual filters cleanly
+  // Compute facial matches + manual search cleanly
   const faceMatchMap = useMemo(() => {
     if (!selfieDescriptor) return new Map<string, FaceMatchResult>();
     const threshold = SENSITIVITY_THRESHOLDS[sensitivity];
@@ -312,36 +298,26 @@ export const PublicConfraGalleryPage: React.FC = () => {
       list = [...list].reverse();
     }
 
-    if (selectedMoment !== 'Todas') {
-      list = list.filter((p) => p.moment === selectedMoment);
-    }
-
     const q = searchQuery.trim().toLowerCase();
     if (q) {
       list = list.filter(
         (p) =>
           p.title.toLowerCase().includes(q) ||
-          p.moment.toLowerCase().includes(q) ||
           (p.photographer || '').toLowerCase().includes(q)
       );
     }
 
     return list;
-  }, [faceMatchMap, photos, searchQuery, selectedMoment, selfieDescriptor, sortOrder]);
+  }, [faceMatchMap, photos, searchQuery, selfieDescriptor, sortOrder]);
 
   // Fetch full high-res image on demand (lightbox or download)
   const resolveHighResUrl = useCallback(
     async (photo: ConfraGalleryPhoto): Promise<string> => {
       if (highResCache[photo.id]) return highResCache[photo.id];
-      setLoadingFullId(photo.id);
-      try {
-        const fileDoc = await api.getConfraGalleryPhotoFile(photo.id);
-        const url = fileDoc?.dataUrl || photo.thumbnailDataUrl;
-        setHighResCache((prev) => ({ ...prev, [photo.id]: url }));
-        return url;
-      } finally {
-        setLoadingFullId((curr) => (curr === photo.id ? null : curr));
-      }
+      const fileDoc = await api.getConfraGalleryPhotoFile(photo.id);
+      const url = fileDoc?.dataUrl || photo.thumbnailDataUrl;
+      setHighResCache((prev) => ({ ...prev, [photo.id]: url }));
+      return url;
     },
     [highResCache]
   );
@@ -394,7 +370,7 @@ export const PublicConfraGalleryPage: React.FC = () => {
       setStatusNotice(
         res === 'shared'
           ? 'Foto pronta! Toque em "Salvar Imagem" para guardar em Fotos.'
-          : 'Foto salva em alta qualidade no seu aparelho!'
+          : 'Foto salva no seu aparelho!'
       );
     } catch {
       setFaceError('Não foi possível baixar esta foto agora.');
@@ -425,11 +401,11 @@ export const PublicConfraGalleryPage: React.FC = () => {
       }
       setStatusNotice(
         res === 'shared'
-          ? `${items.length} foto(s) prontas! Toque em "Salvar Imagens".`
+          ? `${items.length} foto(s) prontas para salvar.`
           : `${items.length} foto(s) salvas na sua galeria!`
       );
     } catch {
-      setFaceError('Não foi possível baixar todas de uma vez. Baixe clicando em cada foto.');
+      setFaceError('Não foi possível baixar todas de uma vez. Baixe uma por vez.');
     } finally {
       setDownloadingBatch(false);
     }
@@ -514,11 +490,6 @@ export const PublicConfraGalleryPage: React.FC = () => {
     navigatePublicConfraSection('loja-fire');
   };
 
-  const indexedFacesTotal = useMemo(
-    () => photos.reduce((acc, p) => acc + (p.faceCount || 0), 0),
-    [photos]
-  );
-
   const selectedPhotoObjects = useMemo(
     () => photos.filter((p) => selectedPhotoIds.includes(p.id)),
     [photos, selectedPhotoIds]
@@ -526,7 +497,7 @@ export const PublicConfraGalleryPage: React.FC = () => {
 
   return (
     <div
-      className="min-h-screen min-h-[100dvh] bg-[#090705] text-[#F7F3EA] flex flex-col"
+      className="min-h-screen min-h-[100dvh] bg-[#090705] text-[#F7F3EA] flex flex-col overflow-x-hidden"
       style={{ fontFamily: '"Plus Jakarta Sans", system-ui, sans-serif' }}
     >
       {/* Hidden inputs for selfie selection */}
@@ -547,7 +518,7 @@ export const PublicConfraGalleryPage: React.FC = () => {
       />
 
       {/* Top Credit Bar */}
-      <div className="bg-[#120F0B] border-b border-amber-300/15 px-4 py-2 text-center">
+      <div className="bg-[#120F0B] border-b border-amber-300/15 px-3 sm:px-4 py-2 text-center">
         <p className="text-xs font-semibold text-amber-200 leading-snug">
           Feito pela equipe de mídia
         </p>
@@ -556,17 +527,17 @@ export const PublicConfraGalleryPage: React.FC = () => {
         </p>
       </div>
 
-      {/* 3-Zone Top Navigation Bar (Strict single-row contract) */}
+      {/* 3-Zone Top Navigation Bar */}
       <header className="sticky top-0 z-30 bg-[#090705]/92 backdrop-blur-md border-b border-white/10">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-13 sm:h-14 flex items-center justify-between gap-4 sm:gap-8">
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 h-13 sm:h-14 flex items-center justify-between gap-2 sm:gap-8">
           <span
-            className="text-sm sm:text-base font-extrabold tracking-tight text-[#F7F3EA] truncate whitespace-nowrap shrink-0"
+            className="text-xs min-[380px]:text-sm sm:text-base font-extrabold tracking-tight text-[#F7F3EA] truncate whitespace-nowrap min-w-0"
             style={{ fontFamily: '"Outfit", sans-serif' }}
           >
             GALERIA CONFRA FIRE 2026
           </span>
 
-          <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-stone-300">
+          <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-stone-300 shrink-0">
             <button
               type="button"
               onClick={() => navigatePublicConfraSection('galeria')}
@@ -594,70 +565,70 @@ export const PublicConfraGalleryPage: React.FC = () => {
             type="button"
             onClick={handleOpenSelfieCamera}
             disabled={analyzingSelfie}
-            className="min-h-[40px] px-3.5 sm:px-4 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-50 text-[#090705] text-xs sm:text-sm font-extrabold flex items-center gap-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="min-h-[40px] px-3 sm:px-4 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-50 text-[#090705] text-xs sm:text-sm font-extrabold flex items-center gap-1.5 sm:gap-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
-            <ScanFace className="w-4 h-4 stroke-[2.3]" />
-            <span>{analyzingSelfie ? 'Analisando...' : 'Buscar por Rosto'}</span>
+            <ScanFace className="w-4 h-4 stroke-[2.3] shrink-0" />
+            <span>{analyzingSelfie ? 'Buscando...' : 'Achar meu Rosto'}</span>
           </button>
         </div>
       </header>
 
-      <main className="flex-1 w-full max-w-7xl mx-auto px-3.5 sm:px-6 py-5 sm:py-9 pb-24 md:pb-14 space-y-6 sm:space-y-8">
-        {/* Editorial Split Hero */}
+      <main className="flex-1 w-full max-w-7xl mx-auto px-3 sm:px-6 py-4 sm:py-8 pb-24 md:pb-14 space-y-5 sm:space-y-7">
+        {/* Responsive Hero */}
         <section className="rounded-2xl bg-[#120F0B] border border-white/10 overflow-hidden">
-          <div className="p-5 sm:p-7 grid grid-cols-1 lg:grid-cols-[1.2fr_0.8fr] gap-6 items-center">
-            <div className="space-y-2.5">
+          <div className="p-4 sm:p-7 grid grid-cols-1 lg:grid-cols-[1.2fr_0.8fr] gap-4 sm:gap-6 items-center">
+            <div className="space-y-2">
               <div className="text-xs font-medium text-amber-300/90">
-                Álbum Oficial · IEADAM Petrópolis B
+                Álbum Oficial · Confra Fire 2026
               </div>
               <h1
-                className="text-2xl sm:text-4xl font-extrabold tracking-tight text-[#F7F3EA] text-balance leading-[1.12]"
+                className="text-xl min-[380px]:text-2xl sm:text-4xl font-extrabold tracking-tight text-[#F7F3EA] text-balance leading-[1.15]"
                 style={{ fontFamily: '"Outfit", sans-serif' }}
               >
                 GALERIA CONFRA FIRE 2026
               </h1>
-              <p className="text-sm sm:text-base text-stone-300 leading-relaxed max-w-2xl">
-                Toque em qualquer foto para abrir em tela cheia, baixar em alta definição ou levar direto para a Loja Fire.
+              <p className="text-xs sm:text-base text-stone-300 leading-relaxed max-w-2xl">
+                Toque em qualquer foto para abrir, baixar no celular ou pedir Polaroid e Quadro na Loja Fire.
               </p>
-              <div className="flex flex-wrap items-center gap-2 text-xs text-stone-400 font-mono tabular-nums pt-0.5">
-                <span>{photos.length} foto(s) publicadas</span>
-                <span aria-hidden="true">·</span>
-                <span>{indexedFacesTotal} rosto(s) mapeados</span>
-              </div>
+              {photos.length > 0 && (
+                <div className="text-xs text-stone-400 font-mono tabular-nums pt-0.5">
+                  {photos.length} {photos.length === 1 ? 'foto publicada' : 'fotos publicadas'}
+                </div>
+              )}
             </div>
 
-            {/* Primary & Secondary Action Surface */}
-            <div className="rounded-xl bg-[#0B0907] border border-white/10 p-4 space-y-3">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            {/* Facial Search & Store CTA */}
+            <div className="rounded-xl bg-[#0B0907] border border-white/10 p-3.5 sm:p-4 space-y-3">
+              <div className="grid grid-cols-2 gap-2.5">
                 <button
                   type="button"
                   disabled={analyzingSelfie}
                   onClick={handleOpenSelfieCamera}
-                  className="min-h-[46px] px-4 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-50 text-[#090705] font-extrabold text-sm flex items-center justify-center gap-2 transition-colors whitespace-nowrap cursor-pointer"
+                  className="min-h-[46px] px-3 sm:px-4 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-50 text-[#090705] font-extrabold text-xs sm:text-sm flex items-center justify-center gap-1.5 sm:gap-2 transition-colors whitespace-nowrap cursor-pointer"
                 >
                   <Camera className="w-4 h-4 stroke-[2.3] shrink-0" />
-                  <span>{analyzingSelfie ? 'Analisando...' : 'Tirar Selfie'}</span>
+                  <span>{analyzingSelfie ? 'Buscando...' : 'Tirar Selfie'}</span>
                 </button>
 
                 <button
                   type="button"
                   disabled={analyzingSelfie}
                   onClick={() => selfieFileInputRef.current?.click()}
-                  className="min-h-[46px] px-4 rounded-xl bg-[#1A1612] hover:bg-white/10 disabled:opacity-50 border border-white/15 text-[#F7F3EA] font-bold text-sm flex items-center justify-center gap-2 transition-colors whitespace-nowrap cursor-pointer"
+                  className="min-h-[46px] px-3 sm:px-4 rounded-xl bg-[#1A1612] hover:bg-white/10 disabled:opacity-50 border border-white/15 text-[#F7F3EA] font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 sm:gap-2 transition-colors whitespace-nowrap cursor-pointer"
                 >
                   <Upload className="w-4 h-4 text-amber-300 shrink-0" />
                   <span>Enviar Foto</span>
                 </button>
               </div>
 
-              <div className="pt-2.5 border-t border-white/10 flex items-center justify-between gap-3">
+              <div className="pt-2.5 border-t border-white/10 flex flex-col min-[380px]:flex-row min-[380px]:items-center justify-between gap-2.5">
                 <span className="text-xs text-stone-400">
                   Polaroid &amp; Quadros do Confra
                 </span>
                 <button
                   type="button"
                   onClick={handleGoToLoja}
-                  className="min-h-[40px] px-3.5 rounded-xl bg-white/10 hover:bg-white/15 text-[#F7F3EA] font-bold text-xs flex items-center gap-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  className="min-h-[42px] px-3.5 rounded-xl bg-white/10 hover:bg-white/15 text-[#F7F3EA] font-bold text-xs flex items-center justify-center gap-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <ShoppingBag className="w-3.5 h-3.5 text-amber-300 shrink-0" />
                   <span>Comprar Produtos na Loja</span>
@@ -666,26 +637,24 @@ export const PublicConfraGalleryPage: React.FC = () => {
             </div>
           </div>
 
-          {/* Active Facial Search Filter Bar */}
+          {/* Active Facial Search Bar */}
           {selfieDescriptor && (
-            <div className="px-5 sm:px-7 py-4 border-t border-white/10 bg-[#0E0B09] flex flex-col md:flex-row md:items-center justify-between gap-4">
-              <div className="flex items-center gap-3.5 min-w-0">
+            <div className="px-4 sm:px-7 py-3.5 sm:py-4 border-t border-white/10 bg-[#0E0B09] flex flex-col md:flex-row md:items-center justify-between gap-3.5">
+              <div className="flex items-center gap-3 min-w-0">
                 {selfiePreviewUrl && (
                   <img
                     src={selfiePreviewUrl}
                     alt="Sua selfie de busca"
-                    className="w-12 h-12 rounded-xl object-cover border border-amber-300/40 shrink-0"
+                    className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl object-cover border border-amber-300/40 shrink-0"
                   />
                 )}
                 <div className="min-w-0">
                   <div className="text-sm font-bold text-amber-300">
-                    Reconhecimento Facial ·{' '}
-                    <span className="font-mono tabular-nums">
-                      {visiblePhotos.length} foto(s) encontrada(s)
-                    </span>
+                    Suas fotos encontradas ·{' '}
+                    <span className="font-mono tabular-nums">{visiblePhotos.length}</span>
                   </div>
                   <p className="text-xs text-stone-400">
-                    Ordenado da maior para a menor semelhança com o seu rosto.
+                    Mostrando primeiro as fotos com o seu rosto.
                   </p>
                 </div>
               </div>
@@ -696,14 +665,14 @@ export const PublicConfraGalleryPage: React.FC = () => {
                     [
                       { id: 'precise', label: 'Exata' },
                       { id: 'normal', label: 'Normal' },
-                      { id: 'broad', label: 'Abrangente' },
+                      { id: 'broad', label: 'Mais fotos' },
                     ] as const
                   ).map((opt) => (
                     <button
                       key={opt.id}
                       type="button"
                       onClick={() => setSensitivity(opt.id)}
-                      className={`px-3 min-h-[34px] rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                      className={`px-2.5 sm:px-3 min-h-[34px] rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
                         sensitivity === opt.id
                           ? 'bg-amber-400 text-[#090705] font-bold'
                           : 'text-stone-300 hover:text-white'
@@ -724,7 +693,7 @@ export const PublicConfraGalleryPage: React.FC = () => {
                     <Download className="w-3.5 h-3.5" />
                     <span>
                       {downloadingBatch
-                        ? 'Preparando...'
+                        ? 'Baixando...'
                         : `Baixar (${Math.min(10, visiblePhotos.length)})`}
                     </span>
                   </button>
@@ -742,138 +711,125 @@ export const PublicConfraGalleryPage: React.FC = () => {
             </div>
           )}
 
-          {/* Alerts / Notices */}
+          {/* Error or Temporary Notice */}
           {(faceError || statusNotice) && (
-            <div className="px-5 sm:px-7 pb-5 space-y-2.5">
+            <div className="px-4 sm:px-7 pb-4 space-y-2">
               {faceError && (
-                <div className="p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-200 text-xs sm:text-sm flex items-start gap-2.5">
-                  <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
-                  <span>{faceError}</span>
+                <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-200 text-xs sm:text-sm flex items-center justify-between gap-2.5">
+                  <div className="flex items-start gap-2">
+                    <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                    <span>{faceError}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setFaceError(null)}
+                    aria-label="Fechar aviso"
+                    className="p-1 text-rose-300 hover:text-white cursor-pointer shrink-0"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
                 </div>
               )}
 
               {statusNotice && (
-                <div className="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-200 text-xs sm:text-sm flex items-start gap-2.5">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-                  <span>{statusNotice}</span>
+                <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-200 text-xs sm:text-sm flex items-center justify-between gap-2.5">
+                  <div className="flex items-center gap-2">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                    <span>{statusNotice}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setStatusNotice(null)}
+                    aria-label="Fechar aviso"
+                    className="p-1 text-emerald-300 hover:text-white cursor-pointer shrink-0"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
                 </div>
               )}
             </div>
           )}
         </section>
 
-        {/* Search, Sort, Multi-Select & Moment Filter Controls */}
-        <section className="space-y-3">
-          <div className="flex flex-col md:flex-row gap-2.5 items-stretch md:items-center justify-between">
-            <div className="relative flex-1 max-w-lg">
-              <Search className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Buscar foto por título, momento ou fotógrafo..."
-                className="w-full min-h-[44px] pl-10 pr-10 rounded-xl bg-[#120F0B] border border-white/15 focus:border-amber-400 focus:outline-none text-sm text-[#F7F3EA] placeholder:text-stone-500"
-              />
-              {searchQuery && (
-                <button
-                  type="button"
-                  onClick={() => setSearchQuery('')}
-                  aria-label="Limpar busca"
-                  className="absolute right-2 top-1/2 -translate-y-1/2 min-h-[34px] min-w-[34px] rounded-lg text-stone-400 hover:text-white flex items-center justify-center cursor-pointer"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              )}
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2 justify-between sm:justify-end">
-              {!selfieDescriptor && (
-                <div className="flex items-center gap-1 p-1 bg-[#120F0B] border border-white/10 rounded-xl">
-                  <button
-                    type="button"
-                    onClick={() => setSortOrder('newest')}
-                    className={`px-3 min-h-[36px] rounded-lg text-xs font-semibold whitespace-nowrap cursor-pointer ${
-                      sortOrder === 'newest'
-                        ? 'bg-amber-400 text-[#090705] font-bold'
-                        : 'text-stone-300 hover:text-white'
-                    }`}
-                  >
-                    Mais recentes
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setSortOrder('oldest')}
-                    className={`px-3 min-h-[36px] rounded-lg text-xs font-semibold whitespace-nowrap cursor-pointer ${
-                      sortOrder === 'oldest'
-                        ? 'bg-amber-400 text-[#090705] font-bold'
-                        : 'text-stone-300 hover:text-white'
-                    }`}
-                  >
-                    Mais antigas
-                  </button>
-                </div>
-              )}
-
-              {visiblePhotos.length > 0 && (
-                <button
-                  type="button"
-                  onClick={toggleSelectionMode}
-                  className={`min-h-[44px] px-3.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${
-                    selectionMode
-                      ? 'bg-amber-400 text-[#090705] border-amber-400'
-                      : 'bg-[#120F0B] text-stone-200 border-white/15 hover:border-white/30'
-                  }`}
-                >
-                  <CheckSquare className="w-4 h-4 shrink-0" />
-                  <span>{selectionMode ? 'Concluir Seleção' : 'Selecionar Várias'}</span>
-                </button>
-              )}
-            </div>
+        {/* Clean Search, Sort & Multi-Select Bar */}
+        <section className="flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-center justify-between">
+          <div className="relative flex-1 sm:max-w-md">
+            <Search className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Buscar foto pelo nome..."
+              className="w-full min-h-[44px] pl-10 pr-10 rounded-xl bg-[#120F0B] border border-white/15 focus:border-amber-400 focus:outline-none text-sm text-[#F7F3EA] placeholder:text-stone-500"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                aria-label="Limpar busca"
+                className="absolute right-2 top-1/2 -translate-y-1/2 min-h-[34px] min-w-[34px] rounded-lg text-stone-400 hover:text-white flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
           </div>
 
-          {/* Horizontal Moment Filter Bar */}
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-            {MOMENT_FILTERS.map((moment) => {
-              const count = momentCounts[moment] || 0;
-              return (
+          <div className="flex items-center justify-between sm:justify-end gap-2">
+            {!selfieDescriptor && (
+              <div className="flex items-center gap-1 p-1 bg-[#120F0B] border border-white/10 rounded-xl">
                 <button
-                  key={moment}
                   type="button"
-                  onClick={() => setSelectedMoment(moment)}
-                  className={`px-3.5 min-h-[40px] rounded-xl text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer border flex items-center gap-1.5 ${
-                    selectedMoment === moment
-                      ? 'bg-amber-400 text-[#090705] border-amber-400 font-bold'
-                      : 'bg-[#120F0B] text-stone-300 border-white/10 hover:border-white/25'
+                  onClick={() => setSortOrder('newest')}
+                  className={`px-2.5 sm:px-3 min-h-[36px] rounded-lg text-xs font-semibold whitespace-nowrap cursor-pointer ${
+                    sortOrder === 'newest'
+                      ? 'bg-amber-400 text-[#090705] font-bold'
+                      : 'text-stone-300 hover:text-white'
                   }`}
                 >
-                  <span>{moment}</span>
-                  {count > 0 && (
-                    <span
-                      className={`font-mono tabular-nums text-[11px] ${
-                        selectedMoment === moment ? 'text-[#090705]/75' : 'text-stone-500'
-                      }`}
-                    >
-                      · {count}
-                    </span>
-                  )}
+                  Recentes
                 </button>
-              );
-            })}
+                <button
+                  type="button"
+                  onClick={() => setSortOrder('oldest')}
+                  className={`px-2.5 sm:px-3 min-h-[36px] rounded-lg text-xs font-semibold whitespace-nowrap cursor-pointer ${
+                    sortOrder === 'oldest'
+                      ? 'bg-amber-400 text-[#090705] font-bold'
+                      : 'text-stone-300 hover:text-white'
+                  }`}
+                >
+                  Antigas
+                </button>
+              </div>
+            )}
+
+            {visiblePhotos.length > 0 && (
+              <button
+                type="button"
+                onClick={toggleSelectionMode}
+                className={`min-h-[44px] px-3.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${
+                  selectionMode
+                    ? 'bg-amber-400 text-[#090705] border-amber-400'
+                    : 'bg-[#120F0B] text-stone-200 border-white/15 hover:border-white/30'
+                }`}
+              >
+                <CheckSquare className="w-4 h-4 shrink-0" />
+                <span>{selectionMode ? 'Concluir' : 'Selecionar Várias'}</span>
+              </button>
+            )}
           </div>
         </section>
 
         {/* Responsive Photo Album Grid */}
         {loading ? (
-          <div className="grid grid-cols-1 min-[380px]:grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2.5 sm:gap-4">
             {Array.from({ length: 8 }).map((_, idx) => (
               <div
                 key={idx}
                 className="rounded-2xl overflow-hidden bg-[#120F0B] border border-white/10 animate-pulse"
               >
                 <div className="aspect-[4/3] bg-white/5" />
-                <div className="p-3 space-y-2">
-                  <div className="h-3.5 w-2/3 bg-white/10 rounded" />
-                  <div className="h-9 w-full bg-white/5 rounded-lg" />
+                <div className="p-2 sm:p-2.5">
+                  <div className="h-9 w-full bg-white/5 rounded-xl" />
                 </div>
               </div>
             ))}
@@ -889,14 +845,14 @@ export const PublicConfraGalleryPage: React.FC = () => {
                 ? 'Nenhuma foto publicada ainda'
                 : selfieDescriptor
                 ? 'Nenhuma foto encontrada com esse rosto'
-                : 'Nenhuma foto corresponde à busca'}
+                : 'Nenhuma foto encontrada'}
             </h2>
             <p className="text-sm text-stone-400 max-w-md mx-auto">
               {photos.length === 0
-                ? 'As fotos oficiais do evento serão publicadas aqui pela equipe de mídia em breve.'
+                ? 'Em breve as fotos do evento serão publicadas aqui pela equipe de mídia.'
                 : selfieDescriptor
-                ? 'Experimente tocar em "Abrangente" acima ou limpe a busca facial para explorar todas as fotos manualmente.'
-                : 'Limpe o filtro de busca ou escolha outro momento acima.'}
+                ? 'Toque em "Mais fotos" acima ou limpe a busca para ver todo o álbum.'
+                : 'Limpe o campo de busca acima para ver todas as fotos.'}
             </p>
             {selfieDescriptor && (
               <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
@@ -906,7 +862,7 @@ export const PublicConfraGalleryPage: React.FC = () => {
                     onClick={() => setSensitivity('broad')}
                     className="min-h-[44px] px-4 rounded-xl bg-amber-400 text-[#090705] text-xs font-extrabold cursor-pointer"
                   >
-                    Tentar Modo Abrangente
+                    Ver Mais Fotos Parecidas
                   </button>
                 )}
                 <button
@@ -920,9 +876,8 @@ export const PublicConfraGalleryPage: React.FC = () => {
             )}
           </div>
         ) : (
-          <section className="grid grid-cols-1 min-[380px]:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">
+          <section className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2.5 sm:gap-4">
             {visiblePhotos.map((photo, index) => {
-              const match = faceMatchMap.get(photo.id);
               const isDownloading = downloadingId === photo.id;
               const isSendingToStore = sendingToStoreId === photo.id;
               const isSelected = selectedPhotoIds.includes(photo.id);
@@ -950,11 +905,11 @@ export const PublicConfraGalleryPage: React.FC = () => {
                       referrerPolicy="no-referrer"
                       className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
                     />
-                    <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/90 via-black/45 to-transparent" />
+                    <div className="pointer-events-none absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-black/80 via-black/30 to-transparent" />
 
                     {selectionMode && (
                       <div
-                        className={`absolute top-2.5 right-2.5 w-7 h-7 rounded-lg border flex items-center justify-center transition-colors ${
+                        className={`absolute top-2 right-2 w-7 h-7 rounded-lg border flex items-center justify-center transition-colors ${
                           isSelected
                             ? 'bg-amber-400 border-amber-400 text-[#090705]'
                             : 'bg-black/65 border-white/40 text-transparent'
@@ -964,35 +919,23 @@ export const PublicConfraGalleryPage: React.FC = () => {
                       </div>
                     )}
 
-                    <div className="pointer-events-none absolute inset-x-3 bottom-2.5 flex items-end justify-between gap-2">
-                      <div className="min-w-0">
-                        <div className="text-xs sm:text-sm font-bold text-white truncate">
-                          {photo.title}
-                        </div>
-                        <div className="text-[11px] text-stone-300 truncate">
-                          {photo.moment}
-                          {match ? ` · ${match.similarityPercent}% compatível` : ''}
-                        </div>
+                    <div className="pointer-events-none absolute inset-x-2.5 bottom-2">
+                      <div className="text-xs font-semibold text-white truncate">
+                        {photo.title}
                       </div>
                     </div>
                   </button>
 
-                  <div className="p-2.5 sm:p-3 flex flex-col gap-2 bg-[#120F0B] border-t border-white/10">
-                    <div className="text-[11px] text-stone-400 font-mono tabular-nums truncate">
-                      {photo.faceCount > 0
-                        ? `${photo.faceCount} rosto(s)`
-                        : photo.photographer || 'Equipe de Mídia'}
-                    </div>
-
+                  <div className="p-2 sm:p-2.5 bg-[#120F0B] border-t border-white/10">
                     <div className="grid grid-cols-2 gap-1.5">
                       <button
                         type="button"
                         disabled={isDownloading}
                         onClick={(e) => handleDownloadSingle(photo, e)}
-                        className="min-h-[40px] px-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-50 text-[#090705] text-xs font-extrabold flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors"
+                        className="min-h-[42px] sm:min-h-[40px] px-2 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-50 text-[#090705] text-[11px] sm:text-xs font-extrabold flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer transition-colors"
                       >
                         <Download className="w-3.5 h-3.5 stroke-[2.3] shrink-0" />
-                        <span>{isDownloading ? '...' : 'Download'}</span>
+                        <span>{isDownloading ? '...' : 'Baixar'}</span>
                       </button>
 
                       <button
@@ -1000,7 +943,7 @@ export const PublicConfraGalleryPage: React.FC = () => {
                         disabled={isSendingToStore}
                         onClick={(e) => handleBuyPhotoInStore(photo, e)}
                         title="Comprar Polaroid ou Quadro na Loja Fire"
-                        className="min-h-[40px] px-2.5 rounded-xl bg-white/10 hover:bg-white/15 text-[#F7F3EA] disabled:opacity-50 text-xs font-bold flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer"
+                        className="min-h-[42px] sm:min-h-[40px] px-2 rounded-xl bg-white/10 hover:bg-white/15 text-[#F7F3EA] disabled:opacity-50 text-[11px] sm:text-xs font-bold flex items-center justify-center gap-1 whitespace-nowrap transition-colors cursor-pointer"
                       >
                         <ShoppingBag className="w-3.5 h-3.5 text-amber-300 shrink-0" />
                         <span>{isSendingToStore ? '...' : 'Loja'}</span>
@@ -1013,9 +956,9 @@ export const PublicConfraGalleryPage: React.FC = () => {
           </section>
         )}
 
-        {/* Quick Links to Cabine de Fotos & Loja Fire (Desktop & Scroll Bottom) */}
-        <section className="pt-4 border-t border-white/10 grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="rounded-2xl bg-[#120F0B] border border-white/10 p-5 flex items-center justify-between gap-4">
+        {/* Quick Links to Cabine de Fotos & Loja Fire */}
+        <section className="pt-4 border-t border-white/10 grid grid-cols-1 md:grid-cols-2 gap-3.5 sm:gap-4">
+          <div className="rounded-2xl bg-[#120F0B] border border-white/10 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
             <div className="space-y-1 min-w-0">
               <h2
                 className="text-base font-bold text-[#F7F3EA]"
@@ -1024,20 +967,20 @@ export const PublicConfraGalleryPage: React.FC = () => {
                 Cabine de Fotos Confra Fire
               </h2>
               <p className="text-xs text-stone-400">
-                Tire até 7 fotos com a moldura oficial #SomosFire2026.
+                Tire suas fotos com a moldura oficial do evento.
               </p>
             </div>
             <button
               type="button"
               onClick={() => navigatePublicConfraSection('fotos')}
-              className="min-h-[44px] px-4 rounded-xl bg-white/10 hover:bg-white/15 text-[#F7F3EA] text-xs font-bold flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
+              className="min-h-[44px] px-4 rounded-xl bg-white/10 hover:bg-white/15 text-[#F7F3EA] text-xs font-bold flex items-center justify-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Camera className="w-4 h-4 text-amber-300" />
               <span>Abrir Cabine</span>
             </button>
           </div>
 
-          <div className="rounded-2xl bg-[#120F0B] border border-amber-300/25 p-5 flex items-center justify-between gap-4">
+          <div className="rounded-2xl bg-[#120F0B] border border-amber-300/25 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
             <div className="space-y-1 min-w-0">
               <h2
                 className="text-base font-bold text-[#F7F3EA]"
@@ -1046,13 +989,13 @@ export const PublicConfraGalleryPage: React.FC = () => {
                 LOJA FIRE (Polaroid &amp; Quadros)
               </h2>
               <p className="text-xs text-stone-400">
-                Encomende suas lembranças impressas para retirar na igreja.
+                Peça suas lembranças impressas para retirar na igreja.
               </p>
             </div>
             <button
               type="button"
               onClick={handleGoToLoja}
-              className="min-h-[44px] px-4 rounded-xl bg-amber-400 hover:bg-amber-300 text-[#090705] text-xs font-extrabold flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
+              className="min-h-[44px] px-4 rounded-xl bg-amber-400 hover:bg-amber-300 text-[#090705] text-xs font-extrabold flex items-center justify-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
             >
               <ShoppingBag className="w-4 h-4" />
               <span>Comprar Produtos na Loja</span>
@@ -1061,9 +1004,9 @@ export const PublicConfraGalleryPage: React.FC = () => {
         </section>
       </main>
 
-      {/* Batch Selection Action Floating Bar (when 1+ photos selected) */}
+      {/* Batch Selection Action Floating Bar */}
       {selectionMode && selectedPhotoObjects.length > 0 && (
-        <div className="fixed bottom-[60px] md:bottom-4 inset-x-3 sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 z-30 max-w-xl w-auto bg-[#16120D]/95 backdrop-blur-md border border-amber-300/35 rounded-2xl p-2.5 sm:px-4 shadow-2xl flex flex-wrap items-center justify-between gap-2">
+        <div className="fixed bottom-[calc(3.85rem+env(safe-area-inset-bottom))] md:bottom-4 inset-x-3 sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 z-30 max-w-xl w-auto bg-[#16120D]/95 backdrop-blur-md border border-amber-300/35 rounded-2xl p-2.5 sm:px-4 shadow-2xl flex flex-wrap items-center justify-between gap-2">
           <span className="text-xs font-bold text-amber-200 font-mono tabular-nums px-1">
             {selectedPhotoObjects.length} selecionada(s)
           </span>
@@ -1140,7 +1083,7 @@ export const PublicConfraGalleryPage: React.FC = () => {
             <div className="flex items-center justify-between px-4 py-3 border-b border-white/10">
               <span className="text-sm font-bold text-[#F7F3EA] flex items-center gap-2">
                 <ScanFace className="w-4 h-4 text-amber-300" />
-                <span>Selfie para Busca Facial</span>
+                <span>Selfie para Achar suas Fotos</span>
               </span>
               <button
                 type="button"
@@ -1192,7 +1135,7 @@ export const PublicConfraGalleryPage: React.FC = () => {
                       }`}
                     />
                     <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-                      <div className="w-52 h-64 rounded-full border-2 border-amber-300/75 shadow-[0_0_0_9999px_rgba(0,0,0,0.42)]" />
+                      <div className="w-48 h-60 sm:w-52 sm:h-64 rounded-full border-2 border-amber-300/75 shadow-[0_0_0_9999px_rgba(0,0,0,0.42)]" />
                     </div>
                     {!cameraReady && (
                       <div className="absolute inset-0 flex items-center justify-center bg-black/70 text-xs text-amber-200">
@@ -1269,11 +1212,8 @@ export const PublicConfraGalleryPage: React.FC = () => {
               <div className="text-sm sm:text-base font-bold text-[#F7F3EA] truncate">
                 {activeLightboxPhoto.title}
               </div>
-              <div className="text-xs text-stone-400 truncate">
-                {activeLightboxPhoto.moment} · {activeLightboxPhoto.photographer} ·{' '}
-                <span className="font-mono tabular-nums">
-                  {lightboxIndex + 1} / {visiblePhotos.length}
-                </span>
+              <div className="text-xs text-stone-400 font-mono tabular-nums">
+                {lightboxIndex + 1} / {visiblePhotos.length}
               </div>
             </div>
 
@@ -1321,13 +1261,8 @@ export const PublicConfraGalleryPage: React.FC = () => {
                 }
                 alt={activeLightboxPhoto.title}
                 referrerPolicy="no-referrer"
-                className="max-h-[70dvh] max-w-full object-contain rounded-xl select-none"
+                className="max-h-[68dvh] sm:max-h-[72dvh] max-w-full object-contain rounded-xl select-none"
               />
-              {loadingFullId === activeLightboxPhoto.id && (
-                <div className="absolute bottom-3 left-1/2 -translate-x-1/2 px-3 py-1 rounded-lg bg-black/80 text-[11px] text-amber-200 whitespace-nowrap">
-                  Carregando alta resolução...
-                </div>
-              )}
             </div>
 
             <button

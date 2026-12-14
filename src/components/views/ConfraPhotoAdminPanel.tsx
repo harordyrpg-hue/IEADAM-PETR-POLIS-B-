@@ -35,7 +35,6 @@ import QRCode from 'qrcode';
 import JSZip from 'jszip';
 import { useApp } from '../../context/AppContext.js';
 import {
-  ConfraGalleryMoment,
   ConfraGalleryPhoto,
   ConfraPhotoEventState,
   ConfraPhotoEventStatus,
@@ -75,23 +74,12 @@ const ORDER_STATUS_LABELS: Record<LojaFireOrderStatus, string> = {
   entregue: 'Entregue',
 };
 
-const GALLERY_MOMENTS: ConfraGalleryMoment[] = [
-  'Geral',
-  'Louvor',
-  'Palavra',
-  'Comunhão',
-  'Cabine',
-  'Batismo',
-];
-
 interface QueuedGalleryUploadItem {
   id: string;
   file: File;
   previewUrl: string;
   title: string;
-  moment: ConfraGalleryMoment;
   status: 'pending' | 'processing' | 'done' | 'error';
-  faceCount?: number;
 }
 
 function formatCurrencyBR(value: number): string {
@@ -143,8 +131,6 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
   // GALERIA CONFRA FIRE 2026 admin state
   const [galleryPhotos, setGalleryPhotos] = useState<ConfraGalleryPhoto[]>([]);
   const [galleryLoading, setGalleryLoading] = useState(true);
-  const [galleryUploadMoment, setGalleryUploadMoment] =
-    useState<ConfraGalleryMoment>('Geral');
   const [galleryUploadPhotographer, setGalleryUploadPhotographer] =
     useState('Equipe de Mídia');
   const [galleryUploading, setGalleryUploading] = useState(false);
@@ -154,9 +140,6 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
     stage: string;
   } | null>(null);
   const [gallerySearch, setGallerySearch] = useState('');
-  const [galleryMomentFilter, setGalleryMomentFilter] = useState<
-    'Todas' | ConfraGalleryMoment
-  >('Todas');
   const [reindexingPhotoId, setReindexingPhotoId] = useState<string | null>(null);
   const [queuedGalleryFiles, setQueuedGalleryFiles] = useState<QueuedGalleryUploadItem[]>([]);
   const queuedGalleryRef = useRef<QueuedGalleryUploadItem[]>([]);
@@ -386,35 +369,22 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
   }, [orders, orderFilter, orderSearch]);
 
   const galleryStats = useMemo(() => {
-    const totalFaces = galleryPhotos.reduce(
-      (acc, p) => acc + (p.faceCount ?? p.faces?.length ?? 0),
-      0
-    );
-    const photosWithFaces = galleryPhotos.filter(
-      (p) => (p.faceCount ?? p.faces?.length ?? 0) > 0
-    ).length;
     return {
       total: galleryPhotos.length,
-      totalFaces,
-      photosWithFaces,
     };
   }, [galleryPhotos]);
 
   const filteredGalleryPhotos = useMemo(() => {
     const q = gallerySearch.trim().toLowerCase();
     return galleryPhotos.filter((photo) => {
-      if (galleryMomentFilter !== 'Todas' && photo.moment !== galleryMomentFilter) {
-        return false;
-      }
       if (q) {
         const matchTitle = (photo.title || '').toLowerCase().includes(q);
         const matchPhotog = (photo.photographer || '').toLowerCase().includes(q);
-        const matchMoment = (photo.moment || '').toLowerCase().includes(q);
-        if (!matchTitle && !matchPhotog && !matchMoment) return false;
+        if (!matchTitle && !matchPhotog) return false;
       }
       return true;
     });
-  }, [galleryPhotos, galleryMomentFilter, gallerySearch]);
+  }, [galleryPhotos, gallerySearch]);
 
   const enqueueGalleryFiles = (rawFiles: File[]) => {
     const imageFiles = rawFiles.filter(
@@ -437,14 +407,13 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
         file,
         previewUrl: URL.createObjectURL(file),
         title: cleanName || 'Confra Fire 2026',
-        moment: galleryUploadMoment,
         status: 'pending',
       };
     });
 
     setQueuedGalleryFiles((prev) => [...prev, ...newItems]);
     notify(
-      `${newItems.length} foto(s) adicionada(s) à fila. Clique em "Subir para Página Pública" para publicar.`,
+      `${newItems.length} foto(s) pronta(s) na fila para publicar no site.`,
       'info'
     );
   };
@@ -481,7 +450,7 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
 
   const handleUpdateQueuedPhoto = (
     id: string,
-    updates: Partial<Pick<QueuedGalleryUploadItem, 'title' | 'moment'>>
+    updates: Partial<Pick<QueuedGalleryUploadItem, 'title'>>
   ) => {
     setQueuedGalleryFiles((prev) =>
       prev.map((item) => (item.id === id ? { ...item, ...updates } : item))
@@ -496,7 +465,6 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
 
     setGalleryUploading(true);
     let uploadedCount = 0;
-    let totalFacesDetected = 0;
 
     try {
       for (let i = 0; i < pendingItems.length; i++) {
@@ -507,23 +475,22 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
         setGalleryUploadProgress({
           current: i + 1,
           total: pendingItems.length,
-          stage: 'Otimizando foto e detectando rostos...',
+          stage: 'Preparando foto...',
         });
 
         try {
           const assets = await prepareGalleryImageAssets(item.file);
           const faces = await extractAllFacesFromSource(assets.analysisCanvas, 'admin');
-          totalFacesDetected += faces.length;
 
           setGalleryUploadProgress({
             current: i + 1,
             total: pendingItems.length,
-            stage: `Publicando no álbum (${faces.length} rosto(s))...`,
+            stage: 'Publicando no álbum...',
           });
 
           await api.uploadConfraGalleryPhoto({
             title: item.title.trim() || assets.title,
-            moment: item.moment || galleryUploadMoment,
+            moment: 'Geral',
             photographer: galleryUploadPhotographer.trim() || 'Equipe de Mídia',
             filename: assets.filename,
             thumbnailDataUrl: assets.thumbnailDataUrl,
@@ -534,11 +501,7 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
           });
           uploadedCount++;
           setQueuedGalleryFiles((prev) =>
-            prev.map((q) =>
-              q.id === item.id
-                ? { ...q, status: 'done', faceCount: faces.length }
-                : q
-            )
+            prev.map((q) => (q.id === item.id ? { ...q, status: 'done' } : q))
           );
         } catch (fileErr) {
           console.error('Erro ao subir foto da galeria:', item.file.name, fileErr);
@@ -550,7 +513,7 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
 
       if (uploadedCount > 0) {
         notify(
-          `${uploadedCount} foto(s) publicada(s) na GALERIA CONFRA FIRE 2026 (${totalFacesDetected} rosto(s) indexado(s))!`,
+          `${uploadedCount} foto(s) publicada(s) na GALERIA CONFRA FIRE 2026!`,
           'success'
         );
         // Automatically clear successfully published items after short pause while keeping any failed items for retry
@@ -573,18 +536,6 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
     }
   };
 
-  const handleGalleryMomentChange = async (
-    photo: ConfraGalleryPhoto,
-    moment: ConfraGalleryMoment
-  ) => {
-    try {
-      await api.updateConfraGalleryPhoto(photo.id, { moment });
-      notify(`Categoria da foto atualizada para ${moment}.`, 'success');
-    } catch {
-      notify('Erro ao atualizar categoria da foto.', 'error');
-    }
-  };
-
   const handleReindexGalleryPhoto = async (photo: ConfraGalleryPhoto) => {
     try {
       setReindexingPhotoId(photo.id);
@@ -595,12 +546,9 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
         faces,
         faceCount: faces.length,
       });
-      notify(
-        `Reconhecimento facial atualizado: ${faces.length} rosto(s) encontrado(s).`,
-        'success'
-      );
+      notify('Busca facial atualizada para esta foto.', 'success');
     } catch {
-      notify('Erro ao reprocessar rostos desta foto.', 'error');
+      notify('Erro ao atualizar esta foto.', 'error');
     } finally {
       setReindexingPhotoId(null);
     }
@@ -1548,12 +1496,8 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
             </div>
 
             <div className="flex flex-wrap items-center gap-3">
-              <div className="flex flex-wrap items-center gap-2 text-xs font-mono tabular-nums text-neutral-300">
+              <div className="text-xs font-mono tabular-nums text-neutral-300">
                 <span>{galleryStats.total} foto(s) no ar</span>
-                <span className="text-neutral-600">·</span>
-                <span className="text-amber-300">
-                  {galleryStats.totalFaces} rosto(s)
-                </span>
               </div>
               <button
                 type="button"
@@ -1570,40 +1514,18 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
 
           {/* Upload Batch Panel + Drag & Drop */}
           <div className="p-4 bg-neutral-950 border border-neutral-800 rounded-2xl space-y-4">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="space-y-1">
-                <label className="text-[11px] font-semibold uppercase tracking-wider text-neutral-400 block">
-                  Momento padrão do lote
-                </label>
-                <select
-                  value={galleryUploadMoment}
-                  onChange={(e) =>
-                    setGalleryUploadMoment(e.target.value as ConfraGalleryMoment)
-                  }
-                  disabled={galleryUploading}
-                  className="w-full min-h-[40px] px-3 bg-neutral-900 border border-neutral-700 focus:border-amber-400 rounded-xl text-xs font-semibold text-neutral-100 focus:outline-none"
-                >
-                  {GALLERY_MOMENTS.map((m) => (
-                    <option key={m} value={m}>
-                      {m}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-[11px] font-semibold uppercase tracking-wider text-neutral-400 block">
-                  Crédito / Fotógrafo
-                </label>
-                <input
-                  type="text"
-                  value={galleryUploadPhotographer}
-                  onChange={(e) => setGalleryUploadPhotographer(e.target.value)}
-                  disabled={galleryUploading}
-                  placeholder="Equipe de Mídia"
-                  className="w-full min-h-[40px] px-3 bg-neutral-900 border border-neutral-700 focus:border-amber-400 rounded-xl text-xs text-neutral-100 placeholder-neutral-500 focus:outline-none"
-                />
-              </div>
+            <div className="max-w-sm space-y-1">
+              <label className="text-[11px] font-semibold uppercase tracking-wider text-neutral-400 block">
+                Crédito / Fotógrafo
+              </label>
+              <input
+                type="text"
+                value={galleryUploadPhotographer}
+                onChange={(e) => setGalleryUploadPhotographer(e.target.value)}
+                disabled={galleryUploading}
+                placeholder="Equipe de Mídia"
+                className="w-full min-h-[40px] px-3 bg-neutral-900 border border-neutral-700 focus:border-amber-400 rounded-xl text-xs text-neutral-100 placeholder-neutral-500 focus:outline-none"
+              />
             </div>
 
             {/* Drag & Drop + Multi-Select Area */}
@@ -1749,24 +1671,7 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
                           aria-label="Título da foto"
                           className="w-full px-2 py-1 rounded-lg bg-neutral-950 border border-neutral-800 text-[11px] text-neutral-100 focus:outline-none focus:border-amber-400"
                         />
-                        <div className="flex items-center justify-between gap-1.5">
-                          <select
-                            value={item.moment}
-                            disabled={galleryUploading}
-                            onChange={(e) =>
-                              handleUpdateQueuedPhoto(item.id, {
-                                moment: e.target.value as ConfraGalleryMoment,
-                              })
-                            }
-                            aria-label="Momento da foto"
-                            className="flex-1 min-w-0 px-1.5 py-1 rounded-lg bg-neutral-950 border border-neutral-800 text-[11px] text-neutral-300 focus:outline-none"
-                          >
-                            {GALLERY_MOMENTS.map((m) => (
-                              <option key={m} value={m}>
-                                {m}
-                              </option>
-                            ))}
-                          </select>
+                        <div className="flex items-center justify-end gap-1.5">
                           <span
                             className={`text-[10px] font-mono shrink-0 ${
                               item.status === 'done'
@@ -1795,32 +1700,15 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
             )}
           </div>
 
-          {/* Search & Moment Filters */}
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-1.5">
-              {(['Todas', ...GALLERY_MOMENTS] as const).map((moment) => (
-                <button
-                  key={moment}
-                  type="button"
-                  onClick={() => setGalleryMomentFilter(moment)}
-                  className={`px-3 min-h-[34px] rounded-lg text-xs font-semibold cursor-pointer transition-colors border whitespace-nowrap shrink-0 ${
-                    galleryMomentFilter === moment
-                      ? 'bg-amber-400 text-neutral-950 border-amber-400 font-bold'
-                      : 'bg-neutral-950 text-neutral-300 border-neutral-800 hover:border-neutral-700'
-                  }`}
-                >
-                  {moment}
-                </button>
-              ))}
-            </div>
-
-            <div className="relative w-full lg:w-72">
+          {/* Search Bar */}
+          <div className="flex items-center justify-end">
+            <div className="relative w-full lg:w-80">
               <Search className="w-4 h-4 text-neutral-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="text"
                 value={gallerySearch}
                 onChange={(e) => setGallerySearch(e.target.value)}
-                placeholder="Buscar título, momento ou fotógrafo..."
+                placeholder="Buscar título ou fotógrafo..."
                 className="w-full min-h-[38px] pl-9 pr-3 bg-neutral-950 border border-neutral-800 focus:border-amber-400 rounded-xl text-xs text-neutral-100 placeholder-neutral-500 focus:outline-none"
               />
             </div>
@@ -1838,13 +1726,12 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
                 Nenhuma foto no álbum ainda
               </div>
               <p className="text-xs text-neutral-500 max-w-md mx-auto">
-                Clique em &ldquo;Subir Fotos e Detectar Rostos&rdquo; para publicar fotos na página pública da GALERIA CONFRA FIRE 2026.
+                Selecione várias fotos acima para publicar na página pública da GALERIA CONFRA FIRE 2026.
               </p>
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
               {filteredGalleryPhotos.map((photo) => {
-                const faceCount = photo.faceCount ?? photo.faces?.length ?? 0;
                 const isReindexing = reindexingPhotoId === photo.id;
                 return (
                   <article
@@ -1860,56 +1747,27 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
                       />
                     </div>
                     <div className="p-3 space-y-2.5 flex-1 flex flex-col justify-between">
-                      <div className="space-y-1.5">
+                      <div className="space-y-1">
                         <div className="text-xs font-bold text-neutral-100 truncate">
                           {photo.title}
                         </div>
-                        <div className="flex items-center justify-between gap-2 text-[11px] font-mono tabular-nums">
-                          <span
-                            className={
-                              faceCount > 0 ? 'text-emerald-400' : 'text-neutral-500'
-                            }
-                          >
-                            {faceCount > 0
-                              ? `${faceCount} rosto(s) indexado(s)`
-                              : '0 rosto detectado'}
-                          </span>
-                          <span className="text-neutral-500 truncate">
-                            {photo.photographer}
-                          </span>
+                        <div className="text-[11px] text-neutral-500 truncate">
+                          {photo.photographer || 'Equipe de Mídia'}
                         </div>
                       </div>
 
                       <div className="flex items-center gap-1.5 pt-2 border-t border-neutral-900">
-                        <select
-                          value={photo.moment}
-                          onChange={(e) =>
-                            handleGalleryMomentChange(
-                              photo,
-                              e.target.value as ConfraGalleryMoment
-                            )
-                          }
-                          aria-label={`Momento da foto ${photo.title}`}
-                          className="flex-1 min-w-0 min-h-[34px] px-2 bg-neutral-900 border border-neutral-800 rounded-lg text-[11px] font-semibold text-neutral-200 focus:outline-none focus:border-amber-400"
-                        >
-                          {GALLERY_MOMENTS.map((m) => (
-                            <option key={m} value={m}>
-                              {m}
-                            </option>
-                          ))}
-                        </select>
-
                         <button
                           type="button"
                           disabled={isReindexing}
                           onClick={() => handleReindexGalleryPhoto(photo)}
-                          title="Reprocessar detecção facial desta foto"
-                          className="px-2.5 min-h-[34px] bg-neutral-900 hover:bg-neutral-800 text-amber-300 border border-neutral-800 rounded-lg text-[11px] font-semibold flex items-center gap-1 cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0"
+                          title="Atualizar reconhecimento facial desta foto"
+                          className="flex-1 px-2.5 min-h-[34px] bg-neutral-900 hover:bg-neutral-800 text-amber-300 border border-neutral-800 rounded-lg text-[11px] font-semibold flex items-center justify-center gap-1 cursor-pointer disabled:opacity-50 whitespace-nowrap"
                         >
                           <RefreshCw
                             className={`w-3.5 h-3.5 ${isReindexing ? 'animate-spin' : ''}`}
                           />
-                          <span>{isReindexing ? '...' : 'Rostos'}</span>
+                          <span>{isReindexing ? '...' : 'Atualizar Rosto'}</span>
                         </button>
 
                         <button
