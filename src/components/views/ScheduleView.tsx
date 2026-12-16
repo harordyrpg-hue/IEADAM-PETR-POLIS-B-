@@ -39,6 +39,7 @@ import {
   Users,
   CheckCheck,
   Play,
+  RefreshCw,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext.js';
 import {
@@ -89,6 +90,9 @@ export const ScheduleView: React.FC = () => {
     events,
     teamTasks,
     teamNotes,
+    tasksLoading,
+    ensureTasksAndNotesLoaded,
+    ensureMediaLoaded,
     createTeamTask,
     updateTeamTask,
     toggleTaskComplete,
@@ -131,8 +135,10 @@ export const ScheduleView: React.FC = () => {
   const [isNoteModalOpen, setIsNoteModalOpen] = useState(false);
   const [editingNote, setEditingNote] = useState<TeamNote | null>(null);
 
-  // Load team users for member assignment
+  // Lazy-load tasks, notes, events, and team users when Agenda & Escalas is opened
   useEffect(() => {
+    ensureTasksAndNotesLoaded();
+    ensureMediaLoaded();
     const loadMembers = async () => {
       try {
         const users = await api.getUsers();
@@ -142,7 +148,7 @@ export const ScheduleView: React.FC = () => {
       }
     };
     loadMembers();
-  }, []);
+  }, [ensureTasksAndNotesLoaded, ensureMediaLoaded]);
 
   // 1. Tasks strictly assigned to the current user (Personal Schedule)
   const myTasks = teamTasks.filter((t) => {
@@ -281,6 +287,22 @@ export const ScheduleView: React.FC = () => {
 
         {/* Quick Actions */}
         <div className="flex items-center gap-2 flex-wrap">
+          <button
+            type="button"
+            onClick={async () => {
+              await Promise.all([ensureTasksAndNotesLoaded(true), ensureMediaLoaded(true)]);
+              try {
+                const users = await api.getUsers(true);
+                setTeamMembers(users);
+              } catch {}
+            }}
+            disabled={tasksLoading}
+            className="flex items-center gap-1.5 px-3 min-h-[40px] bg-neutral-800 hover:bg-neutral-700 border border-neutral-700 text-neutral-200 font-medium rounded-xl transition-colors text-xs whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${tasksLoading ? 'animate-spin' : ''}`} />
+            <span>Atualizar</span>
+          </button>
+
           <button
             onClick={() => setIsFastScheduleModalOpen(true)}
             className="flex items-center gap-1.5 px-3.5 min-h-[40px] bg-amber-400 hover:bg-amber-300 text-neutral-950 font-bold rounded-xl transition-colors active:scale-95 text-xs whitespace-nowrap shrink-0 cursor-pointer"

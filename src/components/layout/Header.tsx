@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Search, Menu, X, Tv, Square } from 'lucide-react';
+import React, { useState, useRef, useEffect } from 'react';
+import { Search, Menu, X, Tv, Square, AlertTriangle } from 'lucide-react';
 import { useApp } from '../../context/AppContext.js';
 import { getDefaultTabForUser, isSecretariaRole } from '../../utils/accessControl.js';
 
@@ -13,10 +13,25 @@ export const Header: React.FC = () => {
     toggleTransmission,
     user,
     setActiveTab,
+    firestoreQuotaExceeded,
+    quotaAlertMessage,
   } = useApp();
 
   const [avatarError, setAvatarError] = useState(false);
+  const [quotaPopoverOpen, setQuotaPopoverOpen] = useState(false);
+  const quotaPopoverRef = useRef<HTMLDivElement | null>(null);
   const isSecretaria = isSecretariaRole(user?.role);
+
+  useEffect(() => {
+    if (!quotaPopoverOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (quotaPopoverRef.current && !quotaPopoverRef.current.contains(e.target as Node)) {
+        setQuotaPopoverOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, [quotaPopoverOpen]);
 
   const initials = (user?.name || 'PT')
     .split(' ')
@@ -84,6 +99,30 @@ export const Header: React.FC = () => {
 
       {/* Right: Actions */}
       <div className="flex items-center gap-2 shrink-0">
+        {firestoreQuotaExceeded && (
+          <div ref={quotaPopoverRef} className="relative">
+            <button
+              type="button"
+              onClick={() => setQuotaPopoverOpen((prev) => !prev)}
+              aria-label="Aviso de cota do Firestore"
+              title="Aviso de armazenamento"
+              className="w-8 h-8 rounded-lg flex items-center justify-center text-amber-400/90 hover:text-amber-300 hover:bg-neutral-800/80 transition-colors cursor-pointer"
+            >
+              <AlertTriangle className="w-4 h-4" />
+            </button>
+            {quotaPopoverOpen && (
+              <div
+                role="status"
+                className="absolute right-0 mt-2 w-72 p-3 rounded-xl bg-neutral-900 border border-amber-500/30 shadow-2xl text-xs text-neutral-200 z-50"
+              >
+                <p className="leading-relaxed">
+                  {quotaAlertMessage}
+                </p>
+              </div>
+            )}
+          </div>
+        )}
+
         {/* Mobile Profile Avatar */}
         {isSecretaria ? (
           <div className="md:hidden w-9 h-9 rounded-full ring-1 ring-amber-500/40 overflow-hidden bg-neutral-800 flex items-center justify-center shrink-0">

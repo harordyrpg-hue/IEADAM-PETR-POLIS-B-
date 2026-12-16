@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   DollarSign,
   TrendingUp,
@@ -29,6 +29,7 @@ import {
   Tag,
   Check,
   Building,
+  RefreshCw,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext.js';
 import {
@@ -58,6 +59,8 @@ export const FinancialView: React.FC = () => {
     canAccessFinances,
     financialTransactions,
     financialBills,
+    financesLoading,
+    ensureFinancesLoaded,
     createFinancialTransaction,
     updateFinancialTransaction,
     deleteFinancialTransaction,
@@ -68,6 +71,12 @@ export const FinancialView: React.FC = () => {
     notify,
     requestConfirm,
   } = useApp();
+
+  useEffect(() => {
+    if (canAccessFinances) {
+      ensureFinancesLoaded();
+    }
+  }, [canAccessFinances, ensureFinancesLoaded]);
 
   // Active inner sub-tab
   const [activeSubTab, setActiveSubTab] = useState<'ledger' | 'bills' | 'forecast' | 'categories'>('ledger');
@@ -555,6 +564,16 @@ export const FinancialView: React.FC = () => {
 
         {/* Export & New Entry Buttons */}
         <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => ensureFinancesLoaded(true)}
+            disabled={financesLoading}
+            className="flex items-center gap-1.5 px-3 min-h-[40px] bg-neutral-800 hover:bg-neutral-700 text-neutral-200 text-xs font-medium rounded-xl border border-neutral-700 transition-colors cursor-pointer whitespace-nowrap disabled:opacity-50"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${financesLoading ? 'animate-spin' : ''}`} />
+            <span>Atualizar</span>
+          </button>
+
           <button
             onClick={handleExportPDF}
             className="flex items-center gap-1.5 px-3 min-h-[40px] bg-neutral-800 hover:bg-neutral-700 text-neutral-200 text-xs font-semibold rounded-xl border border-neutral-700 transition-colors active:scale-95 cursor-pointer whitespace-nowrap"

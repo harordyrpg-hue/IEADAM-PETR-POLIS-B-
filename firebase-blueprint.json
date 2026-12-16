@@ -28,6 +28,10 @@
         "ownerUid": { "type": "string", "maxLength": 128 },
         "isFavorite": { "type": "boolean" },
         "inTrash": { "type": "boolean" },
+        "trashedAt": { "type": "string", "format": "date-time" },
+        "driveFolderId": { "type": "string", "maxLength": 128 },
+        "driveSyncPending": { "type": "boolean" },
+        "driveSyncedAt": { "type": "string", "format": "date-time" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },

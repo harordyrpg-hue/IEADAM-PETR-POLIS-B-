@@ -26,6 +26,7 @@ export const StorageTransmissionView: React.FC = () => {
   const {
     storageStats,
     refreshStats,
+    ensureMediaLoaded,
     isTransmitting,
     transmissionStream,
     toggleTransmission,
@@ -37,8 +38,9 @@ export const StorageTransmissionView: React.FC = () => {
   const videoRef = useRef<HTMLVideoElement | null>(null);
 
   useEffect(() => {
+    ensureMediaLoaded();
     refreshStats();
-  }, [refreshStats]);
+  }, [ensureMediaLoaded, refreshStats]);
 
   useEffect(() => {
     if (videoRef.current && transmissionStream) {
@@ -117,8 +119,9 @@ export const StorageTransmissionView: React.FC = () => {
 
         <div className="flex items-center gap-2 shrink-0">
           <button
-            onClick={() => {
-              refreshStats();
+            onClick={async () => {
+              await ensureMediaLoaded(true);
+              await refreshStats(true);
               notify('Estatísticas atualizadas com sucesso', 'info');
             }}
             className="flex items-center gap-1.5 px-3 min-h-[38px] bg-neutral-800 hover:bg-neutral-700 text-neutral-200 border border-neutral-700 rounded-xl text-xs font-semibold transition-all cursor-pointer"

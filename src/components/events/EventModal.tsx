@@ -31,7 +31,7 @@ export const EventModal: React.FC<EventModalProps> = ({
   onClose,
   onSuccess,
 }) => {
-  const { notify } = useApp();
+  const { notify, upsertLocalEvent, patchLocalEvent } = useApp();
 
   const [name, setName] = useState(event ? event.name : '');
   const [description, setDescription] = useState(event ? event.description : '');
@@ -71,7 +71,7 @@ export const EventModal: React.FC<EventModalProps> = ({
         .filter(Boolean);
 
       if (event) {
-        await api.updateEvent(event.id, {
+        const updates = {
           name: name.trim(),
           description: description.trim(),
           date,
@@ -79,10 +79,12 @@ export const EventModal: React.FC<EventModalProps> = ({
           location,
           category,
           responsibles: parsedResponsibles,
-        });
+        };
+        await api.updateEvent(event.id, updates);
+        patchLocalEvent(event.id, updates);
         notify('Evento atualizado com sucesso!', 'success');
       } else {
-        await api.createEvent({
+        const created = await api.createEvent({
           name: name.trim(),
           description: description.trim(),
           date,
@@ -92,6 +94,7 @@ export const EventModal: React.FC<EventModalProps> = ({
           coverUrl: '/assets/images/church_worship_stage_1790831714044.jpg',
           responsibles: parsedResponsibles,
         });
+        upsertLocalEvent(created);
         notify('Novo evento da igreja criado com sucesso!', 'success');
       }
 

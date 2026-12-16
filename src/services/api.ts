@@ -10,10 +10,15 @@ import {
   onSnapshot,
   query,
   where,
+  orderBy,
+  limit,
+  startAfter,
   writeBatch,
   runTransaction,
   increment,
   deleteField,
+  type QueryDocumentSnapshot,
+  type DocumentData,
 } from 'firebase/firestore';
 import {
   signInWithPopup,
@@ -109,12 +114,50 @@ import {
 } from '../types.js';
 import { createFileThumbnail } from '../utils/thumbnail.js';
 import {
+  buildFolderAncestorChain,
+  buildThumbnailFileName,
   dataUrlToBlob,
-  estimateDataUrlBytes,
+  ensureDriveFolderChainRemote,
   fetchDriveStatus,
-  MAX_INLINE_THUMBNAIL_BYTES,
+  moveDriveFolderRemote,
+  renameDriveFolderRemote,
+  syncDriveFileRemote,
+  trashDriveFolderRemote,
   uploadBlobToDriveResumable,
 } from './driveService.js';
+
+async function persistResolvedDriveFolders(
+  resolvedFolders: Record<string, string> | undefined,
+  knownFolders: Folder[]
+): Promise<void> {
+  if (!resolvedFolders || typeof resolvedFolders !== 'object') return;
+  const now = new Date().toISOString();
+  let updatedAny = false;
+  for (const [folderId, driveFolderId] of Object.entries(resolvedFolders)) {
+    if (!folderId || !driveFolderId) continue;
+    const match = knownFolders.find((f) => f.id === folderId);
+    if (!match || match.driveFolderId !== driveFolderId || match.driveSyncPending) {
+      await updateDocById('folders', folderId, {
+        driveFolderId,
+        driveSyncPending: false,
+        driveSyncedAt: now,
+        updatedAt: now,
+      }).catch(() => {});
+      updatedAny = true;
+    }
+  }
+  if (updatedAny) {
+    for (const [folderId, driveFolderId] of Object.entries(resolvedFolders)) {
+      if (!folderId || !driveFolderId) continue;
+      patchInCachedList<Folder>('folders_snapshot', folderId, {
+        driveFolderId,
+        driveSyncPending: false,
+        driveSyncedAt: now,
+        updatedAt: now,
+      });
+    }
+  }
+}
 
 // ==========================================
 // UTILITY HELPERS
@@ -150,21 +193,109 @@ export function detectMediaCategory(fileName: string, mimeType: string): MediaCa
   return 'other';
 }
 
+export function formatMediaDuration(seconds: number): string | null {
+  if (!Number.isFinite(seconds) || seconds <= 0) return null;
+  const totalSec = Math.round(seconds);
+  const hrs = Math.floor(totalSec / 3600);
+  const mins = Math.floor((totalSec % 3600) / 60);
+  const secs = totalSec % 60;
+  if (hrs > 0) {
+    return `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+  }
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
+export async function getMediaTechnicalInfo(file: File): Promise<{
+  resolution: string | null;
+  duration: string | null;
+}> {
+  const mime = (file.type || '').toLowerCase();
+  const ext = file.name.split('.').pop()?.toLowerCase() || '';
+
+  if (
+    mime.startsWith('image/') ||
+    ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp'].includes(ext)
+  ) {
+    const res = await new Promise<string | null>((resolve) => {
+      const img = new Image();
+      const url = URL.createObjectURL(file);
+      img.onload = () => {
+        const w = img.naturalWidth || 0;
+        const h = img.naturalHeight || 0;
+        URL.revokeObjectURL(url);
+        resolve(w > 0 && h > 0 ? `${w}×${h}` : null);
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        resolve(null);
+      };
+      img.src = url;
+    });
+    return { resolution: res, duration: null };
+  }
+
+  if (
+    mime.startsWith('video/') ||
+    ['mp4', 'mov', 'webm', 'm4v', 'avi', 'mkv'].includes(ext)
+  ) {
+    return await new Promise((resolve) => {
+      const video = document.createElement('video');
+      const url = URL.createObjectURL(file);
+      let settled = false;
+      const done = (resolution: string | null, duration: string | null) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        URL.revokeObjectURL(url);
+        video.removeAttribute('src');
+        video.load();
+        resolve({ resolution, duration });
+      };
+      const timer = setTimeout(() => done(null, null), 6000);
+      video.preload = 'metadata';
+      video.muted = true;
+      video.onloadedmetadata = () => {
+        const w = video.videoWidth || 0;
+        const h = video.videoHeight || 0;
+        done(w > 0 && h > 0 ? `${w}×${h}` : null, formatMediaDuration(video.duration));
+      };
+      video.onerror = () => done(null, null);
+      video.src = url;
+    });
+  }
+
+  if (
+    mime.startsWith('audio/') ||
+    ['mp3', 'wav', 'aac', 'flac', 'm4a', 'ogg'].includes(ext)
+  ) {
+    return await new Promise((resolve) => {
+      const audio = document.createElement('audio');
+      const url = URL.createObjectURL(file);
+      let settled = false;
+      const done = (duration: string | null) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        URL.revokeObjectURL(url);
+        audio.removeAttribute('src');
+        audio.load();
+        resolve({ resolution: null, duration });
+      };
+      const timer = setTimeout(() => done(null), 5000);
+      audio.preload = 'metadata';
+      audio.onloadedmetadata = () => done(formatMediaDuration(audio.duration));
+      audio.onerror = () => done(null);
+      audio.src = url;
+    });
+  }
+
+  return { resolution: null, duration: null };
+}
+
 export async function getImageResolution(file: File): Promise<string | null> {
   if (!file.type.startsWith('image/')) return null;
-  return new Promise((resolve) => {
-    const img = new Image();
-    const url = URL.createObjectURL(file);
-    img.onload = () => {
-      resolve(`${img.naturalWidth}x${img.naturalHeight}`);
-      URL.revokeObjectURL(url);
-    };
-    img.onerror = () => {
-      resolve(null);
-      URL.revokeObjectURL(url);
-    };
-    img.src = url;
-  });
+  const info = await getMediaTechnicalInfo(file);
+  return info.resolution;
 }
 
 export function removeUndefinedValues<T>(obj: T): T {
@@ -184,26 +315,31 @@ export function removeUndefinedValues<T>(obj: T): T {
 // ==========================================
 // FIREBASE ERROR & QUOTA SUBSCRIPTION HUB
 // ==========================================
+export const QUOTA_ALERT_MESSAGE =
+  'Cota diária do Firestore atingida; as alterações estão sendo salvas no servidor';
+
 const quotaErrorListeners = new Set<(message: string) => void>();
-let lastQuotaAlertAt = 0;
+let quotaAlertShownThisSession = false;
+
+export function hasFirestoreQuotaExceeded(): boolean {
+  return quotaAlertShownThisSession;
+}
 
 export function onFirestoreQuotaAlert(cb: (message: string) => void): () => void {
   quotaErrorListeners.add(cb);
   return () => quotaErrorListeners.delete(cb);
 }
 
-function notifyQuotaIfNeeded(error: unknown) {
-  if (!isQuotaError(error)) return;
-  const now = Date.now();
-  if (now - lastQuotaAlertAt < 12000) return;
-  lastQuotaAlertAt = now;
-  const msg =
-    'Cota diária do Firestore atingida: seus envios, arquivos e alterações continuam sendo salvos diretamente no aplicativo.';
+export function notifyQuotaIfNeeded(error: unknown): boolean {
+  if (!isQuotaError(error)) return false;
+  if (quotaAlertShownThisSession) return false;
+  quotaAlertShownThisSession = true;
   quotaErrorListeners.forEach((cb) => {
     try {
-      cb(msg);
+      cb(QUOTA_ALERT_MESSAGE);
     } catch {}
   });
+  return true;
 }
 
 function translateAuthError(error: any): string {
@@ -261,10 +397,30 @@ function translateAuthError(error: any): string {
 // ==========================================
 // CLIENT READ-THROUGH CACHE (REDUCES FIRESTORE READS & QUOTA IMPACT)
 // ==========================================
-const READ_CACHE_TTL_MS = 180_000; // 3 minutes fresh cache
+export const READ_CACHE_TTL_MS = 10 * 60 * 1000; // 10 minutes fresh cache across sessions
 const memoryReadCache = new Map<string, { ts: number; data: any }>();
 
-function getCachedEntry<T>(key: string, allowStale = false): T | null {
+function compactCacheDataForLocalStorage(data: any): any {
+  if (Array.isArray(data)) {
+    return data.map((item) => compactCacheDataForLocalStorage(item));
+  }
+  if (data && typeof data === 'object') {
+    const out: Record<string, any> = {};
+    for (const [k, v] of Object.entries(data)) {
+      if (typeof v === 'string' && v.startsWith('data:') && v.length > 2048) {
+        out[k] = null;
+      } else if (k === 'items' && Array.isArray(v)) {
+        out[k] = v.map((item) => compactCacheDataForLocalStorage(item));
+      } else {
+        out[k] = v;
+      }
+    }
+    return out;
+  }
+  return data;
+}
+
+export function getCachedEntry<T>(key: string, allowStale = false): T | null {
   const mem = memoryReadCache.get(key);
   if (mem && (allowStale || Date.now() - mem.ts < READ_CACHE_TTL_MS)) {
     return mem.data as T;
@@ -286,12 +442,18 @@ function getCachedEntry<T>(key: string, allowStale = false): T | null {
   return null;
 }
 
-function setCachedEntry<T>(key: string, data: T): void {
+export function setCachedEntry<T>(key: string, data: T): void {
   const entry = { ts: Date.now(), data };
   memoryReadCache.set(key, entry);
   try {
     if (typeof localStorage !== 'undefined') {
-      localStorage.setItem(`ptb_cache_${key}`, JSON.stringify(entry));
+      try {
+        localStorage.setItem(`ptb_cache_${key}`, JSON.stringify(entry));
+      } catch {
+        // Fallback if inline data: URLs exceed localStorage 5MB quota
+        const compactEntry = { ts: entry.ts, data: compactCacheDataForLocalStorage(data) };
+        localStorage.setItem(`ptb_cache_${key}`, JSON.stringify(compactEntry));
+      }
     }
   } catch {}
 }
@@ -303,6 +465,68 @@ function invalidateCachedEntry(key: string): void {
       localStorage.removeItem(`ptb_cache_${key}`);
     }
   } catch {}
+}
+
+function upsertInCachedList<T extends { id?: string }>(cacheKey: string, item: T, prepend = true): void {
+  const existing = getCachedEntry<T[]>(cacheKey, true);
+  if (!Array.isArray(existing)) return;
+  const filtered = existing.filter((x) => x?.id !== item?.id);
+  const next = prepend ? [item, ...filtered] : [...filtered, item];
+  setCachedEntry(cacheKey, next);
+}
+
+function patchInCachedList<T extends { id?: string }>(cacheKey: string, id: string, updates: Partial<T>): void {
+  const existing = getCachedEntry<T[]>(cacheKey, true);
+  if (!Array.isArray(existing)) return;
+  const next = existing.map((x) => (x?.id === id ? { ...x, ...updates } : x));
+  setCachedEntry(cacheKey, next);
+}
+
+function removeFromCachedList<T extends { id?: string }>(cacheKey: string, id: string): void {
+  const existing = getCachedEntry<T[]>(cacheKey, true);
+  if (!Array.isArray(existing)) return;
+  setCachedEntry(
+    cacheKey,
+    existing.filter((x) => x?.id !== id)
+  );
+}
+
+function upsertInCachedPage<T extends { id?: string }>(cacheKey: string, item: T, maxItems = 50): void {
+  const page = getCachedEntry<{ items: T[]; hasMore: boolean; nextCursor: string | null }>(cacheKey, true);
+  if (!page || !Array.isArray(page.items)) return;
+  const nextItems = [item, ...page.items.filter((x) => x?.id !== item?.id)].slice(0, maxItems);
+  setCachedEntry(cacheKey, { ...page, items: nextItems });
+}
+
+function patchInCachedPage<T extends { id?: string }>(cacheKey: string, id: string, updates: Partial<T>): void {
+  const page = getCachedEntry<{ items: T[]; hasMore: boolean; nextCursor: string | null }>(cacheKey, true);
+  if (!page || !Array.isArray(page.items)) return;
+  setCachedEntry(cacheKey, {
+    ...page,
+    items: page.items.map((x) => (x?.id === id ? { ...x, ...updates } : x)),
+  });
+}
+
+function removeFromCachedPage<T extends { id?: string }>(cacheKey: string, id: string): void {
+  const page = getCachedEntry<{ items: T[]; hasMore: boolean; nextCursor: string | null }>(cacheKey, true);
+  if (!page || !Array.isArray(page.items)) return;
+  setCachedEntry(cacheKey, {
+    ...page,
+    items: page.items.filter((x) => x?.id !== id),
+  });
+}
+
+function findInCachedFiles(id: string): FileRecord | null {
+  const page = getCachedEntry<{ items: FileRecord[] }>('files_page_50', true);
+  const fromPage = page?.items?.find((f) => f.id === id);
+  if (fromPage) return fromPage;
+  const snap = getCachedEntry<FileRecord[]>('files_snapshot', true);
+  return snap?.find((f) => f.id === id) || null;
+}
+
+function findInCachedFolders(id: string): Folder | null {
+  const snap = getCachedEntry<Folder[]>('folders_snapshot', true);
+  return snap?.find((f) => f.id === id) || null;
 }
 
 // ==========================================
@@ -541,9 +765,11 @@ async function listCol<T>(col: string): Promise<T[]> {
   }
 }
 
-async function listColCached<T>(col: string, cacheKey: string): Promise<T[]> {
-  const fresh = getCachedEntry<T[]>(cacheKey, false);
-  if (fresh) return fresh;
+async function listColCached<T>(col: string, cacheKey: string, forceRefresh = false): Promise<T[]> {
+  if (!forceRefresh) {
+    const fresh = getCachedEntry<T[]>(cacheKey, false);
+    if (fresh) return fresh;
+  }
   try {
     const snap = await getDocs(collection(db, col));
     const fbItems = snap.docs.map((d) => ({
@@ -571,6 +797,116 @@ async function listColCached<T>(col: string, cacheKey: string): Promise<T[]> {
       }
       const stale = getCachedEntry<T[]>(cacheKey, true);
       return stale || [];
+    }
+    handleFirestoreError(error, OperationType.LIST, col);
+  }
+}
+
+const cursorSnapshots = new Map<string, QueryDocumentSnapshot<DocumentData>>();
+
+export interface PaginatedResult<T> {
+  items: T[];
+  hasMore: boolean;
+  nextCursor: string | null;
+}
+
+async function listColPage<T extends { id?: string; createdAt?: string }>(
+  col: string,
+  options: { pageSize?: number; cursor?: string | null; cacheKey?: string; forceRefresh?: boolean } = {}
+): Promise<PaginatedResult<T>> {
+  const pageSize = Math.max(1, Math.min(100, options.pageSize || 50));
+  const cursor = options.cursor || null;
+  const cacheKey = options.cacheKey;
+  const forceRefresh = Boolean(options.forceRefresh);
+
+  if (!cursor && !forceRefresh && cacheKey) {
+    const cached = getCachedEntry<PaginatedResult<T>>(cacheKey, false);
+    if (cached && Array.isArray(cached.items)) {
+      return cached;
+    }
+  }
+
+  const normalizeItems = (docs: any[]): T[] => {
+    const deletedSet = deletedLocalIds.get(col);
+    return docs.filter((item) => {
+      const key = item?.id || item?.firestoreDocId;
+      return !key || !deletedSet?.has(key);
+    }) as T[];
+  };
+
+  try {
+    const cursorSnap = cursor ? cursorSnapshots.get(`${col}:${cursor}`) : undefined;
+    const constraints: any[] = [orderBy('createdAt', 'desc'), limit(pageSize + 1)];
+    if (cursorSnap) {
+      constraints.splice(1, 0, startAfter(cursorSnap));
+    }
+
+    const q = query(collection(db, col), ...constraints);
+    const snap = await getDocs(q);
+    const hasMore = snap.docs.length > pageSize;
+    const slicedDocs = hasMore ? snap.docs.slice(0, pageSize) : snap.docs;
+
+    const fbItems = slicedDocs.map((d) => ({
+      ...(d.data() as any),
+      id: (d.data() as any)?.id || d.id,
+      firestoreDocId: d.id,
+    })) as T[];
+
+    let nextCursor: string | null = null;
+    if (hasMore && slicedDocs.length > 0) {
+      const lastDoc = slicedDocs[slicedDocs.length - 1];
+      nextCursor = lastDoc.id;
+      cursorSnapshots.set(`${col}:${nextCursor}`, lastDoc);
+    }
+
+    let finalItems = normalizeItems(fbItems);
+    if (MIRRORED_COLLECTIONS.has(col)) {
+      mirrorServerCollection(col, fbItems as any[]);
+      if (!cursor) {
+        const serverItems = await fetchServerCollection<any>(col);
+        const localOnlyItems = serverItems.filter((s) => s?.localOnly);
+        if (localOnlyItems.length > 0) {
+          finalItems = mergeFirestoreAndLocal<T>(col, finalItems, localOnlyItems);
+        }
+      }
+    }
+
+    const result: PaginatedResult<T> = {
+      items: finalItems,
+      hasMore,
+      nextCursor,
+    };
+
+    if (!cursor && cacheKey) {
+      setCachedEntry(cacheKey, result);
+    }
+    return result;
+  } catch (error) {
+    if (isQuotaError(error)) {
+      notifyQuotaIfNeeded(error);
+      if (MIRRORED_COLLECTIONS.has(col)) {
+        const serverItems = await fetchServerCollection<T>(col);
+        if (serverItems.length > 0) {
+          const sorted = [...normalizeItems(serverItems)].sort(
+            (a, b) =>
+              new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()
+          );
+          const startIdx = cursor ? Math.max(0, sorted.findIndex((i) => i.id === cursor) + 1) : 0;
+          const slice = sorted.slice(startIdx, startIdx + pageSize);
+          const hasMore = startIdx + pageSize < sorted.length;
+          const nextCursor = hasMore && slice.length > 0 ? slice[slice.length - 1].id || null : null;
+          const result = { items: slice, hasMore, nextCursor };
+          if (!cursor && cacheKey) {
+            setCachedEntry(cacheKey, result);
+          }
+          return result;
+        }
+      }
+      if (!cursor && cacheKey) {
+        const stale = getCachedEntry<PaginatedResult<T>>(cacheKey, true);
+        if (stale) return stale;
+      }
+      return { items: [], hasMore: false, nextCursor: null };
     }
     handleFirestoreError(error, OperationType.LIST, col);
   }
@@ -2129,9 +2465,9 @@ export const api = {
   // ==========================================
   // 2. USER MANAGEMENT (SUPER ADMIN & TEAM)
   // ==========================================
-  async getUsers(): Promise<User[]> {
+  async getUsers(forceRefresh = false): Promise<User[]> {
     try {
-      const list = await listCol<StoredUserRecord>('users');
+      const list = await listColCached<StoredUserRecord>('users', 'users_snapshot', forceRefresh);
       // Deduplicate by email/uid preferring real UID docs over legacy admin_/user_ docs
       const byKey = new Map<string, User>();
       for (const raw of list) {
@@ -2213,19 +2549,9 @@ export const api = {
     if (data.role === 'super_admin') {
       await setDocById('admins', createdUid, { uid: createdUid, email: cleanEmail, createdAt: now }, true);
     }
+    invalidateCachedEntry('users_snapshot');
 
     const createdUser = sanitizeUserRecord(storedRecord);
-
-    await api.addActivity({
-      userId: currentUser.uid,
-      userName: currentUser.displayName,
-      action: 'role_change',
-      actionLabel: 'Criou novo membro da equipe',
-      targetType: 'user',
-      targetName: createdUser.name,
-      details: `${createdUser.roleLabel} (${createdUser.email})`,
-    });
-
     return createdUser;
   },
 
@@ -2248,6 +2574,7 @@ export const api = {
         updatedAt: now,
       }).catch(() => {});
     }
+    invalidateCachedEntry('users_snapshot');
   },
 
   async updateUserRole(uid: string, role: UserRole): Promise<void> {
@@ -2281,6 +2608,7 @@ export const api = {
     } else {
       await deleteDocById('admins', uid).catch(() => {});
     }
+    invalidateCachedEntry('users_snapshot');
   },
 
   async setUserStatus(uid: string, status: 'active' | 'blocked'): Promise<void> {
@@ -2297,6 +2625,7 @@ export const api = {
         updatedAt: now,
       }).catch(() => {});
     }
+    invalidateCachedEntry('users_snapshot');
   },
 
   async updateUserChurchPermission(uid: string, canManageChurchPage: boolean): Promise<void> {
@@ -2313,6 +2642,7 @@ export const api = {
         updatedAt: now,
       }).catch(() => {});
     }
+    invalidateCachedEntry('users_snapshot');
   },
 
   async deleteTeamUser(uid: string): Promise<void> {
@@ -2326,6 +2656,7 @@ export const api = {
       await deleteDocById('users', targetId).catch(() => {});
       await deleteDocById('admins', targetId).catch(() => {});
     }
+    invalidateCachedEntry('users_snapshot');
   },
 
   async createUser(data: { name: string; email: string; role: UserRole; avatar?: string; status?: 'active' | 'blocked' }): Promise<User> {
@@ -2433,7 +2764,10 @@ export const api = {
     const fileId = `file_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`;
     const ext = file.name.split('.').pop()?.toLowerCase() || '';
     const category = detectMediaCategory(file.name, file.type);
-    const resolution = await getImageResolution(file);
+    const technicalInfo = await getMediaTechnicalInfo(file);
+    const resolution = technicalInfo.resolution;
+    const duration =
+      technicalInfo.duration || (category === 'video' ? 'Original' : category === 'audio' ? 'Master' : null);
 
     let generatedThumb: string | null = null;
     try {
@@ -2461,19 +2795,43 @@ export const api = {
     } catch {}
 
     if (driveConnected) {
+      let allFoldersForChain: Folder[] = [];
+      let folderChain = [] as ReturnType<typeof buildFolderAncestorChain>;
+      if (options.folderId) {
+        allFoldersForChain = await listColCached<Folder>('folders', 'folders_snapshot').catch(
+          () => []
+        );
+        if (!allFoldersForChain.some((f) => f.id === options.folderId)) {
+          invalidateCachedEntry('folders_snapshot');
+          allFoldersForChain = await listColCached<Folder>('folders', 'folders_snapshot').catch(
+            () => []
+          );
+        }
+        folderChain = buildFolderAncestorChain(options.folderId, allFoldersForChain);
+      }
+
       const driveRes = await uploadBlobToDriveResumable(
         file,
         {
           name: file.name,
           mimeType: resolvedMime,
           ptbFileId: fileId,
+          folderChain,
           caller: { uid: currentUser.uid, email: currentUser.email },
         },
         onProgress
       );
+      if (driveRes.resolvedFolders) {
+        await persistResolvedDriveFolders(driveRes.resolvedFolders, allFoldersForChain);
+      }
+      if (!driveRes.driveFileId || driveRes.size !== file.size) {
+        throw new Error(
+          `Envio ao Google Drive marcado como falho: tamanho divergente (original ${file.size} bytes, Drive ${driveRes.size ?? -1} bytes).`
+        );
+      }
       driveFileId = driveRes.driveFileId;
       driveMimeType = driveRes.mimeType || resolvedMime;
-      driveSize = driveRes.size ?? file.size;
+      driveSize = driveRes.size;
       resolvedSize = driveSize;
       resolvedMime = driveMimeType;
       resolvedName = driveRes.name || file.name;
@@ -2506,20 +2864,23 @@ export const api = {
 
     let finalThumb: string | null = generatedThumb;
     if (driveConnected && generatedThumb && generatedThumb.startsWith('data:')) {
-      if (estimateDataUrlBytes(generatedThumb) > MAX_INLINE_THUMBNAIL_BYTES) {
-        try {
-          const thumbBlob = dataUrlToBlob(generatedThumb, 'image/jpeg');
-          const thumbRes = await uploadBlobToDriveResumable(thumbBlob, {
-            name: `thumb_${fileId}.jpg`,
-            mimeType: thumbBlob.type || 'image/jpeg',
-            isThumbnail: true,
-            caller: { uid: currentUser.uid, email: currentUser.email },
-          });
-          thumbnailDriveFileId = thumbRes.driveFileId;
-          finalThumb = `/api/drive/stream/${thumbRes.driveFileId}`;
-        } catch (thumbErr) {
-          console.warn('Miniatura maior que 20KB não enviada ao Drive:', thumbErr);
+      try {
+        const thumbBlob = dataUrlToBlob(generatedThumb, 'image/jpeg');
+        const thumbRes = await uploadBlobToDriveResumable(thumbBlob, {
+          name: buildThumbnailFileName(fileId, file.name, thumbBlob.type || 'image/jpeg'),
+          mimeType: thumbBlob.type || 'image/jpeg',
+          isThumbnail: true,
+          caller: { uid: currentUser.uid, email: currentUser.email },
+        });
+        if (thumbRes.size !== thumbBlob.size) {
+          throw new Error(
+            `Tamanho da miniatura divergiu no Drive (${thumbRes.size} vs ${thumbBlob.size} bytes).`
+          );
         }
+        thumbnailDriveFileId = thumbRes.driveFileId;
+        finalThumb = `/api/drive/stream/${thumbRes.driveFileId}`;
+      } catch (thumbErr) {
+        console.warn('Miniatura não enviada para a pasta de miniaturas no Drive:', thumbErr);
       }
     }
 
@@ -2567,7 +2928,7 @@ export const api = {
       trashedAt: null,
       tags: options.tags && options.tags.length > 0 ? options.tags : ['recente', category],
       resolution: resolution || null,
-      duration: category === 'video' ? 'Original' : category === 'audio' ? 'Master' : null,
+      duration,
       metadata: {
         uploadedAt: new Date().toISOString(),
         engine: engineLabel,
@@ -2577,7 +2938,8 @@ export const api = {
     };
 
     await setDocById('files', fileId, newRecord);
-    invalidateCachedEntry('files_snapshot');
+    upsertInCachedPage('files_page_50', newRecord, 50);
+    upsertInCachedList('files_snapshot', newRecord, true);
 
     await api.addActivity({
       userId: currentUser.uid,
@@ -2590,6 +2952,38 @@ export const api = {
     });
 
     return newRecord;
+  },
+
+  async getFilesPage(options: {
+    pageSize?: number;
+    cursor?: string | null;
+    forceRefresh?: boolean;
+  } = {}): Promise<PaginatedResult<FileRecord>> {
+    const page = await listColPage<FileRecord>('files', {
+      pageSize: options.pageSize || 50,
+      cursor: options.cursor || null,
+      cacheKey: 'files_page_50',
+      forceRefresh: options.forceRefresh,
+    });
+    return {
+      ...page,
+      items: page.items.map((f) => ({
+        ...f,
+        id: f.id,
+        storageKey: f.storagePath,
+        userName: f.ownerName,
+      })),
+    };
+  },
+
+  async getAllFilesForAdmin(forceRefresh = false): Promise<FileRecord[]> {
+    const items = await listColCached<FileRecord>('files', 'files_snapshot', forceRefresh);
+    return items.map((f) => ({
+      ...f,
+      id: f.id,
+      storageKey: f.storagePath,
+      userName: f.ownerName,
+    }));
   },
 
   subscribeAllFiles(callback: (files: FileRecord[]) => void): () => void {
@@ -2631,7 +3025,7 @@ export const api = {
     order?: 'asc' | 'desc';
   } = {}): Promise<FileRecord[]> {
     try {
-      let list = (await listCol<FileRecord>('files')).map((f) => ({
+      let list = (await listColCached<FileRecord>('files', 'files_snapshot')).map((f) => ({
         ...f,
         storageKey: f.storagePath,
         userName: f.ownerName,
@@ -2696,24 +3090,102 @@ export const api = {
   },
 
   async updateFile(id: string, updates: Partial<FileRecord>): Promise<FileRecord> {
+    const currentUser = api.getEffectiveUser();
+    const cachedPrev = findInCachedFiles(id);
+    const needsRemotePrev =
+      !cachedPrev && (updates.name !== undefined || updates.folderId !== undefined);
+    const prevFile = cachedPrev || (needsRemotePrev ? await getDocById<FileRecord>('files', id).catch(() => null) : null);
+    const now = new Date().toISOString();
+
     await updateDocById('files', id, {
       ...updates,
-      updatedAt: new Date().toISOString(),
+      updatedAt: now,
     });
-    invalidateCachedEntry('files_snapshot');
-    const updated = await getDocById<FileRecord>('files', id);
-    if (!updated) throw new Error('Arquivo não encontrado');
+    patchInCachedPage<FileRecord>('files_page_50', id, { ...updates, updatedAt: now });
+    patchInCachedList<FileRecord>('files_snapshot', id, { ...updates, updatedAt: now });
+
+    const nameChanged =
+      updates.name !== undefined && prevFile && updates.name !== prevFile.name;
+    const folderChanged =
+      updates.folderId !== undefined && prevFile && updates.folderId !== prevFile.folderId;
+
+    let syncedDriveFileId = updates.driveFileId ?? prevFile?.driveFileId;
+
+    if (prevFile && (nameChanged || folderChanged)) {
+      try {
+        const allFolders = folderChanged
+          ? await listColCached<Folder>('folders', 'folders_snapshot').catch(() => [])
+          : [];
+        const targetFolderId =
+          updates.folderId !== undefined ? updates.folderId : prevFile.folderId;
+        const folderChain = targetFolderId
+          ? buildFolderAncestorChain(targetFolderId, allFolders)
+          : [];
+
+        const syncRes = await syncDriveFileRemote(
+          {
+            siteFileId: id,
+            driveFileId: updates.driveFileId ?? prevFile.driveFileId,
+            action: folderChanged ? 'move' : 'rename',
+            ...(nameChanged ? { name: updates.name } : {}),
+            ...(folderChanged ? { folderChain } : {}),
+          },
+          { uid: currentUser.uid, email: currentUser.email }
+        );
+        if (syncRes.connected && syncRes.resolvedFolders) {
+          await persistResolvedDriveFolders(syncRes.resolvedFolders, allFolders);
+        }
+        if (syncRes.connected && syncRes.driveFileId && !prevFile.driveFileId) {
+          syncedDriveFileId = syncRes.driveFileId;
+          await updateDocById('files', id, { driveFileId: syncRes.driveFileId }).catch(() => {});
+          patchInCachedPage<FileRecord>('files_page_50', id, { driveFileId: syncRes.driveFileId });
+          patchInCachedList<FileRecord>('files_snapshot', id, { driveFileId: syncRes.driveFileId });
+        }
+      } catch (err) {
+        console.warn('Aviso ao espelhar alteração de arquivo no Drive:', err);
+      }
+
+      if (folderChanged) {
+        const targetFolder = updates.folderId ? findInCachedFolders(updates.folderId) : null;
+        await api.addActivity({
+          userId: currentUser.uid,
+          userName: currentUser.displayName,
+          action: 'move',
+          actionLabel: 'Moveu arquivo de pasta',
+          targetType: 'file',
+          targetName: updates.name || prevFile.name,
+          details: targetFolder ? `Destino: ${targetFolder.name}` : 'Destino: Raiz',
+        });
+      }
+    }
+
+    const updatedBase = prevFile
+      ? ({ ...prevFile, ...updates, ...(syncedDriveFileId ? { driveFileId: syncedDriveFileId } : {}), updatedAt: now } as FileRecord)
+      : await getDocById<FileRecord>('files', id);
+    if (!updatedBase) throw new Error('Arquivo não encontrado');
     return {
-      ...updated,
-      storageKey: updated.storagePath,
-      userName: updated.ownerName,
+      ...updatedBase,
+      storageKey: updatedBase.storagePath,
+      userName: updatedBase.ownerName,
     };
   },
 
   async trashFile(id: string, permanent: boolean = false): Promise<void> {
     const currentUser = api.getEffectiveUser();
-    const file = await getDocById<FileRecord>('files', id);
+    const file = findInCachedFiles(id) || (await getDocById<FileRecord>('files', id));
     if (!file) return;
+
+    // Regra rígida: nunca excluir definitivamente no Google Drive (sempre apenas trashed=true)
+    await syncDriveFileRemote(
+      {
+        siteFileId: id,
+        driveFileId: file.driveFileId,
+        action: 'trash',
+      },
+      { uid: currentUser.uid, email: currentUser.email }
+    ).catch((err) => {
+      console.warn('Aviso ao enviar arquivo para lixeira do Drive:', err);
+    });
 
     if (permanent) {
       if (
@@ -2728,7 +3200,8 @@ export const api = {
       }
       await deleteDocById('file_data', id).catch(() => {});
       await deleteDocById('files', id);
-      invalidateCachedEntry('files_snapshot');
+      removeFromCachedPage<FileRecord>('files_page_50', id);
+      removeFromCachedList<FileRecord>('files_snapshot', id);
       await api.addActivity({
         userId: currentUser.uid,
         userName: currentUser.displayName,
@@ -2736,15 +3209,25 @@ export const api = {
         actionLabel: 'Excluiu arquivo permanentemente',
         targetType: 'file',
         targetName: file.name,
-        details: 'Arquivo removido definitivamente do Firebase',
+        details: 'Arquivo removido do catálogo (preservado na lixeira do Drive)',
       });
     } else {
+      const now = new Date().toISOString();
       await updateDocById('files', id, {
         inTrash: true,
-        trashedAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
+        trashedAt: now,
+        updatedAt: now,
       });
-      invalidateCachedEntry('files_snapshot');
+      patchInCachedPage<FileRecord>('files_page_50', id, {
+        inTrash: true,
+        trashedAt: now,
+        updatedAt: now,
+      });
+      patchInCachedList<FileRecord>('files_snapshot', id, {
+        inTrash: true,
+        trashedAt: now,
+        updatedAt: now,
+      });
       await api.addActivity({
         userId: currentUser.uid,
         userName: currentUser.displayName,
@@ -2758,23 +3241,59 @@ export const api = {
   },
 
   async restoreFile(id: string): Promise<void> {
-    const file = await getDocById<FileRecord>('files', id);
+    const currentUser = api.getEffectiveUser();
+    const file = findInCachedFiles(id) || (await getDocById<FileRecord>('files', id));
+    const now = new Date().toISOString();
+
     await updateDocById('files', id, {
       inTrash: false,
       trashedAt: null,
-      updatedAt: new Date().toISOString(),
+      updatedAt: now,
     });
-    invalidateCachedEntry('files_snapshot');
+    patchInCachedPage<FileRecord>('files_page_50', id, {
+      inTrash: false,
+      trashedAt: null,
+      updatedAt: now,
+    });
+    patchInCachedList<FileRecord>('files_snapshot', id, {
+      inTrash: false,
+      trashedAt: null,
+      updatedAt: now,
+    });
 
+    let allFolders: Folder[] = [];
     if (file?.folderId) {
-      const folder = await getDocById<Folder>('folders', file.folderId).catch(() => null);
+      allFolders = await listColCached<Folder>('folders', 'folders_snapshot').catch(() => []);
+      const folder = allFolders.find((f) => f.id === file.folderId) || null;
       if (folder?.inTrash) {
         await updateDocById('folders', file.folderId, {
           inTrash: false,
           trashedAt: null,
-          updatedAt: new Date().toISOString(),
+          updatedAt: now,
         }).catch(() => {});
-        invalidateCachedEntry('folders_snapshot');
+        patchInCachedList<Folder>('folders_snapshot', file.folderId, {
+          inTrash: false,
+          trashedAt: null,
+          updatedAt: now,
+        });
+      }
+    }
+
+    if (file) {
+      const folderChain = file.folderId
+        ? buildFolderAncestorChain(file.folderId, allFolders)
+        : [];
+      const syncRes = await syncDriveFileRemote(
+        {
+          siteFileId: id,
+          driveFileId: file.driveFileId,
+          action: 'restore',
+          folderChain,
+        },
+        { uid: currentUser.uid, email: currentUser.email }
+      ).catch(() => ({ connected: false as const }));
+      if (syncRes.connected && 'resolvedFolders' in syncRes && syncRes.resolvedFolders) {
+        await persistResolvedDriveFolders(syncRes.resolvedFolders, allFolders);
       }
     }
   },
@@ -2792,9 +3311,9 @@ export const api = {
   // ==========================================
   // 4. FOLDERS
   // ==========================================
-  async getFolders(inTrash = false): Promise<Folder[]> {
+  async getFolders(inTrash = false, forceRefresh = false): Promise<Folder[]> {
     try {
-      const list = await listColCached<Folder>('folders', 'folders_snapshot');
+      const list = await listColCached<Folder>('folders', 'folders_snapshot', forceRefresh);
       return list.filter((f) => (inTrash ? f.inTrash === true : !f.inTrash));
     } catch (error) {
       console.warn('Could not list folders:', error);
@@ -2802,9 +3321,19 @@ export const api = {
     }
   },
 
+  async getAllFolders(forceRefresh = false): Promise<Folder[]> {
+    try {
+      return await listColCached<Folder>('folders', 'folders_snapshot', forceRefresh);
+    } catch (error) {
+      console.warn('Could not list all folders:', error);
+      return [];
+    }
+  },
+
   async createFolder(name: string, parentId: string | null = null, color = '#D97706'): Promise<Folder> {
     const currentUser = api.getEffectiveUser();
     const folderId = `fld_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
+    const now = new Date().toISOString();
     const folder: Folder = {
       id: folderId,
       name: name.trim(),
@@ -2813,41 +3342,169 @@ export const api = {
       ownerUid: currentUser.uid,
       isFavorite: false,
       inTrash: false,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
+      driveFolderId: null,
+      driveSyncPending: true,
+      driveSyncedAt: null,
+      createdAt: now,
+      updatedAt: now,
     };
 
+    try {
+      const allFolders = await listColCached<Folder>('folders', 'folders_snapshot').catch(() => []);
+      const chain = buildFolderAncestorChain(null, allFolders, folder);
+      const syncRes = await ensureDriveFolderChainRemote(chain, {
+        uid: currentUser.uid,
+        email: currentUser.email,
+      });
+      if (syncRes.connected) {
+        const createdDriveId =
+          syncRes.leafDriveFolderId || syncRes.resolvedFolders?.[folderId] || null;
+        if (createdDriveId) {
+          folder.driveFolderId = createdDriveId;
+          folder.driveSyncPending = false;
+          folder.driveSyncedAt = new Date().toISOString();
+        }
+        if (syncRes.resolvedFolders) {
+          await persistResolvedDriveFolders(syncRes.resolvedFolders, allFolders);
+        }
+      }
+    } catch (err) {
+      console.warn('Drive desconectado ou indisponível ao criar pasta (marcada como driveSyncPending):', err);
+    }
+
     await setDocById('folders', folderId, folder);
-    invalidateCachedEntry('folders_snapshot');
-    await api.addActivity({
-      userId: currentUser.uid,
-      userName: currentUser.displayName,
-      action: 'create_folder',
-      actionLabel: 'Criou nova pasta',
-      targetType: 'folder',
-      targetName: folder.name,
-      details: parentId ? 'Subpasta criada' : 'Pasta raiz criada',
-    });
+    upsertInCachedList<Folder>('folders_snapshot', folder, true);
     return folder;
   },
 
   async updateFolder(id: string, updates: Partial<Folder>): Promise<void> {
-    await updateDocById('folders', id, {
+    const currentUser = api.getEffectiveUser();
+    const prevFolder = findInCachedFolders(id) || (await getDocById<Folder>('folders', id).catch(() => null));
+    const now = new Date().toISOString();
+    const nextUpdates: Partial<Folder> = {
       ...updates,
-      updatedAt: new Date().toISOString(),
-    });
-    invalidateCachedEntry('folders_snapshot');
+      updatedAt: now,
+    };
+
+    const nameChanged =
+      updates.name !== undefined && prevFolder && updates.name.trim() !== prevFolder.name;
+    const parentChanged =
+      updates.parentId !== undefined && prevFolder && updates.parentId !== prevFolder.parentId;
+
+    await updateDocById('folders', id, nextUpdates);
+    patchInCachedList<Folder>('folders_snapshot', id, nextUpdates);
+
+    if (prevFolder && (nameChanged || parentChanged)) {
+      try {
+        const allFolders = await listColCached<Folder>('folders', 'folders_snapshot').catch(
+          () => []
+        );
+        const caller = { uid: currentUser.uid, email: currentUser.email };
+
+        if (parentChanged) {
+          const targetParentChain = updates.parentId
+            ? buildFolderAncestorChain(updates.parentId, allFolders)
+            : [];
+          const moveRes = await moveDriveFolderRemote(
+            {
+              siteFolderId: id,
+              driveFolderId: updates.driveFolderId ?? prevFolder.driveFolderId,
+              name: (updates.name ?? prevFolder.name).trim(),
+              inTrash: updates.inTrash ?? prevFolder.inTrash,
+              targetParentChain,
+            },
+            caller
+          );
+          if (moveRes.connected && moveRes.driveFolderId) {
+            await persistResolvedDriveFolders(
+              { ...(moveRes.resolvedFolders || {}), [id]: moveRes.driveFolderId },
+              [...allFolders, { ...prevFolder, ...nextUpdates, id }]
+            );
+          } else {
+            await updateDocById('folders', id, { driveSyncPending: true }).catch(() => {});
+            patchInCachedList<Folder>('folders_snapshot', id, { driveSyncPending: true });
+          }
+
+          await api.addActivity({
+            userId: currentUser.uid,
+            userName: currentUser.displayName,
+            action: 'move',
+            actionLabel: 'Moveu pasta',
+            targetType: 'folder',
+            targetName: (updates.name ?? prevFolder.name).trim(),
+            details: updates.parentId ? 'Movida para subpasta' : 'Movida para a raiz',
+          });
+        } else if (nameChanged) {
+          const nextName = (updates.name || prevFolder.name).trim();
+          const chain = buildFolderAncestorChain(id, allFolders, {
+            ...prevFolder,
+            name: nextName,
+          });
+          const renameRes = await renameDriveFolderRemote(
+            {
+              siteFolderId: id,
+              driveFolderId: updates.driveFolderId ?? prevFolder.driveFolderId,
+              name: nextName,
+              chain,
+            },
+            caller
+          );
+          if (renameRes.connected && renameRes.driveFolderId) {
+            await persistResolvedDriveFolders(
+              { ...(renameRes.resolvedFolders || {}), [id]: renameRes.driveFolderId },
+              [...allFolders, { ...prevFolder, ...nextUpdates, id }]
+            );
+          } else {
+            await updateDocById('folders', id, { driveSyncPending: true }).catch(() => {});
+            patchInCachedList<Folder>('folders_snapshot', id, { driveSyncPending: true });
+          }
+        }
+      } catch (err) {
+        console.warn('Aviso ao sincronizar alteração de pasta no Drive:', err);
+        await updateDocById('folders', id, { driveSyncPending: true }).catch(() => {});
+        patchInCachedList<Folder>('folders_snapshot', id, { driveSyncPending: true });
+      }
+    }
   },
 
   async deleteFolder(id: string, permanent: boolean = false): Promise<void> {
     const currentUser = api.getEffectiveUser();
-    const folder = await getDocById<Folder>('folders', id).catch(() => null);
+    const folder = findInCachedFolders(id) || (await getDocById<Folder>('folders', id).catch(() => null));
     const folderName = folder?.name || 'Pasta';
 
-    const allFiles = await listColCached<FileRecord>('files', 'files_snapshot');
+    const cachedPageFiles = getCachedEntry<PaginatedResult<FileRecord>>('files_page_50', true)?.items || [];
+    const cachedAllFiles = getCachedEntry<FileRecord[]>('files_snapshot', true);
+    const allFiles = cachedAllFiles || cachedPageFiles;
     const allFolders = await listColCached<Folder>('folders', 'folders_snapshot');
-    const childFiles = allFiles.filter((f) => f.folderId === id);
-    const childFolders = allFolders.filter((f) => f.parentId === id);
+
+    // Coleta toda a subárvore de subpastas e arquivos contidos
+    const subtreeFolderIds = new Set<string>([id]);
+    let added = true;
+    while (added) {
+      added = false;
+      for (const f of allFolders) {
+        if (f.parentId && subtreeFolderIds.has(f.parentId) && !subtreeFolderIds.has(f.id)) {
+          subtreeFolderIds.add(f.id);
+          added = true;
+        }
+      }
+    }
+    const childFolders = allFolders.filter((f) => f.id !== id && subtreeFolderIds.has(f.id));
+    const childFiles = allFiles.filter((f) => f.folderId && subtreeFolderIds.has(f.folderId));
+
+    // Regra rígida: nunca excluir definitivamente no Drive; sempre usar lixeira (trashed=true)
+    await trashDriveFolderRemote(
+      {
+        siteFolderId: id,
+        driveFolderId: folder?.driveFolderId || null,
+        trashed: true,
+        childFolders: childFolders.map((cf) => ({ id: cf.id, driveFolderId: cf.driveFolderId || null })),
+        childFiles: childFiles.map((f) => ({ id: f.id, driveFileId: f.driveFileId || null })),
+      },
+      { uid: currentUser.uid, email: currentUser.email }
+    ).catch((err) => {
+      console.warn('Aviso ao mover pasta para lixeira do Drive:', err);
+    });
 
     if (permanent) {
       const ops: { type: 'delete'; col: string; id: string }[] = [
@@ -2856,8 +3513,12 @@ export const api = {
         { type: 'delete', col: 'folders', id },
       ];
       await batchWrite(ops);
-      invalidateCachedEntry('folders_snapshot');
-      invalidateCachedEntry('files_snapshot');
+      removeFromCachedList<Folder>('folders_snapshot', id);
+      childFolders.forEach((cf) => removeFromCachedList<Folder>('folders_snapshot', cf.id));
+      childFiles.forEach((f) => {
+        removeFromCachedPage<FileRecord>('files_page_50', f.id);
+        removeFromCachedList<FileRecord>('files_snapshot', f.id);
+      });
       await api.addActivity({
         userId: currentUser.uid,
         userName: currentUser.displayName,
@@ -2865,7 +3526,7 @@ export const api = {
         actionLabel: 'Excluiu pasta permanentemente',
         targetType: 'folder',
         targetName: folderName,
-        details: 'Pasta e conteúdo removidos definitivamente',
+        details: 'Pasta removida do catálogo (preservada na lixeira do Drive)',
       });
     } else {
       const now = new Date().toISOString();
@@ -2885,8 +3546,14 @@ export const api = {
         })),
       ];
       await batchWrite(ops);
-      invalidateCachedEntry('folders_snapshot');
-      invalidateCachedEntry('files_snapshot');
+      patchInCachedList<Folder>('folders_snapshot', id, { inTrash: true, trashedAt: now, updatedAt: now });
+      childFolders.forEach((cf) =>
+        patchInCachedList<Folder>('folders_snapshot', cf.id, { inTrash: true, trashedAt: now, updatedAt: now })
+      );
+      childFiles.forEach((f) => {
+        patchInCachedPage<FileRecord>('files_page_50', f.id, { inTrash: true, trashedAt: now, updatedAt: now });
+        patchInCachedList<FileRecord>('files_snapshot', f.id, { inTrash: true, trashedAt: now, updatedAt: now });
+      });
       await api.addActivity({
         userId: currentUser.uid,
         userName: currentUser.displayName,
@@ -2901,15 +3568,36 @@ export const api = {
 
   async restoreFolder(id: string): Promise<void> {
     const currentUser = api.getEffectiveUser();
-    const folder = await getDocById<Folder>('folders', id).catch(() => null);
-    const folderName = folder?.name || 'Pasta';
+    const folder = findInCachedFolders(id) || (await getDocById<Folder>('folders', id).catch(() => null));
     const now = new Date().toISOString();
 
-    const allFiles = await listColCached<FileRecord>('files', 'files_snapshot');
-    const childFiles = allFiles.filter((f) => f.folderId === id);
+    const cachedPageFiles = getCachedEntry<PaginatedResult<FileRecord>>('files_page_50', true)?.items || [];
+    const cachedAllFiles = getCachedEntry<FileRecord[]>('files_snapshot', true);
+    const allFiles = cachedAllFiles || cachedPageFiles;
+    const allFolders = await listColCached<Folder>('folders', 'folders_snapshot');
+
+    const subtreeFolderIds = new Set<string>([id]);
+    let added = true;
+    while (added) {
+      added = false;
+      for (const f of allFolders) {
+        if (f.parentId && subtreeFolderIds.has(f.parentId) && !subtreeFolderIds.has(f.id)) {
+          subtreeFolderIds.add(f.id);
+          added = true;
+        }
+      }
+    }
+    const childFolders = allFolders.filter((f) => f.id !== id && subtreeFolderIds.has(f.id));
+    const childFiles = allFiles.filter((f) => f.folderId && subtreeFolderIds.has(f.folderId));
 
     const ops: { type: 'update'; col: string; id: string; data: any }[] = [
       { type: 'update', col: 'folders', id, data: { inTrash: false, trashedAt: null, updatedAt: now } },
+      ...childFolders.map((cf) => ({
+        type: 'update' as const,
+        col: 'folders',
+        id: cf.id,
+        data: { inTrash: false, trashedAt: null, updatedAt: now },
+      })),
       ...childFiles.map((f) => ({
         type: 'update' as const,
         col: 'files',
@@ -2919,7 +3607,7 @@ export const api = {
     ];
 
     if (folder?.parentId) {
-      const parent = await getDocById<Folder>('folders', folder.parentId).catch(() => null);
+      const parent = allFolders.find((f) => f.id === folder.parentId) || null;
       if (parent?.inTrash) {
         ops.push({
           type: 'update',
@@ -2931,28 +3619,53 @@ export const api = {
     }
 
     await batchWrite(ops);
-    invalidateCachedEntry('folders_snapshot');
-    invalidateCachedEntry('files_snapshot');
-    await api.addActivity({
-      userId: currentUser.uid,
-      userName: currentUser.displayName,
-      action: 'create_folder',
-      actionLabel: 'Restaurou pasta da Lixeira',
-      targetType: 'folder',
-      targetName: folderName,
-      details: 'Pasta e arquivos retornaram ao local original',
+    patchInCachedList<Folder>('folders_snapshot', id, { inTrash: false, trashedAt: null, updatedAt: now });
+    childFolders.forEach((cf) =>
+      patchInCachedList<Folder>('folders_snapshot', cf.id, { inTrash: false, trashedAt: null, updatedAt: now })
+    );
+    childFiles.forEach((f) => {
+      patchInCachedPage<FileRecord>('files_page_50', f.id, { inTrash: false, trashedAt: null, updatedAt: now });
+      patchInCachedList<FileRecord>('files_snapshot', f.id, { inTrash: false, trashedAt: null, updatedAt: now });
     });
+    if (folder?.parentId) {
+      patchInCachedList<Folder>('folders_snapshot', folder.parentId, { inTrash: false, trashedAt: null, updatedAt: now });
+    }
+
+    if (folder) {
+      const restoreChain = buildFolderAncestorChain(id, allFolders, { ...folder, inTrash: false });
+      const syncRes = await trashDriveFolderRemote(
+        {
+          siteFolderId: id,
+          driveFolderId: folder.driveFolderId || null,
+          trashed: false,
+          childFolders: childFolders.map((cf) => ({
+            id: cf.id,
+            driveFolderId: cf.driveFolderId || null,
+          })),
+          childFiles: childFiles.map((f) => ({
+            id: f.id,
+            driveFileId: f.driveFileId || null,
+          })),
+          restoreChain,
+        },
+        { uid: currentUser.uid, email: currentUser.email }
+      ).catch(() => ({ connected: false as const }));
+      if (syncRes.connected && 'resolvedFolders' in syncRes && syncRes.resolvedFolders) {
+        await persistResolvedDriveFolders(syncRes.resolvedFolders, allFolders);
+      }
+    }
   },
 
   // ==========================================
   // 5. CHURCH EVENTS
   // ==========================================
-  async getEvents(): Promise<ChurchEvent[]> {
+  async getEvents(forceRefresh = false, liveFiles?: FileRecord[]): Promise<ChurchEvent[]> {
     try {
-      const [events, files] = await Promise.all([
-        listColCached<ChurchEvent>('events', 'events_snapshot'),
-        listColCached<FileRecord>('files', 'files_snapshot'),
-      ]);
+      const events = await listColCached<ChurchEvent>('events', 'events_snapshot', forceRefresh);
+      const files =
+        liveFiles ||
+        getCachedEntry<PaginatedResult<FileRecord>>('files_page_50', true)?.items ||
+        [];
       const allFiles = files.filter((f) => !f.inTrash);
 
       return events.map((evt) => {
@@ -3004,37 +3717,29 @@ export const api = {
     };
 
     await setDocById('events', eventId, newEvent);
-    invalidateCachedEntry('events_snapshot');
-    await api.addActivity({
-      userId: currentUser.uid,
-      userName: currentUser.displayName,
-      action: 'create_event',
-      actionLabel: 'Criou novo evento da igreja',
-      targetType: 'event',
-      targetName: newEvent.name,
-      details: `${newEvent.category} · ${newEvent.date}`,
-    });
+    upsertInCachedList<ChurchEvent>('events_snapshot', newEvent, true);
     return newEvent;
   },
 
   async updateEvent(id: string, updates: Partial<ChurchEvent>): Promise<void> {
+    const updatedAt = new Date().toISOString();
     await updateDocById('events', id, {
       ...updates,
-      updatedAt: new Date().toISOString(),
+      updatedAt,
     });
-    invalidateCachedEntry('events_snapshot');
+    patchInCachedList<ChurchEvent>('events_snapshot', id, { ...updates, updatedAt });
   },
 
   async deleteEvent(id: string): Promise<void> {
     await deleteDocById('events', id);
-    invalidateCachedEntry('events_snapshot');
+    removeFromCachedList<ChurchEvent>('events_snapshot', id);
   },
 
   // ==========================================
   // 6. SHARES
   // ==========================================
-  async getShares(): Promise<ShareLink[]> {
-    return await listColCached<ShareLink>('shares', 'shares_snapshot');
+  async getShares(forceRefresh = false): Promise<ShareLink[]> {
+    return await listColCached<ShareLink>('shares', 'shares_snapshot', forceRefresh);
   },
 
   async createShare(data: {
@@ -3064,11 +3769,22 @@ export const api = {
     };
 
     await setDocById('shares', shareId, newShare);
+    upsertInCachedList<ShareLink>('shares_snapshot', newShare, true);
+    await api.addActivity({
+      userId: currentUser.uid,
+      userName: currentUser.displayName,
+      action: 'share',
+      actionLabel: 'Compartilhou link de acesso',
+      targetType: data.resourceType,
+      targetName: data.resourceName,
+      details: data.allowDownload ? 'Download permitido' : 'Somente visualização',
+    });
     return newShare;
   },
 
   async deleteShare(id: string): Promise<void> {
     await deleteDocById('shares', id);
+    removeFromCachedList<ShareLink>('shares_snapshot', id);
   },
 
   async getSharedResource(token: string): Promise<{ share: ShareLink; resource: any }> {
@@ -3098,20 +3814,32 @@ export const api = {
   // ==========================================
   // 7. ACTIVITIES AUDIT
   // ==========================================
-  async getActivities(): Promise<Activity[]> {
+  async getActivitiesPage(options: {
+    pageSize?: number;
+    cursor?: string | null;
+    forceRefresh?: boolean;
+  } = {}): Promise<PaginatedResult<Activity>> {
     try {
-      const list = await listColCached<Activity>('activities', 'activities_recent');
-      const sorted = [...list].sort(
-        (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-      );
-      return sorted.slice(0, 50);
+      return await listColPage<Activity>('activities', {
+        pageSize: options.pageSize || 50,
+        cursor: options.cursor || null,
+        cacheKey: 'activities_page_50',
+        forceRefresh: options.forceRefresh,
+      });
     } catch (error) {
-      console.warn('Could not list activities:', error);
-      return [];
+      console.warn('Could not paginate activities:', error);
+      return { items: [], hasMore: false, nextCursor: null };
     }
   },
 
+  async getActivities(forceRefresh = false): Promise<Activity[]> {
+    const page = await api.getActivitiesPage({ pageSize: 50, forceRefresh });
+    return page.items;
+  },
+
   async addActivity(data: Omit<Activity, 'id' | 'createdAt'>): Promise<void> {
+    const allowedActions = new Set(['upload', 'delete', 'share', 'move']);
+    if (!allowedActions.has(data.action)) return;
     const actId = `act_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
     const newAct: Activity = {
       ...data,
@@ -3120,7 +3848,7 @@ export const api = {
     };
     try {
       await setDocById('activities', actId, newAct);
-      invalidateCachedEntry('activities_recent');
+      upsertInCachedPage<Activity>('activities_page_50', newAct, 50);
     } catch (error) {
       console.warn('Could not record activity:', error);
     }
@@ -3184,22 +3912,38 @@ export const api = {
     files?: FileRecord[];
     folders?: Folder[];
     events?: ChurchEvent[];
+    includeExtras?: boolean;
   }): Promise<StorageStats> {
     try {
+      const cachedFilesPage = getCachedEntry<PaginatedResult<FileRecord>>('files_page_50', true)?.items;
       const [allFiles, folders, events, users, shares, activities, settings] = await Promise.all([
-        liveSnapshot?.files ? Promise.resolve(liveSnapshot.files) : listColCached<FileRecord>('files', 'files_snapshot'),
+        liveSnapshot?.files
+          ? Promise.resolve(liveSnapshot.files)
+          : cachedFilesPage
+            ? Promise.resolve(cachedFilesPage)
+            : api.getFilesPage({ pageSize: 50 }).then((r) => r.items),
         liveSnapshot?.folders ? Promise.resolve(liveSnapshot.folders) : listColCached<Folder>('folders', 'folders_snapshot'),
         liveSnapshot?.events ? Promise.resolve(liveSnapshot.events) : listColCached<ChurchEvent>('events', 'events_snapshot'),
-        listColCached<User>('users', 'users_snapshot').catch(() => []),
-        listColCached<ShareLink>('shares', 'shares_snapshot').catch(() => []),
-        api.getActivities().catch(() => []),
-        api.getSettings().catch(() => ({
-          totalQuotaBytes: 2 * 1024 * 1024 * 1024 * 1024,
-          churchName: 'PT-B Mídia',
-          churchSubtitle: 'Central de Arquivos e Mídias',
-          storageEngine: 'Firebase Cloud Storage + Firestore',
-          updatedAt: new Date().toISOString(),
-        } as SystemSettings)),
+        liveSnapshot?.includeExtras ? listColCached<User>('users', 'users_snapshot').catch(() => []) : Promise.resolve(getCachedEntry<User[]>('users_snapshot', true) || []),
+        liveSnapshot?.includeExtras ? listColCached<ShareLink>('shares', 'shares_snapshot').catch(() => []) : Promise.resolve(getCachedEntry<ShareLink[]>('shares_snapshot', true) || []),
+        liveSnapshot?.includeExtras
+          ? api.getActivities().catch(() => [])
+          : Promise.resolve(getCachedEntry<PaginatedResult<Activity>>('activities_page_50', true)?.items || []),
+        liveSnapshot?.includeExtras
+          ? api.getSettings().catch(() => ({
+              totalQuotaBytes: 2 * 1024 * 1024 * 1024 * 1024,
+              churchName: 'PT-B Mídia',
+              churchSubtitle: 'Central de Arquivos e Mídias',
+              storageEngine: 'Firebase Cloud Storage + Firestore',
+              updatedAt: new Date().toISOString(),
+            } as SystemSettings))
+          : Promise.resolve({
+              totalQuotaBytes: 2 * 1024 * 1024 * 1024 * 1024,
+              churchName: 'PT-B Mídia',
+              churchSubtitle: 'Central de Arquivos e Mídias',
+              storageEngine: 'Firebase Cloud Storage + Firestore',
+              updatedAt: new Date().toISOString(),
+            } as SystemSettings),
       ]);
 
       const activeFiles = allFiles.filter((f) => !f.inTrash);
@@ -3928,9 +4672,21 @@ export const api = {
     });
   },
 
-  async getTeamTasks(): Promise<TeamTask[]> {
+  async getTeamTasks(forceRefresh = false): Promise<TeamTask[]> {
     try {
-      return await listCol<TeamTask>('team_tasks');
+      const list = await listColCached<TeamTask>('team_tasks', 'team_tasks_snapshot', forceRefresh);
+      const priorityWeight: Record<string, number> = { urgente: 4, alta: 3, media: 2, baixa: 1 };
+      return [...list].sort((a, b) => {
+        if (a.status === 'concluido' && b.status !== 'concluido') return 1;
+        if (a.status !== 'concluido' && b.status === 'concluido') return -1;
+        const dateA = a.dueDate || '';
+        const dateB = b.dueDate || '';
+        const diffDate = dateA.localeCompare(dateB);
+        if (diffDate !== 0) return diffDate;
+        const pA = priorityWeight[a.priority || 'media'] || 0;
+        const pB = priorityWeight[b.priority || 'media'] || 0;
+        return pB - pA;
+      });
     } catch (err) {
       console.warn('Could not load team tasks:', err);
       return [];
@@ -3964,15 +4720,7 @@ export const api = {
     };
 
     await setDocById('team_tasks', taskId, task);
-    await api.addActivity({
-      userId: effective.uid,
-      userName: effective.displayName,
-      action: 'create_task',
-      actionLabel: 'Escalou novo afazer de equipe',
-      targetType: 'task',
-      targetName: task.title,
-      details: `${task.assignedToName} · ${task.dueDate}`,
-    });
+    upsertInCachedList<TeamTask>('team_tasks_snapshot', task, true);
     return task;
   },
 
@@ -4012,15 +4760,7 @@ export const api = {
     }
 
     await batchWrite(ops);
-    await api.addActivity({
-      userId: effective.uid,
-      userName: effective.displayName,
-      action: 'create_task',
-      actionLabel: 'Escalou equipe em lote (escala express)',
-      targetType: 'task',
-      targetName: `${createdTasks.length} afazeres da equipe`,
-      details: `${createdTasks[0]?.eventName || 'Escala de culto'} · ${createdTasks[0]?.dueDate}`,
-    });
+    createdTasks.forEach((t) => upsertInCachedList<TeamTask>('team_tasks_snapshot', t, true));
     return createdTasks;
   },
 
@@ -4035,6 +4775,7 @@ export const api = {
         data: { status: newStatus, updatedAt: now },
       }))
     );
+    taskIds.forEach((id) => patchInCachedList<TeamTask>('team_tasks_snapshot', id, { status: newStatus, updatedAt: now }));
   },
 
   async batchDeleteTeamTasks(taskIds: string[]): Promise<void> {
@@ -4046,13 +4787,16 @@ export const api = {
         id,
       }))
     );
+    taskIds.forEach((id) => removeFromCachedList<TeamTask>('team_tasks_snapshot', id));
   },
 
   async updateTeamTask(id: string, updates: Partial<TeamTask>): Promise<void> {
+    const updatedAt = new Date().toISOString();
     await updateDocById('team_tasks', id, {
       ...updates,
-      updatedAt: new Date().toISOString(),
+      updatedAt,
     });
+    patchInCachedList<TeamTask>('team_tasks_snapshot', id, { ...updates, updatedAt });
   },
 
   async toggleTaskComplete(id: string, currentStatus: TeamTaskStatus): Promise<void> {
@@ -4066,10 +4810,11 @@ export const api = {
 
   async deleteTeamTask(id: string): Promise<void> {
     await deleteDocById('team_tasks', id);
+    removeFromCachedList<TeamTask>('team_tasks_snapshot', id);
   },
 
   // ==========================================
-  // 13. TRABALHO DE ANOTAÇÃO COLABORATIVA DA EQUIPE (REAL-TIME)
+  // 13. TRABALHO DE ANOTAÇÃO COLABORATIVA DA EQUIPE
   // ==========================================
   subscribeTeamNotes(callback: (notes: TeamNote[]) => void): () => void {
     return subscribeCollection<TeamNote>('team_notes', (list) => {
@@ -4084,9 +4829,16 @@ export const api = {
     });
   },
 
-  async getTeamNotes(): Promise<TeamNote[]> {
+  async getTeamNotes(forceRefresh = false): Promise<TeamNote[]> {
     try {
-      return await listCol<TeamNote>('team_notes');
+      const list = await listColCached<TeamNote>('team_notes', 'team_notes_snapshot', forceRefresh);
+      return [...list].sort((a, b) => {
+        if (a.isPinned && !b.isPinned) return -1;
+        if (!a.isPinned && b.isPinned) return 1;
+        const timeB = new Date(b.updatedAt || b.createdAt || 0).getTime() || 0;
+        const timeA = new Date(a.updatedAt || a.createdAt || 0).getTime() || 0;
+        return timeB - timeA;
+      });
     } catch (err) {
       console.warn('Could not load team notes:', err);
       return [];
@@ -4113,18 +4865,22 @@ export const api = {
     };
 
     await setDocById('team_notes', noteId, note);
+    upsertInCachedList<TeamNote>('team_notes_snapshot', note, true);
     return note;
   },
 
   async updateTeamNote(id: string, updates: Partial<TeamNote>): Promise<void> {
+    const updatedAt = new Date().toISOString();
     await updateDocById('team_notes', id, {
       ...updates,
-      updatedAt: new Date().toISOString(),
+      updatedAt,
     });
+    patchInCachedList<TeamNote>('team_notes_snapshot', id, { ...updates, updatedAt });
   },
 
   async deleteTeamNote(id: string): Promise<void> {
     await deleteDocById('team_notes', id);
+    removeFromCachedList<TeamNote>('team_notes_snapshot', id);
   },
 
   // ==========================================
@@ -4139,11 +4895,16 @@ export const api = {
     });
   },
 
-  async getFinancialTransactions(): Promise<FinancialTransaction[]> {
+  async getFinancialTransactions(forceRefresh = false): Promise<FinancialTransaction[]> {
     try {
-      const list = await listCol<FinancialTransaction>('financial_records');
-      list.sort((a, b) => new Date(b.date || b.createdAt).getTime() - new Date(a.date || a.createdAt).getTime());
-      return list;
+      const list = await listColCached<FinancialTransaction>(
+        'financial_records',
+        'financial_records_snapshot',
+        forceRefresh
+      );
+      return [...list].sort(
+        (a, b) => new Date(b.date || b.createdAt).getTime() - new Date(a.date || a.createdAt).getTime()
+      );
     } catch (err) {
       console.warn('Could not load financial transactions:', err);
       return [];
@@ -4172,27 +4933,22 @@ export const api = {
     };
 
     await setDocById('financial_records', txId, tx);
-    await api.addActivity({
-      userId: effective.uid,
-      userName: effective.displayName,
-      action: tx.type === 'entrada' ? 'create_income' : 'create_expense',
-      actionLabel: tx.type === 'entrada' ? 'Registrou Entrada de Caixa' : 'Registrou Saída de Caixa',
-      targetType: 'finance',
-      targetName: tx.title,
-      details: `R$ ${tx.amount.toFixed(2)} · ${tx.counterparty}`,
-    });
+    upsertInCachedList<FinancialTransaction>('financial_records_snapshot', tx, true);
     return tx;
   },
 
   async updateFinancialTransaction(id: string, updates: Partial<FinancialTransaction>): Promise<void> {
+    const updatedAt = new Date().toISOString();
     await updateDocById('financial_records', id, {
       ...updates,
-      updatedAt: new Date().toISOString(),
+      updatedAt,
     });
+    patchInCachedList<FinancialTransaction>('financial_records_snapshot', id, { ...updates, updatedAt });
   },
 
   async deleteFinancialTransaction(id: string): Promise<void> {
     await deleteDocById('financial_records', id);
+    removeFromCachedList<FinancialTransaction>('financial_records_snapshot', id);
   },
 
   subscribeFinancialBills(callback: (bills: FinancialBill[]) => void): () => void {
@@ -4211,9 +4967,23 @@ export const api = {
     });
   },
 
-  async getFinancialBills(): Promise<FinancialBill[]> {
+  async getFinancialBills(forceRefresh = false): Promise<FinancialBill[]> {
     try {
-      return await listCol<FinancialBill>('financial_bills');
+      const list = await listColCached<FinancialBill>(
+        'financial_bills',
+        'financial_bills_snapshot',
+        forceRefresh
+      );
+      return [...list].sort((a, b) => {
+        if (a.status === 'pendente' && b.status !== 'pendente') return -1;
+        if (a.status !== 'pendente' && b.status === 'pendente') return 1;
+        if (!a.dueDate && b.dueDate) return 1;
+        if (a.dueDate && !b.dueDate) return -1;
+        if (a.dueDate && b.dueDate) {
+          return new Date(a.dueDate).getTime() - new Date(b.dueDate).getTime();
+        }
+        return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+      });
     } catch (err) {
       console.warn('Could not load financial bills:', err);
       return [];
@@ -4243,27 +5013,22 @@ export const api = {
     };
 
     await setDocById('financial_bills', billId, bill);
-    await api.addActivity({
-      userId: effective.uid,
-      userName: effective.displayName,
-      action: 'create_bill',
-      actionLabel: bill.type === 'a_pagar' ? 'Cadastrou Conta a Pagar' : 'Cadastrou Conta a Receber',
-      targetType: 'finance_bill',
-      targetName: bill.title,
-      details: `R$ ${bill.amount.toFixed(2)} · ${bill.counterparty}`,
-    });
+    upsertInCachedList<FinancialBill>('financial_bills_snapshot', bill, true);
     return bill;
   },
 
   async updateFinancialBill(id: string, updates: Partial<FinancialBill>): Promise<void> {
+    const updatedAt = new Date().toISOString();
     await updateDocById('financial_bills', id, {
       ...updates,
-      updatedAt: new Date().toISOString(),
+      updatedAt,
     });
+    patchInCachedList<FinancialBill>('financial_bills_snapshot', id, { ...updates, updatedAt });
   },
 
   async deleteFinancialBill(id: string): Promise<void> {
     await deleteDocById('financial_bills', id);
+    removeFromCachedList<FinancialBill>('financial_bills_snapshot', id);
   },
 
   async settleFinancialBill(
@@ -4396,15 +5161,6 @@ export const api = {
     };
 
     await setDocById('public_events', eventId, event);
-    await api.addActivity({
-      userId: effective.uid,
-      userName: effective.displayName,
-      action: 'create_public_event',
-      actionLabel: 'Criou Evento Público com Inscrição',
-      targetType: 'public_event',
-      targetName: event.name,
-      details: `${event.date} · ${event.location}`,
-    });
     return event;
   },
 
@@ -4550,56 +5306,61 @@ export const api = {
     if (!found) return null;
     await updateDocById('event_registrations', found.docKey, updates);
     const updatedRecord: EventRegistration = { ...found.record, ...updates };
-
-    if (present) {
-      await this.addActivity({
-        userId: adminUser?.uid || 'system',
-        userName: adminUser?.name || 'Credenciamento',
-        action: 'event_checkin',
-        actionLabel: 'Check-in QR no evento',
-        targetType: 'event_registration',
-        targetName: updatedRecord.fullName,
-        details: `Presença confirmada em "${updatedRecord.eventName}" (${updatedRecord.id})`,
-      }).catch(() => {});
-    }
-
     return updatedRecord;
+  },
+
+  async getEventRegistrationsSummary(
+    forceRefresh = false
+  ): Promise<Record<string, EventRegistrationsSummary>> {
+    const items = await listColCached<EventRegistration>(
+      'event_registrations',
+      'event_registrations_snapshot',
+      forceRefresh
+    );
+    const map: Record<string, EventRegistrationsSummary> = {};
+    items.forEach((r) => {
+      if (!r.eventId) return;
+      if (!map[r.eventId]) {
+        map[r.eventId] = {
+          total: 0,
+          waiting: 0,
+          paid: 0,
+          rejected: 0,
+          cashboxBalance: 0,
+          pendingBalance: 0,
+          rejectedBalance: 0,
+        };
+      }
+      const s = map[r.eventId];
+      s.total += 1;
+      const price = Number(r.ticketPrice) || 0;
+      if (r.paymentStatus === 'paid') {
+        s.paid += 1;
+        s.cashboxBalance += price;
+      } else if (r.paymentStatus === 'waiting_confirmation') {
+        s.waiting += 1;
+        s.pendingBalance += price;
+      } else if (r.paymentStatus === 'rejected' || r.status === 'cancelada') {
+        s.rejected += 1;
+        s.rejectedBalance += price;
+      }
+    });
+    return map;
   },
 
   subscribeAllEventRegistrationsSummary(
     callback: (summaryMap: Record<string, EventRegistrationsSummary>) => void
   ): () => void {
-    return subscribeCollection<EventRegistration>('event_registrations', (items) => {
-      const map: Record<string, EventRegistrationsSummary> = {};
-      items.forEach((r) => {
-        if (!r.eventId) return;
-        if (!map[r.eventId]) {
-          map[r.eventId] = {
-            total: 0,
-            waiting: 0,
-            paid: 0,
-            rejected: 0,
-            cashboxBalance: 0,
-            pendingBalance: 0,
-            rejectedBalance: 0,
-          };
-        }
-        const s = map[r.eventId];
-        s.total += 1;
-        const price = Number(r.ticketPrice) || 0;
-        if (r.paymentStatus === 'paid') {
-          s.paid += 1;
-          s.cashboxBalance += price;
-        } else if (r.paymentStatus === 'waiting_confirmation') {
-          s.waiting += 1;
-          s.pendingBalance += price;
-        } else if (r.paymentStatus === 'rejected' || r.status === 'cancelada') {
-          s.rejected += 1;
-          s.rejectedBalance += price;
-        }
-      });
-      callback(map);
-    });
+    let active = true;
+    api
+      .getEventRegistrationsSummary(false)
+      .then((map) => {
+        if (active) callback(map);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
   },
 
   async appendEventCashboxMovement(
@@ -4942,15 +5703,6 @@ export const api = {
     };
 
     await setDocById('attendance_departments', id, dept);
-    await api.addActivity({
-      userId: effective.uid,
-      userName: effective.displayName,
-      action: 'create_attendance_department',
-      actionLabel: 'Criou Departamento/Equipe na Chamada',
-      targetType: 'attendance',
-      targetName: dept.name,
-      details: `Tipo: ${kind}`,
-    });
     return dept;
   },
 
@@ -4958,7 +5710,6 @@ export const api = {
     departmentId: string,
     updates: { name: string; kind: AttendanceDepartmentKind; order?: number }
   ): Promise<void> {
-    const effective = api.getEffectiveUser();
     const now = new Date().toISOString();
     await updateDocById('attendance_departments', departmentId, {
       name: updates.name.trim(),
@@ -4966,18 +5717,9 @@ export const api = {
       ...(updates.order !== undefined ? { order: updates.order } : {}),
       updatedAt: now,
     });
-    await api.addActivity({
-      userId: effective.uid,
-      userName: effective.displayName,
-      action: 'update_attendance_department',
-      actionLabel: 'Editou Categoria/Equipe na Chamada',
-      targetType: 'attendance',
-      targetName: updates.name.trim(),
-      details: `Tipo: ${updates.kind}`,
-    });
   },
 
-  async deleteAttendanceDepartment(departmentId: string, departmentName?: string): Promise<void> {
+  async deleteAttendanceDepartment(departmentId: string, _departmentName?: string): Promise<void> {
     const members = await listCol<AttendanceMember>('attendance_members');
     const deptMembers = members.filter((m) => m.departmentId === departmentId);
 
@@ -4985,17 +5727,6 @@ export const api = {
       ...deptMembers.map((m) => ({ type: 'delete' as const, col: 'attendance_members', id: m.id })),
       { type: 'delete', col: 'attendance_departments', id: departmentId },
     ]);
-
-    const effective = api.getEffectiveUser();
-    await api.addActivity({
-      userId: effective.uid,
-      userName: effective.displayName,
-      action: 'delete_attendance_department',
-      actionLabel: 'Excluiu Departamento/Equipe da Chamada',
-      targetType: 'attendance',
-      targetName: departmentName || departmentId,
-      details: `${deptMembers.length} membro(s) removidos`,
-    });
   },
 
   async createAttendanceMember(
@@ -5047,15 +5778,6 @@ export const api = {
     };
 
     await setDocById('attendance_members', id, member);
-    await api.addActivity({
-      userId: effective.uid,
-      userName: effective.displayName,
-      action: 'create_attendance_member',
-      actionLabel: 'Adicionou Membro na Ficha / Chamada',
-      targetType: 'attendance',
-      targetName: member.name,
-      details: `Código: ${memberCode}`,
-    });
     return member;
   },
 
@@ -5079,7 +5801,6 @@ export const api = {
       baptismRegistrationId?: string;
     }
   ): Promise<void> {
-    const effective = api.getEffectiveUser();
     const now = new Date().toISOString();
     await updateDocById('attendance_members', memberId, {
       name: updates.name.trim(),
@@ -5101,29 +5822,10 @@ export const api = {
         : {}),
       updatedAt: now,
     });
-    await api.addActivity({
-      userId: effective.uid,
-      userName: effective.displayName,
-      action: 'update_attendance_member',
-      actionLabel: 'Atualizou Ficha de Membro',
-      targetType: 'attendance',
-      targetName: updates.name.trim(),
-      details: `Categoria ID: ${updates.departmentId}`,
-    });
   },
 
-  async deleteAttendanceMember(memberId: string, memberName?: string): Promise<void> {
+  async deleteAttendanceMember(memberId: string, _memberName?: string): Promise<void> {
     await deleteDocById('attendance_members', memberId);
-    const effective = api.getEffectiveUser();
-    await api.addActivity({
-      userId: effective.uid,
-      userName: effective.displayName,
-      action: 'delete_attendance_member',
-      actionLabel: 'Excluiu Membro da Chamada',
-      targetType: 'attendance',
-      targetName: memberName || memberId,
-      details: 'Membro removido da lista de chamada',
-    });
   },
 
   async claimAttendanceCall(
@@ -5363,18 +6065,6 @@ export const api = {
       };
     });
 
-    if (txResult.outcome === 'checked_in_now') {
-      await api.addActivity({
-        userId: op.uid,
-        userName: op.name,
-        action: 'attendance_qr_checkin',
-        actionLabel: 'Presença de Membro via QR Code',
-        targetType: 'attendance',
-        targetName: member.name,
-        details: `Chamada: ${callBase.title} (${callBase.date})`,
-      });
-    }
-
     return txResult;
   },
 
@@ -5467,17 +6157,6 @@ export const api = {
       updatedAt: new Date().toISOString(),
     };
     await setDocById('baptism_settings', 'default', next, true);
-    if (updates.status && updates.status !== current.status) {
-      await api.addActivity({
-        userId: effective.uid,
-        userName: effective.displayName,
-        action: 'baptism_form_status',
-        actionLabel: `Alterou formulário de Batismo para ${updates.status.toUpperCase()}`,
-        targetType: 'secretariat',
-        targetName: 'Batismo nas Águas',
-        details: `Status: ${updates.status}`,
-      });
-    }
     return next;
   },
 
@@ -5490,33 +6169,14 @@ export const api = {
       updatedAt: new Date().toISOString(),
     };
     await setDocById('baptism_settings', 'default', defaults, true);
-    await api.addActivity({
-      userId: effective.uid,
-      userName: effective.displayName,
-      action: 'reset_baptism_form',
-      actionLabel: 'Resetou configurações do formulário de Batismo',
-      targetType: 'secretariat',
-      targetName: 'Batismo nas Águas',
-      details: 'Configurações restauradas para o padrão',
-    });
     return defaults;
   },
 
   async clearAllBaptismRegistrations(): Promise<number> {
-    const effective = api.getEffectiveUser();
     const existing = await listCol<BaptismRegistration>('baptism_registrations');
     for (const item of existing) {
       await deleteDocById('baptism_registrations', item.id);
     }
-    await api.addActivity({
-      userId: effective.uid,
-      userName: effective.displayName,
-      action: 'clear_baptism_registrations',
-      actionLabel: `Limpou ${existing.length} ficha(s) do formulário de Batismo`,
-      targetType: 'secretariat',
-      targetName: 'Batismo nas Águas',
-      details: `${existing.length} registro(s) removido(s)`,
-    });
     return existing.length;
   },
 
@@ -5628,29 +6288,10 @@ export const api = {
       updatedByName: effective.displayName,
       updatedAt: new Date().toISOString(),
     });
-    await api.addActivity({
-      userId: effective.uid,
-      userName: effective.displayName,
-      action: 'update_baptism_registration',
-      actionLabel: 'Atualizou ficha de Batismo',
-      targetType: 'secretariat',
-      targetName: updates.fullName || id,
-      details: updates.status ? `Status: ${updates.status}` : 'Edição de secretaria/eclesiástica',
-    });
   },
 
-  async deleteBaptismRegistration(id: string, candidateName?: string): Promise<void> {
-    const effective = api.getEffectiveUser();
+  async deleteBaptismRegistration(id: string, _candidateName?: string): Promise<void> {
     await deleteDocById('baptism_registrations', id);
-    await api.addActivity({
-      userId: effective.uid,
-      userName: effective.displayName,
-      action: 'delete_baptism_registration',
-      actionLabel: 'Excluiu ficha de Batismo',
-      targetType: 'secretariat',
-      targetName: candidateName || id,
-      details: 'Ficha removida pela Secretaria',
-    });
   },
 
   async syncBaptismToAttendanceMember(
@@ -5983,18 +6624,8 @@ export const api = {
     });
   },
 
-  async deleteConfraFireRegistration(id: string, fullName?: string): Promise<void> {
-    const effective = api.getEffectiveUser();
+  async deleteConfraFireRegistration(id: string, _fullName?: string): Promise<void> {
     await deleteDocById('confra_registrations', id);
-    await api.addActivity({
-      userId: effective.uid,
-      userName: effective.displayName,
-      action: 'delete_confra_registration',
-      actionLabel: 'Excluiu inscrição CONFRA FIRE',
-      targetType: 'public_event',
-      targetName: fullName || id,
-      details: 'Registro removido no painel CONFRA FIRE',
-    }).catch(() => {});
   },
 
   // ==========================================
@@ -6186,20 +6817,8 @@ export const api = {
     });
   },
 
-  async deleteMediaSurveyResponse(id: string, respondentName?: string): Promise<void> {
-    const effective = api.getEffectiveUser();
+  async deleteMediaSurveyResponse(id: string, _respondentName?: string): Promise<void> {
     await deleteDocById('media_survey_responses', id);
-    await api
-      .addActivity({
-        userId: effective.uid,
-        userName: effective.displayName,
-        action: 'delete_media_survey_response',
-        actionLabel: 'Excluiu resposta da Pesquisa de Mídia',
-        targetType: 'public_event',
-        targetName: respondentName || id,
-        details: 'Resposta removida no painel Pesquisa de Mídia',
-      })
-      .catch(() => {});
   },
 
   // ==========================================
@@ -6566,20 +7185,8 @@ export const api = {
     );
   },
 
-  async deleteChristmasAnimationView(viewId: string, viewerName?: string): Promise<void> {
-    const effective = api.getEffectiveUser();
+  async deleteChristmasAnimationView(viewId: string, _viewerName?: string): Promise<void> {
     await deleteDocById('christmas_animation_views', viewId);
-    await api
-      .addActivity({
-        userId: effective.uid,
-        userName: effective.displayName,
-        action: 'delete_christmas_view',
-        actionLabel: 'Excluiu registro de visualização (Animação de Natal)',
-        targetType: 'public_event',
-        targetName: viewerName || viewId,
-        details: 'Registro removido no painel Projetos do Henrique',
-      })
-      .catch(() => {});
   },
 
   // ==========================================
@@ -6780,7 +7387,6 @@ export const api = {
   },
 
   async deleteLojaFireOrder(order: LojaFireOrder): Promise<void> {
-    const effective = api.getEffectiveUser();
     const allPhotoIds = [
       ...(order.polaroidPhotoIds || []),
       ...(order.quadroPhotoIds || []),
@@ -6789,17 +7395,6 @@ export const api = {
       allPhotoIds.map((pid) => deleteDocById('loja_fire_order_photos', pid).catch(() => {}))
     );
     await deleteDocById('loja_fire_orders', order.id);
-    await api
-      .addActivity({
-        userId: effective.uid,
-        userName: effective.displayName,
-        action: 'delete_loja_fire_order',
-        actionLabel: 'Excluiu pedido da Loja Fire',
-        targetType: 'public_event',
-        targetName: `${order.customerName} (${order.orderCode})`,
-        details: 'Pedido removido no painel Evento de Fotos / Loja Fire',
-      })
-      .catch(() => {});
   },
 
   // ==========================================

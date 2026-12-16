@@ -15,6 +15,7 @@ import {
   Search,
   Upload,
   Archive,
+  RefreshCw,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext.js';
 import { FileRecord, Folder } from '../../types.js';
@@ -34,7 +35,9 @@ export const FilesManagerView: React.FC<FilesManagerViewProps> = ({
 }) => {
   const {
     folders,
-    refreshFolders,
+    upsertLocalFolder,
+    patchLocalFolder,
+    trashLocalFolderSubtree,
     activeFolderId,
     setActiveFolderId,
     viewMode,
@@ -52,9 +55,16 @@ export const FilesManagerView: React.FC<FilesManagerViewProps> = ({
     notify,
     allFiles,
     filesLoading,
-    refreshStats,
+    hasMoreFiles,
+    loadingMoreFiles,
+    loadMoreFiles,
+    ensureMediaLoaded,
     requestConfirm,
   } = useApp();
+
+  useEffect(() => {
+    ensureMediaLoaded();
+  }, [ensureMediaLoaded]);
 
   const loading = filesLoading;
 
@@ -93,9 +103,7 @@ export const FilesManagerView: React.FC<FilesManagerViewProps> = ({
     });
   }, [allFiles, activeFolderId, searchQuery, sortField, sortOrder]);
 
-  const loadFiles = () => {
-    refreshStats();
-  };
+  const loadFiles = () => {};
 
   // Current folder and subfolders
   const currentFolder = useMemo(() => {
@@ -127,11 +135,11 @@ export const FilesManagerView: React.FC<FilesManagerViewProps> = ({
     if (!newFolderName.trim()) return;
 
     try {
-      await api.createFolder(newFolderName.trim(), activeFolderId, newFolderColor);
+      const created = await api.createFolder(newFolderName.trim(), activeFolderId, newFolderColor);
+      upsertLocalFolder(created);
       notify(`Pasta "${newFolderName}" criada com sucesso!`, 'success');
       setNewFolderName('');
       setIsNewFolderOpen(false);
-      await refreshFolders();
     } catch (err: any) {
       notify(err?.message ? `Erro ao criar pasta: ${err.message}` : 'Erro ao criar pasta', 'error');
     }
@@ -141,11 +149,12 @@ export const FilesManagerView: React.FC<FilesManagerViewProps> = ({
     e.preventDefault();
     if (!editingFolder || !editedFolderName.trim()) return;
 
+    const nextName = editedFolderName.trim();
     try {
-      await api.updateFolder(editingFolder.id, { name: editedFolderName.trim() });
+      await api.updateFolder(editingFolder.id, { name: nextName });
+      patchLocalFolder(editingFolder.id, { name: nextName, updatedAt: new Date().toISOString() });
       notify('Pasta renomeada com sucesso!', 'success');
       setEditingFolder(null);
-      await refreshFolders();
     } catch (err: any) {
       notify(err?.message ? `Erro ao renomear pasta: ${err.message}` : 'Erro ao renomear pasta', 'error');
     }
@@ -164,12 +173,11 @@ export const FilesManagerView: React.FC<FilesManagerViewProps> = ({
 
     try {
       await api.deleteFolder(folderId);
+      trashLocalFolderSubtree(folderId, false);
       notify(`Pasta "${folderName}" movida para a Lixeira`, 'info');
       if (activeFolderId === folderId) {
         setActiveFolderId(null);
       }
-      await refreshFolders();
-      loadFiles();
     } catch {
       notify('Erro ao excluir pasta', 'error');
     }
@@ -218,6 +226,16 @@ export const FilesManagerView: React.FC<FilesManagerViewProps> = ({
 
         {/* View mode & Action buttons */}
         <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
+          <button
+            type="button"
+            onClick={() => ensureMediaLoaded(true)}
+            disabled={loading}
+            className="flex items-center gap-1.5 px-3 min-h-[38px] bg-neutral-800 hover:bg-neutral-700 text-neutral-200 rounded-xl text-xs font-medium transition-colors cursor-pointer whitespace-nowrap disabled:opacity-50"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+            <span>Atualizar</span>
+          </button>
+
           <button
             onClick={() => setIsNewFolderOpen(true)}
             className="flex items-center gap-1.5 px-3 min-h-[38px] bg-neutral-800 hover:bg-neutral-700 text-neutral-200 rounded-xl text-xs font-medium transition-colors cursor-pointer whitespace-nowrap"
@@ -449,6 +467,19 @@ export const FilesManagerView: React.FC<FilesManagerViewProps> = ({
               </tbody>
             </table>
           </div>
+        </div>
+      )}
+
+      {hasMoreFiles && (
+        <div className="flex justify-center pt-2">
+          <button
+            type="button"
+            onClick={loadMoreFiles}
+            disabled={loadingMoreFiles}
+            className="px-5 min-h-[38px] rounded-xl bg-neutral-900 hover:bg-neutral-800 border border-neutral-700 text-neutral-200 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
+          >
+            {loadingMoreFiles ? 'Carregando...' : 'Carregar mais'}
+          </button>
         </div>
       )}
 

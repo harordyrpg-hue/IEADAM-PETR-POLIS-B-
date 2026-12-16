@@ -1,22 +1,24 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   X,
   Download,
   Share2,
   Star,
-  Trash2,
   Calendar,
-  User,
   HardDrive,
   Camera,
-  Layers,
   Tag,
   Folder as FolderIcon,
-  Check,
+  Loader2,
+  AlertTriangle,
+  RotateCw,
+  CheckCircle2,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext.js';
 import { formatBytes, formatDateTime, getMediaCategoryLabel } from '../../utils/formatters.js';
-import { api } from '../../services/api.js';
+import { api, formatMediaDuration } from '../../services/api.js';
+
+type OriginalLoadStatus = 'loading' | 'loaded' | 'error';
 
 export const FileDetailModal: React.FC = () => {
   const {
@@ -28,29 +30,103 @@ export const FileDetailModal: React.FC = () => {
     setAudioPlayerFile,
     folders,
     events,
+    patchLocalFile,
     notify,
   } = useApp();
 
   const [isEditingName, setIsEditingName] = useState(false);
   const [editedName, setEditedName] = useState('');
   const [isSaving, setIsSaving] = useState(false);
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [originalUrl, setOriginalUrl] = useState<string>('');
+  const [loadStatus, setLoadStatus] = useState<OriginalLoadStatus>('loading');
+  const [retryCount, setRetryCount] = useState(0);
+  const [liveResolution, setLiveResolution] = useState<string | null>(null);
+  const [liveDuration, setLiveDuration] = useState<string | null>(null);
 
-  React.useEffect(() => {
-    if (detailFile) {
-      setEditedName(detailFile.name);
-      setIsEditingName(false);
-      setPreviewUrl(detailFile.thumbnailUrl && !detailFile.thumbnailUrl.startsWith('chunked://') ? detailFile.thumbnailUrl : null);
-      api.resolveMediaUrl(detailFile).then((url) => {
-        if (url) setPreviewUrl(url);
-      });
+  useEffect(() => {
+    setLiveResolution(null);
+    setLiveDuration(null);
+
+    if (!detailFile) {
+      setOriginalUrl('');
+      setLoadStatus('loading');
+      return;
     }
-  }, [detailFile]);
+
+    setEditedName(detailFile.name);
+    setIsEditingName(false);
+    setLoadStatus('loading');
+    setOriginalUrl('');
+
+    let isMounted = true;
+    const legacySource = String(detailFile.legacyUrl || detailFile.downloadUrl || '');
+    const isOfflineChunkedOrData =
+      !detailFile.driveFileId &&
+      (legacySource.startsWith('chunked://') || legacySource.startsWith('data:'));
+
+    const isVisualMedia =
+      detailFile.type === 'photo' ||
+      detailFile.type === 'art' ||
+      detailFile.type === 'video' ||
+      detailFile.type === 'audio';
+
+    if (isOfflineChunkedOrData) {
+      api
+        .resolveMediaUrl(detailFile, true)
+        .then((url) => {
+          if (!isMounted) return;
+          if (!url || url === detailFile.thumbnailUrl) {
+            setOriginalUrl('');
+            setLoadStatus('error');
+            return;
+          }
+          setOriginalUrl(url);
+          if (!isVisualMedia) {
+            setLoadStatus('loaded');
+          }
+        })
+        .catch(() => {
+          if (isMounted) {
+            setOriginalUrl('');
+            setLoadStatus('error');
+          }
+        });
+    } else {
+      const baseOriginalUrl = `/api/files/${encodeURIComponent(detailFile.id)}/download?inline=1`;
+      const targetUrl =
+        retryCount > 0 ? `${baseOriginalUrl}&retry=${retryCount}` : baseOriginalUrl;
+      setOriginalUrl(targetUrl);
+
+      if (!isVisualMedia) {
+        fetch(targetUrl, { headers: { Range: 'bytes=0-0' } })
+          .then((res) => {
+            if (!isMounted) return;
+            if (!res.ok && res.status !== 206) {
+              setLoadStatus('error');
+            } else {
+              setLoadStatus('loaded');
+            }
+          })
+          .catch(() => {
+            if (isMounted) setLoadStatus('error');
+          });
+      }
+    }
+
+    return () => {
+      isMounted = false;
+    };
+  }, [detailFile, retryCount]);
 
   if (!detailFile) return null;
 
   const currentFolder = folders.find((f) => f.id === detailFile.folderId);
   const currentEvent = events.find((e) => e.id === detailFile.eventId);
+  const isImageType = detailFile.type === 'photo' || detailFile.type === 'art';
+  const isVideoType = detailFile.type === 'video';
+  const isAudioType = detailFile.type === 'audio';
+  const resolvedResolution = liveResolution || detailFile.resolution;
+  const resolvedDuration = liveDuration || detailFile.duration;
 
   const handleDownload = () => {
     api.triggerDownload(detailFile, detailFile.name);
@@ -61,6 +137,11 @@ export const FileDetailModal: React.FC = () => {
     setShareTarget({ type: 'file', id: detailFile.id, name: detailFile.name });
   };
 
+  const handleRetry = () => {
+    setLoadStatus('loading');
+    setRetryCount((prev) => prev + 1);
+  };
+
   const handleSaveName = async () => {
     if (!editedName.trim() || editedName === detailFile.name) {
       setIsEditingName(false);
@@ -69,6 +150,7 @@ export const FileDetailModal: React.FC = () => {
     try {
       setIsSaving(true);
       const updated = await api.updateFile(detailFile.id, { name: editedName.trim() });
+      patchLocalFile(updated.id, updated);
       setDetailFile(updated);
       setIsEditingName(false);
       notify('Nome do arquivo atualizado', 'success');
@@ -82,6 +164,7 @@ export const FileDetailModal: React.FC = () => {
   const handleToggleFavorite = async () => {
     try {
       const updated = await api.updateFile(detailFile.id, { isFavorite: !detailFile.isFavorite });
+      patchLocalFile(updated.id, updated);
       setDetailFile(updated);
       notify(updated.isFavorite ? 'Arquivo marcado como favorito' : 'Removido dos favoritos', 'info');
     } catch {
@@ -90,7 +173,7 @@ export const FileDetailModal: React.FC = () => {
   };
 
   const handleOpenMedia = () => {
-    if (detailFile.type === 'photo') {
+    if (detailFile.type === 'photo' || detailFile.type === 'art') {
       setLightboxFile(detailFile);
     } else if (detailFile.type === 'video') {
       setVideoPlayerFile(detailFile);
@@ -119,33 +202,131 @@ export const FileDetailModal: React.FC = () => {
 
         {/* Body */}
         <div className="flex-1 overflow-y-auto p-5 space-y-5">
-          {/* Preview banner */}
-          {previewUrl ? (
-            <div
-              onClick={handleOpenMedia}
-              className="relative w-full h-56 bg-black rounded-xl overflow-hidden cursor-pointer group border border-neutral-800 flex items-center justify-center"
-            >
-              <img
-                src={previewUrl}
-                alt=""
-                aria-hidden="true"
-                referrerPolicy="no-referrer"
-                className="w-full h-full object-contain transition-transform duration-300 group-hover:scale-102"
-              />
-              <div className="absolute inset-0 bg-black/30 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
-                <span className="px-3 py-1.5 rounded-lg bg-black/70 text-neutral-200 text-xs font-medium">
-                  Clique para ampliar / reproduzir
-                </span>
+          {/* Original Preview Banner */}
+          <div className="relative w-full min-h-[14rem] bg-black rounded-xl overflow-hidden border border-neutral-800 flex items-center justify-center">
+            {loadStatus === 'loading' && (
+              <div className="flex flex-col items-center justify-center gap-2 p-6 text-center z-10">
+                <Loader2 className="w-6 h-6 text-amber-400 animate-spin" />
+                <p className="text-xs font-semibold text-neutral-100">Carregando original...</p>
+                <p className="text-[11px] text-neutral-400">
+                  {formatBytes(detailFile.size)} sem compressão
+                </p>
               </div>
-            </div>
-          ) : (
-            <div className="p-6 rounded-xl bg-neutral-800/40 border border-neutral-800 flex flex-col items-center justify-center">
-              <HardDrive className="w-12 h-12 text-neutral-500 mb-2" />
-              <p className="text-neutral-400 text-xs font-mono">
-                {detailFile.originalName} ({detailFile.extension.toUpperCase()})
-              </p>
-            </div>
-          )}
+            )}
+
+            {loadStatus === 'error' && (
+              <div className="flex flex-col items-center justify-center gap-3 p-6 text-center">
+                <div className="w-10 h-10 rounded-full bg-red-500/15 border border-red-500/30 flex items-center justify-center text-red-400">
+                  <AlertTriangle className="w-5 h-5" />
+                </div>
+                <div className="space-y-1">
+                  <p className="text-xs font-semibold text-red-300">
+                    Não foi possível carregar o arquivo original
+                  </p>
+                  <p className="text-[11px] text-neutral-400">
+                    Falha ao obter o arquivo completo ({detailFile.originalName}).
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleRetry}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-neutral-950 font-semibold text-xs transition-colors"
+                >
+                  <RotateCw className="w-3.5 h-3.5" />
+                  <span>Tentar de novo</span>
+                </button>
+              </div>
+            )}
+
+            {originalUrl && loadStatus !== 'error' && isImageType && (
+              <div
+                onClick={handleOpenMedia}
+                className={
+                  loadStatus === 'loaded'
+                    ? 'relative w-full h-56 cursor-pointer group flex items-center justify-center'
+                    : 'hidden'
+                }
+              >
+                <img
+                  src={originalUrl}
+                  alt={detailFile.name}
+                  referrerPolicy="no-referrer"
+                  onLoad={(e) => {
+                    const w = e.currentTarget.naturalWidth || 0;
+                    const h = e.currentTarget.naturalHeight || 0;
+                    if (w > 0 && h > 0) {
+                      setLiveResolution(`${w}×${h}`);
+                    }
+                    setLoadStatus('loaded');
+                  }}
+                  onError={() => {
+                    setLoadStatus('error');
+                  }}
+                  className="w-full h-full object-contain transition-transform duration-300 group-hover:scale-102"
+                />
+                <div className="absolute inset-0 bg-black/30 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
+                  <span className="px-3 py-1.5 rounded-lg bg-black/70 text-neutral-200 text-xs font-medium">
+                    Clique para ampliar original
+                  </span>
+                </div>
+              </div>
+            )}
+
+            {originalUrl && loadStatus !== 'error' && isVideoType && (
+              <video
+                controls
+                preload="metadata"
+                src={originalUrl}
+                onLoadedMetadata={(e) => {
+                  const vid = e.currentTarget;
+                  if (vid.videoWidth > 0 && vid.videoHeight > 0) {
+                    setLiveResolution(`${vid.videoWidth}×${vid.videoHeight}`);
+                  }
+                  const formatted = formatMediaDuration(vid.duration);
+                  if (formatted) {
+                    setLiveDuration(formatted);
+                  }
+                  setLoadStatus('loaded');
+                }}
+                onError={() => {
+                  setLoadStatus('error');
+                }}
+                className={loadStatus === 'loaded' ? 'w-full h-56 object-contain bg-black' : 'hidden'}
+              />
+            )}
+
+            {originalUrl && loadStatus !== 'error' && isAudioType && (
+              <div className={loadStatus === 'loaded' ? 'w-full p-6 flex flex-col items-center gap-3' : 'hidden'}>
+                <HardDrive className="w-10 h-10 text-emerald-400" />
+                <audio
+                  controls
+                  preload="metadata"
+                  src={originalUrl}
+                  onLoadedMetadata={(e) => {
+                    const formatted = formatMediaDuration(e.currentTarget.duration);
+                    if (formatted) {
+                      setLiveDuration(formatted);
+                    }
+                    setLoadStatus('loaded');
+                  }}
+                  onError={() => {
+                    setLoadStatus('error');
+                  }}
+                  className="w-full"
+                />
+              </div>
+            )}
+
+            {loadStatus === 'loaded' && !isImageType && !isVideoType && !isAudioType && (
+              <div className="p-6 flex flex-col items-center justify-center">
+                <HardDrive className="w-12 h-12 text-amber-400 mb-2" />
+                <p className="text-neutral-200 text-xs font-mono text-center">
+                  {detailFile.originalName} ({detailFile.extension.toUpperCase()})
+                </p>
+                <p className="text-[11px] text-emerald-400 mt-1">Original preservado pronto para download</p>
+              </div>
+            )}
+          </div>
 
           {/* Editable File Name */}
           <div>
@@ -188,9 +369,17 @@ export const FileDetailModal: React.FC = () => {
           {/* Technical Metadata Grid */}
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
             <div className="p-2.5 rounded-lg bg-neutral-800/50 border border-neutral-700/50">
-              <span className="text-[10px] text-neutral-400 uppercase tracking-wider block">Tamanho</span>
-              <span className="font-semibold font-mono-numbers text-neutral-200 text-xs">
+              <span className="text-[10px] text-neutral-400 uppercase tracking-wider block">
+                Tamanho original
+              </span>
+              <span
+                className="font-semibold font-mono-numbers text-neutral-200 text-xs block"
+                title={`${detailFile.size.toLocaleString('pt-BR')} bytes`}
+              >
                 {formatBytes(detailFile.size)}
+              </span>
+              <span className="text-[10px] text-neutral-500 font-mono-numbers">
+                {detailFile.size.toLocaleString('pt-BR')} bytes
               </span>
             </div>
 
@@ -202,10 +391,19 @@ export const FileDetailModal: React.FC = () => {
             </div>
 
             <div className="p-2.5 rounded-lg bg-neutral-800/50 border border-neutral-700/50">
-              <span className="text-[10px] text-neutral-400 uppercase tracking-wider block">Resolução / Tempo</span>
-              <span className="font-semibold font-mono-numbers text-neutral-200 text-xs">
-                {detailFile.resolution || detailFile.duration || 'N/A'}
+              <span className="text-[10px] text-neutral-400 uppercase tracking-wider block">
+                {isVideoType || isAudioType ? 'Duração' : 'Resolução'}
               </span>
+              <span className="font-semibold font-mono-numbers text-neutral-200 text-xs block">
+                {isVideoType || isAudioType
+                  ? resolvedDuration || (isVideoType ? 'Original' : 'Master')
+                  : resolvedResolution || 'Original'}
+              </span>
+              {isVideoType && resolvedResolution && (
+                <span className="text-[10px] text-neutral-400 font-mono-numbers">
+                  {resolvedResolution}
+                </span>
+              )}
             </div>
 
             <div className="p-2.5 rounded-lg bg-neutral-800/50 border border-neutral-700/50">
@@ -223,9 +421,10 @@ export const FileDetailModal: React.FC = () => {
             </div>
 
             <div className="p-2.5 rounded-lg bg-neutral-800/50 border border-neutral-700/50">
-              <span className="text-[10px] text-neutral-400 uppercase tracking-wider block">Compressão</span>
-              <span className="font-semibold text-emerald-400 text-xs">
-                Original Preservado
+              <span className="text-[10px] text-neutral-400 uppercase tracking-wider block">Qualidade</span>
+              <span className="font-semibold text-emerald-400 text-xs inline-flex items-center gap-1">
+                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                <span>Original preservado</span>
               </span>
             </div>
           </div>

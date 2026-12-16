@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Share2, Copy, Trash2, Check, Lock, Download, ExternalLink, Calendar } from 'lucide-react';
+import { Share2, Copy, Trash2, Check, Lock, Download, ExternalLink, Calendar, RefreshCw } from 'lucide-react';
 import { useApp } from '../../context/AppContext.js';
 import { ShareLink } from '../../types.js';
 import { formatDate } from '../../utils/formatters.js';
@@ -12,10 +12,10 @@ export const SharesView: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [copiedToken, setCopiedToken] = useState<string | null>(null);
 
-  const loadShares = async () => {
+  const loadShares = async (forceRefresh = false) => {
     try {
       setLoading(true);
-      const data = await api.getShares();
+      const data = await api.getShares(forceRefresh);
       setShares(data);
     } catch {
       notify('Erro ao carregar compartilhamentos', 'error');
@@ -48,13 +48,25 @@ export const SharesView: React.FC = () => {
 
   return (
     <div className="space-y-5 animate-in fade-in duration-200">
-      <div className="pb-4 border-b border-neutral-800">
-        <h1 className="text-xl font-bold text-neutral-100">
-          Compartilhamentos
-        </h1>
-        <p className="text-xs text-neutral-400 mt-0.5">
-          Links externos ativos para equipe e convidados ({shares.length}).
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-neutral-800">
+        <div>
+          <h1 className="text-xl font-bold text-neutral-100">
+            Compartilhamentos
+          </h1>
+          <p className="text-xs text-neutral-400 mt-0.5">
+            Links externos ativos para equipe e convidados ({shares.length}).
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => loadShares(true)}
+          disabled={loading}
+          className="flex items-center justify-center gap-1.5 px-3 min-h-[38px] bg-neutral-800 hover:bg-neutral-700 border border-neutral-700 text-neutral-200 rounded-xl text-xs font-medium transition-colors cursor-pointer disabled:opacity-50 self-start sm:self-auto"
+        >
+          <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+          <span>Atualizar</span>
+        </button>
       </div>
 
       {loading ? (

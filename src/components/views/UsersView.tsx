@@ -11,6 +11,7 @@ import {
   X,
   Key,
   Church,
+  RefreshCw,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext.js';
 import { User, UserRole } from '../../types.js';
@@ -31,10 +32,10 @@ export const UsersView: React.FC = () => {
 
   const isSuperAdmin = user?.role === 'super_admin';
 
-  const loadUsers = async () => {
+  const loadUsers = async (forceRefresh = false) => {
     try {
       setLoading(true);
-      const data = await api.getUsers();
+      const data = await api.getUsers(forceRefresh);
       setUsersList(data);
     } catch {
       notify('Erro ao carregar equipe', 'error');
@@ -168,13 +169,25 @@ export const UsersView: React.FC = () => {
         </div>
 
         {isSuperAdmin && (
-          <button
-            onClick={() => setIsAddUserOpen(true)}
-            className="flex items-center justify-center gap-2 px-4 min-h-[40px] bg-amber-400 hover:bg-amber-300 text-neutral-950 font-bold rounded-xl text-xs transition-all shrink-0 cursor-pointer"
-          >
-            <UserPlus className="w-4 h-4" />
-            <span>Adicionar membro</span>
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => loadUsers(true)}
+              disabled={loading}
+              className="flex items-center justify-center gap-1.5 px-3 min-h-[40px] bg-neutral-800 hover:bg-neutral-700 border border-neutral-700 text-neutral-200 rounded-xl text-xs font-medium transition-colors cursor-pointer disabled:opacity-50"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+              <span>Atualizar</span>
+            </button>
+
+            <button
+              onClick={() => setIsAddUserOpen(true)}
+              className="flex items-center justify-center gap-2 px-4 min-h-[40px] bg-amber-400 hover:bg-amber-300 text-neutral-950 font-bold rounded-xl text-xs transition-all shrink-0 cursor-pointer"
+            >
+              <UserPlus className="w-4 h-4" />
+              <span>Adicionar membro</span>
+            </button>
+          </div>
         )}
       </div>
 

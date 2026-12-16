@@ -1,5 +1,5 @@
-import React, { useMemo } from 'react';
-import { Star } from 'lucide-react';
+import React, { useEffect, useMemo } from 'react';
+import { RefreshCw, Star } from 'lucide-react';
 import { useApp } from '../../context/AppContext.js';
 import { FileRecord } from '../../types.js';
 import { FileCard } from '../files/FileCard.js';
@@ -7,9 +7,25 @@ import { FileListRow } from '../files/FileListRow.js';
 import { api } from '../../services/api.js';
 
 export const FavoritesView: React.FC = () => {
-  const { viewMode, selectedFileIds, toggleSelectFile, searchQuery, allFiles, filesLoading, refreshStats } = useApp();
+  const {
+    viewMode,
+    selectedFileIds,
+    toggleSelectFile,
+    searchQuery,
+    allFiles,
+    filesLoading,
+    hasMoreFiles,
+    loadingMoreFiles,
+    loadMoreFiles,
+    ensureMediaLoaded,
+  } = useApp();
+
+  useEffect(() => {
+    ensureMediaLoaded();
+  }, [ensureMediaLoaded]);
+
   const loading = filesLoading;
-  const loadFavorites = () => refreshStats();
+  const loadFavorites = () => {};
 
   const files = useMemo(() => {
     let list = allFiles.filter((f) => !f.inTrash && f.isFavorite);
@@ -30,13 +46,25 @@ export const FavoritesView: React.FC = () => {
 
   return (
     <div className="space-y-5 animate-in fade-in duration-200">
-      <div className="pb-4 border-b border-neutral-800">
-        <h1 className="text-xl font-bold text-neutral-100">
-          Favoritos
-        </h1>
-        <p className="text-xs text-neutral-400 mt-0.5">
-          Mídias e documentos marcados para acesso rápido ({files.length} arquivos).
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-neutral-800">
+        <div>
+          <h1 className="text-xl font-bold text-neutral-100">
+            Favoritos
+          </h1>
+          <p className="text-xs text-neutral-400 mt-0.5">
+            Mídias e documentos marcados para acesso rápido ({files.length} arquivos).
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => ensureMediaLoaded(true)}
+          disabled={loading}
+          className="flex items-center justify-center gap-1.5 px-3 min-h-[38px] bg-neutral-800 hover:bg-neutral-700 border border-neutral-700 text-neutral-200 rounded-xl text-xs font-medium transition-colors cursor-pointer disabled:opacity-50 self-start sm:self-auto"
+        >
+          <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+          <span>Atualizar</span>
+        </button>
       </div>
 
       {loading ? (
@@ -86,6 +114,18 @@ export const FavoritesView: React.FC = () => {
               </tbody>
             </table>
           </div>
+        </div>
+      )}
+      {hasMoreFiles && (
+        <div className="flex justify-center pt-2">
+          <button
+            type="button"
+            onClick={loadMoreFiles}
+            disabled={loadingMoreFiles}
+            className="px-5 min-h-[38px] rounded-xl bg-neutral-900 hover:bg-neutral-800 border border-neutral-700 text-neutral-200 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
+          >
+            {loadingMoreFiles ? 'Carregando...' : 'Carregar mais'}
+          </button>
         </div>
       )}
     </div>

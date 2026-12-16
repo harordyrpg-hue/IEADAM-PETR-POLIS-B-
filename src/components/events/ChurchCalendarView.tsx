@@ -72,7 +72,17 @@ interface ChurchCalendarViewProps {
 }
 
 export const ChurchCalendarView: React.FC<ChurchCalendarViewProps> = ({ teamMembers = [] }) => {
-  const { user, events, teamTasks, refreshEvents, updateTeamTask, notify, requestConfirm } = useApp();
+  const {
+    user,
+    events,
+    teamTasks,
+    upsertLocalEvent,
+    patchLocalEvent,
+    removeLocalEvent,
+    updateTeamTask,
+    notify,
+    requestConfirm,
+  } = useApp();
 
   // Navigation state (Year & Month: 1-12)
   const today = new Date();
@@ -224,7 +234,7 @@ export const ChurchCalendarView: React.FC<ChurchCalendarViewProps> = ({ teamMemb
       const timeVal = formIsAllDay ? '' : formTime;
 
       if (editingEventId) {
-        await api.updateEvent(editingEventId, {
+        const updates = {
           name: formName.trim(),
           date: selectedDateStr,
           time: timeVal,
@@ -234,10 +244,12 @@ export const ChurchCalendarView: React.FC<ChurchCalendarViewProps> = ({ teamMemb
           description: formNotes.trim(),
           notes: formNotes.trim(),
           isFestive: formIsFestive,
-        });
+        };
+        await api.updateEvent(editingEventId, updates);
+        patchLocalEvent(editingEventId, updates);
         notify('Horário / Culto atualizado no calendário!', 'success');
       } else {
-        await api.createEvent({
+        const created = await api.createEvent({
           name: formName.trim(),
           date: selectedDateStr,
           time: timeVal,
@@ -249,10 +261,10 @@ export const ChurchCalendarView: React.FC<ChurchCalendarViewProps> = ({ teamMemb
           isFestive: formIsFestive,
           coverUrl: '/assets/images/church_worship_stage_1790831714044.jpg',
         });
+        upsertLocalEvent(created);
         notify('Horário / Culto adicionado ao calendário!', 'success');
       }
 
-      await refreshEvents();
       setIsAddingEvent(false);
       setEditingEventId(null);
       resetForm();
@@ -273,7 +285,7 @@ export const ChurchCalendarView: React.FC<ChurchCalendarViewProps> = ({ teamMemb
     if (!confirmed) return;
     try {
       await api.deleteEvent(eventId);
-      await refreshEvents();
+      removeLocalEvent(eventId);
       notify('Evento removido do calendário.', 'info');
     } catch {
       notify('Erro ao remover evento.', 'error');

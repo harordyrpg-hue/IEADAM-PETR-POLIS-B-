@@ -1,4 +1,4 @@
-import React, { useState, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
   User as UserIcon,
   Camera,
@@ -44,12 +44,19 @@ export const ProfileView: React.FC = () => {
     user,
     updateUserProfile,
     teamTasks,
+    ensureTasksAndNotesLoaded,
+    ensureMediaLoaded,
     updateTeamTask,
     toggleTaskComplete,
     createTeamTask,
     events,
     notify,
   } = useApp();
+
+  useEffect(() => {
+    ensureTasksAndNotesLoaded();
+    ensureMediaLoaded();
+  }, [ensureTasksAndNotesLoaded, ensureMediaLoaded]);
 
   // Name editing state
   const [isEditingName, setIsEditingName] = useState(false);

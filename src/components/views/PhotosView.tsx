@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo } from 'react';
 import {
   Image as ImageIcon,
   Upload,
@@ -6,8 +6,7 @@ import {
   Share2,
   Star,
   Maximize2,
-  Calendar,
-  Sparkles,
+  RefreshCw,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext.js';
 import { FileRecord } from '../../types.js';
@@ -24,11 +23,18 @@ export const PhotosView: React.FC = () => {
     notify,
     allFiles,
     filesLoading,
-    refreshStats,
+    hasMoreFiles,
+    loadingMoreFiles,
+    loadMoreFiles,
+    ensureMediaLoaded,
+    patchLocalFile,
   } = useApp();
 
+  useEffect(() => {
+    ensureMediaLoaded();
+  }, [ensureMediaLoaded]);
+
   const loading = filesLoading;
-  const loadPhotos = () => refreshStats();
 
   const photos = useMemo(() => {
     let list = allFiles.filter((f) => !f.inTrash && f.type === 'photo');
@@ -60,9 +66,10 @@ export const PhotosView: React.FC = () => {
 
   const handleToggleFavorite = async (e: React.MouseEvent, photo: FileRecord) => {
     e.stopPropagation();
+    const nextFav = !photo.isFavorite;
     try {
-      await api.updateFile(photo.id, { isFavorite: !photo.isFavorite });
-      loadPhotos();
+      await api.updateFile(photo.id, { isFavorite: nextFav });
+      patchLocalFile(photo.id, { isFavorite: nextFav });
     } catch {
       notify('Erro ao atualizar favorito', 'error');
     }
@@ -81,13 +88,25 @@ export const PhotosView: React.FC = () => {
           </p>
         </div>
 
-        <button
-          onClick={() => openUpload()}
-          className="flex items-center justify-center gap-2 px-4 min-h-[40px] bg-amber-400 hover:bg-amber-300 text-neutral-950 font-bold rounded-xl text-xs transition-all shrink-0 cursor-pointer"
-        >
-          <Upload className="w-4 h-4" />
-          <span>Enviar fotos</span>
-        </button>
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => ensureMediaLoaded(true)}
+            disabled={loading}
+            className="flex items-center justify-center gap-1.5 px-3 min-h-[40px] bg-neutral-800 hover:bg-neutral-700 border border-neutral-700 text-neutral-200 rounded-xl text-xs font-medium transition-colors cursor-pointer disabled:opacity-50"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+            <span>Atualizar</span>
+          </button>
+
+          <button
+            onClick={() => openUpload()}
+            className="flex items-center justify-center gap-2 px-4 min-h-[40px] bg-amber-400 hover:bg-amber-300 text-neutral-950 font-bold rounded-xl text-xs transition-all cursor-pointer"
+          >
+            <Upload className="w-4 h-4" />
+            <span>Enviar fotos</span>
+          </button>
+        </div>
       </div>
 
       {/* Photos Grid */}
@@ -206,6 +225,19 @@ export const PhotosView: React.FC = () => {
               </div>
             </div>
           ))}
+        </div>
+      )}
+
+      {hasMoreFiles && (
+        <div className="flex justify-center pt-2">
+          <button
+            type="button"
+            onClick={loadMoreFiles}
+            disabled={loadingMoreFiles}
+            className="px-5 min-h-[38px] rounded-xl bg-neutral-900 hover:bg-neutral-800 border border-neutral-700 text-neutral-200 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
+          >
+            {loadingMoreFiles ? 'Carregando...' : 'Carregar mais'}
+          </button>
         </div>
       )}
     </div>

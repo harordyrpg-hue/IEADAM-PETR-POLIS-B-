@@ -33,6 +33,7 @@ export interface ServerDriveTokenRecord {
 
 let inMemoryTokenCache: ServerDriveTokenRecord | null | undefined = undefined;
 let stateCacheLock = Promise.resolve();
+let folderSyncLock = Promise.resolve();
 
 function withDriveTokenLock<T>(fn: () => Promise<T>): Promise<T> {
   const next = stateCacheLock.then(fn, fn);
@@ -41,6 +42,24 @@ function withDriveTokenLock<T>(fn: () => Promise<T>): Promise<T> {
     () => undefined
   );
   return next;
+}
+
+function withDriveFolderSyncLock<T>(fn: () => Promise<T>): Promise<T> {
+  const next = folderSyncLock.then(fn, fn);
+  folderSyncLock = next.then(
+    () => undefined,
+    () => undefined
+  );
+  return next;
+}
+
+export function escapeDriveQueryValue(value: string): string {
+  return String(value || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+}
+
+export async function isDriveServerConnected(): Promise<boolean> {
+  const token = await loadDriveTokenRecord();
+  return Boolean(token?.refresh_token);
 }
 
 function getOAuthCredentials() {
@@ -382,15 +401,38 @@ async function driveJsonFetch(
   return json;
 }
 
+async function driveJsonFetchWithStatus(
+  accessToken: string,
+  url: string,
+  init?: RequestInit
+): Promise<{ status: number; ok: boolean; json: any }> {
+  const res = await fetch(url, {
+    ...init,
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      'Content-Type': 'application/json',
+      ...(init?.headers || {}),
+    },
+  });
+  const text = await res.text();
+  let json: any = {};
+  try {
+    json = text ? JSON.parse(text) : {};
+  } catch {
+    json = { raw: text };
+  }
+  return { status: res.status, ok: res.ok, json };
+}
+
 async function findOrCreateDriveFolder(
   accessToken: string,
   folderName: string,
   parentId?: string | null
 ): Promise<string> {
-  const escaped = folderName.replace(/'/g, "\\'");
+  const escaped = escapeDriveQueryValue(folderName);
   let q = `name = '${escaped}' and mimeType = 'application/vnd.google-apps.folder' and trashed = false`;
   if (parentId) {
-    q += ` and '${parentId}' in parents`;
+    q += ` and '${escapeDriveQueryValue(parentId)}' in parents`;
   }
   const searchUrl = `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(
     q
@@ -589,14 +631,21 @@ export async function handleDriveOAuthCallback(req: Request) {
 
 export async function findExistingMigratedDriveFile(
   ptbFileId: string
-): Promise<{ id: string; name: string; size: number; mimeType: string } | null> {
+): Promise<{
+  id: string;
+  name: string;
+  size: number;
+  mimeType: string;
+  parents?: string[];
+  trashed?: boolean;
+} | null> {
   if (!ptbFileId) return null;
-  const { accessToken, folderId } = await ensureDriveWorkspaceFolders();
-  const escaped = ptbFileId.replace(/'/g, "\\'");
-  const q = `'${folderId}' in parents and appProperties has { key='ptbFileId' and value='${escaped}' } and trashed = false`;
+  const { accessToken } = await getValidDriveAccessToken();
+  const escaped = escapeDriveQueryValue(ptbFileId);
+  const q = `appProperties has { key='ptbFileId' and value='${escaped}' } and mimeType != 'application/vnd.google-apps.folder' and trashed = false`;
   const url = `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(
     q
-  )}&fields=files(id,name,size,mimeType)&pageSize=5`;
+  )}&fields=files(id,name,size,mimeType,parents,trashed)&pageSize=5`;
   const res = await driveJsonFetch(accessToken, url);
   const first = Array.isArray(res.files) ? res.files[0] : null;
   if (!first?.id) return null;
@@ -605,6 +654,8 @@ export async function findExistingMigratedDriveFile(
     name: String(first.name || ''),
     size: Number(first.size || 0),
     mimeType: String(first.mimeType || 'application/octet-stream'),
+    parents: Array.isArray(first.parents) ? first.parents.map(String) : undefined,
+    trashed: Boolean(first.trashed),
   };
 }
 
@@ -615,29 +666,62 @@ export async function createDriveResumableSession(params: {
   origin?: string;
   isThumbnail?: boolean;
   ptbFileId?: string;
+  parentDriveFolderId?: string | null;
+  folderChain?: DriveFolderNodeInput[];
 }): Promise<{
   alreadyExists?: boolean;
   existingFile?: { id: string; name: string; size: number; mimeType: string };
   sessionUri?: string;
   folderId: string;
   folderName: string;
+  resolvedFolders?: Record<string, string>;
 }> {
   const { accessToken, folderId, thumbsFolderId } = await ensureDriveWorkspaceFolders();
 
-  // Dedup protection for safe resumable migration
+  let targetParent = params.isThumbnail ? thumbsFolderId : folderId;
+  let targetFolderName = params.isThumbnail ? DRIVE_THUMBS_SUBFOLDER_NAME : DRIVE_FOLDER_NAME;
+  let resolvedFolders: Record<string, string> | undefined;
+
+  if (!params.isThumbnail) {
+    if (Array.isArray(params.folderChain) && params.folderChain.length > 0) {
+      const chainRes = await ensureDriveFolderChain(params.folderChain);
+      resolvedFolders = chainRes.resolvedFolders;
+      if (chainRes.leafDriveFolderId) {
+        targetParent = chainRes.leafDriveFolderId;
+        targetFolderName =
+          params.folderChain[params.folderChain.length - 1]?.name || DRIVE_FOLDER_NAME;
+      }
+    } else if (params.parentDriveFolderId) {
+      const exists = await verifyFolderExists(accessToken, params.parentDriveFolderId);
+      if (exists) {
+        targetParent = params.parentDriveFolderId;
+      }
+    }
+  }
+
+  // Dedup protection for safe resumable migration & uploads
   if (params.ptbFileId && !params.isThumbnail) {
     const existing = await findExistingMigratedDriveFile(params.ptbFileId).catch(() => null);
-    if (existing && existing.size === params.size) {
+    if (existing && !existing.trashed && existing.size === params.size) {
+      // Ensure existing file is placed under targetParent if it moved/changed folder
+      await moveDriveItemParents(accessToken, existing.id, existing.parents, targetParent).catch(
+        () => {}
+      );
       return {
         alreadyExists: true,
-        existingFile: existing,
-        folderId,
-        folderName: DRIVE_FOLDER_NAME,
+        existingFile: {
+          id: existing.id,
+          name: existing.name,
+          size: existing.size,
+          mimeType: existing.mimeType,
+        },
+        folderId: targetParent,
+        folderName: targetFolderName,
+        ...(resolvedFolders ? { resolvedFolders } : {}),
       };
     }
   }
 
-  const targetParent = params.isThumbnail ? thumbsFolderId : folderId;
   const headers: Record<string, string> = {
     Authorization: `Bearer ${accessToken}`,
     'Content-Type': 'application/json; charset=UTF-8',
@@ -678,7 +762,8 @@ export async function createDriveResumableSession(params: {
     alreadyExists: false,
     sessionUri,
     folderId: targetParent,
-    folderName: params.isThumbnail ? DRIVE_THUMBS_SUBFOLDER_NAME : DRIVE_FOLDER_NAME,
+    folderName: targetFolderName,
+    ...(resolvedFolders ? { resolvedFolders } : {}),
   };
 }
 
@@ -699,7 +784,7 @@ export async function getDriveFileMetadata(driveFileId: string): Promise<{
   return {
     id: String(meta.id),
     name: String(meta.name || ''),
-    size: Number(meta.size || 0),
+    size: meta.size !== undefined && meta.size !== null ? Number(meta.size) : -1,
     mimeType: String(meta.mimeType || 'application/octet-stream'),
     trashed: Boolean(meta.trashed),
   };
@@ -857,4 +942,697 @@ export function isAllowedLegacyFirebaseUrl(rawUrl: string): boolean {
   } catch {
     return false;
   }
+}
+
+// ==========================================
+// ESPELHAMENTO SITE -> GOOGLE DRIVE (SENTIDO ÚNICO, POR ID, SEM EXCLUSÃO DEFINITIVA)
+// ==========================================
+
+export interface DriveFolderNodeInput {
+  id: string;
+  name: string;
+  parentId?: string | null;
+  driveFolderId?: string | null;
+  parentDriveFolderId?: string | null;
+  inTrash?: boolean;
+}
+
+interface ResolvedDriveItemMeta {
+  id: string;
+  name: string;
+  mimeType: string;
+  parents: string[];
+  trashed: boolean;
+  appProperties: Record<string, string>;
+}
+
+function sanitizeDriveFolderName(rawName: string): string {
+  const clean = String(rawName ?? '').replace(/[\r\n]+/g, ' ').trim();
+  return clean || 'Pasta sem nome';
+}
+
+function normalizeDriveMeta(raw: any): ResolvedDriveItemMeta {
+  return {
+    id: String(raw.id),
+    name: String(raw.name || ''),
+    mimeType: String(raw.mimeType || ''),
+    parents: Array.isArray(raw.parents) ? raw.parents.map(String) : [],
+    trashed: Boolean(raw.trashed),
+    appProperties:
+      raw.appProperties && typeof raw.appProperties === 'object' ? { ...raw.appProperties } : {},
+  };
+}
+
+async function getDriveItemMetaById(
+  accessToken: string,
+  driveItemId: string
+): Promise<ResolvedDriveItemMeta | null> {
+  if (!driveItemId) return null;
+  const res = await driveJsonFetchWithStatus(
+    accessToken,
+    `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(
+      driveItemId
+    )}?fields=id,name,mimeType,parents,trashed,appProperties`
+  );
+  if (res.status === 404) return null;
+  if (!res.ok || !res.json?.id) {
+    throw new Error(res.json?.error?.message || `Erro ao consultar item no Drive (${res.status}).`);
+  }
+  return normalizeDriveMeta(res.json);
+}
+
+async function findDriveFolderBySiteId(
+  accessToken: string,
+  siteFolderId: string,
+  knownDriveFolderId?: string | null
+): Promise<ResolvedDriveItemMeta | null> {
+  if (knownDriveFolderId) {
+    const byId = await getDriveItemMetaById(accessToken, knownDriveFolderId).catch(() => null);
+    if (byId && byId.mimeType === 'application/vnd.google-apps.folder') {
+      return byId;
+    }
+  }
+
+  if (!siteFolderId) return null;
+  const escapedId = escapeDriveQueryValue(siteFolderId);
+  const q = `appProperties has { key='ptbFolderId' and value='${escapedId}' } and mimeType = 'application/vnd.google-apps.folder'`;
+  const searchUrl = `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(
+    q
+  )}&fields=files(id,name,mimeType,parents,trashed,appProperties)&pageSize=5`;
+  const searchRes = await driveJsonFetch(accessToken, searchUrl);
+  const files = Array.isArray(searchRes.files) ? searchRes.files : [];
+  if (files.length === 0) return null;
+
+  const preferred = files.find((f: any) => !f.trashed) || files[0];
+  return preferred?.id ? normalizeDriveMeta(preferred) : null;
+}
+
+async function findDriveFileBySiteOrDriveId(
+  accessToken: string,
+  siteFileId: string,
+  knownDriveFileId?: string | null
+): Promise<ResolvedDriveItemMeta | null> {
+  if (knownDriveFileId) {
+    const byId = await getDriveItemMetaById(accessToken, knownDriveFileId).catch(() => null);
+    if (byId && byId.mimeType !== 'application/vnd.google-apps.folder') {
+      return byId;
+    }
+  }
+
+  if (!siteFileId) return null;
+  const escapedId = escapeDriveQueryValue(siteFileId);
+  const q = `appProperties has { key='ptbFileId' and value='${escapedId}' } and mimeType != 'application/vnd.google-apps.folder'`;
+  const searchUrl = `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(
+    q
+  )}&fields=files(id,name,mimeType,parents,trashed,appProperties)&pageSize=5`;
+  const searchRes = await driveJsonFetch(accessToken, searchUrl);
+  const files = Array.isArray(searchRes.files) ? searchRes.files : [];
+  if (files.length === 0) return null;
+
+  const preferred = files.find((f: any) => !f.trashed) || files[0];
+  return preferred?.id ? normalizeDriveMeta(preferred) : null;
+}
+
+async function moveDriveItemParents(
+  accessToken: string,
+  driveItemId: string,
+  currentParents: string[] | undefined,
+  targetParentDriveId: string,
+  patchBody?: Record<string, any>
+): Promise<boolean> {
+  const prev = Array.isArray(currentParents) ? currentParents : [];
+  const needsAdd = !prev.includes(targetParentDriveId);
+  const toRemove = prev.filter((p) => p !== targetParentDriveId);
+  const hasBody = Boolean(patchBody && Object.keys(patchBody).length > 0);
+
+  if (!needsAdd && toRemove.length === 0 && !hasBody) {
+    return false;
+  }
+
+  const qs = new URLSearchParams({
+    fields: 'id,name,parents,trashed,appProperties',
+  });
+  if (needsAdd) qs.set('addParents', targetParentDriveId);
+  if (toRemove.length > 0) qs.set('removeParents', toRemove.join(','));
+
+  await driveJsonFetch(
+    accessToken,
+    `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(driveItemId)}?${qs.toString()}`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify(patchBody || {}),
+    }
+  );
+  return needsAdd || toRemove.length > 0;
+}
+
+async function ensureSingleDriveFolder(
+  accessToken: string,
+  rootDriveFolderId: string,
+  node: DriveFolderNodeInput,
+  resolvedParentMap: Record<string, string>
+): Promise<{
+  driveFolderId: string;
+  created: boolean;
+  moved: boolean;
+}> {
+  const safeName = sanitizeDriveFolderName(node.name);
+  const targetParentId =
+    (node.parentId && resolvedParentMap[node.parentId]) ||
+    node.parentDriveFolderId ||
+    rootDriveFolderId;
+
+  const existing = await findDriveFolderBySiteId(accessToken, node.id, node.driveFolderId);
+
+  if (existing) {
+    const patchBody: Record<string, any> = {};
+    if (existing.name !== safeName) {
+      patchBody.name = safeName;
+    }
+    if (typeof node.inTrash === 'boolean' && existing.trashed !== node.inTrash) {
+      patchBody.trashed = node.inTrash;
+    }
+    if (existing.appProperties?.ptbFolderId !== node.id) {
+      patchBody.appProperties = { ptbFolderId: node.id };
+    }
+
+    const moved = await moveDriveItemParents(
+      accessToken,
+      existing.id,
+      existing.parents,
+      targetParentId,
+      patchBody
+    );
+
+    return {
+      driveFolderId: existing.id,
+      created: false,
+      moved,
+    };
+  }
+
+  const created = await driveJsonFetch(
+    accessToken,
+    'https://www.googleapis.com/drive/v3/files?fields=id,name,parents,trashed,appProperties',
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        name: safeName,
+        mimeType: 'application/vnd.google-apps.folder',
+        parents: [targetParentId],
+        appProperties: { ptbFolderId: node.id },
+      }),
+    }
+  );
+
+  const createdId = String(created.id);
+  if (node.inTrash === true) {
+    await driveJsonFetch(
+      accessToken,
+      `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(createdId)}?fields=id,trashed`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify({ trashed: true }),
+      }
+    );
+  }
+
+  return {
+    driveFolderId: createdId,
+    created: true,
+    moved: false,
+  };
+}
+
+/**
+ * Garante no Google Drive toda a cadeia de pastas (da raiz PT-B Mídia até a pasta-folha),
+ * identificando cada pasta exclusivamente por ID / appProperties.ptbFolderId (nunca por nome).
+ */
+export async function ensureDriveFolderChain(chain: DriveFolderNodeInput[]): Promise<{
+  rootFolderId: string;
+  leafDriveFolderId: string | null;
+  resolvedFolders: Record<string, string>;
+  createdIds: string[];
+  movedIds: string[];
+}> {
+  return withDriveFolderSyncLock(async () => {
+    const { accessToken, folderId: rootFolderId } = await ensureDriveWorkspaceFolders();
+    const resolvedFolders: Record<string, string> = {};
+    const createdIds: string[] = [];
+    const movedIds: string[] = [];
+
+    for (const node of chain || []) {
+      if (!node?.id) continue;
+      if (node.driveFolderId) {
+        resolvedFolders[node.id] = node.driveFolderId;
+      }
+    }
+
+    let leafDriveFolderId: string | null = null;
+    for (const node of chain || []) {
+      if (!node?.id) continue;
+      const res = await ensureSingleDriveFolder(accessToken, rootFolderId, node, resolvedFolders);
+      resolvedFolders[node.id] = res.driveFolderId;
+      leafDriveFolderId = res.driveFolderId;
+      if (res.created) createdIds.push(node.id);
+      if (res.moved) movedIds.push(node.id);
+    }
+
+    return {
+      rootFolderId,
+      leafDriveFolderId,
+      resolvedFolders,
+      createdIds,
+      movedIds,
+    };
+  });
+}
+
+export async function renameDriveFolderItem(params: {
+  siteFolderId: string;
+  driveFolderId?: string | null;
+  name: string;
+  chain?: DriveFolderNodeInput[];
+}): Promise<{ driveFolderId: string; name: string; resolvedFolders?: Record<string, string> }> {
+  return withDriveFolderSyncLock(async () => {
+    const { accessToken } = await ensureDriveWorkspaceFolders();
+    const safeName = sanitizeDriveFolderName(params.name);
+    const existing = await findDriveFolderBySiteId(
+      accessToken,
+      params.siteFolderId,
+      params.driveFolderId
+    );
+
+    if (existing) {
+      await driveJsonFetch(
+        accessToken,
+        `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(existing.id)}?fields=id,name`,
+        {
+          method: 'PATCH',
+          body: JSON.stringify({
+            name: safeName,
+            ...(existing.appProperties?.ptbFolderId !== params.siteFolderId
+              ? { appProperties: { ptbFolderId: params.siteFolderId } }
+              : {}),
+          }),
+        }
+      );
+      return { driveFolderId: existing.id, name: safeName };
+    }
+
+    if (Array.isArray(params.chain) && params.chain.length > 0) {
+      const updatedChain = params.chain.map((n) =>
+        n.id === params.siteFolderId ? { ...n, name: safeName } : n
+      );
+      // Already holding lock? Run single-step resolution inside lock directly
+      const { folderId: rootFolderId } = await ensureDriveWorkspaceFolders();
+      const resolvedFolders: Record<string, string> = {};
+      for (const n of updatedChain) {
+        if (n.driveFolderId) resolvedFolders[n.id] = n.driveFolderId;
+      }
+      let targetId = '';
+      for (const n of updatedChain) {
+        const res = await ensureSingleDriveFolder(accessToken, rootFolderId, n, resolvedFolders);
+        resolvedFolders[n.id] = res.driveFolderId;
+        if (n.id === params.siteFolderId) targetId = res.driveFolderId;
+      }
+      return {
+        driveFolderId: targetId || resolvedFolders[params.siteFolderId],
+        name: safeName,
+        resolvedFolders,
+      };
+    }
+
+    throw new Error('Pasta não encontrada no Google Drive para renomear.');
+  });
+}
+
+export async function moveDriveFolderItem(params: {
+  siteFolderId: string;
+  driveFolderId?: string | null;
+  name: string;
+  inTrash?: boolean;
+  targetParentChain?: DriveFolderNodeInput[];
+}): Promise<{
+  driveFolderId: string;
+  parentDriveFolderId: string;
+  resolvedFolders: Record<string, string>;
+}> {
+  return withDriveFolderSyncLock(async () => {
+    const { accessToken, folderId: rootFolderId } = await ensureDriveWorkspaceFolders();
+    const resolvedFolders: Record<string, string> = {};
+
+    let targetParentDriveId = rootFolderId;
+    if (Array.isArray(params.targetParentChain) && params.targetParentChain.length > 0) {
+      for (const n of params.targetParentChain) {
+        if (n.driveFolderId) resolvedFolders[n.id] = n.driveFolderId;
+      }
+      for (const n of params.targetParentChain) {
+        const res = await ensureSingleDriveFolder(accessToken, rootFolderId, n, resolvedFolders);
+        resolvedFolders[n.id] = res.driveFolderId;
+        targetParentDriveId = res.driveFolderId;
+      }
+    }
+
+    const leafParentId =
+      params.targetParentChain && params.targetParentChain.length > 0
+        ? params.targetParentChain[params.targetParentChain.length - 1].id
+        : null;
+
+    const ensured = await ensureSingleDriveFolder(
+      accessToken,
+      rootFolderId,
+      {
+        id: params.siteFolderId,
+        name: params.name,
+        parentId: leafParentId,
+        driveFolderId: params.driveFolderId,
+        parentDriveFolderId: targetParentDriveId,
+        inTrash: params.inTrash,
+      },
+      resolvedFolders
+    );
+    resolvedFolders[params.siteFolderId] = ensured.driveFolderId;
+
+    return {
+      driveFolderId: ensured.driveFolderId,
+      parentDriveFolderId: targetParentDriveId,
+      resolvedFolders,
+    };
+  });
+}
+
+export async function setDriveFolderTrashedState(params: {
+  siteFolderId: string;
+  driveFolderId?: string | null;
+  trashed: boolean;
+  childFolders?: Array<{ id: string; driveFolderId?: string | null }>;
+  childFiles?: Array<{ id: string; driveFileId?: string | null }>;
+  restoreChain?: DriveFolderNodeInput[];
+}): Promise<{
+  driveFolderId: string | null;
+  trashed: boolean;
+  resolvedFolders: Record<string, string>;
+}> {
+  return withDriveFolderSyncLock(async () => {
+    const { accessToken, folderId: rootFolderId } = await ensureDriveWorkspaceFolders();
+    const resolvedFolders: Record<string, string> = {};
+
+    // Quando restaurar da lixeira, garante que ancestrais existam e estejam fora da lixeira
+    if (!params.trashed && Array.isArray(params.restoreChain) && params.restoreChain.length > 0) {
+      for (const n of params.restoreChain) {
+        if (n.driveFolderId) resolvedFolders[n.id] = n.driveFolderId;
+      }
+      for (const n of params.restoreChain) {
+        const res = await ensureSingleDriveFolder(
+          accessToken,
+          rootFolderId,
+          { ...n, inTrash: false },
+          resolvedFolders
+        );
+        resolvedFolders[n.id] = res.driveFolderId;
+      }
+    }
+
+    const folderMeta = await findDriveFolderBySiteId(
+      accessToken,
+      params.siteFolderId,
+      resolvedFolders[params.siteFolderId] || params.driveFolderId
+    );
+    if (folderMeta) {
+      resolvedFolders[params.siteFolderId] = folderMeta.id;
+      if (folderMeta.trashed !== params.trashed) {
+        await driveJsonFetch(
+          accessToken,
+          `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(folderMeta.id)}?fields=id,trashed`,
+          {
+            method: 'PATCH',
+            body: JSON.stringify({ trashed: Boolean(params.trashed) }),
+          }
+        );
+      }
+    }
+
+    for (const childF of params.childFolders || []) {
+      const childMeta = await findDriveFolderBySiteId(
+        accessToken,
+        childF.id,
+        childF.driveFolderId
+      ).catch(() => null);
+      if (childMeta && childMeta.trashed !== params.trashed) {
+        await driveJsonFetch(
+          accessToken,
+          `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(childMeta.id)}?fields=id,trashed`,
+          {
+            method: 'PATCH',
+            body: JSON.stringify({ trashed: Boolean(params.trashed) }),
+          }
+        ).catch(() => {});
+      }
+    }
+
+    for (const childFile of params.childFiles || []) {
+      const fileMeta = await findDriveFileBySiteOrDriveId(
+        accessToken,
+        childFile.id,
+        childFile.driveFileId
+      ).catch(() => null);
+      if (fileMeta && fileMeta.trashed !== params.trashed) {
+        await driveJsonFetch(
+          accessToken,
+          `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileMeta.id)}?fields=id,trashed`,
+          {
+            method: 'PATCH',
+            body: JSON.stringify({ trashed: Boolean(params.trashed) }),
+          }
+        ).catch(() => {});
+      }
+    }
+
+    return {
+      driveFolderId: resolvedFolders[params.siteFolderId] || null,
+      trashed: Boolean(params.trashed),
+      resolvedFolders,
+    };
+  });
+}
+
+export async function syncDriveFileMutation(params: {
+  siteFileId: string;
+  driveFileId?: string | null;
+  action: 'rename' | 'move' | 'trash' | 'restore';
+  name?: string;
+  folderChain?: DriveFolderNodeInput[];
+}): Promise<{
+  found: boolean;
+  driveFileId: string | null;
+  resolvedFolders: Record<string, string>;
+}> {
+  return withDriveFolderSyncLock(async () => {
+    const { accessToken, folderId: rootFolderId } = await ensureDriveWorkspaceFolders();
+    const resolvedFolders: Record<string, string> = {};
+
+    const fileMeta = await findDriveFileBySiteOrDriveId(
+      accessToken,
+      params.siteFileId,
+      params.driveFileId
+    );
+    if (!fileMeta) {
+      return { found: false, driveFileId: null, resolvedFolders };
+    }
+
+    let targetParentDriveId = rootFolderId;
+    if (Array.isArray(params.folderChain) && params.folderChain.length > 0) {
+      for (const n of params.folderChain) {
+        if (n.driveFolderId) resolvedFolders[n.id] = n.driveFolderId;
+      }
+      for (const n of params.folderChain) {
+        const res = await ensureSingleDriveFolder(
+          accessToken,
+          rootFolderId,
+          params.action === 'restore' ? { ...n, inTrash: false } : n,
+          resolvedFolders
+        );
+        resolvedFolders[n.id] = res.driveFolderId;
+        targetParentDriveId = res.driveFolderId;
+      }
+    }
+
+    const patchBody: Record<string, any> = {};
+    if (fileMeta.appProperties?.ptbFileId !== params.siteFileId) {
+      patchBody.appProperties = { ptbFileId: params.siteFileId };
+    }
+    if (params.name !== undefined) {
+      const safeName = String(params.name).trim() || fileMeta.name;
+      if (fileMeta.name !== safeName) {
+        patchBody.name = safeName;
+      }
+    }
+    if (params.action === 'trash' && !fileMeta.trashed) {
+      patchBody.trashed = true;
+    } else if (params.action === 'restore' && fileMeta.trashed) {
+      patchBody.trashed = false;
+    }
+
+    if (params.action === 'move' || params.action === 'restore') {
+      await moveDriveItemParents(
+        accessToken,
+        fileMeta.id,
+        fileMeta.parents,
+        targetParentDriveId,
+        patchBody
+      );
+    } else if (Object.keys(patchBody).length > 0) {
+      await driveJsonFetch(
+        accessToken,
+        `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileMeta.id)}?fields=id,name,parents,trashed`,
+        {
+          method: 'PATCH',
+          body: JSON.stringify(patchBody),
+        }
+      );
+    }
+
+    return {
+      found: true,
+      driveFileId: fileMeta.id,
+      resolvedFolders,
+    };
+  });
+}
+
+export async function organizeDriveFoldersBatch(params: {
+  folders: DriveFolderNodeInput[];
+  knownDriveFolderIds?: Record<string, string>;
+}): Promise<{
+  rootFolderId: string;
+  resolvedFolders: Record<string, string>;
+  createdIds: string[];
+  syncedIds: string[];
+  failures: Array<{ id: string; name: string; error: string }>;
+}> {
+  return withDriveFolderSyncLock(async () => {
+    const { accessToken, folderId: rootFolderId } = await ensureDriveWorkspaceFolders();
+    const resolvedFolders: Record<string, string> = { ...(params.knownDriveFolderIds || {}) };
+    const createdIds: string[] = [];
+    const syncedIds: string[] = [];
+    const failures: Array<{ id: string; name: string; error: string }> = [];
+
+    for (const node of params.folders || []) {
+      if (!node?.id) continue;
+      if (node.driveFolderId && !resolvedFolders[node.id]) {
+        resolvedFolders[node.id] = node.driveFolderId;
+      }
+    }
+
+    for (const node of params.folders || []) {
+      if (!node?.id) continue;
+      try {
+        const res = await ensureSingleDriveFolder(accessToken, rootFolderId, node, resolvedFolders);
+        resolvedFolders[node.id] = res.driveFolderId;
+        if (res.created) {
+          createdIds.push(node.id);
+        } else {
+          syncedIds.push(node.id);
+        }
+      } catch (err: any) {
+        failures.push({
+          id: node.id,
+          name: node.name || node.id,
+          error: err?.message || 'Falha ao criar/sincronizar pasta no Drive.',
+        });
+      }
+    }
+
+    return {
+      rootFolderId,
+      resolvedFolders,
+      createdIds,
+      syncedIds,
+      failures,
+    };
+  });
+}
+
+export async function organizeDriveFilesBatch(params: {
+  files: Array<{
+    id: string;
+    name: string;
+    driveFileId?: string | null;
+    targetParentDriveFolderId?: string | null;
+    inTrash?: boolean;
+  }>;
+}): Promise<{
+  movedIds: string[];
+  alreadyInPlaceIds: string[];
+  discoveredDriveFileIds: Record<string, string>;
+  skippedIds: string[];
+  failures: Array<{ id: string; name: string; error: string }>;
+}> {
+  const { accessToken, folderId: rootFolderId } = await ensureDriveWorkspaceFolders();
+  const movedIds: string[] = [];
+  const alreadyInPlaceIds: string[] = [];
+  const discoveredDriveFileIds: Record<string, string> = {};
+  const skippedIds: string[] = [];
+  const failures: Array<{ id: string; name: string; error: string }> = [];
+
+  for (const file of params.files || []) {
+    if (!file?.id) continue;
+    try {
+      const meta = await findDriveFileBySiteOrDriveId(accessToken, file.id, file.driveFileId);
+      if (!meta) {
+        if (file.driveFileId) {
+          failures.push({
+            id: file.id,
+            name: file.name || file.id,
+            error: `Arquivo com driveFileId (${file.driveFileId}) não foi encontrado no Google Drive.`,
+          });
+        } else {
+          skippedIds.push(file.id);
+        }
+        continue;
+      }
+
+      if (file.driveFileId !== meta.id) {
+        discoveredDriveFileIds[file.id] = meta.id;
+      }
+
+      const targetParentId = file.targetParentDriveFolderId || rootFolderId;
+      const patchBody: Record<string, any> = {};
+      if (meta.appProperties?.ptbFileId !== file.id) {
+        patchBody.appProperties = { ptbFileId: file.id };
+      }
+      if (typeof file.inTrash === 'boolean' && meta.trashed !== file.inTrash) {
+        patchBody.trashed = file.inTrash;
+      }
+
+      const parentChanged = await moveDriveItemParents(
+        accessToken,
+        meta.id,
+        meta.parents,
+        targetParentId,
+        patchBody
+      );
+
+      if (parentChanged) {
+        movedIds.push(file.id);
+      } else {
+        alreadyInPlaceIds.push(file.id);
+      }
+    } catch (err: any) {
+      failures.push({
+        id: file.id,
+        name: file.name || file.id,
+        error: err?.message || 'Erro ao mover arquivo no Google Drive.',
+      });
+    }
+  }
+
+  return {
+    movedIds,
+    alreadyInPlaceIds,
+    discoveredDriveFileIds,
+    skippedIds,
+    failures,
+  };
 }

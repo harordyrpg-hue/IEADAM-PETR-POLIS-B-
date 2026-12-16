@@ -1,13 +1,11 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo } from 'react';
 import {
   Music,
   Upload,
   Download,
   Play,
   Share2,
-  Volume2,
-  Clock,
-  Disc,
+  RefreshCw,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext.js';
 import { FileRecord } from '../../types.js';
@@ -18,13 +16,20 @@ export const AudiosView: React.FC = () => {
   const {
     openUpload,
     setAudioPlayerFile,
-    setDetailFile,
     setShareTarget,
     searchQuery,
     notify,
     allFiles,
     filesLoading,
+    hasMoreFiles,
+    loadingMoreFiles,
+    loadMoreFiles,
+    ensureMediaLoaded,
   } = useApp();
+
+  useEffect(() => {
+    ensureMediaLoaded();
+  }, [ensureMediaLoaded]);
 
   const loading = filesLoading;
 
@@ -69,13 +74,25 @@ export const AudiosView: React.FC = () => {
           </p>
         </div>
 
-        <button
-          onClick={() => openUpload()}
-          className="flex items-center justify-center gap-2 px-4 min-h-[40px] bg-amber-400 hover:bg-amber-300 text-neutral-950 font-bold rounded-xl text-xs transition-all shrink-0 cursor-pointer"
-        >
-          <Upload className="w-4 h-4" />
-          <span>Enviar áudios</span>
-        </button>
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => ensureMediaLoaded(true)}
+            disabled={loading}
+            className="flex items-center justify-center gap-1.5 px-3 min-h-[40px] bg-neutral-800 hover:bg-neutral-700 border border-neutral-700 text-neutral-200 rounded-xl text-xs font-medium transition-colors cursor-pointer disabled:opacity-50"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+            <span>Atualizar</span>
+          </button>
+
+          <button
+            onClick={() => openUpload()}
+            className="flex items-center justify-center gap-2 px-4 min-h-[40px] bg-amber-400 hover:bg-amber-300 text-neutral-950 font-bold rounded-xl text-xs transition-all cursor-pointer"
+          >
+            <Upload className="w-4 h-4" />
+            <span>Enviar áudios</span>
+          </button>
+        </div>
       </div>
 
       {/* Audios List */}
@@ -156,6 +173,19 @@ export const AudiosView: React.FC = () => {
               </div>
             </div>
           ))}
+        </div>
+      )}
+
+      {hasMoreFiles && (
+        <div className="flex justify-center pt-2">
+          <button
+            type="button"
+            onClick={loadMoreFiles}
+            disabled={loadingMoreFiles}
+            className="px-5 min-h-[38px] rounded-xl bg-neutral-900 hover:bg-neutral-800 border border-neutral-700 text-neutral-200 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
+          >
+            {loadingMoreFiles ? 'Carregando...' : 'Carregar mais'}
+          </button>
         </div>
       )}
     </div>

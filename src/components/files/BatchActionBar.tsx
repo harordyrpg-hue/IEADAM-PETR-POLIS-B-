@@ -19,6 +19,7 @@ export const BatchActionBar: React.FC<BatchActionBarProps> = ({ onSuccess }) => 
     selectedFileIds,
     clearFileSelection,
     folders,
+    patchLocalFile,
     notify,
   } = useApp();
 
@@ -47,7 +48,10 @@ export const BatchActionBar: React.FC<BatchActionBarProps> = ({ onSuccess }) => 
   const handleBatchFavorite = async () => {
     try {
       setIsProcessing(true);
-      await api.batchFiles('favorite', selectedFileIds);
+      const targetIds = [...selectedFileIds];
+      await api.batchFiles('favorite', targetIds);
+      const now = new Date().toISOString();
+      targetIds.forEach((id) => patchLocalFile(id, { isFavorite: true, updatedAt: now }));
       notify(`${count} arquivos favoritados`, 'success');
       clearFileSelection();
       onSuccess();
@@ -61,7 +65,10 @@ export const BatchActionBar: React.FC<BatchActionBarProps> = ({ onSuccess }) => 
   const handleBatchTrash = async () => {
     try {
       setIsProcessing(true);
-      await api.batchFiles('trash', selectedFileIds);
+      const targetIds = [...selectedFileIds];
+      await api.batchFiles('trash', targetIds);
+      const now = new Date().toISOString();
+      targetIds.forEach((id) => patchLocalFile(id, { inTrash: true, trashedAt: now, updatedAt: now }));
       notify(`${count} arquivos movidos para a Lixeira`, 'info');
       clearFileSelection();
       onSuccess();
@@ -75,7 +82,11 @@ export const BatchActionBar: React.FC<BatchActionBarProps> = ({ onSuccess }) => 
   const handleBatchMove = async () => {
     try {
       setIsProcessing(true);
-      await api.batchFiles('move', selectedFileIds, targetFolderId || undefined);
+      const targetIds = [...selectedFileIds];
+      const nextFolderId = targetFolderId || null;
+      await api.batchFiles('move', targetIds, nextFolderId || undefined);
+      const now = new Date().toISOString();
+      targetIds.forEach((id) => patchLocalFile(id, { folderId: nextFolderId, updatedAt: now }));
       notify(`${count} arquivos movidos com sucesso`, 'success');
       setShowMoveModal(false);
       clearFileSelection();

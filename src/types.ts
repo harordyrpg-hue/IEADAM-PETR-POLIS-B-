@@ -27,6 +27,9 @@ export interface Folder {
   isFavorite: boolean;
   inTrash: boolean;
   trashedAt?: string | null;
+  driveFolderId?: string | null;
+  driveSyncPending?: boolean;
+  driveSyncedAt?: string | null;
   createdAt: string;
   updatedAt: string;
 }

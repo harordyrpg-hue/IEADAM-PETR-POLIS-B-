@@ -25,12 +25,20 @@ import {
   buildDriveOAuthUrl,
   clearDriveTokenRecord,
   createDriveResumableSession,
+  ensureDriveFolderChain,
   getDriveFileMetadata,
   getPublicDriveStatus,
   handleDriveOAuthCallback,
   isAllowedLegacyFirebaseUrl,
+  isDriveServerConnected,
+  moveDriveFolderItem,
+  organizeDriveFilesBatch,
+  organizeDriveFoldersBatch,
+  renameDriveFolderItem,
+  setDriveFolderTrashedState,
   streamDiskFileWithRange,
   streamDriveFileToResponse,
+  syncDriveFileMutation,
 } from './server/drive.js';
 
 dotenv.config();
@@ -1208,6 +1216,41 @@ function isCallerTeamMember(req: express.Request): { ok: boolean; uid: string; e
   return { ok: Boolean(matched), uid, email };
 }
 
+async function verifyCallerAuth(
+  req: express.Request,
+  requireSuperAdmin: boolean
+): Promise<{ ok: boolean; uid: string; email: string }> {
+  const fast = requireSuperAdmin ? isCallerSuperAdmin(req) : isCallerTeamMember(req);
+  if (fast.ok) return fast;
+  if (!fast.uid && !fast.email) return fast;
+
+  try {
+    const db = getServerFirestore();
+    if (fast.uid) {
+      const byUid = await fbGetDoc(fbDoc(db, 'users', fast.uid));
+      if (byUid.exists()) {
+        const u = byUid.data() as any;
+        const ok =
+          u?.status !== 'blocked' && (!requireSuperAdmin || u?.role === 'super_admin');
+        if (ok) return { ok: true, uid: fast.uid, email: fast.email };
+      }
+    }
+    const usersSnap = await fbGetDocs(fbCollection(db, 'users'));
+    for (const d of usersSnap.docs) {
+      const u = d.data() as any;
+      const matchesUid = fast.uid && (u?.uid === fast.uid || u?.id === fast.uid || d.id === fast.uid);
+      const matchesEmail =
+        fast.email && String(u?.email || '').toLowerCase().trim() === fast.email;
+      if (matchesUid || matchesEmail) {
+        const ok =
+          u?.status !== 'blocked' && (!requireSuperAdmin || u?.role === 'super_admin');
+        return { ok, uid: fast.uid, email: fast.email };
+      }
+    }
+  } catch {}
+  return fast;
+}
+
 function encodeInlineOrAttach(filename: string, inline: boolean): string {
   const fallback = filename.replace(/[^\x20-\x7E]/g, '_').replace(/["\\]/g, '_') || 'arquivo';
   return `${inline ? 'inline' : 'attachment'}; filename="${fallback}"; filename*=UTF-8''${encodeURIComponent(
@@ -1365,11 +1408,12 @@ app.post('/api/drive/disconnect', async (req, res) => {
 });
 
 app.post('/api/drive/upload/session', async (req, res) => {
-  const caller = isCallerTeamMember(req);
+  const caller = await verifyCallerAuth(req, false);
   if (!caller.ok) {
     return res.status(401).json({ error: 'Autenticação necessária para iniciar upload no Drive.' });
   }
-  const { name, mimeType, size, isThumbnail, ptbFileId } = req.body || {};
+  const { name, mimeType, size, isThumbnail, ptbFileId, parentDriveFolderId, folderChain } =
+    req.body || {};
   if (!name || typeof size !== 'number' || size < 0) {
     return res.status(400).json({ error: 'Parâmetros inválidos para sessão de upload no Drive.' });
   }
@@ -1382,10 +1426,182 @@ app.post('/api/drive/upload/session', async (req, res) => {
       origin,
       isThumbnail: Boolean(isThumbnail),
       ptbFileId: ptbFileId ? String(ptbFileId) : undefined,
+      parentDriveFolderId: parentDriveFolderId ? String(parentDriveFolderId) : undefined,
+      folderChain: Array.isArray(folderChain) ? folderChain : undefined,
     });
     res.json(session);
   } catch (err: any) {
     res.status(500).json({ error: err?.message || 'Erro ao criar sessão resumível no Google Drive.' });
+  }
+});
+
+// Garantir cadeia completa de pastas no Drive (PT-B Mídia -> ancestrais -> pasta)
+app.post('/api/drive/folders/ensure-chain', async (req, res) => {
+  const caller = await verifyCallerAuth(req, false);
+  if (!caller.ok) {
+    return res.status(401).json({ error: 'Autenticação necessária para espelhar pastas no Drive.' });
+  }
+  const chain = req.body?.chain;
+  if (!Array.isArray(chain) || chain.length === 0) {
+    return res.status(400).json({ error: 'Cadeia de pastas inválida.' });
+  }
+  if (!(await isDriveServerConnected())) {
+    return res.status(409).json({
+      connected: false,
+      error: 'Google Drive ainda não está conectado.',
+    });
+  }
+  try {
+    const result = await ensureDriveFolderChain(chain);
+    res.json({ connected: true, ...result });
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || 'Erro ao criar/espelhar pasta no Google Drive.' });
+  }
+});
+
+app.post('/api/drive/folders/:id/rename', async (req, res) => {
+  const caller = await verifyCallerAuth(req, false);
+  if (!caller.ok) {
+    return res.status(401).json({ error: 'Autenticação necessária para renomear pasta no Drive.' });
+  }
+  if (!(await isDriveServerConnected())) {
+    return res.status(409).json({ connected: false, error: 'Google Drive ainda não está conectado.' });
+  }
+  const { name, driveFolderId, chain } = req.body || {};
+  if (!name || typeof name !== 'string') {
+    return res.status(400).json({ error: 'Nome da pasta inválido.' });
+  }
+  try {
+    const result = await renameDriveFolderItem({
+      siteFolderId: req.params.id,
+      driveFolderId: driveFolderId || null,
+      name,
+      chain: Array.isArray(chain) ? chain : undefined,
+    });
+    res.json({ connected: true, ...result });
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || 'Erro ao renomear pasta no Google Drive.' });
+  }
+});
+
+app.post('/api/drive/folders/:id/move', async (req, res) => {
+  const caller = await verifyCallerAuth(req, false);
+  if (!caller.ok) {
+    return res.status(401).json({ error: 'Autenticação necessária para mover pasta no Drive.' });
+  }
+  if (!(await isDriveServerConnected())) {
+    return res.status(409).json({ connected: false, error: 'Google Drive ainda não está conectado.' });
+  }
+  const { driveFolderId, name, inTrash, targetParentChain } = req.body || {};
+  try {
+    const result = await moveDriveFolderItem({
+      siteFolderId: req.params.id,
+      driveFolderId: driveFolderId || null,
+      name: String(name || 'Pasta'),
+      inTrash: Boolean(inTrash),
+      targetParentChain: Array.isArray(targetParentChain) ? targetParentChain : [],
+    });
+    res.json({ connected: true, ...result });
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || 'Erro ao mover pasta no Google Drive.' });
+  }
+});
+
+app.post('/api/drive/folders/:id/trash', async (req, res) => {
+  const caller = await verifyCallerAuth(req, false);
+  if (!caller.ok) {
+    return res.status(401).json({ error: 'Autenticação necessária para atualizar lixeira no Drive.' });
+  }
+  if (!(await isDriveServerConnected())) {
+    return res.status(409).json({ connected: false, error: 'Google Drive ainda não está conectado.' });
+  }
+  const { driveFolderId, trashed, childFolders, childFiles, restoreChain } = req.body || {};
+  try {
+    const result = await setDriveFolderTrashedState({
+      siteFolderId: req.params.id,
+      driveFolderId: driveFolderId || null,
+      trashed: Boolean(trashed),
+      childFolders: Array.isArray(childFolders) ? childFolders : [],
+      childFiles: Array.isArray(childFiles) ? childFiles : [],
+      restoreChain: Array.isArray(restoreChain) ? restoreChain : [],
+    });
+    res.json({ connected: true, ...result });
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || 'Erro ao atualizar lixeira da pasta no Drive.' });
+  }
+});
+
+app.post('/api/drive/files/:id/sync', async (req, res) => {
+  const caller = await verifyCallerAuth(req, false);
+  if (!caller.ok) {
+    return res.status(401).json({ error: 'Autenticação necessária para sincronizar arquivo no Drive.' });
+  }
+  if (!(await isDriveServerConnected())) {
+    return res.status(409).json({ connected: false, error: 'Google Drive ainda não está conectado.' });
+  }
+  const { driveFileId, action, name, folderChain } = req.body || {};
+  if (!['rename', 'move', 'trash', 'restore'].includes(String(action))) {
+    return res.status(400).json({ error: 'Ação de sincronização inválida.' });
+  }
+  try {
+    const result = await syncDriveFileMutation({
+      siteFileId: req.params.id,
+      driveFileId: driveFileId || null,
+      action,
+      name: name !== undefined ? String(name) : undefined,
+      folderChain: Array.isArray(folderChain) ? folderChain : undefined,
+    });
+    res.json({ connected: true, ...result });
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || 'Erro ao sincronizar arquivo no Google Drive.' });
+  }
+});
+
+app.post('/api/drive/organize/folders-batch', async (req, res) => {
+  const caller = await verifyCallerAuth(req, true);
+  if (!caller.ok) {
+    return res.status(403).json({
+      error: 'Apenas o Super Administrador pode organizar pastas e arquivos no Google Drive.',
+    });
+  }
+  if (!(await isDriveServerConnected())) {
+    return res.status(409).json({ connected: false, error: 'Google Drive ainda não está conectado.' });
+  }
+  const { folders, knownDriveFolderIds } = req.body || {};
+  if (!Array.isArray(folders)) {
+    return res.status(400).json({ error: 'Lista de pastas inválida.' });
+  }
+  try {
+    const result = await organizeDriveFoldersBatch({
+      folders,
+      knownDriveFolderIds:
+        knownDriveFolderIds && typeof knownDriveFolderIds === 'object' ? knownDriveFolderIds : {},
+    });
+    res.json({ connected: true, ...result });
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || 'Erro ao organizar lote de pastas no Drive.' });
+  }
+});
+
+app.post('/api/drive/organize/files-batch', async (req, res) => {
+  const caller = await verifyCallerAuth(req, true);
+  if (!caller.ok) {
+    return res.status(403).json({
+      error: 'Apenas o Super Administrador pode organizar pastas e arquivos no Google Drive.',
+    });
+  }
+  if (!(await isDriveServerConnected())) {
+    return res.status(409).json({ connected: false, error: 'Google Drive ainda não está conectado.' });
+  }
+  const { files } = req.body || {};
+  if (!Array.isArray(files)) {
+    return res.status(400).json({ error: 'Lista de arquivos inválida.' });
+  }
+  try {
+    const result = await organizeDriveFilesBatch({ files });
+    res.json({ connected: true, ...result });
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || 'Erro ao organizar lote de arquivos no Drive.' });
   }
 });
 

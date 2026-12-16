@@ -41,6 +41,7 @@ export const FileCard: React.FC<FileCardProps> = ({
     setVideoPlayerFile,
     setAudioPlayerFile,
     setShareTarget,
+    patchLocalFile,
     notify,
   } = useApp();
 
@@ -130,8 +131,10 @@ export const FileCard: React.FC<FileCardProps> = ({
 
   const handleToggleFavorite = async (e: React.MouseEvent) => {
     e.stopPropagation();
+    const nextFav = !file.isFavorite;
     try {
-      await api.updateFile(file.id, { isFavorite: !file.isFavorite });
+      await api.updateFile(file.id, { isFavorite: nextFav });
+      patchLocalFile(file.id, { isFavorite: nextFav, updatedAt: new Date().toISOString() });
       if (onRefresh) onRefresh();
     } catch {
       notify('Erro ao atualizar favorito', 'error');
@@ -142,6 +145,8 @@ export const FileCard: React.FC<FileCardProps> = ({
     e.stopPropagation();
     try {
       await api.trashFile(file.id);
+      const now = new Date().toISOString();
+      patchLocalFile(file.id, { inTrash: true, trashedAt: now, updatedAt: now });
       notify('Arquivo movido para a Lixeira', 'info');
       if (onRefresh) onRefresh();
     } catch {

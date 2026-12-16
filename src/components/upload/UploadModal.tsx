@@ -24,7 +24,7 @@ export const UploadModal: React.FC = () => {
     uploadEventId,
     folders,
     events,
-    refreshStats,
+    upsertLocalFile,
     notify,
   } = useApp();
 
@@ -68,7 +68,7 @@ export const UploadModal: React.FC = () => {
         );
 
         try {
-          await api.uploadFile(
+          const createdFile = await api.uploadFile(
             waitingItem.file,
             {
               folderId: waitingItem.folderId,
@@ -91,11 +91,11 @@ export const UploadModal: React.FC = () => {
             }
           );
 
+          upsertLocalFile(createdFile);
+
           updateQueueState((prev) =>
             prev.map((it) => (it.id === waitingItem.id ? { ...it, status: 'completed', progress: 100 } : it))
           );
-
-          await refreshStats();
         } catch (err: any) {
           updateQueueState((prev) =>
             prev.map((it) =>
@@ -109,7 +109,7 @@ export const UploadModal: React.FC = () => {
     } finally {
       isProcessingRef.current = false;
     }
-  }, [refreshStats, updateQueueState]);
+  }, [upsertLocalFile, updateQueueState]);
 
   if (!isUploadOpen) return null;
 

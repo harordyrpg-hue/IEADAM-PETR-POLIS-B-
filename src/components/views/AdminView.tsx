@@ -20,6 +20,7 @@ import {
   Unlink,
   RefreshCw,
   FolderCheck,
+  FolderSync,
   ShieldCheck,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext.js';
@@ -38,18 +39,36 @@ import {
 } from '../../services/backupService.js';
 import {
   DriveMigrationJobState,
+  DriveOrganizeJobState,
   DriveStatusInfo,
   clearSavedMigrationJob,
+  clearSavedOrganizeJob,
   disconnectDriveAccount,
   fetchDriveOAuthUrl,
   fetchDriveStatus,
   loadSavedMigrationJob,
+  loadSavedOrganizeJob,
+  runDriveOrganizeJob,
   runSafeDriveMigration,
 } from '../../services/driveService.js';
 
 export const AdminView: React.FC = () => {
-  const { storageStats, setActiveTab, user, notify, allFiles } = useApp();
+  const {
+    storageStats,
+    setActiveTab,
+    user,
+    notify,
+    allFiles,
+    folders,
+    hasMoreFiles,
+    ensureMediaLoaded,
+    refreshStats,
+    refreshFolders,
+    firestoreQuotaExceeded,
+    quotaAlertMessage,
+  } = useApp();
   const isSuperAdmin = user?.role === 'super_admin';
+  const [refreshingAdmin, setRefreshingAdmin] = useState(false);
 
   const [backupJob, setBackupJob] = useState<BackupJobState | null>(null);
   const [isLoadingJob, setIsLoadingJob] = useState(true);
@@ -67,6 +86,10 @@ export const AdminView: React.FC = () => {
   const [confirmResetMigration, setConfirmResetMigration] = useState(false);
   const migrationPauseRef = useRef(false);
 
+  // Drive folder/file organization batch state
+  const [organizeJob, setOrganizeJob] = useState<DriveOrganizeJobState | null>(null);
+  const organizePauseRef = useRef(false);
+
   const loadDriveStatus = useCallback(async () => {
     setDriveStatusLoading(true);
     try {
@@ -78,6 +101,11 @@ export const AdminView: React.FC = () => {
       setDriveStatusLoading(false);
     }
   }, []);
+
+  useEffect(() => {
+    ensureMediaLoaded();
+    refreshStats();
+  }, [ensureMediaLoaded, refreshStats]);
 
   useEffect(() => {
     if (!isSuperAdmin) {
@@ -107,12 +135,34 @@ export const AdminView: React.FC = () => {
       setMigrationJob(savedMig);
     });
 
+    loadSavedOrganizeJob().then((savedOrg) => {
+      if (!mounted || !savedOrg) return;
+      if (savedOrg.status === 'running') {
+        savedOrg.status = 'paused';
+      }
+      setOrganizeJob(savedOrg);
+    });
+
     loadDriveStatus();
 
     return () => {
       mounted = false;
     };
   }, [isSuperAdmin, loadDriveStatus]);
+
+  const handleRefreshAdminData = async () => {
+    setRefreshingAdmin(true);
+    try {
+      await ensureMediaLoaded(true);
+      await refreshStats(true);
+      if (isSuperAdmin) {
+        await loadDriveStatus();
+      }
+      notify('Dados do painel atualizados.', 'info');
+    } finally {
+      setRefreshingAdmin(false);
+    }
+  };
 
   // Listen for OAuth popup completion via postMessage
   useEffect(() => {
@@ -212,14 +262,19 @@ export const AdminView: React.FC = () => {
     setConfirmResetMigration(false);
 
     try {
+      const targetFiles = hasMoreFiles ? await api.getAllFilesForAdmin(false) : allFiles;
       const finalJob = await runSafeDriveMigration({
-        files: allFiles,
+        files: targetFiles,
+        folders,
         caller: { uid: user.uid, email: user.email },
         onlyFailures,
         existingJob: migrationJob,
         resolveChunkedBlob: (uri, mime) => api.resolveChunkedBlob(uri, mime),
         updateFileRecord: async (id, updates) => {
           await api.updateFile(id, updates);
+        },
+        updateFolderRecord: async (id, updates) => {
+          await api.updateFolder(id, updates);
         },
         shouldPause: () => migrationPauseRef.current,
         onProgress: (updated) => {
@@ -257,6 +312,76 @@ export const AdminView: React.FC = () => {
     setMigrationJob(null);
     setConfirmResetMigration(false);
     notify('Histórico local de migração limpo (nenhum arquivo foi apagado).', 'info');
+  };
+
+  const isOrganizingDrive = organizeJob?.status === 'running';
+  const pendingMirrorFoldersCount = useMemo(
+    () => folders.filter((f) => f.driveSyncPending || !f.driveFolderId).length,
+    [folders]
+  );
+
+  const handleStartDriveOrganize = async (onlyFailures = false) => {
+    if (!isSuperAdmin || !user) return;
+    if (!driveStatus?.connected) {
+      notify('Conecte a conta Google Drive da igreja antes de organizar as pastas e arquivos.', 'error');
+      return;
+    }
+    if (isOrganizingDrive) return;
+
+    organizePauseRef.current = false;
+    const isCompletedRestart = !onlyFailures && organizeJob?.status === 'completed';
+
+    try {
+      const targetFiles = hasMoreFiles ? await api.getAllFilesForAdmin(false) : allFiles;
+      const finalJob = await runDriveOrganizeJob({
+        folders,
+        files: targetFiles,
+        caller: { uid: user.uid, email: user.email },
+        existingJob: organizeJob,
+        onlyFailures,
+        resetCompleted: isCompletedRestart,
+        updateFolderRecord: async (id, updates) => {
+          await api.updateFolder(id, updates);
+        },
+        updateFileRecord: async (id, updates) => {
+          await api.updateFile(id, updates);
+        },
+        shouldPause: () => organizePauseRef.current,
+        onProgress: (updated) => {
+          setOrganizeJob(updated);
+        },
+      });
+      setOrganizeJob(finalJob);
+      await refreshFolders(false).catch(() => {});
+
+      if (finalJob.status === 'paused') {
+        notify('Organização pausada com progresso salvo. Você pode continuar depois.', 'info');
+      } else if (finalJob.failures.length > 0) {
+        notify(
+          `Organização concluída com ${finalJob.foldersCreated} pasta(s) criada(s), ${finalJob.filesMoved} arquivo(s) movido(s) e ${finalJob.failures.length} falha(s).`,
+          'info'
+        );
+      } else {
+        notify(
+          `Drive organizado! ${finalJob.foldersCreated} pasta(s) criada(s) e ${finalJob.filesMoved} arquivo(s) movido(s).`,
+          'success'
+        );
+      }
+    } catch (err: any) {
+      notify(err?.message || 'Erro ao organizar pastas e arquivos no Google Drive.', 'error');
+    }
+  };
+
+  const handlePauseDriveOrganize = () => {
+    organizePauseRef.current = true;
+    notify('Pausando organização ao final do lote atual...', 'info');
+  };
+
+  const handleClearOrganizeHistory = async () => {
+    if (isOrganizingDrive) return;
+    await clearSavedOrganizeJob();
+    setOrganizeJob(null);
+    notify('Relatório local de organização limpo.', 'info');
   };
 
   const backupSummary = useMemo(() => {
@@ -399,9 +524,31 @@ export const AdminView: React.FC = () => {
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
-          <span className="text-xs font-medium text-emerald-400">
-            Sistema operacional
+          <span
+            title={firestoreQuotaExceeded ? quotaAlertMessage : 'Sistema operacional'}
+            className={`text-xs font-medium inline-flex items-center gap-1.5 ${
+              firestoreQuotaExceeded ? 'text-amber-400' : 'text-emerald-400'
+            }`}
+          >
+            {firestoreQuotaExceeded ? (
+              <>
+                <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                <span>Cota Firestore atingida · Salvando no servidor</span>
+              </>
+            ) : (
+              'Sistema operacional'
+            )}
           </span>
+
+          <button
+            type="button"
+            disabled={refreshingAdmin}
+            onClick={handleRefreshAdminData}
+            className="inline-flex items-center gap-1.5 px-3 min-h-[36px] rounded-xl bg-neutral-800 hover:bg-neutral-700 border border-neutral-700 text-neutral-200 text-xs font-medium transition-colors disabled:opacity-60 cursor-pointer"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${refreshingAdmin ? 'animate-spin' : ''}`} />
+            <span>Atualizar</span>
+          </button>
 
           {isSuperAdmin && (
             <>
@@ -785,6 +932,166 @@ export const AdminView: React.FC = () => {
             <p className="text-[11px] text-neutral-400">
               Garantia de segurança: nenhuma origem antiga (Firebase Storage, <code className="text-neutral-300">/uploads</code>, <code className="text-neutral-300">file_data</code> ou <code className="text-neutral-300">data:</code>) é removida automaticamente; toda limpeza exige sua confirmação explícita após revisar os totais.
             </p>
+          </div>
+
+          {/* Super Admin Mirror & Reorganize Folders/Files in Drive */}
+          <div className="pt-4 border-t border-neutral-800 space-y-4">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+              <div>
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-neutral-200 flex items-center gap-2">
+                  <FolderSync className="w-3.5 h-3.5 text-amber-400" />
+                  <span>Espelhamento de Pastas e Organização no Drive</span>
+                </h3>
+                <p className="text-xs text-neutral-400 mt-0.5">
+                  Recria em lotes retomáveis toda a árvore de pastas do site dentro de{' '}
+                  <code className="text-neutral-300">PT-B Mídia</code> e move arquivos já enviados por ID (
+                  <code className="text-neutral-300">driveFileId</code> e{' '}
+                  <code className="text-neutral-300">ptbFileId</code>), sem duplicar e sem apagar nada no Drive.
+                  {pendingMirrorFoldersCount > 0 && (
+                    <span className="text-amber-300 font-medium ml-1">
+                      ({pendingMirrorFoldersCount} pasta(s) aguardando espelhamento)
+                    </span>
+                  )}
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                {isOrganizingDrive ? (
+                  <button
+                    type="button"
+                    onClick={handlePauseDriveOrganize}
+                    className="inline-flex items-center gap-1.5 px-3.5 min-h-[36px] rounded-xl bg-neutral-800 hover:bg-neutral-700 border border-neutral-700 text-neutral-100 text-xs font-semibold cursor-pointer"
+                  >
+                    <Pause className="w-3.5 h-3.5" />
+                    <span>Pausar organização</span>
+                  </button>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      disabled={!driveStatus?.connected}
+                      onClick={() => handleStartDriveOrganize(false)}
+                      className="inline-flex items-center gap-1.5 px-3.5 min-h-[36px] rounded-xl bg-amber-400 hover:bg-amber-300 text-neutral-950 text-xs font-bold cursor-pointer disabled:opacity-50"
+                    >
+                      <FolderSync className="w-3.5 h-3.5" />
+                      <span>
+                        {organizeJob?.status === 'paused'
+                          ? 'Continuar organização no Drive'
+                          : 'Organizar arquivos no Drive'}
+                      </span>
+                    </button>
+
+                    {organizeJob && organizeJob.failures.length > 0 && (
+                      <button
+                        type="button"
+                        disabled={!driveStatus?.connected}
+                        onClick={() => handleStartDriveOrganize(true)}
+                        className="inline-flex items-center gap-1.5 px-3.5 min-h-[36px] rounded-xl bg-red-500/20 hover:bg-red-500/30 border border-red-500/40 text-red-200 text-xs font-semibold cursor-pointer disabled:opacity-50"
+                      >
+                        <RefreshCw className="w-3.5 h-3.5" />
+                        <span>Tentar falhas ({organizeJob.failures.length})</span>
+                      </button>
+                    )}
+
+                    {organizeJob && (
+                      <button
+                        type="button"
+                        onClick={handleClearOrganizeHistory}
+                        className="inline-flex items-center gap-1.5 px-3 min-h-[36px] rounded-xl bg-neutral-950 border border-neutral-800 hover:border-neutral-700 text-neutral-400 text-xs cursor-pointer"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                        <span>Limpar relatório</span>
+                      </button>
+                    )}
+                  </>
+                )}
+              </div>
+            </div>
+
+            {organizeJob && (
+              <div className="space-y-3">
+                <div className="grid grid-cols-3 gap-3">
+                  <div className="p-3 rounded-xl bg-neutral-950/70 border border-neutral-800">
+                    <span className="text-[11px] text-neutral-400 block">Pastas criadas</span>
+                    <span className="text-lg font-bold font-mono tabular-nums text-emerald-400 mt-0.5 block">
+                      {organizeJob.foldersCreated}
+                    </span>
+                  </div>
+                  <div className="p-3 rounded-xl bg-neutral-950/70 border border-neutral-800">
+                    <span className="text-[11px] text-neutral-400 block">Arquivos movidos</span>
+                    <span className="text-lg font-bold font-mono tabular-nums text-amber-400 mt-0.5 block">
+                      {organizeJob.filesMoved}
+                    </span>
+                  </div>
+                  <div className="p-3 rounded-xl bg-neutral-950/70 border border-neutral-800">
+                    <span className="text-[11px] text-neutral-400 block">Falhas</span>
+                    <span className="text-lg font-bold font-mono tabular-nums text-red-400 mt-0.5 block">
+                      {organizeJob.failures.length}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span className="text-neutral-300">
+                      {isOrganizingDrive
+                        ? `${organizeJob.phase === 'folders' ? 'Sincronizando pastas' : 'Movendo arquivos'}${organizeJob.currentItemName ? `: ${organizeJob.currentItemName}` : '...'}`
+                        : organizeJob.status === 'completed'
+                          ? `Relatório concluído: ${organizeJob.foldersCreated} pasta(s) criada(s) (${organizeJob.foldersSynced} já existentes), ${organizeJob.filesMoved} arquivo(s) movido(s), ${organizeJob.failures.length} falha(s).`
+                          : 'Organização pausada com progresso salvo.'}
+                    </span>
+                    <span className="font-mono tabular-nums text-neutral-400 text-[11px]">
+                      {organizeJob.processedFolderIds.length}/{organizeJob.totalFolders} pastas ·{' '}
+                      {organizeJob.processedFileIds.length}/{organizeJob.totalFiles} arquivos
+                    </span>
+                  </div>
+                  <div className="w-full h-2 bg-neutral-950 border border-neutral-800 rounded-full overflow-hidden">
+                    <div
+                      className={`h-full transition-all duration-300 ${
+                        organizeJob.failures.length > 0 ? 'bg-amber-400' : 'bg-emerald-500'
+                      }`}
+                      style={{
+                        width: `${
+                          organizeJob.totalFolders + organizeJob.totalFiles > 0
+                            ? Math.round(
+                                ((organizeJob.processedFolderIds.length +
+                                  organizeJob.processedFileIds.length) /
+                                  (organizeJob.totalFolders + organizeJob.totalFiles)) *
+                                  100
+                              )
+                            : 100
+                        }%`,
+                      }}
+                    />
+                  </div>
+                </div>
+
+                {organizeJob.failures.length > 0 && (
+                  <div className="rounded-xl border border-red-500/30 bg-red-500/5 overflow-hidden">
+                    <div className="px-3.5 py-2 border-b border-red-500/20 flex items-center justify-between text-xs">
+                      <span className="font-semibold text-red-300">
+                        Itens com falha ({organizeJob.failures.length})
+                      </span>
+                    </div>
+                    <div className="max-h-48 overflow-y-auto divide-y divide-red-500/15">
+                      {organizeJob.failures.map((fail) => (
+                        <div key={`${fail.itemType}_${fail.itemId}`} className="px-3.5 py-2 text-xs space-y-0.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-medium text-neutral-100 truncate">
+                              [{fail.itemType === 'folder' ? 'Pasta' : 'Arquivo'}] {fail.name}
+                            </span>
+                            <span className="text-[11px] font-mono text-neutral-400 shrink-0">
+                              {fail.attempts} tent.
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-red-300 leading-snug">{fail.error}</p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         </div>
       )}

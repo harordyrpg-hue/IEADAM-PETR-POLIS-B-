@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   Calendar,
   CalendarPlus,
@@ -15,6 +15,7 @@ import {
   Users,
   Edit2,
   Trash2,
+  RefreshCw,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext.js';
 import { ChurchEvent } from '../../types.js';
@@ -27,8 +28,9 @@ export const EventsView: React.FC = () => {
   const {
     events,
     allFiles,
-    refreshEvents,
-    refreshStats,
+    filesLoading,
+    ensureMediaLoaded,
+    removeLocalEvent,
     openUpload,
     selectedFileIds,
     toggleSelectFile,
@@ -37,6 +39,10 @@ export const EventsView: React.FC = () => {
     notify,
     requestConfirm,
   } = useApp();
+
+  useEffect(() => {
+    ensureMediaLoaded();
+  }, [ensureMediaLoaded]);
 
   const [isEventModalOpen, setIsEventModalOpen] = useState(false);
   const [editingEvent, setEditingEvent] = useState<ChurchEvent | null>(null);
@@ -50,10 +56,7 @@ export const EventsView: React.FC = () => {
     return { event: evt, files };
   }, [activeEventId, events, allFiles]);
 
-  const loadEventFiles = (_evtId?: string) => {
-    refreshEvents();
-    refreshStats();
-  };
+  const loadEventFiles = () => {};
 
   const handleDownloadFullEventZip = async (evtId: string, eventName: string) => {
     notify(`Compactando todos os arquivos de "${eventName}" em ZIP organizado...`, 'info');
@@ -73,9 +76,9 @@ export const EventsView: React.FC = () => {
     if (!confirmed) return;
     try {
       await api.deleteEvent(evtId);
+      removeLocalEvent(evtId);
       notify('Evento removido com sucesso', 'info');
       setActiveEventId(null);
-      refreshEvents();
     } catch {
       notify('Erro ao remover evento', 'error');
     }
@@ -289,7 +292,7 @@ export const EventsView: React.FC = () => {
                     file={file}
                     isSelected={selectedFileIds.includes(file.id)}
                     onSelect={toggleSelectFile}
-                    onRefresh={() => loadEventFiles(selectedEventDetails.event.id)}
+                    onRefresh={loadEventFiles}
                   />
                 ))}
               </div>
@@ -309,16 +312,28 @@ export const EventsView: React.FC = () => {
               </p>
             </div>
 
-            <button
-              onClick={() => {
-                setEditingEvent(null);
-                setIsEventModalOpen(true);
-              }}
-              className="flex items-center justify-center gap-2 px-4 min-h-[40px] bg-amber-400 hover:bg-amber-300 text-neutral-950 font-bold rounded-xl text-xs transition-all shrink-0 cursor-pointer"
-            >
-              <CalendarPlus className="w-4 h-4" />
-              <span>Novo evento</span>
-            </button>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => ensureMediaLoaded(true)}
+                disabled={filesLoading}
+                className="flex items-center justify-center gap-1.5 px-3 min-h-[40px] bg-neutral-800 hover:bg-neutral-700 border border-neutral-700 text-neutral-200 rounded-xl text-xs font-medium transition-colors cursor-pointer disabled:opacity-50"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${filesLoading ? 'animate-spin' : ''}`} />
+                <span>Atualizar</span>
+              </button>
+
+              <button
+                onClick={() => {
+                  setEditingEvent(null);
+                  setIsEventModalOpen(true);
+                }}
+                className="flex items-center justify-center gap-2 px-4 min-h-[40px] bg-amber-400 hover:bg-amber-300 text-neutral-950 font-bold rounded-xl text-xs transition-all shrink-0 cursor-pointer"
+              >
+                <CalendarPlus className="w-4 h-4" />
+                <span>Novo evento</span>
+              </button>
+            </div>
           </div>
 
           {events.length === 0 ? (
@@ -437,12 +452,7 @@ export const EventsView: React.FC = () => {
           setIsEventModalOpen(false);
           setEditingEvent(null);
         }}
-        onSuccess={() => {
-          refreshEvents();
-          if (activeEventId) {
-            loadEventFiles(activeEventId);
-          }
-        }}
+        onSuccess={() => {}}
       />
     </div>
   );

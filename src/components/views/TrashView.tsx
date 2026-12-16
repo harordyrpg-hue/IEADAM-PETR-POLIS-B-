@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   Trash2,
   RotateCcw,
@@ -17,6 +17,7 @@ import {
   CheckCircle2,
   AlertCircle,
   Archive,
+  RefreshCw,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext.js';
 import { FileRecord, Folder } from '../../types.js';
@@ -26,13 +27,23 @@ import { api } from '../../services/api.js';
 export const TrashView: React.FC = () => {
   const {
     notify,
-    refreshStats,
     allFiles,
     filesLoading,
+    hasMoreFiles,
+    loadingMoreFiles,
+    loadMoreFiles,
+    ensureMediaLoaded,
+    patchLocalFile,
+    removeLocalFile,
     folders,
-    refreshFolders,
+    trashLocalFolderSubtree,
+    restoreLocalFolderSubtree,
     requestConfirm,
   } = useApp();
+
+  useEffect(() => {
+    ensureMediaLoaded();
+  }, [ensureMediaLoaded]);
 
   const [filterType, setFilterType] = useState<'all' | 'folders' | 'files'>('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -107,9 +118,8 @@ export const TrashView: React.FC = () => {
     try {
       setActionInProgress(true);
       await api.restoreFolder(folder.id);
+      restoreLocalFolderSubtree(folder.id);
       notify(`Pasta "${folder.name}" e seus arquivos foram restaurados com sucesso!`, 'success');
-      await refreshFolders();
-      refreshStats();
     } catch {
       notify('Erro ao restaurar pasta', 'error');
     } finally {
@@ -132,9 +142,8 @@ export const TrashView: React.FC = () => {
     try {
       setActionInProgress(true);
       await api.deleteFolder(folder.id, true);
+      trashLocalFolderSubtree(folder.id, true);
       notify(`Pasta "${folder.name}" excluída definitivamente.`, 'info');
-      await refreshFolders();
-      refreshStats();
     } catch {
       notify('Erro ao excluir pasta definitivamente', 'error');
     } finally {
@@ -147,9 +156,8 @@ export const TrashView: React.FC = () => {
     try {
       setActionInProgress(true);
       await api.restoreFile(file.id);
+      patchLocalFile(file.id, { inTrash: false, trashedAt: null, updatedAt: new Date().toISOString() });
       notify(`Arquivo "${file.name}" restaurado com sucesso!`, 'success');
-      await refreshFolders();
-      refreshStats();
     } catch {
       notify('Erro ao restaurar arquivo', 'error');
     } finally {
@@ -170,8 +178,8 @@ export const TrashView: React.FC = () => {
     try {
       setActionInProgress(true);
       await api.trashFile(file.id, true);
+      removeLocalFile(file.id);
       notify(`Arquivo "${file.name}" excluído definitivamente.`, 'info');
-      refreshStats();
     } catch {
       notify('Erro ao excluir arquivo permanentemente', 'error');
     } finally {
@@ -192,17 +200,15 @@ export const TrashView: React.FC = () => {
 
     try {
       setActionInProgress(true);
-      // 1. Restore all folders
       for (const folder of trashedFolders) {
         await api.restoreFolder(folder.id);
+        restoreLocalFolderSubtree(folder.id);
       }
-      // 2. Restore all standalone files
       for (const file of trashedFiles) {
         await api.restoreFile(file.id);
+        patchLocalFile(file.id, { inTrash: false, trashedAt: null, updatedAt: new Date().toISOString() });
       }
       notify('Todos os itens da Lixeira foram restaurados com sucesso!', 'success');
-      await refreshFolders();
-      refreshStats();
     } catch {
       notify('Erro ao restaurar itens da lixeira', 'error');
     } finally {
@@ -223,18 +229,16 @@ export const TrashView: React.FC = () => {
 
     try {
       setActionInProgress(true);
-      // 1. Permanently delete all trashed folders
       for (const folder of trashedFolders) {
         await api.deleteFolder(folder.id, true);
+        trashLocalFolderSubtree(folder.id, true);
       }
-      // 2. Permanently delete any remaining trashed files
       const remainingFileIds = trashedFiles.map((f) => f.id);
       if (remainingFileIds.length > 0) {
         await api.batchFiles('delete_permanent', remainingFileIds);
+        remainingFileIds.forEach((id) => removeLocalFile(id));
       }
       notify('Lixeira esvaziada completamente.', 'info');
-      await refreshFolders();
-      refreshStats();
     } catch {
       notify('Erro ao esvaziar lixeira', 'error');
     } finally {
@@ -273,29 +277,41 @@ export const TrashView: React.FC = () => {
         </div>
 
         {/* Global Action Buttons */}
-        {totalItemCount > 0 && (
-          <div className="flex items-center gap-2 flex-wrap">
-            <button
-              onClick={handleRestoreAll}
-              disabled={actionInProgress}
-              className="px-3.5 min-h-[38px] bg-emerald-600/15 hover:bg-emerald-600/25 text-emerald-400 border border-emerald-500/30 font-semibold rounded-xl text-xs transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-              title="Restaurar todas as pastas e arquivos"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span>Restaurar Tudo</span>
-            </button>
+        <div className="flex items-center gap-2 flex-wrap">
+          <button
+            type="button"
+            onClick={() => ensureMediaLoaded(true)}
+            disabled={filesLoading}
+            className="px-3 min-h-[38px] bg-neutral-800 hover:bg-neutral-700 border border-neutral-700 text-neutral-200 rounded-xl text-xs font-medium transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${filesLoading ? 'animate-spin' : ''}`} />
+            <span>Atualizar</span>
+          </button>
 
-            <button
-              onClick={handleEmptyTrash}
-              disabled={actionInProgress}
-              className="px-3.5 min-h-[38px] bg-red-600/15 hover:bg-red-600/25 text-red-400 border border-red-500/30 font-semibold rounded-xl text-xs transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-              title="Excluir permanentemente todos os itens"
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-              <span>Esvaziar Lixeira</span>
-            </button>
-          </div>
-        )}
+          {totalItemCount > 0 && (
+            <>
+              <button
+                onClick={handleRestoreAll}
+                disabled={actionInProgress}
+                className="px-3.5 min-h-[38px] bg-emerald-600/15 hover:bg-emerald-600/25 text-emerald-400 border border-emerald-500/30 font-semibold rounded-xl text-xs transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                title="Restaurar todas as pastas e arquivos"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>Restaurar Tudo</span>
+              </button>
+
+              <button
+                onClick={handleEmptyTrash}
+                disabled={actionInProgress}
+                className="px-3.5 min-h-[38px] bg-red-600/15 hover:bg-red-600/25 text-red-400 border border-red-500/30 font-semibold rounded-xl text-xs transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                title="Excluir permanentemente todos os itens"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>Esvaziar Lixeira</span>
+              </button>
+            </>
+          )}
+        </div>
       </div>
 
       {/* 2. Filter Tabs & Search Bar */}
@@ -653,6 +669,18 @@ export const TrashView: React.FC = () => {
               Nenhum item encontrado para o filtro ou pesquisa informada.
             </div>
           )}
+        </div>
+      )}
+      {hasMoreFiles && (
+        <div className="flex justify-center pt-2">
+          <button
+            type="button"
+            onClick={loadMoreFiles}
+            disabled={loadingMoreFiles}
+            className="px-5 min-h-[38px] rounded-xl bg-neutral-900 hover:bg-neutral-800 border border-neutral-700 text-neutral-200 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
+          >
+            {loadingMoreFiles ? 'Carregando...' : 'Carregar mais'}
+          </button>
         </div>
       )}
     </div>

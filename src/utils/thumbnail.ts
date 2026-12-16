@@ -6,8 +6,8 @@
 
 export async function generateImageThumbnail(
   file: File,
-  maxDim = 400,
-  quality = 0.72
+  maxDim = 640,
+  quality = 0.82
 ): Promise<string> {
   return new Promise((resolve, reject) => {
     const img = new Image();
@@ -67,8 +67,8 @@ export async function generateImageThumbnail(
 
 export async function generateVideoThumbnail(
   file: File,
-  maxDim = 400,
-  quality = 0.72
+  maxDim = 640,
+  quality = 0.82
 ): Promise<string | null> {
   return new Promise((resolve) => {
     const video = document.createElement('video');
@@ -359,7 +359,7 @@ export async function createFileThumbnail(file: File): Promise<string | null> {
     ['jpg', 'jpeg', 'png', 'webp', 'gif', 'svg', 'bmp', 'ico'].includes(ext)
   ) {
     try {
-      const thumb = await generateImageThumbnail(file, 400, 0.75);
+      const thumb = await generateImageThumbnail(file, 640, 0.82);
       if (thumb) return thumb;
     } catch (err) {
       console.warn('Image thumbnail generation fallback:', err);
@@ -372,7 +372,7 @@ export async function createFileThumbnail(file: File): Promise<string | null> {
     ['mp4', 'mov', 'webm', 'm4v', 'avi', 'mkv'].includes(ext)
   ) {
     try {
-      const videoThumb = await generateVideoThumbnail(file, 400, 0.75);
+      const videoThumb = await generateVideoThumbnail(file, 640, 0.82);
       if (videoThumb) return videoThumb;
     } catch (err) {
       console.warn('Video thumbnail generation fallback:', err);

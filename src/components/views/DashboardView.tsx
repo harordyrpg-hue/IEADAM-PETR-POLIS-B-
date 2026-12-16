@@ -41,8 +41,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNewFolderClick }
     storageStats,
     setActiveTab,
     openUpload,
-    refreshStats,
-    refreshEvents,
+    ensureMediaLoaded,
     events,
     teamTasks,
     teamNotes,
@@ -50,6 +49,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNewFolderClick }
     isTransmitting,
     toggleTransmission,
   } = useApp();
+
+  useEffect(() => {
+    ensureMediaLoaded();
+  }, [ensureMediaLoaded]);
 
   const [isEventModalOpen, setIsEventModalOpen] = useState(false);
   const [taskFilter, setTaskFilter] = useState<'all' | 'mine'>('all');
@@ -668,10 +671,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNewFolderClick }
       <EventModal
         isOpen={isEventModalOpen}
         onClose={() => setIsEventModalOpen(false)}
-        onSuccess={() => {
-          refreshEvents();
-          refreshStats();
-        }}
+        onSuccess={() => {}}
       />
     </div>
   );
