@@ -44,7 +44,7 @@ import {
   ArrowDownLeft,
   ScanLine,
   UserCheck,
-  Flame,
+  Images,
   Camera,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext.js';
@@ -58,8 +58,8 @@ import {
 import { api } from '../../services/api.js';
 import { exportRegistrationTicketPDF, formatDateBR } from '../../utils/registrationTicketPdf.js';
 import { QrCheckInScannerModal } from '../events/QrCheckInScannerModal.js';
-import { ConfraFireAdminPanel } from './ConfraFireAdminPanel.js';
 import { ConfraPhotoAdminPanel } from './ConfraPhotoAdminPanel.js';
+import { NatalPhotoAdminPanel } from './NatalPhotoAdminPanel.js';
 import { jsPDF } from 'jspdf';
 import { buildPublicUrl, copyTextSafely } from '../../utils/publicUrl.js';
 
@@ -73,9 +73,7 @@ export const PublicEventsAdminView: React.FC = () => {
     openExternalUrl,
   } = useApp();
 
-  const [activeSection, setActiveSection] = useState<'events' | 'confrafire' | 'fotos'>('events');
-  const [confraTotalCount, setConfraTotalCount] = useState(0);
-  const [photoDownloadsCount, setPhotoDownloadsCount] = useState(0);
+  const [activeSection, setActiveSection] = useState<'events' | 'galeria' | 'cabine-natal'>('events');
   const [events, setEvents] = useState<PublicRegistrationEvent[]>([]);
   const [eventSummaries, setEventSummaries] = useState<Record<string, EventRegistrationsSummary>>({});
   const [loading, setLoading] = useState(true);
@@ -150,17 +148,9 @@ export const PublicEventsAdminView: React.FC = () => {
     const unsubSummary = api.subscribeAllEventRegistrationsSummary((summaryMap) => {
       setEventSummaries(summaryMap);
     });
-    const unsubConfra = api.subscribeConfraFireRegistrations((list) => {
-      setConfraTotalCount(list.length);
-    });
-    const unsubPhoto = api.subscribeConfraPhotoEventState((state) => {
-      setPhotoDownloadsCount(state.downloadClicks || 0);
-    });
     return () => {
       unsubEvents();
       unsubSummary();
-      unsubConfra();
-      unsubPhoto();
     };
   }, []);
 
@@ -1006,7 +996,7 @@ export const PublicEventsAdminView: React.FC = () => {
         </div>
       </div>
 
-      {/* Section Switcher: Eventos Gerais vs CONFRA FIRE vs Evento de Fotos */}
+      {/* Section Switcher: Eventos Gerais vs Álbum de Fotos */}
       <nav
         aria-label="Seções de Eventos e Inscrições"
         className="inline-flex flex-wrap items-center gap-1 p-1 bg-neutral-900 border border-neutral-800 rounded-xl"
@@ -1026,36 +1016,36 @@ export const PublicEventsAdminView: React.FC = () => {
 
         <button
           type="button"
-          onClick={() => setActiveSection('confrafire')}
+          onClick={() => setActiveSection('galeria')}
           className={`px-4 min-h-[38px] rounded-lg text-xs font-semibold flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
-            activeSection === 'confrafire'
-              ? 'bg-orange-500 text-neutral-950 font-bold'
+            activeSection === 'galeria'
+              ? 'bg-amber-400 text-neutral-950 font-bold'
               : 'text-neutral-300 hover:text-white hover:bg-neutral-800'
           }`}
         >
-          <Flame className="w-3.5 h-3.5" />
-          <span>CONFRA FIRE ({confraTotalCount})</span>
+          <Images className="w-3.5 h-3.5" />
+          <span>Álbum de Fotos</span>
         </button>
 
         <button
           type="button"
-          onClick={() => setActiveSection('fotos')}
+          onClick={() => setActiveSection('cabine-natal')}
           className={`px-4 min-h-[38px] rounded-lg text-xs font-semibold flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
-            activeSection === 'fotos'
-              ? 'bg-cyan-400 text-neutral-950 font-bold'
+            activeSection === 'cabine-natal'
+              ? 'bg-amber-400 text-neutral-950 font-bold'
               : 'text-neutral-300 hover:text-white hover:bg-neutral-800'
           }`}
         >
           <Camera className="w-3.5 h-3.5" />
-          <span>Evento de Fotos ({photoDownloadsCount})</span>
+          <span>Cabine de Natal</span>
         </button>
       </nav>
 
-      {/* 2. Main View Mode: CONFRA FIRE Panel, Photo Event OR General Events */}
-      {activeSection === 'confrafire' ? (
-        <ConfraFireAdminPanel />
-      ) : activeSection === 'fotos' ? (
+      {/* 2. Main View Mode: Photo Album, Christmas Booth OR General Events */}
+      {activeSection === 'galeria' ? (
         <ConfraPhotoAdminPanel />
+      ) : activeSection === 'cabine-natal' ? (
+        <NatalPhotoAdminPanel />
       ) : selectedEventForAttendees ? (
         <div className="space-y-5">
           {/* Back button and title with event switcher */}

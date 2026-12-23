@@ -23,21 +23,9 @@ const PublicEventRegistrationPage = lazy(() =>
   }))
 );
 
-const PublicConfraFirePage = lazy(() =>
-  import('./components/public/PublicConfraFirePage.js').then((m) => ({
-    default: m.PublicConfraFirePage,
-  }))
-);
-
 const PublicMediaSurveyPage = lazy(() =>
   import('./components/public/PublicMediaSurveyPage.js').then((m) => ({
     default: m.PublicMediaSurveyPage,
-  }))
-);
-
-const PublicConfraPhotoPage = lazy(() =>
-  import('./components/public/PublicConfraPhotoPage.js').then((m) => ({
-    default: m.PublicConfraPhotoPage,
   }))
 );
 
@@ -50,6 +38,12 @@ const PublicConfraGalleryPage = lazy(() =>
 const PublicChristmasAnimationPage = lazy(() =>
   import('./components/public/PublicChristmasAnimationPage.js').then((m) => ({
     default: m.PublicChristmasAnimationPage,
+  }))
+);
+
+const PublicNatalPhotoPage = lazy(() =>
+  import('./components/public/PublicNatalPhotoPage.js').then((m) => ({
+    default: m.PublicNatalPhotoPage,
   }))
 );
 
@@ -195,42 +189,6 @@ const getPublicEventRouteId = (): string | null => {
   return null;
 };
 
-const checkIsConfraFireRoute = () => {
-  if (typeof window === 'undefined') return false;
-  try {
-    const path = window.location.pathname.toLowerCase();
-    const hash = window.location.hash.toLowerCase();
-    const searchParams = new URLSearchParams(window.location.search);
-
-    if (
-      path === '/confrafire' ||
-      path.startsWith('/confrafire') ||
-      path === '/confra-fire' ||
-      path.startsWith('/confra-fire')
-    ) {
-      return true;
-    }
-    if (
-      hash === '#confrafire' ||
-      hash.startsWith('#confrafire') ||
-      hash === '#confra-fire' ||
-      hash.startsWith('#confra-fire')
-    ) {
-      return true;
-    }
-    if (
-      searchParams.has('confrafire') ||
-      searchParams.has('confra-fire') ||
-      searchParams.get('tab') === 'confrafire' ||
-      searchParams.get('view') === 'confrafire' ||
-      searchParams.get('page') === 'confrafire'
-    ) {
-      return true;
-    }
-  } catch {}
-  return false;
-};
-
 const checkIsMediaSurveyRoute = () => {
   if (typeof window === 'undefined') return false;
   try {
@@ -263,19 +221,6 @@ const checkIsConfraGalleryRoute = () => {
     const hash = window.location.hash.toLowerCase();
     const searchParams = new URLSearchParams(window.location.search);
 
-    if (
-      hash === '#fotos' ||
-      hash.startsWith('#fotos') ||
-      hash.includes('loja-fire') ||
-      hash.includes('lojafire') ||
-      searchParams.has('fotos') ||
-      searchParams.has('loja') ||
-      searchParams.get('page') === 'loja-fire' ||
-      searchParams.get('page') === 'fotos'
-    ) {
-      return false;
-    }
-
     if (path === '/galeria' || path.startsWith('/galeria')) {
       return true;
     }
@@ -287,49 +232,6 @@ const checkIsConfraGalleryRoute = () => {
       searchParams.get('tab') === 'galeria' ||
       searchParams.get('view') === 'galeria' ||
       searchParams.get('page') === 'galeria'
-    ) {
-      return true;
-    }
-  } catch {}
-  return false;
-};
-
-const checkIsConfraPhotoRoute = () => {
-  if (typeof window === 'undefined') return false;
-  try {
-    const path = window.location.pathname.toLowerCase();
-    const hash = window.location.hash.toLowerCase();
-    const searchParams = new URLSearchParams(window.location.search);
-
-    if (hash === '#galeria' || hash.startsWith('#galeria')) {
-      return false;
-    }
-
-    if (
-      path === '/fotos' ||
-      path.startsWith('/fotos') ||
-      path === '/loja-fire' ||
-      path.startsWith('/loja-fire') ||
-      path === '/lojafire' ||
-      path.startsWith('/lojafire')
-    ) {
-      return true;
-    }
-    if (
-      hash === '#fotos' ||
-      hash.startsWith('#fotos') ||
-      hash.includes('loja-fire') ||
-      hash.includes('lojafire')
-    ) {
-      return true;
-    }
-    if (
-      searchParams.has('fotos') ||
-      searchParams.has('loja') ||
-      searchParams.get('tab') === 'fotos' ||
-      searchParams.get('view') === 'fotos' ||
-      searchParams.get('page') === 'fotos' ||
-      searchParams.get('page') === 'loja-fire'
     ) {
       return true;
     }
@@ -400,16 +302,59 @@ const checkIsDavidDreamRoute = () => {
   return false;
 };
 
+const checkIsNatalPhotoRoute = () => {
+  if (typeof window === 'undefined') return false;
+  try {
+    const path = window.location.pathname.toLowerCase();
+    const hash = window.location.hash.toLowerCase();
+    const searchParams = new URLSearchParams(window.location.search);
+
+    if (
+      path === '/cabine-natal' ||
+      path.startsWith('/cabine-natal') ||
+      path === '/cabinenatal' ||
+      path.startsWith('/cabinenatal') ||
+      path === '/natal-fotos' ||
+      path.startsWith('/natal-fotos') ||
+      path === '/natalfotos' ||
+      path.startsWith('/natalfotos')
+    ) {
+      return true;
+    }
+    if (
+      hash === '#cabine-natal' ||
+      hash.startsWith('#cabine-natal') ||
+      hash === '#cabinenatal' ||
+      hash.startsWith('#cabinenatal') ||
+      hash === '#natal-fotos' ||
+      hash.startsWith('#natal-fotos') ||
+      hash === '#natalfotos' ||
+      hash.startsWith('#natalfotos')
+    ) {
+      return true;
+    }
+    if (
+      searchParams.get('cabine') === 'natal' ||
+      searchParams.get('fotos') === 'natal' ||
+      searchParams.get('page') === 'cabine-natal' ||
+      searchParams.get('view') === 'cabine-natal' ||
+      searchParams.get('tab') === 'cabine-natal'
+    ) {
+      return true;
+    }
+  } catch {}
+  return false;
+};
+
 export default function App() {
   const [isBaptismPage, setIsBaptismPage] = useState(checkIsBaptismRoute);
   const [isChurchPage, setIsChurchPage] = useState(checkIsChurchRoute);
-  const [isConfraFirePage, setIsConfraFirePage] = useState(checkIsConfraFireRoute);
   const [isMediaSurveyPage, setIsMediaSurveyPage] = useState(checkIsMediaSurveyRoute);
   const [isConfraGalleryPage, setIsConfraGalleryPage] = useState(checkIsConfraGalleryRoute);
-  const [isConfraPhotoPage, setIsConfraPhotoPage] = useState(checkIsConfraPhotoRoute);
   const [isChristmasAnimationPage, setIsChristmasAnimationPage] = useState(
     checkIsChristmasAnimationRoute
   );
+  const [isNatalPhotoPage, setIsNatalPhotoPage] = useState(checkIsNatalPhotoRoute);
   const [isDavidDreamPage, setIsDavidDreamPage] = useState(checkIsDavidDreamRoute);
   const [publicEventId, setPublicEventId] = useState<string | null>(getPublicEventRouteId);
 
@@ -417,11 +362,10 @@ export default function App() {
     const handleRouteCheck = () => {
       setIsBaptismPage(checkIsBaptismRoute());
       setIsChurchPage(checkIsChurchRoute());
-      setIsConfraFirePage(checkIsConfraFireRoute());
       setIsMediaSurveyPage(checkIsMediaSurveyRoute());
       setIsConfraGalleryPage(checkIsConfraGalleryRoute());
-      setIsConfraPhotoPage(checkIsConfraPhotoRoute());
       setIsChristmasAnimationPage(checkIsChristmasAnimationRoute());
+      setIsNatalPhotoPage(checkIsNatalPhotoRoute());
       setIsDavidDreamPage(checkIsDavidDreamRoute());
       setPublicEventId(getPublicEventRouteId());
     };
@@ -439,16 +383,14 @@ export default function App() {
       <Suspense fallback={<PageLoadingFallback />}>
         {isDavidDreamPage ? (
           <PublicDavidDreamPage />
+        ) : isNatalPhotoPage ? (
+          <PublicNatalPhotoPage />
         ) : isChristmasAnimationPage ? (
           <PublicChristmasAnimationPage />
         ) : isConfraGalleryPage ? (
           <PublicConfraGalleryPage />
-        ) : isConfraPhotoPage ? (
-          <PublicConfraPhotoPage />
         ) : isMediaSurveyPage ? (
           <PublicMediaSurveyPage />
-        ) : isConfraFirePage ? (
-          <PublicConfraFirePage />
         ) : isBaptismPage ? (
           <PublicBaptismPage />
         ) : isChurchPage ? (
