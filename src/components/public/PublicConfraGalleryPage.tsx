@@ -21,8 +21,9 @@ import {
 import { ConfraGalleryPhoto } from '../../types.js';
 import { api } from '../../services/api.js';
 import {
-  saveConfraPhotoToGallery,
-  saveMultipleConfraPhotosToGallery,
+  buildJpegFile,
+  isAppleMobileDevice,
+  savePreparedImageFiles,
 } from '../../utils/confraPhotoRenderer.js';
 import {
   extractSelfieDescriptorFromDataUrl,
@@ -88,8 +89,10 @@ export const PublicConfraGalleryPage: React.FC = () => {
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [downloadingBatch, setDownloadingBatch] = useState(false);
   const [iosHoldFallback, setIosHoldFallback] = useState<string | null>(null);
+  const [iosReadyFiles, setIosReadyFiles] = useState<File[] | null>(null);
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
   const touchStartXRef = useRef<number | null>(null);
+  const preparedFilesRef = useRef<Map<string, File>>(new Map());
 
   useEffect(() => {
     let active = true;
@@ -332,15 +335,25 @@ export const PublicConfraGalleryPage: React.FC = () => {
     return list;
   }, [faceMatchMap, photos, searchQuery, selfieDescriptor, sortOrder]);
 
-  // Fetch full high-res image on demand (lightbox or download)
+  // Fetch full high-res image & prepare JPEG File on demand (lightbox or download)
   const resolveHighResUrl = useCallback(
     async (photo: ConfraGalleryPhoto): Promise<string> => {
-      if (highResCache[photo.id]) return highResCache[photo.id];
+      if (highResCache[photo.id]) {
+        if (!preparedFilesRef.current.has(photo.id)) {
+          void buildJpegFile(highResCache[photo.id], sanitizeDownloadBase(photo.title, photo.id))
+            .then((file) => preparedFilesRef.current.set(photo.id, file))
+            .catch(() => {});
+        }
+        return highResCache[photo.id];
+      }
       setLoadingHighResId(photo.id);
       try {
         const fileDoc = await api.getConfraGalleryPhotoFile(photo.id);
         const url = fileDoc?.dataUrl || photo.thumbnailDataUrl;
         setHighResCache((prev) => ({ ...prev, [photo.id]: url }));
+        void buildJpegFile(url, sanitizeDownloadBase(photo.title, photo.id))
+          .then((file) => preparedFilesRef.current.set(photo.id, file))
+          .catch(() => {});
         return url;
       } finally {
         setLoadingHighResId((curr) => (curr === photo.id ? null : curr));
@@ -355,8 +368,16 @@ export const PublicConfraGalleryPage: React.FC = () => {
   useEffect(() => {
     if (!activeLightboxPhoto) return;
     setIosHoldFallback(null);
+    setIosReadyFiles(null);
     if (!highResCache[activeLightboxPhoto.id]) {
       void resolveHighResUrl(activeLightboxPhoto);
+    } else if (!preparedFilesRef.current.has(activeLightboxPhoto.id)) {
+      void buildJpegFile(
+        highResCache[activeLightboxPhoto.id],
+        sanitizeDownloadBase(activeLightboxPhoto.title, activeLightboxPhoto.id)
+      )
+        .then((file) => preparedFilesRef.current.set(activeLightboxPhoto.id, file))
+        .catch(() => {});
     }
   }, [activeLightboxPhoto, highResCache, resolveHighResUrl]);
 
@@ -376,34 +397,62 @@ export const PublicConfraGalleryPage: React.FC = () => {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [lightboxIndex, visiblePhotos.length]);
 
-  const handleDownloadSingle = async (photo: ConfraGalleryPhoto, e?: React.MouseEvent) => {
+  const handleDownloadSingle = (photo: ConfraGalleryPhoto, e?: React.MouseEvent) => {
     e?.stopPropagation();
     setStatusNotice(null);
     setIosHoldFallback(null);
-    setDownloadingId(photo.id);
-    try {
-      const highResUrl = await resolveHighResUrl(photo);
-      const res = await saveConfraPhotoToGallery(
-        highResUrl,
-        sanitizeDownloadBase(photo.title, photo.id)
-      );
-      if (res === 'cancelled') return;
-      if (res === 'ios_hold_fallback') {
-        const idx = visiblePhotos.findIndex((p) => p.id === photo.id);
-        if (idx >= 0) setLightboxIndex(idx);
-        setIosHoldFallback(highResUrl);
-        return;
-      }
-      setStatusNotice(
-        res === 'shared'
-          ? 'Foto pronta! Toque em "Salvar Imagem" para guardar em Fotos.'
-          : 'Foto salva no seu aparelho!'
-      );
-    } catch {
-      setFaceError('Não foi possível baixar esta foto agora.');
-    } finally {
-      setDownloadingId(null);
+    setIosReadyFiles(null);
+
+    const cachedFile = preparedFilesRef.current.get(photo.id);
+    if (cachedFile) {
+      // SYNCHRONOUS fast path: preserves iPhone Safari tap gesture -> opens "Salvar Imagem" straight to Fotos!
+      void savePreparedImageFiles([cachedFile]).then((res) => {
+        if (res === 'cancelled') return;
+        if (res === 'ios_hold_fallback') {
+          const idx = visiblePhotos.findIndex((p) => p.id === photo.id);
+          if (idx >= 0) setLightboxIndex(idx);
+          setIosHoldFallback(highResCache[photo.id] || photo.thumbnailDataUrl);
+          setIosReadyFiles([cachedFile]);
+          return;
+        }
+        setStatusNotice(
+          res === 'shared'
+            ? 'Foto pronta! Toque em "Salvar Imagem" para guardar em Fotos.'
+            : 'Foto salva em imagem!'
+        );
+      });
+      return;
     }
+
+    setDownloadingId(photo.id);
+    void (async () => {
+      try {
+        const highResUrl = await resolveHighResUrl(photo);
+        const file = await buildJpegFile(
+          highResUrl,
+          sanitizeDownloadBase(photo.title, photo.id)
+        );
+        preparedFilesRef.current.set(photo.id, file);
+
+        // On iPhone, async awaits expire the tap gesture — open the photo with a fresh-tap "Salvar em Fotos" button.
+        if (isAppleMobileDevice()) {
+          const idx = visiblePhotos.findIndex((p) => p.id === photo.id);
+          if (idx >= 0) setLightboxIndex(idx);
+          setIosHoldFallback(highResUrl);
+          setIosReadyFiles([file]);
+          return;
+        }
+
+        const res = await savePreparedImageFiles([file]);
+        if (res !== 'cancelled') {
+          setStatusNotice('Foto salva em imagem!');
+        }
+      } catch {
+        setFaceError('Não foi possível baixar esta foto agora.');
+      } finally {
+        setDownloadingId(null);
+      }
+    })();
   };
 
   const handleDownloadBatchList = async (targetPhotos: ConfraGalleryPhoto[]) => {
@@ -411,26 +460,35 @@ export const PublicConfraGalleryPage: React.FC = () => {
     const batch = targetPhotos.slice(0, 10);
     setDownloadingBatch(true);
     setStatusNotice(null);
+    setIosHoldFallback(null);
+    setIosReadyFiles(null);
     try {
-      const items = await Promise.all(
-        batch.map(async (photo, idx) => ({
-          dataUrl: await resolveHighResUrl(photo),
-          filenameBase: `${sanitizeDownloadBase(photo.title, photo.id)}_${idx + 1}`,
-        }))
-      );
-      const res = await saveMultipleConfraPhotosToGallery(items);
-      if (res === 'cancelled') return;
-      if (res === 'ios_hold_fallback') {
+      const files: File[] = [];
+      let firstUrl = '';
+      for (let idx = 0; idx < batch.length; idx++) {
+        const photo = batch[idx];
+        const url = await resolveHighResUrl(photo);
+        if (idx === 0) firstUrl = url;
+        const cached = preparedFilesRef.current.get(photo.id);
+        const file =
+          cached ||
+          (await buildJpegFile(url, `${sanitizeDownloadBase(photo.title, photo.id)}_${idx + 1}`));
+        preparedFilesRef.current.set(photo.id, file);
+        files.push(file);
+      }
+
+      if (isAppleMobileDevice()) {
         const idx = visiblePhotos.findIndex((p) => p.id === batch[0].id);
         setLightboxIndex(idx >= 0 ? idx : 0);
-        setIosHoldFallback(items[0].dataUrl);
+        setIosHoldFallback(firstUrl);
+        setIosReadyFiles(files);
         return;
       }
-      setStatusNotice(
-        res === 'shared'
-          ? `${items.length} foto(s) prontas para salvar.`
-          : `${items.length} foto(s) salvas na sua galeria!`
-      );
+
+      const res = await savePreparedImageFiles(files);
+      if (res !== 'cancelled') {
+        setStatusNotice(`${files.length} foto(s) salvas em imagem!`);
+      }
     } catch {
       setFaceError('Não foi possível baixar todas de uma vez. Baixe uma por vez.');
     } finally {
@@ -1065,11 +1123,14 @@ export const PublicConfraGalleryPage: React.FC = () => {
 
           {iosHoldFallback && (
             <div
-              className="max-w-md mx-auto my-2 p-3 rounded-xl bg-amber-400/15 border border-amber-300/35 text-xs text-amber-100 text-center"
+              className="max-w-md mx-auto my-2 p-3 rounded-xl bg-amber-400/15 border border-amber-300/35 text-xs text-amber-100 text-center space-y-1.5"
               onClick={(e) => e.stopPropagation()}
             >
-              <strong>No iPhone:</strong> toque e segure a foto abaixo e escolha{' '}
-              <strong>“Salvar em Fotos”</strong>.
+              <div>
+                <strong>Salvar em Fotos:</strong> toque em{' '}
+                <strong>“{iosReadyFiles && iosReadyFiles.length > 1 ? `Salvar ${iosReadyFiles.length} Imagens` : 'Salvar em Fotos'}”</strong>{' '}
+                abaixo ou pressione e segure a foto.
+              </div>
             </div>
           )}
 
@@ -1154,28 +1215,55 @@ export const PublicConfraGalleryPage: React.FC = () => {
             </div>
           )}
 
-          {/* Lightbox Footer: Single Download Action */}
+          {/* Lightbox Footer: Single Download Action (uses fresh tap when iOS Files are ready) */}
           <div
             className="max-w-sm w-full mx-auto flex items-center justify-center"
             onClick={(e) => e.stopPropagation()}
           >
-            <button
-              type="button"
-              disabled={downloadingId === activeLightboxPhoto.id}
-              onClick={() => handleDownloadSingle(activeLightboxPhoto)}
-              className="w-full min-h-[48px] px-6 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-50 text-[#0B0A09] font-bold text-sm flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer transition-colors"
-            >
-              {downloadingId === activeLightboxPhoto.id ? (
-                <Loader2 className="w-4 h-4 animate-spin shrink-0" />
-              ) : (
+            {iosReadyFiles && iosReadyFiles.length > 0 ? (
+              <button
+                type="button"
+                onClick={() => {
+                  void savePreparedImageFiles(iosReadyFiles).then((res) => {
+                    if (res === 'shared' || res === 'downloaded') {
+                      setIosReadyFiles(null);
+                      setIosHoldFallback(null);
+                      setStatusNotice(
+                        iosReadyFiles.length > 1
+                          ? `${iosReadyFiles.length} fotos prontas! Toque em "Salvar Imagens" para guardar em Fotos.`
+                          : 'Foto pronta! Toque em "Salvar Imagem" para guardar em Fotos.'
+                      );
+                    }
+                  });
+                }}
+                className="w-full min-h-[48px] px-6 rounded-xl bg-amber-400 hover:bg-amber-300 text-[#0B0A09] font-bold text-sm flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer transition-colors"
+              >
                 <Download className="w-4 h-4 stroke-[2.3] shrink-0" />
-              )}
-              <span>
-                {downloadingId === activeLightboxPhoto.id
-                  ? 'Preparando...'
-                  : 'Baixar Foto'}
-              </span>
-            </button>
+                <span>
+                  {iosReadyFiles.length > 1
+                    ? `Salvar ${iosReadyFiles.length} Imagens em Fotos`
+                    : 'Salvar em Fotos'}
+                </span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={downloadingId === activeLightboxPhoto.id}
+                onClick={() => handleDownloadSingle(activeLightboxPhoto)}
+                className="w-full min-h-[48px] px-6 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-50 text-[#0B0A09] font-bold text-sm flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer transition-colors"
+              >
+                {downloadingId === activeLightboxPhoto.id ? (
+                  <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                ) : (
+                  <Download className="w-4 h-4 stroke-[2.3] shrink-0" />
+                )}
+                <span>
+                  {downloadingId === activeLightboxPhoto.id
+                    ? 'Preparando...'
+                    : 'Baixar Imagem'}
+                </span>
+              </button>
+            )}
           </div>
         </div>
       )}

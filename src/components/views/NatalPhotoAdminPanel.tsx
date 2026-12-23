@@ -36,7 +36,7 @@ export const NatalPhotoAdminPanel: React.FC = () => {
     let active = true;
     (async () => {
       try {
-        const [noite, manjedoura] = await Promise.all([
+        const [noite, manjedoura, feliz] = await Promise.all([
           renderNatalPhotoHighRes(natalSampleFamily, 'noite_santa', DEFAULT_NATAL_TRANSFORM, 720),
           renderNatalPhotoHighRes(
             natalSampleFamily,
@@ -44,11 +44,13 @@ export const NatalPhotoAdminPanel: React.FC = () => {
             DEFAULT_NATAL_TRANSFORM,
             720
           ),
+          renderNatalPhotoHighRes(natalSampleFamily, 'feliz_natal', DEFAULT_NATAL_TRANSFORM, 720),
         ]);
         if (active) {
           setPreviews({
             noite_santa: noite,
             manjedoura_dourada: manjedoura,
+            feliz_natal: feliz,
           });
         }
       } catch {}
@@ -93,7 +95,7 @@ export const NatalPhotoAdminPanel: React.FC = () => {
               <span>Cabine de Fotos · Natal IEADAM Petrópolis B 2026</span>
             </h2>
             <p className="text-xs text-neutral-400">
-              Link público com 2 modelos de Polaroid cristã e editor para cortar, mover, girar e ajustar a foto.
+              Link público com 3 modelos de Polaroid (Post e Story/Status) e editor completo para cortar, mover, girar e ajustar a foto.
             </p>
           </div>
           <span className="text-xs text-emerald-400 font-medium whitespace-nowrap">
@@ -157,8 +159,9 @@ export const NatalPhotoAdminPanel: React.FC = () => {
           Modelos de Polaroid disponíveis na cabine
         </h3>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 max-w-2xl">
-          {(['noite_santa', 'manjedoura_dourada'] as NatalPhotoDesignId[]).map((id) => {
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 max-w-4xl">
+          {(['noite_santa', 'manjedoura_dourada', 'feliz_natal'] as NatalPhotoDesignId[]).map(
+            (id) => {
             const meta = NATAL_DESIGNS[id];
             return (
               <div

@@ -13,18 +13,22 @@ import {
   X,
 } from 'lucide-react';
 import {
+  buildNatalPhotoFile,
   DEFAULT_NATAL_TRANSFORM,
   drawNatalPolaroidPreview,
-  NATAL_BASE_HEIGHT,
-  NATAL_BASE_WIDTH,
   NATAL_DESIGNS,
+  NATAL_FORMAT_DIMENSIONS,
   NatalPhotoDesignId,
+  NatalPhotoFormat,
   NatalPhotoTransform,
   preloadNatalAssets,
   renderNatalPhotoHighRes,
-  saveNatalPhotoToDevice,
 } from '../../utils/natalPhotoRenderer.js';
-import { loadImageElement } from '../../utils/confraPhotoRenderer.js';
+import {
+  isAppleMobileDevice,
+  loadImageElement,
+  savePreparedImageFiles,
+} from '../../utils/confraPhotoRenderer.js';
 import { NatalPhotoEditorModal } from './NatalPhotoEditorModal.js';
 import natalSampleFamily from '../../assets/images/natal_sample_family_1798041124732.jpg';
 
@@ -33,6 +37,7 @@ type BoothStep = 'capture' | 'preview';
 interface SavedNatalSnapshot {
   id: string;
   design: NatalPhotoDesignId;
+  format: NatalPhotoFormat;
   previewDataUrl: string;
   sourceUrl: string;
   transform: NatalPhotoTransform;
@@ -41,6 +46,7 @@ interface SavedNatalSnapshot {
 export const PublicNatalPhotoPage: React.FC = () => {
   const [step, setStep] = useState<BoothStep>('capture');
   const [selectedDesign, setSelectedDesign] = useState<NatalPhotoDesignId>('noite_santa');
+  const [selectedFormat, setSelectedFormat] = useState<NatalPhotoFormat>('post');
   const [photoSrc, setPhotoSrc] = useState<string | null>(null);
   const [loadedUserImg, setLoadedUserImg] = useState<HTMLImageElement | null>(null);
   const [transform, setTransform] = useState<NatalPhotoTransform>(DEFAULT_NATAL_TRANSFORM);
@@ -54,8 +60,17 @@ export const PublicNatalPhotoPage: React.FC = () => {
   const [renderingDownload, setRenderingDownload] = useState<boolean>(false);
   const [savingToList, setSavingToList] = useState<boolean>(false);
   const [notice, setNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
-  const [iosHoldImage, setIosHoldImage] = useState<string | null>(null);
+  const [iosHoldModal, setIosHoldModal] = useState<{
+    dataUrl: string;
+    file: File;
+    label: string;
+  } | null>(null);
   const [savedSnapshots, setSavedSnapshots] = useState<SavedNatalSnapshot[]>([]);
+  const [preparingFormats, setPreparingFormats] = useState<boolean>(false);
+
+  const readyExportsRef = useRef<
+    Partial<Record<NatalPhotoFormat, { key: string; dataUrl: string; file: File }>>
+  >({});
 
   // Live camera modal state
   const [cameraOpen, setCameraOpen] = useState<boolean>(false);
@@ -80,7 +95,7 @@ export const PublicNatalPhotoPage: React.FC = () => {
     // Render clean model preview cards for the landing step
     (async () => {
       try {
-        const [noite, manjedoura] = await Promise.all([
+        const [noite, manjedoura, feliz] = await Promise.all([
           renderNatalPhotoHighRes(natalSampleFamily, 'noite_santa', DEFAULT_NATAL_TRANSFORM, 720),
           renderNatalPhotoHighRes(
             natalSampleFamily,
@@ -88,9 +103,14 @@ export const PublicNatalPhotoPage: React.FC = () => {
             DEFAULT_NATAL_TRANSFORM,
             720
           ),
+          renderNatalPhotoHighRes(natalSampleFamily, 'feliz_natal', DEFAULT_NATAL_TRANSFORM, 720),
         ]);
         if (active) {
-          setSamplePreviews({ noite_santa: noite, manjedoura_dourada: manjedoura });
+          setSamplePreviews({
+            noite_santa: noite,
+            manjedoura_dourada: manjedoura,
+            feliz_natal: feliz,
+          });
         }
       } catch {}
     })();
@@ -126,16 +146,66 @@ export const PublicNatalPhotoPage: React.FC = () => {
     };
   }, [photoSrc]);
 
-  // Draw finished Polaroid cleanly on the preview screen
+  // Draw finished Polaroid cleanly on the preview screen (updates for both Post & Story)
   useEffect(() => {
     if (step !== 'preview' || !loadedUserImg) return;
     const canvas = previewCanvasRef.current;
     if (!canvas) return;
     const raf = window.requestAnimationFrame(() => {
-      void drawNatalPolaroidPreview(canvas, loadedUserImg, selectedDesign, transform, false);
+      void drawNatalPolaroidPreview(
+        canvas,
+        loadedUserImg,
+        selectedDesign,
+        transform,
+        false,
+        selectedFormat
+      );
     });
     return () => window.cancelAnimationFrame(raf);
-  }, [step, loadedUserImg, selectedDesign, transform]);
+  }, [step, loadedUserImg, selectedDesign, transform, selectedFormat]);
+
+  // Pre-render BOTH Post and Story high-res JPEG Files in the background so iPhone Safari
+  // can invoke navigator.share({ files }) SYNCHRONOUSLY inside the user's tap gesture.
+  const currentExportKey = `${photoSrc || ''}|${selectedDesign}|${JSON.stringify(transform)}`;
+  useEffect(() => {
+    if (step !== 'preview' || !photoSrc || !loadedUserImg) return;
+    let cancelled = false;
+    readyExportsRef.current = {};
+    setPreparingFormats(true);
+
+    (async () => {
+      try {
+        const order: NatalPhotoFormat[] =
+          selectedFormat === 'story' ? ['story', 'post'] : ['post', 'story'];
+        for (const fmt of order) {
+          if (cancelled) return;
+          const spec = NATAL_FORMAT_DIMENSIONS[fmt];
+          const dataUrl = await renderNatalPhotoHighRes(
+            photoSrc,
+            selectedDesign,
+            transform,
+            spec.exportWidth,
+            fmt
+          );
+          if (cancelled) return;
+          const file = await buildNatalPhotoFile(
+            dataUrl,
+            `natal_ieadam_petropolis_b_2026_${selectedDesign}_${fmt}`
+          );
+          if (cancelled) return;
+          readyExportsRef.current[fmt] = { key: currentExportKey, dataUrl, file };
+        }
+      } catch {
+        // Fallback rendering happens on click if background pre-render fails
+      } finally {
+        if (!cancelled) setPreparingFormats(false);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [step, photoSrc, loadedUserImg, selectedDesign, transform, selectedFormat, currentExportKey]);
 
   useEffect(() => {
     if (!notice) return;
@@ -277,44 +347,85 @@ export const PublicNatalPhotoPage: React.FC = () => {
     enterPreviewWithPhoto(url);
   };
 
-  const handleDownloadCurrent = async () => {
+  const handleDownloadFormat = (targetFormat: NatalPhotoFormat) => {
     if (!photoSrc || renderingDownload) return;
-    setRenderingDownload(true);
     setNotice(null);
-    setIosHoldImage(null);
-    try {
-      const highRes = await renderNatalPhotoHighRes(photoSrc, selectedDesign, transform, 2160);
-      const result = await saveNatalPhotoToDevice(
-        highRes,
-        `natal_ieadam_petropolis_b_2026_${selectedDesign}`
-      );
-      if (result === 'cancelled') return;
-      if (result === 'ios_hold_fallback') {
-        setIosHoldImage(highRes);
-        return;
-      }
-      setNotice({
-        type: 'ok',
-        text:
-          result === 'shared'
-            ? 'Foto pronta! Toque em “Salvar Imagem” para guardar em Fotos.'
-            : 'Polaroid salva em alta qualidade!',
+    setIosHoldModal(null);
+
+    const spec = NATAL_FORMAT_DIMENSIONS[targetFormat];
+    const cached = readyExportsRef.current[targetFormat];
+
+    // FAST PATH: Pre-rendered JPEG File is ready — call savePreparedImageFiles SYNCHRONOUSLY
+    // so iPhone Safari preserves the tap gesture and opens "Salvar Imagem" straight to Fotos!
+    if (cached && cached.key === currentExportKey) {
+      void savePreparedImageFiles([cached.file]).then((result) => {
+        if (result === 'cancelled') return;
+        if (result === 'ios_hold_fallback') {
+          setIosHoldModal({ dataUrl: cached.dataUrl, file: cached.file, label: spec.label });
+          return;
+        }
+        setNotice({
+          type: 'ok',
+          text:
+            result === 'shared'
+              ? `${spec.label} pronto! Toque em “Salvar Imagem” para guardar em Fotos.`
+              : `${spec.label} salvo em imagem!`,
+        });
       });
-    } catch {
-      setNotice({ type: 'err', text: 'Não foi possível baixar a foto agora.' });
-    } finally {
-      setRenderingDownload(false);
+      return;
     }
+
+    // Fallback when tapped before background pre-render finishes
+    setRenderingDownload(true);
+    void (async () => {
+      try {
+        const highRes = await renderNatalPhotoHighRes(
+          photoSrc,
+          selectedDesign,
+          transform,
+          spec.exportWidth,
+          targetFormat
+        );
+        const file = await buildNatalPhotoFile(
+          highRes,
+          `natal_ieadam_petropolis_b_2026_${selectedDesign}_${targetFormat}`
+        );
+        readyExportsRef.current[targetFormat] = { key: currentExportKey, dataUrl: highRes, file };
+
+        // On iPhone, after async awaits the user gesture has expired — show the image modal
+        // with a fresh-tap "Salvar em Fotos" button (never triggers <a download> / Arquivos!).
+        if (isAppleMobileDevice()) {
+          setIosHoldModal({ dataUrl: highRes, file, label: spec.label });
+          return;
+        }
+
+        const result = await savePreparedImageFiles([file]);
+        if (result !== 'cancelled') {
+          setNotice({ type: 'ok', text: `${spec.label} salvo em imagem!` });
+        }
+      } catch {
+        setNotice({ type: 'err', text: 'Não foi possível preparar a imagem agora.' });
+      } finally {
+        setRenderingDownload(false);
+      }
+    })();
   };
 
   const handleSaveToSessionList = async () => {
     if (!photoSrc || savingToList) return;
     setSavingToList(true);
     try {
-      const previewDataUrl = await renderNatalPhotoHighRes(photoSrc, selectedDesign, transform, 720);
+      const previewDataUrl = await renderNatalPhotoHighRes(
+        photoSrc,
+        selectedDesign,
+        transform,
+        720,
+        selectedFormat
+      );
       const snap: SavedNatalSnapshot = {
         id: `natal_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
         design: selectedDesign,
+        format: selectedFormat,
         previewDataUrl,
         sourceUrl: photoSrc,
         transform: { ...transform },
@@ -329,20 +440,30 @@ export const PublicNatalPhotoPage: React.FC = () => {
   };
 
   const handleDownloadSnapshot = async (snap: SavedNatalSnapshot) => {
+    const spec = NATAL_FORMAT_DIMENSIONS[snap.format];
     setRenderingDownload(true);
     try {
-      const highRes = await renderNatalPhotoHighRes(snap.sourceUrl, snap.design, snap.transform, 2160);
-      const res = await saveNatalPhotoToDevice(
-        highRes,
-        `natal_ieadam_petropolis_b_2026_${snap.design}`
+      const highRes = await renderNatalPhotoHighRes(
+        snap.sourceUrl,
+        snap.design,
+        snap.transform,
+        spec.exportWidth,
+        snap.format
       );
-      if (res === 'ios_hold_fallback') {
-        setIosHoldImage(highRes);
-      } else if (res !== 'cancelled') {
-        setNotice({ type: 'ok', text: 'Polaroid salva!' });
+      const file = await buildNatalPhotoFile(
+        highRes,
+        `natal_ieadam_petropolis_b_2026_${snap.design}_${snap.format}`
+      );
+      if (isAppleMobileDevice()) {
+        setIosHoldModal({ dataUrl: highRes, file, label: spec.label });
+        return;
+      }
+      const res = await savePreparedImageFiles([file]);
+      if (res !== 'cancelled') {
+        setNotice({ type: 'ok', text: `${spec.label} salvo em imagem!` });
       }
     } catch {
-      setNotice({ type: 'err', text: 'Erro ao baixar esta Polaroid.' });
+      setNotice({ type: 'err', text: 'Erro ao preparar esta imagem.' });
     } finally {
       setRenderingDownload(false);
     }
@@ -464,53 +585,55 @@ export const PublicNatalPhotoPage: React.FC = () => {
                 className="text-3xl sm:text-5xl font-bold tracking-tight text-[#F7F3EA] text-balance leading-[1.1]"
                 style={{ fontFamily: '"Cinzel", Georgia, serif' }}
               >
-                Natal · Nascimento de Jesus
+                NATAL 2026
               </h1>
               <p className="text-sm sm:text-base text-stone-400 leading-relaxed">
                 Escolha o modelo de Polaroid abaixo e tire ou envie sua foto. Depois você pode visualizar, editar e baixar.
               </p>
             </div>
 
-            {/* 2 Clean Polaroid Model Previews */}
-            <div className="w-full max-w-2xl grid grid-cols-2 gap-3.5 sm:gap-6">
-              {(['noite_santa', 'manjedoura_dourada'] as NatalPhotoDesignId[]).map((id) => {
-                const meta = NATAL_DESIGNS[id];
-                const active = selectedDesign === id;
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    onClick={() => setSelectedDesign(id)}
-                    className={`group rounded-2xl overflow-hidden border text-left transition-all cursor-pointer ${
-                      active
-                        ? 'border-amber-400 ring-2 ring-amber-400/40 bg-[#121829]'
-                        : 'border-white/10 hover:border-white/25 bg-[#0E1320]'
-                    }`}
-                  >
-                    <div className="aspect-[4/5] w-full overflow-hidden bg-black">
-                      <img
-                        src={samplePreviews[id] || meta.bgSrc}
-                        alt={`Modelo ${meta.name}`}
-                        referrerPolicy="no-referrer"
-                        className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
-                      />
-                    </div>
-                    <div className="p-3 sm:p-3.5 flex items-center justify-between gap-2">
-                      <div className="min-w-0">
-                        <div className="text-xs sm:text-sm font-bold text-[#F7F3EA] truncate">
-                          {meta.name}
-                        </div>
-                        <div className="text-[11px] text-stone-400 truncate">
-                          {meta.subtitle}
-                        </div>
+            {/* 3 Clean Polaroid Model Previews */}
+            <div className="w-full max-w-4xl grid grid-cols-1 min-[480px]:grid-cols-3 gap-3.5 sm:gap-5">
+              {(['noite_santa', 'manjedoura_dourada', 'feliz_natal'] as NatalPhotoDesignId[]).map(
+                (id) => {
+                  const meta = NATAL_DESIGNS[id];
+                  const active = selectedDesign === id;
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => setSelectedDesign(id)}
+                      className={`group rounded-2xl overflow-hidden border text-left transition-all cursor-pointer ${
+                        active
+                          ? 'border-amber-400 ring-2 ring-amber-400/40 bg-[#121829]'
+                          : 'border-white/10 hover:border-white/25 bg-[#0E1320]'
+                      }`}
+                    >
+                      <div className="aspect-[4/5] w-full overflow-hidden bg-black">
+                        <img
+                          src={samplePreviews[id] || meta.bgSrc}
+                          alt={`Modelo ${meta.name}`}
+                          referrerPolicy="no-referrer"
+                          className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                        />
                       </div>
-                      {active && (
-                        <CheckCircle2 className="w-4 h-4 text-amber-300 shrink-0" />
-                      )}
-                    </div>
-                  </button>
-                );
-              })}
+                      <div className="p-3 sm:p-3.5 flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="text-xs sm:text-sm font-bold text-[#F7F3EA] truncate">
+                            {meta.name}
+                          </div>
+                          <div className="text-[11px] text-stone-400 truncate">
+                            {meta.subtitle}
+                          </div>
+                        </div>
+                        {active && (
+                          <CheckCircle2 className="w-4 h-4 text-amber-300 shrink-0" />
+                        )}
+                      </div>
+                    </button>
+                  );
+                }
+              )}
             </div>
 
             {/* Primary Actions: Camera or Upload */}
@@ -540,59 +663,105 @@ export const PublicNatalPhotoPage: React.FC = () => {
             STEP 2: CLEAN VISUALIZATION SCREEN (Download or Edit!)
             ============================================================ */}
         {step === 'preview' && photoSrc && (
-          <div className="flex-1 flex flex-col items-center justify-center space-y-5 sm:space-y-6">
-            {/* Switch between the 2 Polaroid models right above preview */}
-            <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-[#0F1422] border border-white/10">
-              {(['noite_santa', 'manjedoura_dourada'] as NatalPhotoDesignId[]).map((id) => (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => setSelectedDesign(id)}
-                  className={`px-4 min-h-[38px] rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-                    selectedDesign === id
-                      ? 'bg-amber-400 text-[#080B13] font-bold'
-                      : 'text-stone-300 hover:text-white'
-                  }`}
-                >
-                  {NATAL_DESIGNS[id].name}
-                </button>
-              ))}
+          <div className="flex-1 flex flex-col items-center justify-center space-y-4 sm:space-y-5">
+            {/* Switch between Model & Output Format */}
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-[#0F1422] border border-white/10">
+                {(['noite_santa', 'manjedoura_dourada', 'feliz_natal'] as NatalPhotoDesignId[]).map(
+                  (id) => (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => setSelectedDesign(id)}
+                      className={`px-3 min-h-[38px] rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                        selectedDesign === id
+                          ? 'bg-amber-400 text-[#080B13] font-bold'
+                          : 'text-stone-300 hover:text-white'
+                      }`}
+                    >
+                      {NATAL_DESIGNS[id].name}
+                    </button>
+                  )
+                )}
+              </div>
+
+              <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-[#0F1422] border border-white/10">
+                {(['post', 'story'] as NatalPhotoFormat[]).map((fmt) => (
+                  <button
+                    key={fmt}
+                    type="button"
+                    onClick={() => setSelectedFormat(fmt)}
+                    className={`px-3.5 min-h-[38px] rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                      selectedFormat === fmt
+                        ? 'bg-white/15 text-amber-200 font-bold'
+                        : 'text-stone-400 hover:text-white'
+                    }`}
+                  >
+                    {NATAL_FORMAT_DIMENSIONS[fmt].label}
+                  </button>
+                ))}
+              </div>
             </div>
 
             {/* Unobstructed Finished Polaroid */}
-            <div className="w-full max-w-[460px] rounded-2xl overflow-hidden bg-[#0E1320] border border-white/10 shadow-2xl">
+            <div
+              className={`rounded-2xl overflow-hidden bg-[#0E1320] border border-white/10 shadow-2xl transition-all ${
+                selectedFormat === 'story' ? 'w-full max-w-[330px]' : 'w-full max-w-[440px]'
+              }`}
+            >
               <canvas
                 ref={previewCanvasRef}
-                width={NATAL_BASE_WIDTH}
-                height={NATAL_BASE_HEIGHT}
+                width={NATAL_FORMAT_DIMENSIONS[selectedFormat].width}
+                height={NATAL_FORMAT_DIMENSIONS[selectedFormat].height}
                 className="w-full h-auto block"
-                aria-label="Sua Polaroid de Natal pronta"
+                aria-label={`Sua Polaroid de Natal — ${NATAL_FORMAT_DIMENSIONS[selectedFormat].label}`}
               />
             </div>
 
-            {/* Clear Primary Choices: Download or Edit */}
-            <div className="w-full max-w-[460px] grid grid-cols-2 gap-3">
-              <button
-                type="button"
-                onClick={() => setIsEditorOpen(true)}
-                className="min-h-[50px] px-4 rounded-xl bg-white/[0.08] hover:bg-white/[0.14] border border-white/15 text-[#F7F3EA] font-bold text-sm flex items-center justify-center gap-2 cursor-pointer transition-colors whitespace-nowrap"
-              >
-                <Scissors className="w-4 h-4 text-amber-300 shrink-0" />
-                <span>Editar Foto</span>
-              </button>
+            {/* Clear Primary Choices: Edit + Download Both Formats */}
+            <div className="w-full max-w-[460px] space-y-2.5">
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  disabled={renderingDownload}
+                  onClick={() => handleDownloadFormat('post')}
+                  className="min-h-[48px] px-3 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-50 text-[#080B13] font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap"
+                >
+                  {renderingDownload ? (
+                    <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                  ) : (
+                    <Download className="w-4 h-4 stroke-[2.3] shrink-0" />
+                  )}
+                  <span>Baixar Post (Feed)</span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={renderingDownload}
+                  onClick={() => handleDownloadFormat('story')}
+                  className="min-h-[48px] px-3 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-50 text-[#080B13] font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap"
+                >
+                  {renderingDownload ? (
+                    <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                  ) : (
+                    <Download className="w-4 h-4 stroke-[2.3] shrink-0" />
+                  )}
+                  <span>Baixar Story/Status</span>
+                </button>
+              </div>
+              {preparingFormats && (
+                <p className="text-[11px] text-stone-500 text-center">
+                  Preparando imagens em alta qualidade...
+                </p>
+              )}
 
               <button
                 type="button"
-                disabled={renderingDownload}
-                onClick={handleDownloadCurrent}
-                className="min-h-[50px] px-4 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-50 text-[#080B13] font-bold text-sm flex items-center justify-center gap-2 cursor-pointer transition-colors whitespace-nowrap"
+                onClick={() => setIsEditorOpen(true)}
+                className="w-full min-h-[46px] px-4 rounded-xl bg-white/[0.08] hover:bg-white/[0.14] border border-white/15 text-[#F7F3EA] font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer transition-colors whitespace-nowrap"
               >
-                {renderingDownload ? (
-                  <Loader2 className="w-4 h-4 animate-spin shrink-0" />
-                ) : (
-                  <Download className="w-4 h-4 stroke-[2.3] shrink-0" />
-                )}
-                <span>{renderingDownload ? 'Gerando...' : 'Baixar Foto'}</span>
+                <Scissors className="w-4 h-4 text-amber-300 shrink-0" />
+                <span>Editar Foto</span>
               </button>
             </div>
 
@@ -646,12 +815,15 @@ export const PublicNatalPhotoPage: React.FC = () => {
                     type="button"
                     onClick={() => {
                       setSelectedDesign(snap.design);
+                      setSelectedFormat(snap.format);
                       setPhotoSrc(snap.sourceUrl);
                       setTransform({ ...snap.transform });
                       setStep('preview');
                       window.scrollTo({ top: 0, behavior: 'smooth' });
                     }}
-                    className="aspect-[4/5] w-full overflow-hidden bg-black cursor-pointer"
+                    className={`${
+                      snap.format === 'story' ? 'aspect-[9/16]' : 'aspect-[4/5]'
+                    } w-full overflow-hidden bg-black cursor-pointer`}
                     title="Abrir esta Polaroid"
                   >
                     <img
@@ -668,7 +840,7 @@ export const PublicNatalPhotoPage: React.FC = () => {
                       className="flex-1 min-h-[34px] rounded-lg bg-amber-400 hover:bg-amber-300 text-[#080B13] text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer"
                     >
                       <Download className="w-3.5 h-3.5" />
-                      <span>Baixar</span>
+                      <span>{NATAL_FORMAT_DIMENSIONS[snap.format].shortLabel}</span>
                     </button>
                     <button
                       type="button"
@@ -688,9 +860,12 @@ export const PublicNatalPhotoPage: React.FC = () => {
         )}
       </main>
 
-      <footer className="border-t border-white/10 py-4 px-4 text-center">
-        <p className="text-xs text-stone-500">
-          Natal IEADAM Petrópolis B 2026 · PT-B Mídia
+      <footer className="border-t border-white/10 py-5 px-4 text-center space-y-1">
+        <p className="text-xs text-stone-400 font-medium">
+          Natal IEADAM Petrópolis B 2026
+        </p>
+        <p className="text-[11px] text-stone-500">
+          desenvolvido por Pedro Henrique - Mídia PTB
         </p>
       </footer>
 
@@ -827,34 +1002,59 @@ export const PublicNatalPhotoPage: React.FC = () => {
         </div>
       )}
 
-      {/* iOS Hold-to-Save Fallback Modal */}
-      {iosHoldImage && (
+      {/* iPhone / Pure Image Save Modal (never opens Files/Arquivos) */}
+      {iosHoldModal && (
         <div
           className="fixed inset-0 z-50 bg-black/95 backdrop-blur-sm flex flex-col items-center justify-center p-4 gap-4"
-          onClick={() => setIosHoldImage(null)}
+          onClick={() => setIosHoldModal(null)}
         >
           <div
             className="max-w-sm text-center space-y-1 text-xs text-amber-100"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="text-sm font-bold text-amber-300">Salvar no iPhone</div>
+            <div className="text-sm font-bold text-amber-300">
+              Salvar imagem em Fotos · {iosHoldModal.label}
+            </div>
             <p>
-              Toque e segure a imagem abaixo e escolha <strong>“Salvar em Fotos”</strong>.
+              Toque em <strong>“Salvar em Fotos”</strong> ou pressione e segure a imagem abaixo.
             </p>
           </div>
           <img
-            src={iosHoldImage}
+            src={iosHoldModal.dataUrl}
             alt="Sua Polaroid de Natal pronta para salvar"
             onClick={(e) => e.stopPropagation()}
-            className="max-h-[72dvh] max-w-full object-contain rounded-xl shadow-2xl"
+            className="max-h-[64dvh] max-w-full object-contain rounded-xl shadow-2xl"
           />
-          <button
-            type="button"
-            onClick={() => setIosHoldImage(null)}
-            className="min-h-[44px] px-6 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold cursor-pointer"
+          <div
+            className="w-full max-w-xs flex flex-col gap-2"
+            onClick={(e) => e.stopPropagation()}
           >
-            Fechar
-          </button>
+            <button
+              type="button"
+              onClick={() => {
+                void savePreparedImageFiles([iosHoldModal.file]).then((res) => {
+                  if (res === 'shared' || res === 'downloaded') {
+                    setIosHoldModal(null);
+                    setNotice({
+                      type: 'ok',
+                      text: 'Imagem pronta! Toque em “Salvar Imagem” para guardar em Fotos.',
+                    });
+                  }
+                });
+              }}
+              className="w-full min-h-[48px] px-5 rounded-xl bg-amber-400 hover:bg-amber-300 text-[#080B13] text-sm font-bold flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <Download className="w-4 h-4 stroke-[2.3]" />
+              <span>Salvar em Fotos</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setIosHoldModal(null)}
+              className="w-full min-h-[42px] px-6 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-semibold cursor-pointer"
+            >
+              Fechar
+            </button>
+          </div>
         </div>
       )}
     </div>

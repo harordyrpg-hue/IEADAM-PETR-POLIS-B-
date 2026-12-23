@@ -1,9 +1,38 @@
 import natalBgNoiteSanta from '../assets/images/natal_bg_noite_santa_1798041125487.jpg';
 import natalBgManjedoura from '../assets/images/natal_bg_manjedoura_dourada_1798041124876.jpg';
-import { isAppleMobileDevice, loadImageElement, SavePhotoResult } from './confraPhotoRenderer.js';
+import natalBgFelizNatal from '../assets/images/natal_bg_feliz_natal_1798042197058.jpg';
+import {
+  buildJpegFile,
+  loadImageElement,
+  savePreparedImageFiles,
+  SavePhotoResult,
+} from './confraPhotoRenderer.js';
 
-export type NatalPhotoDesignId = 'noite_santa' | 'manjedoura_dourada';
+export type NatalPhotoDesignId = 'noite_santa' | 'manjedoura_dourada' | 'feliz_natal';
+export type NatalPhotoFormat = 'post' | 'story';
 export type NatalPhotoFilter = 'original' | 'quente' | 'suave' | 'pb';
+
+export const NATAL_FORMAT_DIMENSIONS: Record<
+  NatalPhotoFormat,
+  { width: number; height: number; exportWidth: number; label: string; shortLabel: string; ratioLabel: string }
+> = {
+  post: {
+    width: 1080,
+    height: 1350,
+    exportWidth: 2160,
+    label: 'Feed / Post',
+    shortLabel: 'Post',
+    ratioLabel: '4:5',
+  },
+  story: {
+    width: 1080,
+    height: 1920,
+    exportWidth: 1620,
+    label: 'Story / Status',
+    shortLabel: 'Story',
+    ratioLabel: '9:16',
+  },
+};
 
 export interface NatalPhotoTransform {
   zoom: number; // 1.0 to 3.5
@@ -40,7 +69,7 @@ export interface NatalDesignMeta {
 export const NATAL_DESIGNS: Record<NatalPhotoDesignId, NatalDesignMeta> = {
   noite_santa: {
     id: 'noite_santa',
-    name: 'Noite Santa',
+    name: 'Noite de Belém',
     subtitle: 'Estrela de Belém',
     verse: 'Nasceu-vos hoje o Salvador',
     reference: 'Lucas 2:11',
@@ -49,12 +78,21 @@ export const NATAL_DESIGNS: Record<NatalPhotoDesignId, NatalDesignMeta> = {
   },
   manjedoura_dourada: {
     id: 'manjedoura_dourada',
-    name: 'Manjedoura Dourada',
+    name: 'Manjedoura',
     subtitle: 'Luz do Mundo',
     verse: 'Jesus, a Luz do Mundo',
     reference: 'João 8:12',
     bgSrc: natalBgManjedoura,
     accentHex: '#7F1D1D',
+  },
+  feliz_natal: {
+    id: 'feliz_natal',
+    name: 'Feliz Natal',
+    subtitle: 'Clássico Verde & Ouro',
+    verse: 'Paz na terra e boa vontade',
+    reference: 'Lucas 2:14',
+    bgSrc: natalBgFelizNatal,
+    accentHex: '#1B4332',
   },
 };
 
@@ -300,20 +338,25 @@ function drawPolaroidCaption(
   customSubtitle: string
 ) {
   const isNoite = design === 'noite_santa';
+  const isFeliz = design === 'feliz_natal';
   const stripTop = photoBottomY;
   const stripH = cardH - (NATAL_POLAROID_LAYOUT.padTop + NATAL_POLAROID_LAYOUT.photoH);
   const centerY = stripTop + stripH / 2;
 
-  const gold = isNoite ? '#9E7722' : '#8B6826';
-  const mainInk = isNoite ? '#13213C' : '#6B1D1D';
-  const subInk = isNoite ? '#4A5568' : '#57483B';
+  const gold = isNoite ? '#9E7722' : isFeliz ? '#9C7A2B' : '#8B6826';
+  const mainInk = isNoite ? '#13213C' : isFeliz ? '#15382B' : '#6B1D1D';
+  const subInk = isNoite ? '#4A5568' : isFeliz ? '#3F5249' : '#57483B';
   const meta = NATAL_DESIGNS[design];
   const cleanCustom = (customSubtitle || '').trim().slice(0, 42);
 
   // Subtle decorative divider line with center Bethlehem star or cross
   const lineY = stripTop + 34;
   ctx.save();
-  ctx.strokeStyle = isNoite ? 'rgba(158, 119, 34, 0.42)' : 'rgba(127, 29, 29, 0.28)';
+  ctx.strokeStyle = isNoite
+    ? 'rgba(158, 119, 34, 0.42)'
+    : isFeliz
+    ? 'rgba(156, 122, 43, 0.42)'
+    : 'rgba(127, 29, 29, 0.28)';
   ctx.lineWidth = 1.5;
   ctx.beginPath();
   ctx.moveTo(-250, lineY);
@@ -322,34 +365,52 @@ function drawPolaroidCaption(
   ctx.lineTo(250, lineY);
   ctx.stroke();
 
-  if (isNoite) {
-    drawBethlehemStar(ctx, 0, lineY, 13, 5, gold);
+  if (isNoite || isFeliz) {
+    drawBethlehemStar(ctx, 0, lineY, isFeliz ? 11 : 13, isFeliz ? 4.5 : 5, gold);
   } else {
     drawMinimalCross(ctx, 0, lineY, 18, mainInk);
   }
   ctx.restore();
 
-  // Main Christian Christmas Headline
+  // Main Headline
   ctx.save();
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
 
-  ctx.font = '700 48px "Cinzel", "Fraunces", Georgia, serif';
-  ctx.fillStyle = mainInk;
-  ctx.fillText('NATAL IEADAM', 0, centerY - 12);
+  if (isFeliz) {
+    ctx.font = '700 54px "Fraunces", "Cinzel", Georgia, serif';
+    ctx.fillStyle = mainInk;
+    ctx.fillText('Feliz Natal', 0, centerY - 14);
 
-  // Church location + year
-  ctx.font = '700 22px "Plus Jakarta Sans", system-ui, sans-serif';
-  ctx.fillStyle = gold;
-  ctx.fillText('PETRÓPOLIS B  ·  2026', 0, centerY + 32);
+    ctx.font = '700 20px "Plus Jakarta Sans", system-ui, sans-serif';
+    ctx.fillStyle = gold;
+    ctx.fillText('IEADAM PETRÓPOLIS B  ·  2026', 0, centerY + 32);
 
-  // Verse or optional personal family caption
-  ctx.font = 'italic 600 21px "Fraunces", Georgia, serif';
-  ctx.fillStyle = subInk;
-  if (cleanCustom) {
-    ctx.fillText(cleanCustom, 0, centerY + 72);
+    ctx.font = 'italic 600 20px "Fraunces", Georgia, serif';
+    ctx.fillStyle = subInk;
+    ctx.fillText(
+      cleanCustom || `“${meta.verse}” — ${meta.reference}`,
+      0,
+      centerY + 72
+    );
   } else {
-    ctx.fillText(`“${meta.verse}” — ${meta.reference}`, 0, centerY + 72);
+    ctx.font = '700 48px "Cinzel", "Fraunces", Georgia, serif';
+    ctx.fillStyle = mainInk;
+    ctx.fillText('NATAL IEADAM', 0, centerY - 12);
+
+    // Church location + year
+    ctx.font = '700 22px "Plus Jakarta Sans", system-ui, sans-serif';
+    ctx.fillStyle = gold;
+    ctx.fillText('PETRÓPOLIS B  ·  2026', 0, centerY + 32);
+
+    // Verse or optional personal family caption
+    ctx.font = 'italic 600 21px "Fraunces", Georgia, serif';
+    ctx.fillStyle = subInk;
+    if (cleanCustom) {
+      ctx.fillText(cleanCustom, 0, centerY + 72);
+    } else {
+      ctx.fillText(`“${meta.verse}” — ${meta.reference}`, 0, centerY + 72);
+    }
   }
   ctx.restore();
 }
@@ -370,21 +431,24 @@ function renderNatalScene(
   bgImg: HTMLImageElement,
   design: NatalPhotoDesignId,
   transform: NatalPhotoTransform,
-  showGrid = false
+  showGrid = false,
+  format: NatalPhotoFormat = 'post'
 ) {
-  const W = NATAL_BASE_WIDTH;
-  const H = NATAL_BASE_HEIGHT;
+  const { width: W, height: H } = NATAL_FORMAT_DIMENSIONS[format];
   const L = NATAL_POLAROID_LAYOUT;
   const isNoite = design === 'noite_santa';
+  const isFeliz = design === 'feliz_natal';
+  const isDarkBg = isNoite || isFeliz;
+  const isStory = format === 'story';
 
-  // 1. Illustrated Nativity Background
+  // 1. Illustrated Nativity / Christmas Background
   drawBackgroundCover(ctx, bgImg, W, H);
 
-  // Gentle vignette on Noite Santa so the bright ivory Polaroid glows crisply
-  if (isNoite) {
-    const shade = ctx.createRadialGradient(W / 2, H / 2, 180, W / 2, H / 2, 820);
-    shade.addColorStop(0, 'rgba(6, 12, 28, 0.06)');
-    shade.addColorStop(1, 'rgba(4, 8, 20, 0.42)');
+  // Gentle vignette on dark backgrounds so the bright ivory Polaroid glows crisply
+  if (isDarkBg) {
+    const shade = ctx.createRadialGradient(W / 2, H / 2, 180, W / 2, H / 2, Math.max(W, H) * 0.62);
+    shade.addColorStop(0, isFeliz ? 'rgba(6, 22, 16, 0.04)' : 'rgba(6, 12, 28, 0.06)');
+    shade.addColorStop(1, isFeliz ? 'rgba(4, 14, 10, 0.42)' : 'rgba(4, 8, 20, 0.42)');
     ctx.fillStyle = shade;
     ctx.fillRect(0, 0, W, H);
   }
@@ -393,50 +457,83 @@ function renderNatalScene(
   ctx.save();
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.font = '600 20px "Plus Jakarta Sans", system-ui, sans-serif';
+  ctx.font = '700 26px "Cinzel", Georgia, serif';
   if (isNoite) {
-    ctx.fillStyle = 'rgba(245, 224, 155, 0.92)';
+    ctx.fillStyle = 'rgba(245, 224, 155, 0.94)';
     ctx.shadowColor = 'rgba(0, 0, 0, 0.65)';
     ctx.shadowBlur = 10;
-    ctx.fillText('CELEBRAÇÃO DO NASCIMENTO DE JESUS', W / 2, 178);
+    ctx.fillText('NATAL 2026', W / 2, isStory ? 330 : 178);
+    if (isStory) {
+      ctx.font = '600 18px "Plus Jakarta Sans", system-ui, sans-serif';
+      ctx.fillStyle = 'rgba(248, 244, 232, 0.85)';
+      ctx.fillText('IEADAM PETRÓPOLIS B', W / 2, 368);
+    }
+  } else if (isFeliz) {
+    ctx.fillStyle = 'rgba(232, 208, 138, 0.96)';
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.52)';
+    ctx.shadowBlur = 8;
+    ctx.fillText('FELIZ NATAL', W / 2, isStory ? 260 : 108);
+    ctx.font = '600 19px "Plus Jakarta Sans", system-ui, sans-serif';
+    ctx.fillStyle = 'rgba(244, 238, 222, 0.84)';
+    ctx.fillText('NATAL 2026  ·  IEADAM PETRÓPOLIS B', W / 2, isStory ? 302 : 144);
   } else {
     ctx.fillStyle = '#6B1D1D';
-    ctx.fillText('CELEBRAÇÃO DO NASCIMENTO DE JESUS', W / 2, 92);
+    ctx.fillText('NATAL 2026', W / 2, isStory ? 185 : 92);
     ctx.font = 'italic 600 22px "Fraunces", Georgia, serif';
     ctx.fillStyle = '#7A5A20';
-    ctx.fillText('“Glória a Deus nas alturas” · Lucas 2:14', W / 2, 126);
+    ctx.fillText('“Glória a Deus nas alturas” · Lucas 2:14', W / 2, isStory ? 228 : 126);
   }
   ctx.restore();
 
-  // 3. Polaroid Card
-  const centerY = isNoite ? L.noiteCenterY : L.manjedouraCenterY;
-  const tiltDeg = isNoite ? L.noiteTiltDeg : L.manjedouraTiltDeg;
+  // 3. Polaroid Card (proportional slightly larger presence on vertical Story)
+  const cardScale = isStory ? 1.08 : 1;
+  const centerY = isStory
+    ? isNoite
+      ? H * 0.505
+      : isFeliz
+      ? H * 0.51
+      : H * 0.475
+    : isNoite
+    ? L.noiteCenterY
+    : isFeliz
+    ? 670
+    : L.manjedouraCenterY;
+  const tiltDeg = isNoite ? L.noiteTiltDeg : isFeliz ? 0 : L.manjedouraTiltDeg;
   const left = -L.cardW / 2;
   const top = -L.cardH / 2;
 
   ctx.save();
   ctx.translate(W / 2, centerY);
+  ctx.scale(cardScale, cardScale);
   ctx.rotate((tiltDeg * Math.PI) / 180);
 
   // Soft realistic paper shadow
   ctx.save();
-  ctx.shadowColor = isNoite ? 'rgba(2, 6, 18, 0.62)' : 'rgba(58, 38, 18, 0.28)';
-  ctx.shadowBlur = isNoite ? 56 : 42;
+  ctx.shadowColor = isDarkBg ? 'rgba(2, 8, 6, 0.58)' : 'rgba(58, 38, 18, 0.28)';
+  ctx.shadowBlur = isDarkBg ? 56 : 42;
   ctx.shadowOffsetX = 0;
-  ctx.shadowOffsetY = isNoite ? 22 : 16;
-  ctx.fillStyle = isNoite ? '#FFFDF8' : '#FFFBF2';
+  ctx.shadowOffsetY = isDarkBg ? 22 : 16;
+  ctx.fillStyle = isNoite ? '#FFFDF8' : isFeliz ? '#FFFDF9' : '#FFFBF2';
   drawRoundedRect(ctx, left, top, L.cardW, L.cardH, 8);
   ctx.fill();
   ctx.restore();
 
   // Crisp subtle paper rim
-  ctx.strokeStyle = isNoite ? 'rgba(212, 175, 55, 0.55)' : 'rgba(139, 104, 38, 0.42)';
+  ctx.strokeStyle = isNoite
+    ? 'rgba(212, 175, 55, 0.55)'
+    : isFeliz
+    ? 'rgba(212, 175, 55, 0.48)'
+    : 'rgba(139, 104, 38, 0.42)';
   ctx.lineWidth = 3;
   drawRoundedRect(ctx, left, top, L.cardW, L.cardH, 8);
   ctx.stroke();
 
-  // Decorative inner gold hairline around the entire Polaroid card
-  ctx.strokeStyle = isNoite ? 'rgba(158, 119, 34, 0.30)' : 'rgba(127, 29, 29, 0.20)';
+  // Decorative inner hairline around the entire Polaroid card
+  ctx.strokeStyle = isNoite
+    ? 'rgba(158, 119, 34, 0.30)'
+    : isFeliz
+    ? 'rgba(27, 67, 50, 0.24)'
+    : 'rgba(127, 29, 29, 0.20)';
   ctx.lineWidth = 1.5;
   ctx.strokeRect(left + 14, top + 14, L.cardW - 28, L.cardH - 28);
 
@@ -461,6 +558,17 @@ function renderNatalScene(
       6,
       'rgba(212, 175, 55, 0.62)',
       'rgba(180, 140, 35, 0.50)'
+    );
+  } else if (isFeliz) {
+    drawPolaroidTape(
+      ctx,
+      0,
+      top - 6,
+      168,
+      34,
+      -1,
+      'rgba(188, 152, 68, 0.72)',
+      'rgba(142, 110, 38, 0.52)'
     );
   } else {
     drawPolaroidTape(
@@ -496,7 +604,7 @@ function renderNatalScene(
     L.photoW,
     L.photoH,
     transform,
-    isNoite ? '#0B1326' : '#EFE7D8'
+    isNoite ? '#0B1326' : isFeliz ? '#0E241C' : '#EFE7D8'
   );
 
   // Rule-of-thirds crop guide (only shown while editing, never in downloaded image)
@@ -519,16 +627,20 @@ function renderNatalScene(
   }
 
   // Fine frame border around photo aperture
-  ctx.strokeStyle = isNoite ? 'rgba(19, 33, 60, 0.18)' : 'rgba(107, 29, 29, 0.22)';
+  ctx.strokeStyle = isNoite
+    ? 'rgba(19, 33, 60, 0.18)'
+    : isFeliz
+    ? 'rgba(21, 56, 43, 0.22)'
+    : 'rgba(107, 29, 29, 0.22)';
   ctx.lineWidth = 2;
   ctx.strokeRect(photoX, photoY, L.photoW, L.photoH);
 
-  // Small golden stars accent on top corner of the Polaroid photo
+  // Small golden star accent on top corner of the Polaroid photo
   drawBethlehemStar(
     ctx,
     photoX + L.photoW - 18,
     photoY + 20,
-    isNoite ? 18 : 16,
+    isNoite ? 18 : 15,
     isNoite ? 6 : 5,
     isNoite ? 'rgba(252, 224, 134, 0.92)' : 'rgba(212, 175, 55, 0.90)'
   );
@@ -538,7 +650,7 @@ function renderNatalScene(
 
   ctx.restore();
 
-  // 4. Bottom Subtle Footer Line (above Bethlehem hills / beside manger)
+  // 4. Bottom Subtle Footer Verse Line
   ctx.save();
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
@@ -547,47 +659,56 @@ function renderNatalScene(
     ctx.fillStyle = 'rgba(247, 238, 212, 0.88)';
     ctx.shadowColor = 'rgba(0, 0, 0, 0.72)';
     ctx.shadowBlur = 10;
-    ctx.fillText('“Emanuel — Deus conosco” · Mateus 1:23', W / 2, H - 156);
+    ctx.fillText('“Emanuel — Deus conosco” · Mateus 1:23', W / 2, isStory ? H - 290 : H - 156);
+  } else if (isFeliz) {
+    ctx.font = 'italic 600 21px "Fraunces", Georgia, serif';
+    ctx.fillStyle = 'rgba(235, 224, 192, 0.84)';
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
+    ctx.shadowBlur = 8;
+    ctx.fillText('Boas festas e um abençoado 2027', W / 2, isStory ? H - 250 : H - 122);
   }
   ctx.restore();
 
   // 5. Discreet corner credit
-  drawNatalCornerWatermark(ctx, W, H, isNoite);
+  drawNatalCornerWatermark(ctx, W, H, isDarkBg);
 }
 
 /**
  * Renders the full Christian Christmas Polaroid frame directly onto an existing canvas
- * (used for live 60fps interactive preview + crop/pan editor).
+ * (supports both Post 4:5 and Story/Status 9:16).
  */
 export async function drawNatalPolaroidPreview(
   canvas: HTMLCanvasElement,
   userImg: HTMLImageElement,
   design: NatalPhotoDesignId,
   transform: NatalPhotoTransform,
-  showGrid = false
+  showGrid = false,
+  format: NatalPhotoFormat = 'post'
 ): Promise<void> {
   const bgImg = await getCachedImage(NATAL_DESIGNS[design].bgSrc);
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
 
-  if (canvas.width !== NATAL_BASE_WIDTH || canvas.height !== NATAL_BASE_HEIGHT) {
-    canvas.width = NATAL_BASE_WIDTH;
-    canvas.height = NATAL_BASE_HEIGHT;
+  const { width, height } = NATAL_FORMAT_DIMENSIONS[format];
+  if (canvas.width !== width || canvas.height !== height) {
+    canvas.width = width;
+    canvas.height = height;
   }
 
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
-  renderNatalScene(ctx, userImg, bgImg, design, transform, showGrid);
+  renderNatalScene(ctx, userImg, bgImg, design, transform, showGrid, format);
 }
 
 /**
- * Exports a crisp high-resolution JPEG Data URL (default 2160 × 2700 — 2× Instagram portrait quality).
+ * Exports a crisp high-resolution JPEG Data URL (Post: 2160×2700, Story/Status: 1620×2880).
  */
 export async function renderNatalPhotoHighRes(
   imageSrc: string,
   design: NatalPhotoDesignId,
   transform: NatalPhotoTransform,
-  outputWidth = 2160
+  outputWidth?: number,
+  format: NatalPhotoFormat = 'post'
 ): Promise<string> {
   await waitForFonts();
   const [userImg, bgImg] = await Promise.all([
@@ -595,8 +716,9 @@ export async function renderNatalPhotoHighRes(
     getCachedImage(NATAL_DESIGNS[design].bgSrc),
   ]);
 
-  const targetW = Math.max(NATAL_BASE_WIDTH, outputWidth);
-  const targetH = Math.round((targetW * NATAL_BASE_HEIGHT) / NATAL_BASE_WIDTH);
+  const spec = NATAL_FORMAT_DIMENSIONS[format];
+  const targetW = Math.max(spec.width, outputWidth ?? spec.exportWidth);
+  const targetH = Math.round((targetW * spec.height) / spec.width);
 
   const canvas = document.createElement('canvas');
   canvas.width = targetW;
@@ -608,10 +730,10 @@ export async function renderNatalPhotoHighRes(
 
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
-  const scale = targetW / NATAL_BASE_WIDTH;
+  const scale = targetW / spec.width;
   ctx.save();
   ctx.scale(scale, scale);
-  renderNatalScene(ctx, userImg, bgImg, design, transform, false);
+  renderNatalScene(ctx, userImg, bgImg, design, transform, false, format);
   ctx.restore();
 
   return canvas.toDataURL('image/jpeg', 0.96);
@@ -621,60 +743,21 @@ export async function preloadNatalAssets(): Promise<void> {
   await Promise.all([
     getCachedImage(NATAL_DESIGNS.noite_santa.bgSrc).catch(() => {}),
     getCachedImage(NATAL_DESIGNS.manjedoura_dourada.bgSrc).catch(() => {}),
+    getCachedImage(NATAL_DESIGNS.feliz_natal.bgSrc).catch(() => {}),
   ]);
 }
 
-async function dataUrlToJpegBlob(dataUrl: string): Promise<Blob> {
-  if (dataUrl.startsWith('data:image/jpeg;base64,')) {
-    const base64 = dataUrl.slice('data:image/jpeg;base64,'.length);
-    const binary = atob(base64);
-    const bytes = new Uint8Array(binary.length);
-    for (let i = 0; i < binary.length; i++) {
-      bytes[i] = binary.charCodeAt(i);
-    }
-    return new Blob([bytes], { type: 'image/jpeg' });
-  }
-  const res = await fetch(dataUrl);
-  return await res.blob();
+export async function buildNatalPhotoFile(
+  dataUrl: string,
+  filenameBase = 'natal_ieadam_petropolis_b_2026'
+): Promise<File> {
+  return await buildJpegFile(dataUrl, filenameBase);
 }
 
 export async function saveNatalPhotoToDevice(
   dataUrl: string,
   filenameBase = 'natal_ieadam_petropolis_b_2026'
 ): Promise<SavePhotoResult> {
-  const safeBase = filenameBase.replace(/\.(png|jpg|jpeg)$/i, '');
-  const jpegName = `${safeBase}.jpg`;
-  const blob = await dataUrlToJpegBlob(dataUrl);
-
-  if (isAppleMobileDevice()) {
-    try {
-      const file = new File([blob], jpegName, { type: 'image/jpeg' });
-      const nav = navigator as Navigator & {
-        canShare?: (data?: ShareData) => boolean;
-      };
-      if (typeof nav.share === 'function' && (!nav.canShare || nav.canShare({ files: [file] }))) {
-        await nav.share({
-          files: [file],
-          title: 'Natal IEADAM Petrópolis B 2026',
-        });
-        return 'shared';
-      }
-    } catch (err: any) {
-      if (err?.name === 'AbortError') {
-        return 'cancelled';
-      }
-    }
-    return 'ios_hold_fallback';
-  }
-
-  const objectUrl = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = objectUrl;
-  link.download = jpegName;
-  link.style.display = 'none';
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  window.setTimeout(() => URL.revokeObjectURL(objectUrl), 10000);
-  return 'downloaded';
+  const file = await buildJpegFile(dataUrl, filenameBase);
+  return await savePreparedImageFiles([file]);
 }

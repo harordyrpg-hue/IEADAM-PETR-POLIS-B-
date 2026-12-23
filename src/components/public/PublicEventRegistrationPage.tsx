@@ -24,6 +24,7 @@ import QRCode from 'qrcode';
 import { PublicRegistrationEvent, EventRegistration, RegistrationThemeColor } from '../../types.js';
 import { api } from '../../services/api.js';
 import { exportRegistrationTicketPDF, formatDateBR } from '../../utils/registrationTicketPdf.js';
+import { buildJpegFile, savePreparedImageFiles } from '../../utils/confraPhotoRenderer.js';
 
 interface PublicEventRegistrationPageProps {
   eventId: string;
@@ -54,6 +55,7 @@ export const PublicEventRegistrationPage: React.FC<PublicEventRegistrationPagePr
   const [pendingRegistration, setPendingRegistration] = useState<EventRegistration | null>(null);
   const [confirmedRegistration, setConfirmedRegistration] = useState<EventRegistration | null>(null);
   const [qrCodeDataUrl, setQrCodeDataUrl] = useState<string | null>(null);
+  const [qrCodeFile, setQrCodeFile] = useState<File | null>(null);
 
   // Payment UI state
   const [pixCopied, setPixCopied] = useState(false);
@@ -201,7 +203,12 @@ export const PublicEventRegistrationPage: React.FC<PublicEventRegistrationPagePr
         width: 360,
         margin: 1.5,
         color: { dark: '#000000', light: '#ffffff' },
-      }).then(setQrCodeDataUrl);
+      }).then((url) => {
+        setQrCodeDataUrl(url);
+        void buildJpegFile(url, `qrcode_${confirmedRegistration.id}`)
+          .then(setQrCodeFile)
+          .catch(() => {});
+      });
     }
   }, [confirmedRegistration]);
 
@@ -290,12 +297,14 @@ export const PublicEventRegistrationPage: React.FC<PublicEventRegistrationPagePr
 
   const handleDownloadQR = () => {
     if (!qrCodeDataUrl || !confirmedRegistration) return;
-    const link = document.createElement('a');
-    link.download = `qrcode_${confirmedRegistration.id}.png`;
-    link.href = qrCodeDataUrl;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    if (qrCodeFile) {
+      void savePreparedImageFiles([qrCodeFile]);
+      return;
+    }
+    void buildJpegFile(qrCodeDataUrl, `qrcode_${confirmedRegistration.id}`).then((file) => {
+      setQrCodeFile(file);
+      void savePreparedImageFiles([file]);
+    });
   };
 
   // Format seconds to MM:SS

@@ -679,7 +679,7 @@ export function isAppleMobileDevice(): boolean {
   );
 }
 
-async function dataUrlToJpegBlob(dataUrl: string): Promise<Blob> {
+export async function dataUrlToJpegBlob(dataUrl: string): Promise<Blob> {
   if (dataUrl.startsWith('data:image/jpeg;base64,')) {
     const base64 = dataUrl.slice('data:image/jpeg;base64,'.length);
     const binary = atob(base64);
@@ -710,33 +710,34 @@ async function dataUrlToJpegBlob(dataUrl: string): Promise<Blob> {
   });
 }
 
-export type SavePhotoResult = 'shared' | 'downloaded' | 'ios_hold_fallback' | 'cancelled';
-
-/**
- * Saves the photo as a real high-quality JPEG image:
- * - On iPhone/iPad: opens native Share Sheet with JPEG File so "Salvar Imagem" saves straight to Fotos (not Arquivos).
- *   If Share API with files is blocked (in-app browser), returns 'ios_hold_fallback' so the UI shows a hold-to-save view.
- * - On Android / Desktop: downloads a clean .jpg Blob so it lands straight in Galeria / Imagens.
- */
-export async function saveConfraPhotoToGallery(
+export async function buildJpegFile(
   dataUrl: string,
-  filenameBase = 'confra_fire_2026_foto'
-): Promise<SavePhotoResult> {
+  filenameBase = 'imagem'
+): Promise<File> {
   const safeBase = filenameBase.replace(/\.(png|jpg|jpeg)$/i, '');
   const jpegName = `${safeBase}.jpg`;
   const blob = await dataUrlToJpegBlob(dataUrl);
+  return new File([blob], jpegName, { type: 'image/jpeg' });
+}
+
+export type SavePhotoResult = 'shared' | 'downloaded' | 'ios_hold_fallback' | 'cancelled';
+
+/**
+ * Triggers image saving using already-prepared JPEG File objects.
+ * On iPhone/iPad: MUST be invoked synchronously inside the user's tap gesture so
+ * navigator.share({ files }) stays authorized and presents "Salvar Imagem" straight to Fotos.
+ * Never falls back to <a download> on iOS (which always sends files to Arquivos/Downloads).
+ */
+export async function savePreparedImageFiles(files: File[]): Promise<SavePhotoResult> {
+  if (files.length === 0) return 'cancelled';
 
   if (isAppleMobileDevice()) {
     try {
-      const file = new File([blob], jpegName, { type: 'image/jpeg' });
       const nav = navigator as Navigator & {
         canShare?: (data?: ShareData) => boolean;
       };
-      if (typeof nav.share === 'function' && (!nav.canShare || nav.canShare({ files: [file] }))) {
-        await nav.share({
-          files: [file],
-          title: 'Confra Fire 2026 · Geração Fire',
-        });
+      if (typeof nav.share === 'function' && (!nav.canShare || nav.canShare({ files }))) {
+        await nav.share({ files });
         return 'shared';
       }
     } catch (err: any) {
@@ -747,16 +748,36 @@ export async function saveConfraPhotoToGallery(
     return 'ios_hold_fallback';
   }
 
-  const objectUrl = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = objectUrl;
-  link.download = jpegName;
-  link.style.display = 'none';
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  window.setTimeout(() => URL.revokeObjectURL(objectUrl), 10000);
+  for (let i = 0; i < files.length; i++) {
+    const file = files[i];
+    const objectUrl = URL.createObjectURL(file);
+    const link = document.createElement('a');
+    link.href = objectUrl;
+    link.download = file.name.endsWith('.jpg') ? file.name : `${file.name}.jpg`;
+    link.style.display = 'none';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    window.setTimeout(() => URL.revokeObjectURL(objectUrl), 10000);
+    if (i < files.length - 1) {
+      await new Promise((r) => setTimeout(r, 220));
+    }
+  }
   return 'downloaded';
+}
+
+/**
+ * Saves the photo as a real high-quality JPEG image:
+ * - On iPhone/iPad: opens native Share Sheet with ONLY { files } so "Salvar Imagem" saves straight to Fotos (not Arquivos).
+ *   If Share API with files is blocked or user gesture expired, returns 'ios_hold_fallback'.
+ * - On Android / Desktop: downloads a clean .jpg image so it lands straight in Galeria / Imagens.
+ */
+export async function saveConfraPhotoToGallery(
+  dataUrl: string,
+  filenameBase = 'confra_fire_2026_foto'
+): Promise<SavePhotoResult> {
+  const file = await buildJpegFile(dataUrl, filenameBase);
+  return await savePreparedImageFiles([file]);
 }
 
 export async function saveMultipleConfraPhotosToGallery(
@@ -768,51 +789,10 @@ export async function saveMultipleConfraPhotosToGallery(
   }
 
   const files: File[] = [];
-  const blobs: { blob: Blob; name: string }[] = [];
   for (const item of items) {
-    const safeBase = item.filenameBase.replace(/\.(png|jpg|jpeg)$/i, '');
-    const name = `${safeBase}.jpg`;
-    const blob = await dataUrlToJpegBlob(item.dataUrl);
-    blobs.push({ blob, name });
-    files.push(new File([blob], name, { type: 'image/jpeg' }));
+    files.push(await buildJpegFile(item.dataUrl, item.filenameBase));
   }
-
-  if (isAppleMobileDevice()) {
-    try {
-      const nav = navigator as Navigator & {
-        canShare?: (data?: ShareData) => boolean;
-      };
-      if (typeof nav.share === 'function' && (!nav.canShare || nav.canShare({ files }))) {
-        await nav.share({
-          files,
-          title: 'Confra Fire 2026 · Fotos',
-        });
-        return 'shared';
-      }
-    } catch (err: any) {
-      if (err?.name === 'AbortError') {
-        return 'cancelled';
-      }
-    }
-    return 'ios_hold_fallback';
-  }
-
-  for (let i = 0; i < blobs.length; i++) {
-    const { blob, name } = blobs[i];
-    const objectUrl = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = objectUrl;
-    link.download = name;
-    link.style.display = 'none';
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    window.setTimeout(() => URL.revokeObjectURL(objectUrl), 10000);
-    if (i < blobs.length - 1) {
-      await new Promise((r) => setTimeout(r, 220));
-    }
-  }
-  return 'downloaded';
+  return await savePreparedImageFiles(files);
 }
 
 /**
