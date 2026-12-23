@@ -70,7 +70,7 @@ export const NATAL_DESIGNS: Record<NatalPhotoDesignId, NatalDesignMeta> = {
   noite_santa: {
     id: 'noite_santa',
     name: 'Noite de Belém',
-    subtitle: 'Estrela de Belém',
+    subtitle: '',
     verse: 'Nasceu-vos hoje o Salvador',
     reference: 'Lucas 2:11',
     bgSrc: natalBgNoiteSanta,
@@ -79,7 +79,7 @@ export const NATAL_DESIGNS: Record<NatalPhotoDesignId, NatalDesignMeta> = {
   manjedoura_dourada: {
     id: 'manjedoura_dourada',
     name: 'Manjedoura',
-    subtitle: 'Luz do Mundo',
+    subtitle: '',
     verse: 'Jesus, a Luz do Mundo',
     reference: 'João 8:12',
     bgSrc: natalBgManjedoura,
@@ -88,7 +88,7 @@ export const NATAL_DESIGNS: Record<NatalPhotoDesignId, NatalDesignMeta> = {
   feliz_natal: {
     id: 'feliz_natal',
     name: 'Feliz Natal',
-    subtitle: 'Clássico Verde & Ouro',
+    subtitle: '',
     verse: 'Paz na terra e boa vontade',
     reference: 'Lucas 2:14',
     bgSrc: natalBgFelizNatal,
@@ -425,9 +425,143 @@ function drawNatalCornerWatermark(ctx: CanvasRenderingContext2D, w: number, h: n
   ctx.restore();
 }
 
+function drawNatalPlaceholderAperture(
+  ctx: CanvasRenderingContext2D,
+  design: NatalPhotoDesignId,
+  x: number,
+  y: number,
+  w: number,
+  h: number
+) {
+  const isNoite = design === 'noite_santa';
+  const isFeliz = design === 'feliz_natal';
+
+  const bgTop = isNoite ? '#1A2B4C' : isFeliz ? '#1C4635' : '#F8F1E3';
+  const bgBot = isNoite ? '#0D1729' : isFeliz ? '#0E291E' : '#EAE0CD';
+  const accent = isNoite ? '#E4C46E' : isFeliz ? '#DFBE6F' : '#8B6826';
+  const ink = isNoite ? '#F7F1E1' : isFeliz ? '#F6F1E3' : '#5B1A1A';
+  const subInk = isNoite
+    ? 'rgba(235, 226, 200, 0.78)'
+    : isFeliz
+    ? 'rgba(234, 228, 208, 0.78)'
+    : 'rgba(91, 58, 34, 0.72)';
+  const dashColor = isNoite
+    ? 'rgba(228, 196, 110, 0.44)'
+    : isFeliz
+    ? 'rgba(223, 190, 111, 0.42)'
+    : 'rgba(139, 104, 38, 0.42)';
+  const badgeBg = isNoite
+    ? 'rgba(228, 196, 110, 0.14)'
+    : isFeliz
+    ? 'rgba(223, 190, 111, 0.14)'
+    : 'rgba(139, 104, 38, 0.11)';
+
+  ctx.save();
+  // Soft gradient canvas backdrop
+  const grad = ctx.createRadialGradient(
+    x + w / 2,
+    y + h * 0.42,
+    40,
+    x + w / 2,
+    y + h / 2,
+    Math.max(w, h) * 0.72
+  );
+  grad.addColorStop(0, bgTop);
+  grad.addColorStop(1, bgBot);
+  ctx.fillStyle = grad;
+  ctx.fillRect(x, y, w, h);
+
+  // Subtle dashed photo slot border
+  const inset = 34;
+  ctx.strokeStyle = dashColor;
+  ctx.lineWidth = 2.5;
+  ctx.setLineDash([12, 10]);
+  drawRoundedRect(ctx, x + inset, y + inset, w - inset * 2, h - inset * 2, 14);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Crisp subtle corner brackets
+  const bl = 28;
+  const bi = 22;
+  ctx.strokeStyle = accent;
+  ctx.lineWidth = 3.5;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  // Top-left
+  ctx.moveTo(x + bi, y + bi + bl);
+  ctx.lineTo(x + bi, y + bi);
+  ctx.lineTo(x + bi + bl, y + bi);
+  // Top-right
+  ctx.moveTo(x + w - bi - bl, y + bi);
+  ctx.lineTo(x + w - bi, y + bi);
+  ctx.lineTo(x + w - bi, y + bi + bl);
+  // Bottom-left
+  ctx.moveTo(x + bi, y + h - bi - bl);
+  ctx.lineTo(x + bi, y + h - bi);
+  ctx.lineTo(x + bi + bl, y + h - bi);
+  // Bottom-right
+  ctx.moveTo(x + w - bi - bl, y + h - bi);
+  ctx.lineTo(x + w - bi, y + h - bi);
+  ctx.lineTo(x + w - bi, y + h - bi - bl);
+  ctx.stroke();
+
+  const cx = x + w / 2;
+  const cy = y + h / 2;
+
+  // Soft tinted circular camera emblem
+  ctx.fillStyle = badgeBg;
+  ctx.beginPath();
+  ctx.arc(cx, cy - 66, 56, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = dashColor;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  // Minimalist vector camera icon
+  ctx.save();
+  ctx.translate(cx, cy - 66);
+  ctx.strokeStyle = accent;
+  ctx.lineWidth = 3.6;
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  drawRoundedRect(ctx, -30, -17, 60, 42, 9);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(-12, -17);
+  ctx.lineTo(-7, -26);
+  ctx.lineTo(7, -26);
+  ctx.lineTo(12, -17);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(0, 4, 12, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.fillStyle = accent;
+  ctx.beginPath();
+  ctx.arc(19, -8, 2.6, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  // Small decorative star above label
+  drawBethlehemStar(ctx, cx, cy + 16, 8, 3, accent);
+
+  // Clear "Sua foto aqui" headline
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = '700 46px "Fraunces", "Cinzel", Georgia, serif';
+  ctx.fillStyle = ink;
+  ctx.fillText('Sua foto aqui', cx, cy + 68);
+
+  // Quiet helper cue
+  ctx.font = '500 22px "Plus Jakarta Sans", system-ui, sans-serif';
+  ctx.fillStyle = subInk;
+  ctx.fillText('Tire ou envie uma foto', cx, cy + 114);
+
+  ctx.restore();
+}
+
 function renderNatalScene(
   ctx: CanvasRenderingContext2D,
-  userImg: HTMLImageElement,
+  userImg: HTMLImageElement | null,
   bgImg: HTMLImageElement,
   design: NatalPhotoDesignId,
   transform: NatalPhotoTransform,
@@ -596,16 +730,20 @@ function renderNatalScene(
   // Photo Aperture inside the Polaroid
   const photoX = left + L.padSide;
   const photoY = top + L.padTop;
-  drawTransformedUserPhoto(
-    ctx,
-    userImg,
-    photoX,
-    photoY,
-    L.photoW,
-    L.photoH,
-    transform,
-    isNoite ? '#0B1326' : isFeliz ? '#0E241C' : '#EFE7D8'
-  );
+  if (userImg) {
+    drawTransformedUserPhoto(
+      ctx,
+      userImg,
+      photoX,
+      photoY,
+      L.photoW,
+      L.photoH,
+      transform,
+      isNoite ? '#0B1326' : isFeliz ? '#0E241C' : '#EFE7D8'
+    );
+  } else {
+    drawNatalPlaceholderAperture(ctx, design, photoX, photoY, L.photoW, L.photoH);
+  }
 
   // Rule-of-thirds crop guide (only shown while editing, never in downloaded image)
   if (showGrid) {
@@ -737,6 +875,36 @@ export async function renderNatalPhotoHighRes(
   ctx.restore();
 
   return canvas.toDataURL('image/jpeg', 0.96);
+}
+
+export async function renderNatalModelPreviewDataUrl(
+  design: NatalPhotoDesignId,
+  outputWidth = 720,
+  format: NatalPhotoFormat = 'post'
+): Promise<string> {
+  await waitForFonts();
+  const bgImg = await getCachedImage(NATAL_DESIGNS[design].bgSrc);
+  const spec = NATAL_FORMAT_DIMENSIONS[format];
+  const targetW = Math.max(480, outputWidth);
+  const targetH = Math.round((targetW * spec.height) / spec.width);
+
+  const canvas = document.createElement('canvas');
+  canvas.width = targetW;
+  canvas.height = targetH;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    throw new Error('Navegador sem suporte a Canvas 2D.');
+  }
+
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  const scale = targetW / spec.width;
+  ctx.save();
+  ctx.scale(scale, scale);
+  renderNatalScene(ctx, null, bgImg, design, DEFAULT_NATAL_TRANSFORM, false, format);
+  ctx.restore();
+
+  return canvas.toDataURL('image/jpeg', 0.92);
 }
 
 export async function preloadNatalAssets(): Promise<void> {

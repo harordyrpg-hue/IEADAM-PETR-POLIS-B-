@@ -22,6 +22,7 @@ import {
   NatalPhotoFormat,
   NatalPhotoTransform,
   preloadNatalAssets,
+  renderNatalModelPreviewDataUrl,
   renderNatalPhotoHighRes,
 } from '../../utils/natalPhotoRenderer.js';
 import {
@@ -30,7 +31,6 @@ import {
   savePreparedImageFiles,
 } from '../../utils/confraPhotoRenderer.js';
 import { NatalPhotoEditorModal } from './NatalPhotoEditorModal.js';
-import natalSampleFamily from '../../assets/images/natal_sample_family_1798041124732.jpg';
 
 type BoothStep = 'capture' | 'preview';
 
@@ -92,18 +92,13 @@ export const PublicNatalPhotoPage: React.FC = () => {
     let active = true;
     void preloadNatalAssets();
 
-    // Render clean model preview cards for the landing step
+    // Render clean "Sua foto aqui" model preview cards for the landing step
     (async () => {
       try {
         const [noite, manjedoura, feliz] = await Promise.all([
-          renderNatalPhotoHighRes(natalSampleFamily, 'noite_santa', DEFAULT_NATAL_TRANSFORM, 720),
-          renderNatalPhotoHighRes(
-            natalSampleFamily,
-            'manjedoura_dourada',
-            DEFAULT_NATAL_TRANSFORM,
-            720
-          ),
-          renderNatalPhotoHighRes(natalSampleFamily, 'feliz_natal', DEFAULT_NATAL_TRANSFORM, 720),
+          renderNatalModelPreviewDataUrl('noite_santa', 720),
+          renderNatalModelPreviewDataUrl('manjedoura_dourada', 720),
+          renderNatalModelPreviewDataUrl('feliz_natal', 720),
         ]);
         if (active) {
           setSamplePreviews({
@@ -622,9 +617,11 @@ export const PublicNatalPhotoPage: React.FC = () => {
                           <div className="text-xs sm:text-sm font-bold text-[#F7F3EA] truncate">
                             {meta.name}
                           </div>
-                          <div className="text-[11px] text-stone-400 truncate">
-                            {meta.subtitle}
-                          </div>
+                          {meta.subtitle && (
+                            <div className="text-[11px] text-stone-400 truncate">
+                              {meta.subtitle}
+                            </div>
+                          )}
                         </div>
                         {active && (
                           <CheckCircle2 className="w-4 h-4 text-amber-300 shrink-0" />

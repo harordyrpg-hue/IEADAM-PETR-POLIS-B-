@@ -15,12 +15,10 @@ import {
   isRunningOnDevPreviewOrigin,
 } from '../../utils/publicUrl.js';
 import {
-  DEFAULT_NATAL_TRANSFORM,
   NATAL_DESIGNS,
   NatalPhotoDesignId,
-  renderNatalPhotoHighRes,
+  renderNatalModelPreviewDataUrl,
 } from '../../utils/natalPhotoRenderer.js';
-import natalSampleFamily from '../../assets/images/natal_sample_family_1798041124732.jpg';
 
 export const NatalPhotoAdminPanel: React.FC = () => {
   const { notify } = useApp();
@@ -37,14 +35,9 @@ export const NatalPhotoAdminPanel: React.FC = () => {
     (async () => {
       try {
         const [noite, manjedoura, feliz] = await Promise.all([
-          renderNatalPhotoHighRes(natalSampleFamily, 'noite_santa', DEFAULT_NATAL_TRANSFORM, 720),
-          renderNatalPhotoHighRes(
-            natalSampleFamily,
-            'manjedoura_dourada',
-            DEFAULT_NATAL_TRANSFORM,
-            720
-          ),
-          renderNatalPhotoHighRes(natalSampleFamily, 'feliz_natal', DEFAULT_NATAL_TRANSFORM, 720),
+          renderNatalModelPreviewDataUrl('noite_santa', 720),
+          renderNatalModelPreviewDataUrl('manjedoura_dourada', 720),
+          renderNatalModelPreviewDataUrl('feliz_natal', 720),
         ]);
         if (active) {
           setPreviews({
@@ -187,9 +180,9 @@ export const NatalPhotoAdminPanel: React.FC = () => {
                 </div>
                 <div className="p-3 space-y-0.5">
                   <div className="text-sm font-bold text-neutral-100">{meta.name}</div>
-                  <div className="text-xs text-neutral-400">
-                    {meta.subtitle} · {meta.reference}
-                  </div>
+                  {meta.subtitle && (
+                    <div className="text-xs text-neutral-400">{meta.subtitle}</div>
+                  )}
                 </div>
               </div>
             );
