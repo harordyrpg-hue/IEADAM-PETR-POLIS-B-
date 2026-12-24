@@ -40,6 +40,9 @@ import { navigateToPublicRoute } from '../../utils/publicUrl.js';
 
 type BoothStep = 'capture' | 'preview';
 
+const MAX_BOOTH_PHOTOS = 8;
+const LIMIT_NOTICE_TEXT = 'Você atingiu o limite de 8 fotos.';
+
 interface SavedNatalSnapshot {
   id: string;
   design: NatalPhotoDesignId;
@@ -283,6 +286,10 @@ export const PublicNatalPhotoPage: React.FC = () => {
   );
 
   const handleOpenCamera = () => {
+    if (savedSnapshots.length >= MAX_BOOTH_PHOTOS) {
+      setNotice({ type: 'err', text: LIMIT_NOTICE_TEXT });
+      return;
+    }
     setCameraOpen(true);
     window.setTimeout(() => {
       void startCamera(facingMode);
@@ -343,6 +350,11 @@ export const PublicNatalPhotoPage: React.FC = () => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
+
+    if (step === 'capture' && savedSnapshots.length >= MAX_BOOTH_PHOTOS) {
+      setNotice({ type: 'err', text: LIMIT_NOTICE_TEXT });
+      return;
+    }
 
     const url = URL.createObjectURL(file);
     objectUrlsRef.current.push(url);
@@ -413,29 +425,87 @@ export const PublicNatalPhotoPage: React.FC = () => {
     })();
   };
 
+  const saveCurrentPhotoSnapshot = async (): Promise<boolean> => {
+    if (!photoSrc) return false;
+    const transformJson = JSON.stringify(transform);
+    const alreadySaved = savedSnapshots.some(
+      (s) =>
+        s.sourceUrl === photoSrc &&
+        s.design === selectedDesign &&
+        s.format === selectedFormat &&
+        JSON.stringify(s.transform) === transformJson
+    );
+    if (alreadySaved) return true;
+
+    if (savedSnapshots.length >= MAX_BOOTH_PHOTOS) {
+      setNotice({ type: 'err', text: LIMIT_NOTICE_TEXT });
+      return false;
+    }
+
+    const previewDataUrl = await renderNatalPhotoHighRes(
+      photoSrc,
+      selectedDesign,
+      transform,
+      720,
+      selectedFormat
+    );
+    const snap: SavedNatalSnapshot = {
+      id: `natal_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      design: selectedDesign,
+      format: selectedFormat,
+      previewDataUrl,
+      sourceUrl: photoSrc,
+      transform: { ...transform },
+    };
+    setSavedSnapshots((prev) =>
+      prev.length >= MAX_BOOTH_PHOTOS ? prev : [snap, ...prev].slice(0, MAX_BOOTH_PHOTOS)
+    );
+    return true;
+  };
+
   const handleSaveToSessionList = async () => {
     if (!photoSrc || savingToList) return;
     setSavingToList(true);
     try {
-      const previewDataUrl = await renderNatalPhotoHighRes(
-        photoSrc,
-        selectedDesign,
-        transform,
-        720,
-        selectedFormat
-      );
-      const snap: SavedNatalSnapshot = {
-        id: `natal_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-        design: selectedDesign,
-        format: selectedFormat,
-        previewDataUrl,
-        sourceUrl: photoSrc,
-        transform: { ...transform },
-      };
-      setSavedSnapshots((prev) => [snap, ...prev].slice(0, 6));
-      setNotice({ type: 'ok', text: 'Salva na lista de fotos abaixo.' });
+      const saved = await saveCurrentPhotoSnapshot();
+      if (saved) {
+        setNotice({ type: 'ok', text: 'Salva na lista de fotos abaixo.' });
+      }
     } catch {
       setNotice({ type: 'err', text: 'Não foi possível salvar agora.' });
+    } finally {
+      setSavingToList(false);
+    }
+  };
+
+  const handleTakeMorePhotos = async () => {
+    if (!photoSrc || savingToList) return;
+    if (savedSnapshots.length >= MAX_BOOTH_PHOTOS) {
+      setNotice({ type: 'err', text: LIMIT_NOTICE_TEXT });
+      return;
+    }
+    setSavingToList(true);
+    try {
+      const transformJson = JSON.stringify(transform);
+      const alreadySaved = savedSnapshots.some(
+        (s) =>
+          s.sourceUrl === photoSrc &&
+          s.design === selectedDesign &&
+          s.format === selectedFormat &&
+          JSON.stringify(s.transform) === transformJson
+      );
+      const nextCount = alreadySaved ? savedSnapshots.length : savedSnapshots.length + 1;
+      await saveCurrentPhotoSnapshot();
+      if (nextCount >= MAX_BOOTH_PHOTOS) {
+        setNotice({ type: 'err', text: LIMIT_NOTICE_TEXT });
+        return;
+      }
+      setCameraOpen(true);
+      window.setTimeout(() => {
+        void startCamera(facingMode);
+      }, 60);
+    } catch {
+      setNotice({ type: 'err', text: 'Não foi possível preparar a próxima foto.' });
     } finally {
       setSavingToList(false);
     }
@@ -488,6 +558,15 @@ export const PublicNatalPhotoPage: React.FC = () => {
               selectedFormat
             );
 
+      const transformJson = JSON.stringify(transform);
+      const duplicateSnap = savedSnapshots.find(
+        (s) =>
+          s.sourceUrl === photoSrc &&
+          s.design === selectedDesign &&
+          s.format === selectedFormat &&
+          JSON.stringify(s.transform) === transformJson
+      );
+
       const items: MidiaFireBoothPhoto[] = [
         {
           id: currentId,
@@ -497,16 +576,18 @@ export const PublicNatalPhotoPage: React.FC = () => {
           dataUrl: currentDataUrl,
           createdAt: Date.now(),
         },
-        ...savedSnapshots.map((snap) => ({
-          id: snap.id,
-          label: NATAL_DESIGNS[snap.design].name,
-          source: (snap.format === 'story' ? 'cabine_story' : 'cabine_post') as
-            | 'cabine_story'
-            | 'cabine_post',
-          designName: NATAL_DESIGNS[snap.design].name,
-          dataUrl: snap.previewDataUrl,
-          createdAt: Date.now(),
-        })),
+        ...savedSnapshots
+          .filter((snap) => snap.id !== duplicateSnap?.id)
+          .map((snap) => ({
+            id: snap.id,
+            label: NATAL_DESIGNS[snap.design].name,
+            source: (snap.format === 'story' ? 'cabine_story' : 'cabine_post') as
+              | 'cabine_story'
+              | 'cabine_post',
+            designName: NATAL_DESIGNS[snap.design].name,
+            dataUrl: snap.previewDataUrl,
+            createdAt: Date.now(),
+          })),
       ];
 
       saveBoothPhotosForStore(items, [currentId]);
@@ -600,10 +681,10 @@ export const PublicNatalPhotoPage: React.FC = () => {
         {/* Feedback Notice */}
         {notice && (
           <div
-            className={`mb-5 p-3 rounded-xl border text-xs sm:text-sm flex items-center justify-between gap-2.5 ${
+            className={`sticky top-16 z-40 mb-5 p-3 rounded-xl border text-xs sm:text-sm flex items-center justify-between gap-2.5 shadow-lg backdrop-blur-md ${
               notice.type === 'ok'
-                ? 'bg-emerald-500/10 border-emerald-500/25 text-emerald-200'
-                : 'bg-rose-500/10 border-rose-500/25 text-rose-200'
+                ? 'bg-[#0C261F]/95 border-emerald-500/35 text-emerald-100'
+                : 'bg-[#2A1016]/95 border-rose-500/35 text-rose-100'
             }`}
           >
             <div className="flex items-center gap-2">
@@ -806,11 +887,11 @@ export const PublicNatalPhotoPage: React.FC = () => {
                 </p>
               )}
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div className="grid grid-cols-2 gap-2.5">
                 <button
                   type="button"
                   onClick={() => setIsEditorOpen(true)}
-                  className="w-full min-h-[46px] px-4 rounded-xl bg-white/[0.08] hover:bg-white/[0.14] border border-white/15 text-[#F7F3EA] font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer transition-colors whitespace-nowrap"
+                  className="w-full min-h-[46px] px-3 rounded-xl bg-white/[0.08] hover:bg-white/[0.14] border border-white/15 text-[#F7F3EA] font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer transition-colors whitespace-nowrap"
                 >
                   <Scissors className="w-4 h-4 text-amber-300 shrink-0" />
                   <span>Editar Foto</span>
@@ -818,18 +899,32 @@ export const PublicNatalPhotoPage: React.FC = () => {
 
                 <button
                   type="button"
-                  disabled={openingStore}
-                  onClick={() => void handleGoToStore()}
-                  className="w-full min-h-[46px] px-4 rounded-xl bg-[#0D2142] hover:bg-[#14305E] disabled:opacity-55 border border-[#E5C16C]/45 text-[#F5F2EA] font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer transition-colors whitespace-nowrap"
+                  disabled={savingToList}
+                  onClick={() => void handleTakeMorePhotos()}
+                  className="w-full min-h-[46px] px-3 rounded-xl bg-white/[0.08] hover:bg-white/[0.14] disabled:opacity-50 border border-white/15 text-[#F7F3EA] font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer transition-colors whitespace-nowrap"
                 >
-                  {openingStore ? (
-                    <Loader2 className="w-4 h-4 animate-spin text-[#E5C16C] shrink-0" />
+                  {savingToList ? (
+                    <Loader2 className="w-4 h-4 animate-spin text-amber-300 shrink-0" />
                   ) : (
-                    <ShoppingBag className="w-4 h-4 text-[#E5C16C] shrink-0" />
+                    <Camera className="w-4 h-4 text-amber-300 shrink-0" />
                   )}
-                  <span>{openingStore ? 'Abrindo loja...' : 'Comprar Quadro na Loja'}</span>
+                  <span>Tirar mais fotos</span>
                 </button>
               </div>
+
+              <button
+                type="button"
+                disabled={openingStore}
+                onClick={() => void handleGoToStore()}
+                className="w-full min-h-[48px] px-4 rounded-xl bg-[#0D2142] hover:bg-[#14305E] disabled:opacity-55 border border-[#E5C16C]/45 text-[#F5F2EA] font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer transition-colors whitespace-nowrap"
+              >
+                {openingStore ? (
+                  <Loader2 className="w-4 h-4 animate-spin text-[#E5C16C] shrink-0" />
+                ) : (
+                  <ShoppingBag className="w-4 h-4 text-[#E5C16C] shrink-0" />
+                )}
+                <span>{openingStore ? 'Abrindo loja...' : 'Comprar produtos na loja'}</span>
+              </button>
             </div>
 
             <div className="flex items-center gap-4 text-xs text-stone-400">
