@@ -47,6 +47,12 @@ const PublicNatalPhotoPage = lazy(() =>
   }))
 );
 
+const PublicMidiaFireStorePage = lazy(() =>
+  import('./components/public/PublicMidiaFireStorePage.js').then((m) => ({
+    default: m.PublicMidiaFireStorePage,
+  }))
+);
+
 const PublicDavidDreamPage = lazy(() =>
   import('./components/public/PublicDavidDreamPage.js').then((m) => ({
     default: m.PublicDavidDreamPage,
@@ -346,6 +352,46 @@ const checkIsNatalPhotoRoute = () => {
   return false;
 };
 
+const checkIsMidiaFireStoreRoute = () => {
+  if (typeof window === 'undefined') return false;
+  try {
+    const path = window.location.pathname.toLowerCase();
+    const hash = window.location.hash.toLowerCase();
+    const searchParams = new URLSearchParams(window.location.search);
+
+    if (
+      path === '/loja-midia-fire' ||
+      path.startsWith('/loja-midia-fire') ||
+      path === '/loja' ||
+      path.startsWith('/loja/') ||
+      path === '/midia-fire' ||
+      path.startsWith('/midia-fire')
+    ) {
+      return true;
+    }
+    if (
+      hash === '#loja-midia-fire' ||
+      hash.startsWith('#loja-midia-fire') ||
+      hash === '#loja' ||
+      hash.startsWith('#loja/') ||
+      hash === '#midia-fire' ||
+      hash.startsWith('#midia-fire')
+    ) {
+      return true;
+    }
+    if (
+      searchParams.get('loja') === 'midia-fire' ||
+      searchParams.get('loja') === 'natal' ||
+      searchParams.get('page') === 'loja-midia-fire' ||
+      searchParams.get('view') === 'loja-midia-fire' ||
+      searchParams.get('tab') === 'loja-midia-fire'
+    ) {
+      return true;
+    }
+  } catch {}
+  return false;
+};
+
 export default function App() {
   const [isBaptismPage, setIsBaptismPage] = useState(checkIsBaptismRoute);
   const [isChurchPage, setIsChurchPage] = useState(checkIsChurchRoute);
@@ -355,6 +401,7 @@ export default function App() {
     checkIsChristmasAnimationRoute
   );
   const [isNatalPhotoPage, setIsNatalPhotoPage] = useState(checkIsNatalPhotoRoute);
+  const [isMidiaFireStorePage, setIsMidiaFireStorePage] = useState(checkIsMidiaFireStoreRoute);
   const [isDavidDreamPage, setIsDavidDreamPage] = useState(checkIsDavidDreamRoute);
   const [publicEventId, setPublicEventId] = useState<string | null>(getPublicEventRouteId);
 
@@ -366,6 +413,7 @@ export default function App() {
       setIsConfraGalleryPage(checkIsConfraGalleryRoute());
       setIsChristmasAnimationPage(checkIsChristmasAnimationRoute());
       setIsNatalPhotoPage(checkIsNatalPhotoRoute());
+      setIsMidiaFireStorePage(checkIsMidiaFireStoreRoute());
       setIsDavidDreamPage(checkIsDavidDreamRoute());
       setPublicEventId(getPublicEventRouteId());
     };
@@ -383,6 +431,8 @@ export default function App() {
       <Suspense fallback={<PageLoadingFallback />}>
         {isDavidDreamPage ? (
           <PublicDavidDreamPage />
+        ) : isMidiaFireStorePage ? (
+          <PublicMidiaFireStorePage />
         ) : isNatalPhotoPage ? (
           <PublicNatalPhotoPage />
         ) : isChristmasAnimationPage ? (

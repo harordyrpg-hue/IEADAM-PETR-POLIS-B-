@@ -46,6 +46,7 @@ import {
   UserCheck,
   Images,
   Camera,
+  ShoppingBag,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext.js';
 import {
@@ -60,6 +61,7 @@ import { exportRegistrationTicketPDF, formatDateBR } from '../../utils/registrat
 import { QrCheckInScannerModal } from '../events/QrCheckInScannerModal.js';
 import { ConfraPhotoAdminPanel } from './ConfraPhotoAdminPanel.js';
 import { NatalPhotoAdminPanel } from './NatalPhotoAdminPanel.js';
+import { MidiaFireAdminPanel } from './MidiaFireAdminPanel.js';
 import { jsPDF } from 'jspdf';
 import { buildPublicUrl, copyTextSafely } from '../../utils/publicUrl.js';
 
@@ -73,7 +75,9 @@ export const PublicEventsAdminView: React.FC = () => {
     openExternalUrl,
   } = useApp();
 
-  const [activeSection, setActiveSection] = useState<'events' | 'galeria' | 'cabine-natal'>('events');
+  const [activeSection, setActiveSection] = useState<
+    'events' | 'galeria' | 'cabine-natal' | 'loja-midia-fire'
+  >('events');
   const [events, setEvents] = useState<PublicRegistrationEvent[]>([]);
   const [eventSummaries, setEventSummaries] = useState<Record<string, EventRegistrationsSummary>>({});
   const [loading, setLoading] = useState(true);
@@ -1039,13 +1043,28 @@ export const PublicEventsAdminView: React.FC = () => {
           <Camera className="w-3.5 h-3.5" />
           <span>Cabine de Natal</span>
         </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveSection('loja-midia-fire')}
+          className={`px-4 min-h-[38px] rounded-lg text-xs font-semibold flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
+            activeSection === 'loja-midia-fire'
+              ? 'bg-amber-400 text-neutral-950 font-bold'
+              : 'text-neutral-300 hover:text-white hover:bg-neutral-800'
+          }`}
+        >
+          <ShoppingBag className="w-3.5 h-3.5" />
+          <span>Loja MIDIA FIRE</span>
+        </button>
       </nav>
 
-      {/* 2. Main View Mode: Photo Album, Christmas Booth OR General Events */}
+      {/* 2. Main View Mode: Photo Album, Christmas Booth, Loja MIDIA FIRE OR General Events */}
       {activeSection === 'galeria' ? (
         <ConfraPhotoAdminPanel />
       ) : activeSection === 'cabine-natal' ? (
         <NatalPhotoAdminPanel />
+      ) : activeSection === 'loja-midia-fire' ? (
+        <MidiaFireAdminPanel />
       ) : selectedEventForAttendees ? (
         <div className="space-y-5">
           {/* Back button and title with event switcher */}

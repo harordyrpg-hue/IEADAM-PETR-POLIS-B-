@@ -6,6 +6,7 @@ import {
   Download,
   Loader2,
   Scissors,
+  ShoppingBag,
   SwitchCamera,
   Timer,
   Trash2,
@@ -31,6 +32,10 @@ import {
   savePreparedImageFiles,
 } from '../../utils/confraPhotoRenderer.js';
 import { NatalPhotoEditorModal } from './NatalPhotoEditorModal.js';
+import {
+  MidiaFireBoothPhoto,
+  saveBoothPhotosForStore,
+} from '../../utils/midiaFireBridge.js';
 
 type BoothStep = 'capture' | 'preview';
 
@@ -59,6 +64,7 @@ export const PublicNatalPhotoPage: React.FC = () => {
 
   const [renderingDownload, setRenderingDownload] = useState<boolean>(false);
   const [savingToList, setSavingToList] = useState<boolean>(false);
+  const [openingStore, setOpeningStore] = useState<boolean>(false);
   const [notice, setNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [iosHoldModal, setIosHoldModal] = useState<{
     dataUrl: string;
@@ -464,6 +470,54 @@ export const PublicNatalPhotoPage: React.FC = () => {
     }
   };
 
+  const handleGoToStore = async () => {
+    if (!photoSrc || openingStore) return;
+    setOpeningStore(true);
+    try {
+      const currentId = `booth_curr_${selectedDesign}_${selectedFormat}`;
+      const cached = readyExportsRef.current[selectedFormat];
+      const currentDataUrl =
+        cached && cached.key === currentExportKey
+          ? cached.dataUrl
+          : await renderNatalPhotoHighRes(
+              photoSrc,
+              selectedDesign,
+              transform,
+              1200,
+              selectedFormat
+            );
+
+      const items: MidiaFireBoothPhoto[] = [
+        {
+          id: currentId,
+          label: NATAL_DESIGNS[selectedDesign].name,
+          source: selectedFormat === 'story' ? 'cabine_story' : 'cabine_post',
+          designName: NATAL_DESIGNS[selectedDesign].name,
+          dataUrl: currentDataUrl,
+          createdAt: Date.now(),
+        },
+        ...savedSnapshots.map((snap) => ({
+          id: snap.id,
+          label: NATAL_DESIGNS[snap.design].name,
+          source: (snap.format === 'story' ? 'cabine_story' : 'cabine_post') as
+            | 'cabine_story'
+            | 'cabine_post',
+          designName: NATAL_DESIGNS[snap.design].name,
+          dataUrl: snap.previewDataUrl,
+          createdAt: Date.now(),
+        })),
+      ];
+
+      saveBoothPhotosForStore(items, [currentId]);
+      window.location.hash = '#loja-midia-fire';
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } catch {
+      setNotice({ type: 'err', text: 'Não foi possível abrir a loja com esta foto agora.' });
+    } finally {
+      setOpeningStore(false);
+    }
+  };
+
   return (
     <div
       className="min-h-screen min-h-[100dvh] bg-[#080B13] text-[#F7F3EA] flex flex-col overflow-x-hidden"
@@ -752,14 +806,30 @@ export const PublicNatalPhotoPage: React.FC = () => {
                 </p>
               )}
 
-              <button
-                type="button"
-                onClick={() => setIsEditorOpen(true)}
-                className="w-full min-h-[46px] px-4 rounded-xl bg-white/[0.08] hover:bg-white/[0.14] border border-white/15 text-[#F7F3EA] font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer transition-colors whitespace-nowrap"
-              >
-                <Scissors className="w-4 h-4 text-amber-300 shrink-0" />
-                <span>Editar Foto</span>
-              </button>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setIsEditorOpen(true)}
+                  className="w-full min-h-[46px] px-4 rounded-xl bg-white/[0.08] hover:bg-white/[0.14] border border-white/15 text-[#F7F3EA] font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer transition-colors whitespace-nowrap"
+                >
+                  <Scissors className="w-4 h-4 text-amber-300 shrink-0" />
+                  <span>Editar Foto</span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={openingStore}
+                  onClick={() => void handleGoToStore()}
+                  className="w-full min-h-[46px] px-4 rounded-xl bg-[#0D2142] hover:bg-[#14305E] disabled:opacity-55 border border-[#E5C16C]/45 text-[#F5F2EA] font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer transition-colors whitespace-nowrap"
+                >
+                  {openingStore ? (
+                    <Loader2 className="w-4 h-4 animate-spin text-[#E5C16C] shrink-0" />
+                  ) : (
+                    <ShoppingBag className="w-4 h-4 text-[#E5C16C] shrink-0" />
+                  )}
+                  <span>{openingStore ? 'Abrindo loja...' : 'Comprar Quadro na Loja'}</span>
+                </button>
+              </div>
             </div>
 
             <div className="flex items-center gap-4 text-xs text-stone-400">

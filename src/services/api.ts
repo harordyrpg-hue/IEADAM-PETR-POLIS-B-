@@ -7201,11 +7201,14 @@ export const api = {
     quadroPhotos: { filename: string; dataUrl: string }[];
     isRecommendedCombo?: boolean;
     pixKey: string;
+    orderCodePrefix?: string;
+    deliveryNote?: string;
   }): Promise<LojaFireOrder> {
     const now = new Date().toISOString();
     const rand = Math.random().toString(36).substring(2, 6).toUpperCase();
-    const orderId = `lf_${Date.now()}_${rand.toLowerCase()}`;
-    const orderCode = `LF-${String(Date.now()).slice(-4)}${rand.slice(0, 2)}`;
+    const prefix = (input.orderCodePrefix || 'LF').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4) || 'LF';
+    const orderId = `${prefix.toLowerCase()}_${Date.now()}_${rand.toLowerCase()}`;
+    const orderCode = `${prefix}-${String(Date.now()).slice(-4)}${rand.slice(0, 2)}`;
 
     const hasPolaroid = Boolean(input.hasPolaroid && input.polaroidPhotos.length > 0);
     const hasQuadro = Boolean(input.hasQuadro && input.quadroPhotos.length > 0);
@@ -7256,12 +7259,14 @@ export const api = {
       safeQuadroPhotos.map((p, idx) => savePhotoDoc('quadro', idx, p))
     );
 
-    const totalAmount = (hasPolaroid ? 10 : 0) + (hasQuadro ? safeQuadroPhotos.length * 10 : 0);
+    const polaroidExtras = Math.max(0, safePolaroidPhotos.length - 5);
+    const polaroidTotal = hasPolaroid ? 10 + polaroidExtras * 2 : 0;
+    const quadroTotal = hasQuadro ? safeQuadroPhotos.length * 10 : 0;
+    const totalAmount = polaroidTotal + quadroTotal;
     const isRecommendedCombo = Boolean(
       (input.isRecommendedCombo || (hasPolaroid && hasQuadro)) &&
         hasPolaroid &&
-        hasQuadro &&
-        safeQuadroPhotos.length === 1
+        hasQuadro
     );
 
     const orderRecord: LojaFireOrder = {
@@ -7284,7 +7289,11 @@ export const api = {
       confirmedByAdminName: null,
       orderStatus: 'anotado',
       pixKey: (input.pixKey || 'fireegeracao@gmail.com').trim().slice(0, 160),
-      deliveryNote: 'Entrega dia 15/12 às 19:30 (terça-feira) na igreja',
+      deliveryNote: (
+        input.deliveryNote || 'Entrega dia 15/12 às 19:30 (terça-feira) na igreja'
+      )
+        .trim()
+        .slice(0, 200),
       createdAt: now,
       updatedAt: now,
     };
