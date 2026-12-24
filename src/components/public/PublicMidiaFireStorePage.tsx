@@ -14,7 +14,7 @@ import {
 import { api } from '../../services/api.js';
 import { LojaFireOrder } from '../../types.js';
 import { compressOrderPhotoForUpload } from '../../utils/confraPhotoRenderer.js';
-import { copyTextSafely } from '../../utils/publicUrl.js';
+import { copyTextSafely, navigateToPublicRoute } from '../../utils/publicUrl.js';
 import {
   buildMidiaFireDeliveryNote,
   calculateMidiaFireTotals,
@@ -185,14 +185,17 @@ export const PublicMidiaFireStorePage: React.FC = () => {
     (totals.polaroidActive ? 1 : 0) + (totals.quadroActive ? quadroPhotos.length : 0);
 
   const openProduct = (slug: ProductSlug) => {
+    setBagOpen(false);
     setActiveProduct(slug);
     if (slug === 'combo') {
       setHasPolaroid(true);
       setHasQuadro(true);
     } else if (slug === 'polaroid') {
       setHasPolaroid(true);
+      if (quadroSelectedIds.length === 0) setHasQuadro(false);
     } else {
       setHasQuadro(true);
+      if (polaroidSelectedIds.length === 0) setHasPolaroid(false);
     }
     setView('product');
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -430,8 +433,8 @@ export const PublicMidiaFireStorePage: React.FC = () => {
   };
 
   const openPhotoBooth = () => {
-    window.location.hash = '#cabine-natal';
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    setBagOpen(false);
+    navigateToPublicRoute('cabine-natal');
   };
 
   const activeCatalogMeta =
@@ -476,7 +479,11 @@ export const PublicMidiaFireStorePage: React.FC = () => {
         <div className="max-w-7xl mx-auto h-full px-5 sm:px-8 flex items-center justify-between gap-8">
           <button
             type="button"
-            onClick={() => (view === 'done' ? handleResetToStore() : setView('home'))}
+            onClick={() => {
+              setBagOpen(false);
+              if (view === 'done') handleResetToStore();
+              else setView('home');
+            }}
             className="text-base sm:text-lg font-bold tracking-[0.14em] text-[#F4F1E8] whitespace-nowrap shrink-0 cursor-pointer"
             style={{ fontFamily: '"Cinzel", Georgia, serif' }}
           >
@@ -487,6 +494,7 @@ export const PublicMidiaFireStorePage: React.FC = () => {
             <button
               type="button"
               onClick={() => {
+                setBagOpen(false);
                 setView('home');
                 window.setTimeout(() => {
                   catalogRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -560,7 +568,7 @@ export const PublicMidiaFireStorePage: React.FC = () => {
               />
               <div
                 aria-hidden="true"
-                className="absolute inset-0 bg-gradient-to-t from-[#050B16] via-[#050B16]/55 to-transparent md:bg-gradient-to-r md:from-[#050B16]/95 md:via-[#050B16]/55 md:to-transparent"
+                className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#050B16] via-[#050B16]/55 to-transparent md:bg-gradient-to-r md:from-[#050B16]/95 md:via-[#050B16]/55 md:to-transparent"
               />
 
               <div className="relative z-10 max-w-7xl mx-auto w-full px-5 sm:px-8 py-12 sm:py-20">
@@ -714,8 +722,10 @@ export const PublicMidiaFireStorePage: React.FC = () => {
                             setHasQuadro(true);
                           } else if (item.slug === 'polaroid') {
                             setHasPolaroid(true);
+                            if (quadroSelectedIds.length === 0) setHasQuadro(false);
                           } else {
                             setHasQuadro(true);
+                            if (polaroidSelectedIds.length === 0) setHasPolaroid(false);
                           }
                         }}
                         className={`text-xs pb-1.5 whitespace-nowrap shrink-0 border-b transition-colors cursor-pointer ${
@@ -772,22 +782,33 @@ export const PublicMidiaFireStorePage: React.FC = () => {
                             : ` · extra +R$ 2,00 (máx. ${MIDIA_FIRE_POLAROID_MAX_PHOTOS})`}
                         </p>
                       </div>
-                      <button
-                        type="button"
-                        disabled={
-                          loadingUploadFor !== null ||
-                          polaroidSelectedIds.length >= MIDIA_FIRE_POLAROID_MAX_PHOTOS
-                        }
-                        onClick={() => polaroidInputRef.current?.click()}
-                        className="inline-flex items-center gap-1.5 text-xs font-medium text-[#DFBE6F] hover:text-[#EBCE86] disabled:opacity-40 cursor-pointer whitespace-nowrap"
-                      >
-                        {loadingUploadFor === 'polaroid' ? (
-                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                        ) : (
-                          <Upload className="w-3.5 h-3.5" />
+                      <div className="flex items-center gap-4 shrink-0">
+                        {showQuadroSection && (
+                          <button
+                            type="button"
+                            onClick={() => removeProductFromBag('polaroid')}
+                            className="text-xs text-slate-500 hover:text-rose-300 cursor-pointer whitespace-nowrap"
+                          >
+                            Remover
+                          </button>
                         )}
-                        <span>Subir fotos</span>
-                      </button>
+                        <button
+                          type="button"
+                          disabled={
+                            loadingUploadFor !== null ||
+                            polaroidSelectedIds.length >= MIDIA_FIRE_POLAROID_MAX_PHOTOS
+                          }
+                          onClick={() => polaroidInputRef.current?.click()}
+                          className="inline-flex items-center gap-1.5 text-xs font-medium text-[#DFBE6F] hover:text-[#EBCE86] disabled:opacity-40 cursor-pointer whitespace-nowrap"
+                        >
+                          {loadingUploadFor === 'polaroid' ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <Upload className="w-3.5 h-3.5" />
+                          )}
+                          <span>Subir fotos</span>
+                        </button>
+                      </div>
                     </div>
 
                     {allPhotos.length === 0 ? (
@@ -876,22 +897,33 @@ export const PublicMidiaFireStorePage: React.FC = () => {
                           {quadroPhotos.length} foto(s) · 1 foto = 1 quadro (R$ 10,00 cada)
                         </p>
                       </div>
-                      <button
-                        type="button"
-                        disabled={
-                          loadingUploadFor !== null ||
-                          quadroSelectedIds.length >= MIDIA_FIRE_QUADRO_MAX_PHOTOS
-                        }
-                        onClick={() => quadroInputRef.current?.click()}
-                        className="inline-flex items-center gap-1.5 text-xs font-medium text-[#DFBE6F] hover:text-[#EBCE86] disabled:opacity-40 cursor-pointer whitespace-nowrap"
-                      >
-                        {loadingUploadFor === 'quadro' ? (
-                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                        ) : (
-                          <Upload className="w-3.5 h-3.5" />
+                      <div className="flex items-center gap-4 shrink-0">
+                        {showPolaroidSection && (
+                          <button
+                            type="button"
+                            onClick={() => removeProductFromBag('quadro')}
+                            className="text-xs text-slate-500 hover:text-rose-300 cursor-pointer whitespace-nowrap"
+                          >
+                            Remover
+                          </button>
                         )}
-                        <span>Subir fotos</span>
-                      </button>
+                        <button
+                          type="button"
+                          disabled={
+                            loadingUploadFor !== null ||
+                            quadroSelectedIds.length >= MIDIA_FIRE_QUADRO_MAX_PHOTOS
+                          }
+                          onClick={() => quadroInputRef.current?.click()}
+                          className="inline-flex items-center gap-1.5 text-xs font-medium text-[#DFBE6F] hover:text-[#EBCE86] disabled:opacity-40 cursor-pointer whitespace-nowrap"
+                        >
+                          {loadingUploadFor === 'quadro' ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <Upload className="w-3.5 h-3.5" />
+                          )}
+                          <span>Subir fotos</span>
+                        </button>
+                      </div>
                     </div>
 
                     {allPhotos.length === 0 ? (

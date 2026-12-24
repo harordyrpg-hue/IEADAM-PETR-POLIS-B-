@@ -36,6 +36,7 @@ import {
   MidiaFireBoothPhoto,
   saveBoothPhotosForStore,
 } from '../../utils/midiaFireBridge.js';
+import { navigateToPublicRoute } from '../../utils/publicUrl.js';
 
 type BoothStep = 'capture' | 'preview';
 
@@ -509,8 +510,7 @@ export const PublicNatalPhotoPage: React.FC = () => {
       ];
 
       saveBoothPhotosForStore(items, [currentId]);
-      window.location.hash = '#loja-midia-fire';
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      navigateToPublicRoute('loja-midia-fire');
     } catch {
       setNotice({ type: 'err', text: 'Não foi possível abrir a loja com esta foto agora.' });
     } finally {

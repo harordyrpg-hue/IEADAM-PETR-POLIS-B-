@@ -27,6 +27,7 @@ import {
   buildPublicUrl,
   copyTextSafely,
   isRunningOnDevPreviewOrigin,
+  navigateToPublicRoute,
 } from '../../utils/publicUrl.js';
 import {
   buildJpegFile,
@@ -353,7 +354,7 @@ export const MidiaFireAdminPanel: React.FC = () => {
             <button
               type="button"
               onClick={() => {
-                window.location.hash = '#loja-midia-fire';
+                navigateToPublicRoute('loja-midia-fire');
               }}
               className="px-3 min-h-[38px] bg-amber-400 hover:bg-amber-300 text-neutral-950 text-xs font-bold rounded-xl flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
             >

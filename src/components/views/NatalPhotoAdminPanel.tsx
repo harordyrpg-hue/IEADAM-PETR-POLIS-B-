@@ -13,6 +13,7 @@ import {
   buildPublicUrl,
   copyTextSafely,
   isRunningOnDevPreviewOrigin,
+  navigateToPublicRoute,
 } from '../../utils/publicUrl.js';
 import {
   NATAL_DESIGNS,
@@ -126,7 +127,7 @@ export const NatalPhotoAdminPanel: React.FC = () => {
             <button
               type="button"
               onClick={() => {
-                window.location.hash = '#cabine-natal';
+                navigateToPublicRoute('cabine-natal');
               }}
               className="px-3 min-h-[38px] bg-amber-400 hover:bg-amber-300 text-neutral-950 text-xs font-bold rounded-xl flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
             >

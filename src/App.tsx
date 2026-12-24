@@ -115,206 +115,174 @@ class AppErrorBoundary extends Component<{ children: React.ReactNode }, ErrorBou
   }
 }
 
-const checkIsBaptismRoute = () => {
-  if (typeof window === 'undefined') return false;
+type ActiveRouteState =
+  | { kind: 'auth' }
+  | { kind: 'baptism' }
+  | { kind: 'church' }
+  | { kind: 'media_survey' }
+  | { kind: 'confra_gallery' }
+  | { kind: 'christmas_animation' }
+  | { kind: 'natal_photo' }
+  | { kind: 'midia_fire_store' }
+  | { kind: 'david_dream' }
+  | { kind: 'public_event'; eventId: string };
+
+function resolvePublicRoute(): ActiveRouteState {
+  if (typeof window === 'undefined') return { kind: 'auth' };
   try {
     const path = window.location.pathname.toLowerCase();
-    const hash = window.location.hash.toLowerCase();
-    const searchParams = new URLSearchParams(window.location.search);
+    const rawHash = window.location.hash;
+    const hash = rawHash.toLowerCase();
+    const sp = new URLSearchParams(window.location.search);
 
-    if (path === '/batismo' || path.startsWith('/batismo')) {
-      return true;
+    // 1. Explicit #hash ALWAYS takes priority (prevents stale ?loja= or /cabine-natal locks)
+    if (hash) {
+      if (hash === '#sonho' || hash.startsWith('#sonho') || hash === '#david' || hash.startsWith('#david')) {
+        return { kind: 'david_dream' };
+      }
+      if (
+        hash === '#loja-midia-fire' ||
+        hash.startsWith('#loja-midia-fire') ||
+        hash === '#loja' ||
+        hash.startsWith('#loja/') ||
+        hash === '#midia-fire' ||
+        hash.startsWith('#midia-fire')
+      ) {
+        return { kind: 'midia_fire_store' };
+      }
+      if (
+        hash === '#cabine-natal' ||
+        hash.startsWith('#cabine-natal') ||
+        hash === '#cabinenatal' ||
+        hash.startsWith('#cabinenatal') ||
+        hash === '#natal-fotos' ||
+        hash.startsWith('#natal-fotos') ||
+        hash === '#natalfotos' ||
+        hash.startsWith('#natalfotos')
+      ) {
+        return { kind: 'natal_photo' };
+      }
+      if (hash === '#natal' || hash.startsWith('#natal')) {
+        return { kind: 'christmas_animation' };
+      }
+      if (hash === '#galeria' || hash.startsWith('#galeria')) {
+        return { kind: 'confra_gallery' };
+      }
+      if (hash === '#pesquisa' || hash.startsWith('#pesquisa')) {
+        return { kind: 'media_survey' };
+      }
+      if (hash === '#batismo' || hash.startsWith('#batismo')) {
+        return { kind: 'baptism' };
+      }
+      if (
+        hash === '#igreja' ||
+        hash.startsWith('#igreja') ||
+        hash === '#site' ||
+        hash.startsWith('#site') ||
+        hash === '#portal' ||
+        hash === '#publico'
+      ) {
+        return { kind: 'church' };
+      }
+      if (rawHash.startsWith('#inscricao=') || rawHash.startsWith('#evento=')) {
+        const eventId = rawHash.replace(/#(inscricao|evento)=/, '');
+        if (eventId) return { kind: 'public_event', eventId };
+      }
     }
-    if (hash === '#batismo' || hash.startsWith('#batismo')) {
-      return true;
+
+    // 2. Query parameters
+    if (
+      sp.has('sonho') ||
+      sp.get('david') === 'sonho' ||
+      sp.get('animacao') === 'sonho' ||
+      sp.get('tab') === 'sonho' ||
+      sp.get('view') === 'sonho' ||
+      sp.get('page') === 'sonho'
+    ) {
+      return { kind: 'david_dream' };
     }
     if (
-      searchParams.has('batismo') ||
-      searchParams.get('tab') === 'batismo' ||
-      searchParams.get('view') === 'batismo' ||
-      searchParams.get('page') === 'batismo'
+      sp.get('loja') === 'midia-fire' ||
+      sp.get('loja') === 'natal' ||
+      sp.get('page') === 'loja-midia-fire' ||
+      sp.get('view') === 'loja-midia-fire' ||
+      sp.get('tab') === 'loja-midia-fire'
     ) {
-      return true;
-    }
-  } catch {}
-
-  return false;
-};
-
-const checkIsChurchRoute = () => {
-  if (typeof window === 'undefined') return false;
-  try {
-    const path = window.location.pathname.toLowerCase();
-    const hash = window.location.hash.toLowerCase();
-    const searchParams = new URLSearchParams(window.location.search);
-
-    if (path === '/igreja' || path.startsWith('/igreja') || path === '/site' || path.startsWith('/site')) {
-      return true;
-    }
-
-    if (
-      hash === '#igreja' ||
-      hash.startsWith('#igreja') ||
-      hash === '#site' ||
-      hash.startsWith('#site') ||
-      hash === '#portal' ||
-      hash === '#publico'
-    ) {
-      return true;
-    }
-
-    if (
-      searchParams.has('site') ||
-      searchParams.has('igreja') ||
-      searchParams.has('portal') ||
-      searchParams.has('publico') ||
-      searchParams.get('tab') === 'igreja' ||
-      searchParams.get('view') === 'igreja' ||
-      searchParams.get('view') === 'church' ||
-      searchParams.get('page') === 'church'
-    ) {
-      return true;
-    }
-  } catch {}
-
-  return false;
-};
-
-const getPublicEventRouteId = (): string | null => {
-  if (typeof window === 'undefined') return null;
-  try {
-    const searchParams = new URLSearchParams(window.location.search);
-    const queryInscricao = searchParams.get('inscricao') || searchParams.get('evento');
-    if (queryInscricao) return queryInscricao;
-
-    const hash = window.location.hash;
-    if (hash.startsWith('#inscricao=') || hash.startsWith('#evento=')) {
-      return hash.replace(/#(inscricao|evento)=/, '');
-    }
-  } catch {}
-  return null;
-};
-
-const checkIsMediaSurveyRoute = () => {
-  if (typeof window === 'undefined') return false;
-  try {
-    const path = window.location.pathname.toLowerCase();
-    const hash = window.location.hash.toLowerCase();
-    const searchParams = new URLSearchParams(window.location.search);
-
-    if (path === '/pesquisa' || path.startsWith('/pesquisa')) {
-      return true;
-    }
-    if (hash === '#pesquisa' || hash.startsWith('#pesquisa')) {
-      return true;
+      return { kind: 'midia_fire_store' };
     }
     if (
-      searchParams.has('pesquisa') ||
-      searchParams.get('tab') === 'pesquisa' ||
-      searchParams.get('view') === 'pesquisa' ||
-      searchParams.get('page') === 'pesquisa'
+      sp.get('cabine') === 'natal' ||
+      sp.get('fotos') === 'natal' ||
+      sp.get('page') === 'cabine-natal' ||
+      sp.get('view') === 'cabine-natal' ||
+      sp.get('tab') === 'cabine-natal'
     ) {
-      return true;
-    }
-  } catch {}
-  return false;
-};
-
-const checkIsConfraGalleryRoute = () => {
-  if (typeof window === 'undefined') return false;
-  try {
-    const path = window.location.pathname.toLowerCase();
-    const hash = window.location.hash.toLowerCase();
-    const searchParams = new URLSearchParams(window.location.search);
-
-    if (path === '/galeria' || path.startsWith('/galeria')) {
-      return true;
-    }
-    if (hash === '#galeria' || hash.startsWith('#galeria')) {
-      return true;
+      return { kind: 'natal_photo' };
     }
     if (
-      searchParams.has('galeria') ||
-      searchParams.get('tab') === 'galeria' ||
-      searchParams.get('view') === 'galeria' ||
-      searchParams.get('page') === 'galeria'
+      sp.has('natal') ||
+      sp.get('animacao') === 'natal' ||
+      sp.get('tab') === 'natal' ||
+      sp.get('view') === 'natal' ||
+      sp.get('page') === 'natal'
     ) {
-      return true;
-    }
-  } catch {}
-  return false;
-};
-
-const checkIsChristmasAnimationRoute = () => {
-  if (typeof window === 'undefined') return false;
-  try {
-    const path = window.location.pathname.toLowerCase();
-    const hash = window.location.hash.toLowerCase();
-    const searchParams = new URLSearchParams(window.location.search);
-
-    if (path === '/natal' || path.startsWith('/natal')) {
-      return true;
-    }
-    if (hash === '#natal' || hash.startsWith('#natal')) {
-      return true;
+      return { kind: 'christmas_animation' };
     }
     if (
-      searchParams.has('natal') ||
-      searchParams.get('animacao') === 'natal' ||
-      searchParams.get('tab') === 'natal' ||
-      searchParams.get('view') === 'natal' ||
-      searchParams.get('page') === 'natal'
+      sp.has('galeria') ||
+      sp.get('tab') === 'galeria' ||
+      sp.get('view') === 'galeria' ||
+      sp.get('page') === 'galeria'
     ) {
-      return true;
-    }
-  } catch {}
-  return false;
-};
-
-const checkIsDavidDreamRoute = () => {
-  if (typeof window === 'undefined') return false;
-  try {
-    const path = window.location.pathname.toLowerCase();
-    const hash = window.location.hash.toLowerCase();
-    const searchParams = new URLSearchParams(window.location.search);
-
-    if (
-      path === '/sonho' ||
-      path.startsWith('/sonho') ||
-      path === '/david' ||
-      path.startsWith('/david')
-    ) {
-      return true;
+      return { kind: 'confra_gallery' };
     }
     if (
-      hash === '#sonho' ||
-      hash.startsWith('#sonho') ||
-      hash === '#david' ||
-      hash.startsWith('#david')
+      sp.has('pesquisa') ||
+      sp.get('tab') === 'pesquisa' ||
+      sp.get('view') === 'pesquisa' ||
+      sp.get('page') === 'pesquisa'
     ) {
-      return true;
+      return { kind: 'media_survey' };
     }
     if (
-      searchParams.has('sonho') ||
-      searchParams.get('david') === 'sonho' ||
-      searchParams.get('animacao') === 'sonho' ||
-      searchParams.get('tab') === 'sonho' ||
-      searchParams.get('view') === 'sonho' ||
-      searchParams.get('page') === 'sonho'
+      sp.has('batismo') ||
+      sp.get('tab') === 'batismo' ||
+      sp.get('view') === 'batismo' ||
+      sp.get('page') === 'batismo'
     ) {
-      return true;
+      return { kind: 'baptism' };
     }
-  } catch {}
-  return false;
-};
+    if (
+      sp.has('site') ||
+      sp.has('igreja') ||
+      sp.has('portal') ||
+      sp.has('publico') ||
+      sp.get('tab') === 'igreja' ||
+      sp.get('view') === 'igreja' ||
+      sp.get('view') === 'church' ||
+      sp.get('page') === 'church'
+    ) {
+      return { kind: 'church' };
+    }
+    const queryInscricao = sp.get('inscricao') || sp.get('evento');
+    if (queryInscricao) {
+      return { kind: 'public_event', eventId: queryInscricao };
+    }
 
-const checkIsNatalPhotoRoute = () => {
-  if (typeof window === 'undefined') return false;
-  try {
-    const path = window.location.pathname.toLowerCase();
-    const hash = window.location.hash.toLowerCase();
-    const searchParams = new URLSearchParams(window.location.search);
-
+    // 3. Clean pathnames
+    if (path === '/sonho' || path.startsWith('/sonho') || path === '/david' || path.startsWith('/david')) {
+      return { kind: 'david_dream' };
+    }
+    if (
+      path === '/loja-midia-fire' ||
+      path.startsWith('/loja-midia-fire') ||
+      path === '/loja' ||
+      path.startsWith('/loja/') ||
+      path === '/midia-fire' ||
+      path.startsWith('/midia-fire')
+    ) {
+      return { kind: 'midia_fire_store' };
+    }
     if (
       path === '/cabine-natal' ||
       path.startsWith('/cabine-natal') ||
@@ -325,97 +293,33 @@ const checkIsNatalPhotoRoute = () => {
       path === '/natalfotos' ||
       path.startsWith('/natalfotos')
     ) {
-      return true;
+      return { kind: 'natal_photo' };
     }
-    if (
-      hash === '#cabine-natal' ||
-      hash.startsWith('#cabine-natal') ||
-      hash === '#cabinenatal' ||
-      hash.startsWith('#cabinenatal') ||
-      hash === '#natal-fotos' ||
-      hash.startsWith('#natal-fotos') ||
-      hash === '#natalfotos' ||
-      hash.startsWith('#natalfotos')
-    ) {
-      return true;
+    if (path === '/natal' || path.startsWith('/natal')) {
+      return { kind: 'christmas_animation' };
     }
-    if (
-      searchParams.get('cabine') === 'natal' ||
-      searchParams.get('fotos') === 'natal' ||
-      searchParams.get('page') === 'cabine-natal' ||
-      searchParams.get('view') === 'cabine-natal' ||
-      searchParams.get('tab') === 'cabine-natal'
-    ) {
-      return true;
+    if (path === '/galeria' || path.startsWith('/galeria')) {
+      return { kind: 'confra_gallery' };
+    }
+    if (path === '/pesquisa' || path.startsWith('/pesquisa')) {
+      return { kind: 'media_survey' };
+    }
+    if (path === '/batismo' || path.startsWith('/batismo')) {
+      return { kind: 'baptism' };
+    }
+    if (path === '/igreja' || path.startsWith('/igreja') || path === '/site' || path.startsWith('/site')) {
+      return { kind: 'church' };
     }
   } catch {}
-  return false;
-};
-
-const checkIsMidiaFireStoreRoute = () => {
-  if (typeof window === 'undefined') return false;
-  try {
-    const path = window.location.pathname.toLowerCase();
-    const hash = window.location.hash.toLowerCase();
-    const searchParams = new URLSearchParams(window.location.search);
-
-    if (
-      path === '/loja-midia-fire' ||
-      path.startsWith('/loja-midia-fire') ||
-      path === '/loja' ||
-      path.startsWith('/loja/') ||
-      path === '/midia-fire' ||
-      path.startsWith('/midia-fire')
-    ) {
-      return true;
-    }
-    if (
-      hash === '#loja-midia-fire' ||
-      hash.startsWith('#loja-midia-fire') ||
-      hash === '#loja' ||
-      hash.startsWith('#loja/') ||
-      hash === '#midia-fire' ||
-      hash.startsWith('#midia-fire')
-    ) {
-      return true;
-    }
-    if (
-      searchParams.get('loja') === 'midia-fire' ||
-      searchParams.get('loja') === 'natal' ||
-      searchParams.get('page') === 'loja-midia-fire' ||
-      searchParams.get('view') === 'loja-midia-fire' ||
-      searchParams.get('tab') === 'loja-midia-fire'
-    ) {
-      return true;
-    }
-  } catch {}
-  return false;
-};
+  return { kind: 'auth' };
+}
 
 export default function App() {
-  const [isBaptismPage, setIsBaptismPage] = useState(checkIsBaptismRoute);
-  const [isChurchPage, setIsChurchPage] = useState(checkIsChurchRoute);
-  const [isMediaSurveyPage, setIsMediaSurveyPage] = useState(checkIsMediaSurveyRoute);
-  const [isConfraGalleryPage, setIsConfraGalleryPage] = useState(checkIsConfraGalleryRoute);
-  const [isChristmasAnimationPage, setIsChristmasAnimationPage] = useState(
-    checkIsChristmasAnimationRoute
-  );
-  const [isNatalPhotoPage, setIsNatalPhotoPage] = useState(checkIsNatalPhotoRoute);
-  const [isMidiaFireStorePage, setIsMidiaFireStorePage] = useState(checkIsMidiaFireStoreRoute);
-  const [isDavidDreamPage, setIsDavidDreamPage] = useState(checkIsDavidDreamRoute);
-  const [publicEventId, setPublicEventId] = useState<string | null>(getPublicEventRouteId);
+  const [route, setRoute] = useState<ActiveRouteState>(resolvePublicRoute);
 
   useEffect(() => {
     const handleRouteCheck = () => {
-      setIsBaptismPage(checkIsBaptismRoute());
-      setIsChurchPage(checkIsChurchRoute());
-      setIsMediaSurveyPage(checkIsMediaSurveyRoute());
-      setIsConfraGalleryPage(checkIsConfraGalleryRoute());
-      setIsChristmasAnimationPage(checkIsChristmasAnimationRoute());
-      setIsNatalPhotoPage(checkIsNatalPhotoRoute());
-      setIsMidiaFireStorePage(checkIsMidiaFireStoreRoute());
-      setIsDavidDreamPage(checkIsDavidDreamRoute());
-      setPublicEventId(getPublicEventRouteId());
+      setRoute(resolvePublicRoute());
     };
 
     window.addEventListener('popstate', handleRouteCheck);
@@ -429,25 +333,25 @@ export default function App() {
   return (
     <AppErrorBoundary>
       <Suspense fallback={<PageLoadingFallback />}>
-        {isDavidDreamPage ? (
+        {route.kind === 'david_dream' ? (
           <PublicDavidDreamPage />
-        ) : isMidiaFireStorePage ? (
+        ) : route.kind === 'midia_fire_store' ? (
           <PublicMidiaFireStorePage />
-        ) : isNatalPhotoPage ? (
+        ) : route.kind === 'natal_photo' ? (
           <PublicNatalPhotoPage />
-        ) : isChristmasAnimationPage ? (
+        ) : route.kind === 'christmas_animation' ? (
           <PublicChristmasAnimationPage />
-        ) : isConfraGalleryPage ? (
+        ) : route.kind === 'confra_gallery' ? (
           <PublicConfraGalleryPage />
-        ) : isMediaSurveyPage ? (
+        ) : route.kind === 'media_survey' ? (
           <PublicMediaSurveyPage />
-        ) : isBaptismPage ? (
+        ) : route.kind === 'baptism' ? (
           <PublicBaptismPage />
-        ) : isChurchPage ? (
+        ) : route.kind === 'church' ? (
           <PublicChurchPage />
-        ) : publicEventId ? (
+        ) : route.kind === 'public_event' ? (
           <PublicEventRegistrationPage
-            eventId={publicEventId}
+            eventId={route.eventId}
             onExit={() => {
               try {
                 const url = new URL(window.location.href);
@@ -456,7 +360,7 @@ export default function App() {
                 url.hash = '';
                 window.history.replaceState({}, '', url.pathname);
               } catch {}
-              setPublicEventId(null);
+              setRoute({ kind: 'auth' });
             }}
           />
         ) : (
@@ -466,3 +370,4 @@ export default function App() {
     </AppErrorBoundary>
   );
 }
+

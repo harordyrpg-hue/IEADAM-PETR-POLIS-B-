@@ -60,3 +60,63 @@ export async function copyTextSafely(text: string): Promise<boolean> {
 
   return false;
 }
+
+const PUBLIC_ROUTE_KEYS = [
+  'loja',
+  'cabine',
+  'fotos',
+  'page',
+  'view',
+  'tab',
+  'batismo',
+  'igreja',
+  'site',
+  'portal',
+  'publico',
+  'pesquisa',
+  'galeria',
+  'natal',
+  'animacao',
+  'sonho',
+  'david',
+  'inscricao',
+  'evento',
+];
+
+export type PublicRouteTarget = 'cabine-natal' | 'loja-midia-fire' | 'home';
+
+/**
+ * Navigates cleanly between public SPA routes (`/?cabine=natal`, `/?loja=midia-fire`, `/`)
+ * by stripping any conflicting pathname, query params, and hash before firing `popstate`.
+ * Prevents stale URL locks such as `/?loja=midia-fire#cabine-natal` or `/cabine-natal#loja-midia-fire`.
+ */
+export function navigateToPublicRoute(target: PublicRouteTarget): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const url = new URL(window.location.href);
+    for (const key of PUBLIC_ROUTE_KEYS) {
+      url.searchParams.delete(key);
+    }
+    url.pathname = '/';
+    url.hash = '';
+
+    if (target === 'cabine-natal') {
+      url.searchParams.set('cabine', 'natal');
+    } else if (target === 'loja-midia-fire') {
+      url.searchParams.set('loja', 'midia-fire');
+    }
+
+    const nextUrl = `${url.pathname}${url.search}${url.hash}`;
+    window.history.pushState({}, '', nextUrl);
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  } catch {
+    window.location.hash =
+      target === 'cabine-natal'
+        ? '#cabine-natal'
+        : target === 'loja-midia-fire'
+        ? '#loja-midia-fire'
+        : '';
+  }
+}
+
