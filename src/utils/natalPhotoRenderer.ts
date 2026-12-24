@@ -1,6 +1,7 @@
 import natalBgNoiteSanta from '../assets/images/natal_bg_noite_santa_1798041125487.jpg';
 import natalBgManjedoura from '../assets/images/natal_bg_manjedoura_dourada_1798041124876.jpg';
 import natalBgFelizNatal from '../assets/images/natal_bg_feliz_natal_1798042197058.jpg';
+import natalCultoOficialFrame from '../assets/images/natal_culto_oficial_frame.png';
 import {
   buildJpegFile,
   loadImageElement,
@@ -8,7 +9,18 @@ import {
   SavePhotoResult,
 } from './confraPhotoRenderer.js';
 
-export type NatalPhotoDesignId = 'noite_santa' | 'manjedoura_dourada' | 'feliz_natal';
+export type NatalPhotoDesignId =
+  | 'culto_oficial'
+  | 'noite_santa'
+  | 'manjedoura_dourada'
+  | 'feliz_natal';
+
+export const NATAL_DESIGN_ORDER: NatalPhotoDesignId[] = [
+  'culto_oficial',
+  'noite_santa',
+  'manjedoura_dourada',
+  'feliz_natal',
+];
 export type NatalPhotoFormat = 'post' | 'story';
 export type NatalPhotoFilter = 'original' | 'quente' | 'suave' | 'pb';
 
@@ -67,6 +79,15 @@ export interface NatalDesignMeta {
 }
 
 export const NATAL_DESIGNS: Record<NatalPhotoDesignId, NatalDesignMeta> = {
+  culto_oficial: {
+    id: 'culto_oficial',
+    name: 'Culto de Natal (Oficial)',
+    subtitle: '',
+    verse: 'O Verdadeiro sentido do Natal',
+    reference: 'Culto de Natal • Petrópolis B',
+    bgSrc: natalCultoOficialFrame,
+    accentHex: '#991B1B',
+  },
   noite_santa: {
     id: 'noite_santa',
     name: 'Noite de Belém',
@@ -95,6 +116,13 @@ export const NATAL_DESIGNS: Record<NatalPhotoDesignId, NatalDesignMeta> = {
     accentHex: '#1B4332',
   },
 };
+
+export const NATAL_CULTO_OFICIAL_APERTURE = {
+  x: 168,
+  y: 271,
+  w: 731,
+  h: 699,
+} as const;
 
 export const NATAL_BASE_WIDTH = 1080;
 export const NATAL_BASE_HEIGHT = 1350;
@@ -435,25 +463,50 @@ function drawNatalPlaceholderAperture(
 ) {
   const isNoite = design === 'noite_santa';
   const isFeliz = design === 'feliz_natal';
+  const isCultoOficial = design === 'culto_oficial';
 
-  const bgTop = isNoite ? '#1A2B4C' : isFeliz ? '#1C4635' : '#F8F1E3';
-  const bgBot = isNoite ? '#0D1729' : isFeliz ? '#0E291E' : '#EAE0CD';
-  const accent = isNoite ? '#E4C46E' : isFeliz ? '#DFBE6F' : '#8B6826';
-  const ink = isNoite ? '#F7F1E1' : isFeliz ? '#F6F1E3' : '#5B1A1A';
+  const bgTop = isNoite
+    ? '#1A2B4C'
+    : isFeliz
+    ? '#1C4635'
+    : isCultoOficial
+    ? '#7F1010'
+    : '#F8F1E3';
+  const bgBot = isNoite
+    ? '#0D1729'
+    : isFeliz
+    ? '#0E291E'
+    : isCultoOficial
+    ? '#3D0505'
+    : '#EAE0CD';
+  const accent = isNoite
+    ? '#E4C46E'
+    : isFeliz
+    ? '#DFBE6F'
+    : isCultoOficial
+    ? '#E6BE6C'
+    : '#8B6826';
+  const ink = isNoite || isFeliz || isCultoOficial ? '#F7F1E1' : '#5B1A1A';
   const subInk = isNoite
     ? 'rgba(235, 226, 200, 0.78)'
     : isFeliz
     ? 'rgba(234, 228, 208, 0.78)'
+    : isCultoOficial
+    ? 'rgba(248, 232, 220, 0.80)'
     : 'rgba(91, 58, 34, 0.72)';
   const dashColor = isNoite
     ? 'rgba(228, 196, 110, 0.44)'
     : isFeliz
     ? 'rgba(223, 190, 111, 0.42)'
+    : isCultoOficial
+    ? 'rgba(230, 190, 108, 0.48)'
     : 'rgba(139, 104, 38, 0.42)';
   const badgeBg = isNoite
     ? 'rgba(228, 196, 110, 0.14)'
     : isFeliz
     ? 'rgba(223, 190, 111, 0.14)'
+    : isCultoOficial
+    ? 'rgba(230, 190, 108, 0.15)'
     : 'rgba(139, 104, 38, 0.11)';
 
   ctx.save();
@@ -569,11 +622,123 @@ function renderNatalScene(
   format: NatalPhotoFormat = 'post'
 ) {
   const { width: W, height: H } = NATAL_FORMAT_DIMENSIONS[format];
+  const isStory = format === 'story';
+
+  // Official team artwork overlay mode ("O Verdadeiro sentido do Natal")
+  // Renders the user's photo UNDER the transparent cutout PNG so the 3D golden crown
+  // cleanly overlaps the top-left corner of the photo.
+  if (design === 'culto_oficial') {
+    const ap = NATAL_CULTO_OFICIAL_APERTURE;
+    const frameY = isStory ? Math.round((H - NATAL_BASE_HEIGHT) / 2) : 0;
+
+    if (isStory) {
+      // Rich crimson studio backdrop matching the official artwork edges
+      const baseGrad = ctx.createLinearGradient(0, 0, W, H);
+      baseGrad.addColorStop(0, '#5A0101');
+      baseGrad.addColorStop(0.35, '#8A0202');
+      baseGrad.addColorStop(0.65, '#B20202');
+      baseGrad.addColorStop(1, '#680101');
+      ctx.fillStyle = baseGrad;
+      ctx.fillRect(0, 0, W, H);
+
+      // Subtle glowing center highlight behind the Polaroid
+      const glow = ctx.createRadialGradient(W * 0.6, H * 0.5, 140, W * 0.5, H * 0.5, H * 0.55);
+      glow.addColorStop(0, 'rgba(210, 20, 20, 0.35)');
+      glow.addColorStop(1, 'rgba(40, 0, 0, 0.45)');
+      ctx.fillStyle = glow;
+      ctx.fillRect(0, 0, W, H);
+
+      // Match exact top/bottom edge bands so the 1080x1350 frame transitions softly
+      const topBlend = ctx.createLinearGradient(0, frameY - 90, 0, frameY + 20);
+      topBlend.addColorStop(0, 'rgba(92, 1, 1, 0)');
+      topBlend.addColorStop(1, 'rgba(92, 1, 1, 0.65)');
+      ctx.fillStyle = topBlend;
+      ctx.fillRect(0, frameY - 90, W, 110);
+
+      const botBlend = ctx.createLinearGradient(0, frameY + NATAL_BASE_HEIGHT - 20, 0, frameY + NATAL_BASE_HEIGHT + 90);
+      botBlend.addColorStop(0, 'rgba(130, 1, 1, 0.65)');
+      botBlend.addColorStop(1, 'rgba(104, 1, 1, 0)');
+      ctx.fillStyle = botBlend;
+      ctx.fillRect(0, frameY + NATAL_BASE_HEIGHT - 20, W, 110);
+    }
+
+    // 1. User photo (or "Sua foto aqui" placeholder) placed inside the exact window
+    const photoX = ap.x;
+    const photoY = frameY + ap.y;
+    if (userImg) {
+      drawTransformedUserPhoto(
+        ctx,
+        userImg,
+        photoX,
+        photoY,
+        ap.w,
+        ap.h,
+        transform,
+        '#2B0606'
+      );
+    } else {
+      drawNatalPlaceholderAperture(ctx, design, photoX, photoY, ap.w, ap.h);
+    }
+
+    // 2. Team's official frame overlay ON TOP (keeps crown overlap & exact typography)
+    ctx.drawImage(bgImg, 0, frameY, NATAL_BASE_WIDTH, NATAL_BASE_HEIGHT);
+
+    // Optional soft fade edges on Story so the top/bottom of the artwork melt into the red bg
+    if (isStory) {
+      const topEdge = ctx.createLinearGradient(0, frameY, 0, frameY + 46);
+      topEdge.addColorStop(0, 'rgba(92, 1, 1, 0.82)');
+      topEdge.addColorStop(1, 'rgba(92, 1, 1, 0)');
+      ctx.fillStyle = topEdge;
+      ctx.fillRect(0, frameY, W, 46);
+
+      const botEdge = ctx.createLinearGradient(0, frameY + NATAL_BASE_HEIGHT - 46, 0, frameY + NATAL_BASE_HEIGHT);
+      botEdge.addColorStop(0, 'rgba(128, 1, 1, 0)');
+      botEdge.addColorStop(1, 'rgba(116, 1, 1, 0.82)');
+      ctx.fillStyle = botEdge;
+      ctx.fillRect(0, frameY + NATAL_BASE_HEIGHT - 46, W, 46);
+    }
+
+    // Rule-of-thirds crop guide (only shown during editing)
+    if (showGrid) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.42)';
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([6, 6]);
+      for (let i = 1; i <= 2; i++) {
+        const gx = photoX + (ap.w * i) / 3;
+        const gy = photoY + (ap.h * i) / 3;
+        ctx.beginPath();
+        ctx.moveTo(gx, photoY);
+        ctx.lineTo(gx, photoY + ap.h);
+        ctx.moveTo(photoX, gy);
+        ctx.lineTo(photoX + ap.w, gy);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // Optional user-typed subtitle below the artwork if provided
+    const customSub = (transform.customSubtitle || '').trim();
+    if (customSub) {
+      ctx.save();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = '600 28px "Plus Jakarta Sans", system-ui, sans-serif';
+      ctx.fillStyle = 'rgba(255, 245, 232, 0.94)';
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.55)';
+      ctx.shadowBlur = 10;
+      const subY = isStory ? frameY + NATAL_BASE_HEIGHT + 72 : NATAL_BASE_HEIGHT - 28;
+      ctx.fillText(customSub.slice(0, 42), W / 2, subY);
+      ctx.restore();
+    }
+
+    return;
+  }
+
   const L = NATAL_POLAROID_LAYOUT;
   const isNoite = design === 'noite_santa';
   const isFeliz = design === 'feliz_natal';
   const isDarkBg = isNoite || isFeliz;
-  const isStory = format === 'story';
 
   // 1. Illustrated Nativity / Christmas Background
   drawBackgroundCover(ctx, bgImg, W, H);
@@ -908,11 +1073,9 @@ export async function renderNatalModelPreviewDataUrl(
 }
 
 export async function preloadNatalAssets(): Promise<void> {
-  await Promise.all([
-    getCachedImage(NATAL_DESIGNS.noite_santa.bgSrc).catch(() => {}),
-    getCachedImage(NATAL_DESIGNS.manjedoura_dourada.bgSrc).catch(() => {}),
-    getCachedImage(NATAL_DESIGNS.feliz_natal.bgSrc).catch(() => {}),
-  ]);
+  await Promise.all(
+    NATAL_DESIGN_ORDER.map((id) => getCachedImage(NATAL_DESIGNS[id].bgSrc).catch(() => {}))
+  );
 }
 
 export async function buildNatalPhotoFile(

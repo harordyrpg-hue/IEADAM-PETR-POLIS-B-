@@ -15,6 +15,7 @@ import {
 import {
   DEFAULT_NATAL_TRANSFORM,
   drawTransformedUserPhoto,
+  NATAL_CULTO_OFICIAL_APERTURE,
   NATAL_DESIGNS,
   NATAL_POLAROID_LAYOUT,
   NatalPhotoDesignId,
@@ -126,7 +127,11 @@ export const NatalPhotoEditorModal: React.FC<NatalPhotoEditorModalProps> = ({
         STAGE_W,
         STAGE_H,
         draft,
-        design === 'noite_santa' ? '#0B1326' : '#181410'
+        design === 'noite_santa'
+          ? '#0B1326'
+          : design === 'culto_oficial'
+          ? '#2B0606'
+          : '#181410'
       );
     });
     return () => window.cancelAnimationFrame(raf);

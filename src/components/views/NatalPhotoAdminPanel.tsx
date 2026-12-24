@@ -16,6 +16,7 @@ import {
   navigateToPublicRoute,
 } from '../../utils/publicUrl.js';
 import {
+  NATAL_DESIGN_ORDER,
   NATAL_DESIGNS,
   NatalPhotoDesignId,
   renderNatalModelPreviewDataUrl,
@@ -35,17 +36,13 @@ export const NatalPhotoAdminPanel: React.FC = () => {
     let active = true;
     (async () => {
       try {
-        const [noite, manjedoura, feliz] = await Promise.all([
-          renderNatalModelPreviewDataUrl('noite_santa', 720),
-          renderNatalModelPreviewDataUrl('manjedoura_dourada', 720),
-          renderNatalModelPreviewDataUrl('feliz_natal', 720),
-        ]);
+        const results = await Promise.all(
+          NATAL_DESIGN_ORDER.map(
+            async (id) => [id, await renderNatalModelPreviewDataUrl(id, 720)] as const
+          )
+        );
         if (active) {
-          setPreviews({
-            noite_santa: noite,
-            manjedoura_dourada: manjedoura,
-            feliz_natal: feliz,
-          });
+          setPreviews(Object.fromEntries(results) as Partial<Record<NatalPhotoDesignId, string>>);
         }
       } catch {}
     })();
@@ -153,8 +150,8 @@ export const NatalPhotoAdminPanel: React.FC = () => {
           Modelos de Polaroid disponíveis na cabine
         </h3>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 max-w-4xl">
-          {(['noite_santa', 'manjedoura_dourada', 'feliz_natal'] as NatalPhotoDesignId[]).map(
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 max-w-5xl">
+          {NATAL_DESIGN_ORDER.map(
             (id) => {
             const meta = NATAL_DESIGNS[id];
             return (

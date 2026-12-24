@@ -17,6 +17,7 @@ import {
   buildNatalPhotoFile,
   DEFAULT_NATAL_TRANSFORM,
   drawNatalPolaroidPreview,
+  NATAL_DESIGN_ORDER,
   NATAL_DESIGNS,
   NATAL_FORMAT_DIMENSIONS,
   NatalPhotoDesignId,
@@ -54,7 +55,7 @@ interface SavedNatalSnapshot {
 
 export const PublicNatalPhotoPage: React.FC = () => {
   const [step, setStep] = useState<BoothStep>('capture');
-  const [selectedDesign, setSelectedDesign] = useState<NatalPhotoDesignId>('noite_santa');
+  const [selectedDesign, setSelectedDesign] = useState<NatalPhotoDesignId>('culto_oficial');
   const [selectedFormat, setSelectedFormat] = useState<NatalPhotoFormat>('post');
   const [photoSrc, setPhotoSrc] = useState<string | null>(null);
   const [loadedUserImg, setLoadedUserImg] = useState<HTMLImageElement | null>(null);
@@ -105,17 +106,13 @@ export const PublicNatalPhotoPage: React.FC = () => {
     // Render clean "Sua foto aqui" model preview cards for the landing step
     (async () => {
       try {
-        const [noite, manjedoura, feliz] = await Promise.all([
-          renderNatalModelPreviewDataUrl('noite_santa', 720),
-          renderNatalModelPreviewDataUrl('manjedoura_dourada', 720),
-          renderNatalModelPreviewDataUrl('feliz_natal', 720),
-        ]);
+        const results = await Promise.all(
+          NATAL_DESIGN_ORDER.map(
+            async (id) => [id, await renderNatalModelPreviewDataUrl(id, 720)] as const
+          )
+        );
         if (active) {
-          setSamplePreviews({
-            noite_santa: noite,
-            manjedoura_dourada: manjedoura,
-            feliz_natal: feliz,
-          });
+          setSamplePreviews(Object.fromEntries(results) as Partial<Record<NatalPhotoDesignId, string>>);
         }
       } catch {}
     })();
@@ -722,9 +719,9 @@ export const PublicNatalPhotoPage: React.FC = () => {
               </p>
             </div>
 
-            {/* 3 Clean Polaroid Model Previews */}
-            <div className="w-full max-w-4xl grid grid-cols-1 min-[480px]:grid-cols-3 gap-3.5 sm:gap-5">
-              {(['noite_santa', 'manjedoura_dourada', 'feliz_natal'] as NatalPhotoDesignId[]).map(
+            {/* 4 Clean Polaroid Model Previews */}
+            <div className="w-full max-w-5xl grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+              {NATAL_DESIGN_ORDER.map(
                 (id) => {
                   const meta = NATAL_DESIGNS[id];
                   const active = selectedDesign === id;
@@ -798,8 +795,8 @@ export const PublicNatalPhotoPage: React.FC = () => {
           <div className="flex-1 flex flex-col items-center justify-center space-y-4 sm:space-y-5">
             {/* Switch between Model & Output Format */}
             <div className="flex flex-wrap items-center justify-center gap-2">
-              <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-[#0F1422] border border-white/10">
-                {(['noite_santa', 'manjedoura_dourada', 'feliz_natal'] as NatalPhotoDesignId[]).map(
+              <div className="inline-flex flex-wrap justify-center items-center gap-1 p-1 rounded-xl bg-[#0F1422] border border-white/10">
+                {NATAL_DESIGN_ORDER.map(
                   (id) => (
                     <button
                       key={id}
