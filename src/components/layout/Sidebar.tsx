@@ -27,6 +27,7 @@ import {
   QrCode,
   Briefcase,
   ClipboardList,
+  ClipboardEdit,
   Sparkles,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext.js';
@@ -96,6 +97,7 @@ export const Sidebar: React.FC = () => {
         { id: 'schedule', label: 'Agenda & Escalas', icon: CalendarDays, badge: pendingTasksCount },
         { id: 'registrations', label: 'Eventos & Inscrições', icon: QrCode },
         { id: 'survey', label: 'Pesquisa', icon: ClipboardList },
+        { id: 'future_projects', label: 'Pesquisas e Projetos Futuros', icon: ClipboardEdit },
         { id: 'henrique_projects', label: 'Projetos do Henrique', icon: Sparkles },
         { id: 'files', label: 'Meus arquivos', icon: FolderOpen, badge: storageStats?.counts.totalFiles },
         {

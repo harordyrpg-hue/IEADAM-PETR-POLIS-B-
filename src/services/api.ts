@@ -111,6 +111,10 @@ import {
   ConfraGalleryFaceVector,
   ConfraGalleryPhoto,
   ConfraGalleryPhotoFile,
+  FutureSurveyQuestion,
+  FutureSurveySettings,
+  FutureSurveyAnswer,
+  FutureSurveyResponse,
 } from '../types.js';
 import { createFileThumbnail } from '../utils/thumbnail.js';
 import {
@@ -560,6 +564,8 @@ const MIRRORED_COLLECTIONS = new Set([
   'confra_registrations',
   'media_survey_settings',
   'media_survey_responses',
+  'future_projects_survey_settings',
+  'future_projects_survey_responses',
   'confra_photo_events',
   'christmas_animation_settings',
   'christmas_animation_views',
@@ -6819,6 +6825,282 @@ export const api = {
 
   async deleteMediaSurveyResponse(id: string, _respondentName?: string): Promise<void> {
     await deleteDocById('media_survey_responses', id);
+  },
+
+  // ==========================================
+  // PESQUISAS E PROJETOS FUTUROS — MINISTÉRIO DE LOUVOR
+  // ==========================================
+  getDefaultFutureSurveyQuestions(): FutureSurveyQuestion[] {
+    return [
+      {
+        id: 'q1',
+        text: 'Como a equipe organiza a escala de louvor?',
+        required: true,
+        order: 0,
+      },
+      {
+        id: 'q2',
+        text: 'Qual sua opinião sobre esse método de organização que você mencionou?',
+        required: true,
+        order: 1,
+      },
+      {
+        id: 'q3',
+        text: 'Qual aplicativo você usa para ver as playlist da semana?',
+        required: true,
+        order: 2,
+      },
+      {
+        id: 'q4',
+        text: 'O que você acha que pode melhorar na organização da equipe?',
+        required: true,
+        order: 3,
+      },
+      {
+        id: 'q5',
+        text: 'Sobre o método de organização que nos contou, o que acha que pode melhorar nesse método?',
+        required: true,
+        order: 4,
+      },
+      {
+        id: 'q6',
+        text: 'Conte suas ideias para organizar a equipe, fique a vontade para descrever',
+        required: true,
+        order: 5,
+      },
+    ];
+  },
+
+  getDefaultFutureSurveySettings(): FutureSurveySettings {
+    return {
+      id: 'default',
+      title: 'Pesquisa para futuros projetos da equipe de criatividade da Mídia PTB',
+      guidance:
+        'Este formulário tem fins internos para o planejamento de futuros projetos em benefício do ministério de louvor. Nosso objetivo é desenvolver um site ou aplicativo próprio para o ministério, sem depender de aplicativos ou sistemas de terceiros.',
+      status: 'aberto',
+      pausedMessage:
+        'Esta pesquisa está temporariamente pausada. Em breve voltaremos a receber respostas.',
+      closedMessage:
+        'Esta pesquisa de projetos futuros já foi encerrada.',
+      questions: api.getDefaultFutureSurveyQuestions(),
+      updatedAt: new Date().toISOString(),
+    };
+  },
+
+  async getFutureSurveySettings(): Promise<FutureSurveySettings> {
+    const defaults = api.getDefaultFutureSurveySettings();
+    const normalize = (raw?: FutureSurveySettings | null): FutureSurveySettings => {
+      if (!raw) return defaults;
+      const questions =
+        Array.isArray(raw.questions) && raw.questions.length > 0
+          ? [...raw.questions]
+              .filter((q) => q && typeof q.text === 'string' && q.text.trim().length > 0)
+              .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
+              .map((q, idx) => ({
+                id: q.id || `q_${idx + 1}`,
+                text: q.text.trim(),
+                required: Boolean(q.required),
+                order: idx,
+              }))
+          : defaults.questions;
+      return {
+        ...defaults,
+        ...raw,
+        id: 'default',
+        title: raw.title?.trim() || defaults.title,
+        guidance: raw.guidance?.trim() || defaults.guidance,
+        status:
+          raw.status === 'pausado' || raw.status === 'encerrado'
+            ? raw.status
+            : 'aberto',
+        questions,
+      };
+    };
+
+    const withTimeout = <T,>(promise: Promise<T>, ms: number): Promise<T | null> =>
+      Promise.race([
+        promise,
+        new Promise<null>((resolve) => setTimeout(() => resolve(null), ms)),
+      ]);
+
+    try {
+      const serverPromise = fetchServerDoc<FutureSurveySettings>(
+        'future_projects_survey_settings',
+        'default'
+      ).catch(() => null);
+      const fbPromise = getDocById<FutureSurveySettings>(
+        'future_projects_survey_settings',
+        'default'
+      ).catch(() => null);
+
+      const existing = await withTimeout(fbPromise, 2500);
+      if (existing) return normalize(existing);
+
+      const srv = await withTimeout(serverPromise, 1500);
+      return normalize(srv);
+    } catch {
+      return defaults;
+    }
+  },
+
+  subscribeFutureSurveySettings(
+    callback: (settings: FutureSurveySettings) => void
+  ): () => void {
+    const defaults = api.getDefaultFutureSurveySettings();
+    return subscribeCollection<FutureSurveySettings>(
+      'future_projects_survey_settings',
+      (items) => {
+        const found = items.find((i) => i.id === 'default') || items[0];
+        if (!found) {
+          callback(defaults);
+          return;
+        }
+        const questions =
+          Array.isArray(found.questions) && found.questions.length > 0
+            ? [...found.questions]
+                .filter((q) => q && typeof q.text === 'string' && q.text.trim().length > 0)
+                .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
+                .map((q, idx) => ({
+                  id: q.id || `q_${idx + 1}`,
+                  text: q.text.trim(),
+                  required: Boolean(q.required),
+                  order: idx,
+                }))
+            : defaults.questions;
+        callback({
+          ...defaults,
+          ...found,
+          id: 'default',
+          title: found.title?.trim() || defaults.title,
+          guidance: found.guidance?.trim() || defaults.guidance,
+          status:
+            found.status === 'pausado' || found.status === 'encerrado'
+              ? found.status
+              : 'aberto',
+          questions,
+        });
+      }
+    );
+  },
+
+  async updateFutureSurveySettings(
+    updates: Partial<FutureSurveySettings>
+  ): Promise<FutureSurveySettings> {
+    const effective = api.getEffectiveUser();
+    const current = await api.getFutureSurveySettings();
+    const rawQuestions = updates.questions ?? current.questions;
+    const sanitizedQuestions: FutureSurveyQuestion[] = rawQuestions
+      .slice(0, 25)
+      .map((q, idx) => ({
+        id: (q.id || `q_${Date.now()}_${idx}`).trim().slice(0, 64),
+        text: (q.text || '').trim().slice(0, 400),
+        required: Boolean(q.required),
+        order: idx,
+      }))
+      .filter((q) => q.text.length > 0);
+
+    const next: FutureSurveySettings = {
+      id: 'default',
+      title: (updates.title ?? current.title).trim().slice(0, 200),
+      guidance: (updates.guidance ?? current.guidance).trim().slice(0, 1000),
+      status: updates.status ?? current.status ?? 'aberto',
+      pausedMessage: (updates.pausedMessage ?? current.pausedMessage ?? '')
+        .trim()
+        .slice(0, 1000),
+      closedMessage: (updates.closedMessage ?? current.closedMessage ?? '')
+        .trim()
+        .slice(0, 1000),
+      questions: sanitizedQuestions,
+      updatedByUid: (effective.uid || 'admin').slice(0, 128),
+      updatedByName: (effective.displayName || 'Administrador').slice(0, 120),
+      updatedAt: new Date().toISOString(),
+    };
+
+    await setDocById('future_projects_survey_settings', 'default', next, true);
+    return next;
+  },
+
+  async submitFutureSurveyResponse(input: {
+    respondentName: string;
+    phone: string;
+    ministryRole: string;
+    answers: FutureSurveyAnswer[];
+    allowWhenClosedByAdmin?: boolean;
+  }): Promise<FutureSurveyResponse> {
+    const settings = await api.getFutureSurveySettings();
+    if (!input.allowWhenClosedByAdmin && settings.status !== 'aberto') {
+      throw new Error(
+        settings.status === 'pausado'
+          ? settings.pausedMessage || 'A pesquisa está temporariamente pausada.'
+          : settings.closedMessage || 'Esta pesquisa já foi encerrada.'
+      );
+    }
+
+    const now = new Date().toISOString();
+    const year = new Date().getFullYear();
+    const rand = Math.random().toString(36).substring(2, 6).toUpperCase();
+    const id = `pf_${Date.now()}_${rand.toLowerCase()}`;
+    const responseCode = `PF-${year}-${rand}`;
+
+    const sanitizedAnswers: FutureSurveyAnswer[] = (input.answers || [])
+      .slice(0, 25)
+      .map((a) => ({
+        questionId: String(a.questionId || '').trim().slice(0, 64),
+        questionText: String(a.questionText || '').trim().slice(0, 400),
+        answer: String(a.answer || '').trim().slice(0, 4000),
+      }));
+
+    const record: FutureSurveyResponse = {
+      id,
+      responseCode,
+      respondentName: input.respondentName.trim().slice(0, 180),
+      phone: input.phone.trim().slice(0, 40),
+      ministryRole: input.ministryRole.trim().slice(0, 120),
+      answers: sanitizedAnswers,
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    try {
+      await Promise.race([
+        setDocById('future_projects_survey_responses', id, record),
+        new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error('FIRESTORE_WRITE_TIMEOUT')), 7000)
+        ),
+      ]);
+      return record;
+    } catch (err: any) {
+      const msg = String(err?.message || '');
+      if (msg.includes('permission') || msg.includes('PERMISSION_DENIED')) {
+        throw err;
+      }
+      await putServerDoc(
+        'future_projects_survey_responses',
+        id,
+        { ...record, localOnly: true },
+        false
+      );
+      return { ...record, localOnly: true };
+    }
+  },
+
+  subscribeFutureSurveyResponses(
+    callback: (list: FutureSurveyResponse[]) => void
+  ): () => void {
+    return subscribeCollection<FutureSurveyResponse>(
+      'future_projects_survey_responses',
+      (items) => {
+        const sorted = [...items].sort(
+          (a, b) =>
+            new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()
+        );
+        callback(sorted);
+      }
+    );
+  },
+
+  async deleteFutureSurveyResponse(id: string): Promise<void> {
+    await deleteDocById('future_projects_survey_responses', id);
   },
 
   // ==========================================

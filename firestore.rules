@@ -396,5 +396,61 @@ service cloud.firestore {
       allow create, update: if isValidGalleryId(photoId) && isValidConfraGalleryPhotoFile(request.resource.data);
       allow delete: if isValidGalleryId(photoId);
     }
+
+    // 14. Pesquisas e Projetos Futuros — Ministério de Louvor
+    function isValidFutureSurveyId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidFutureSurveySettings(data) {
+      return data.keys().hasAll(['id', 'title', 'guidance', 'status', 'questions', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'id', 'title', 'guidance', 'status', 'pausedMessage', 'closedMessage',
+          'questions', 'updatedByUid', 'updatedByName', 'updatedAt'
+        ]) &&
+        data.id is string && data.id.size() >= 1 && data.id.size() <= 64 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+        data.guidance is string && data.guidance.size() >= 1 && data.guidance.size() <= 1000 &&
+        data.status in ['aberto', 'pausado', 'encerrado'] &&
+        data.questions is list && data.questions.size() <= 25 &&
+        (data.questions.size() == 0 || data.questions[0] is map) &&
+        (!('pausedMessage' in data) || (data.pausedMessage is string && data.pausedMessage.size() <= 1000)) &&
+        (!('closedMessage' in data) || (data.closedMessage is string && data.closedMessage.size() <= 1000)) &&
+        (!('updatedByUid' in data) || (data.updatedByUid is string && data.updatedByUid.size() <= 128)) &&
+        (!('updatedByName' in data) || (data.updatedByName is string && data.updatedByName.size() <= 120)) &&
+        data.updatedAt is string && data.updatedAt.size() <= 64;
+    }
+
+    function isValidFutureSurveyResponse(data) {
+      return data.keys().hasAll([
+          'id', 'responseCode', 'respondentName', 'phone', 'ministryRole',
+          'answers', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'responseCode', 'respondentName', 'phone', 'ministryRole',
+          'answers', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id is string && data.id.size() >= 1 && data.id.size() <= 128 &&
+        data.responseCode is string && data.responseCode.size() >= 2 && data.responseCode.size() <= 32 &&
+        data.respondentName is string && data.respondentName.size() >= 1 && data.respondentName.size() <= 180 &&
+        data.phone is string && data.phone.size() >= 1 && data.phone.size() <= 40 &&
+        data.ministryRole is string && data.ministryRole.size() >= 1 && data.ministryRole.size() <= 120 &&
+        data.answers is list && data.answers.size() <= 25 &&
+        (data.answers.size() == 0 || data.answers[0] is map) &&
+        data.createdAt is string && data.createdAt.size() <= 64 &&
+        data.updatedAt is string && data.updatedAt.size() <= 64;
+    }
+
+    match /future_projects_survey_settings/{docId} {
+      allow read: if true;
+      allow create, update: if isValidFutureSurveyId(docId) && isValidFutureSurveySettings(request.resource.data);
+      allow delete: if false;
+    }
+
+    match /future_projects_survey_responses/{responseId} {
+      allow read: if true;
+      allow create, update: if isValidFutureSurveyId(responseId) && isValidFutureSurveyResponse(request.resource.data);
+      allow delete: if isValidFutureSurveyId(responseId);
+    }
   }
 }

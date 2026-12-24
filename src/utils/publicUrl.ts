@@ -83,7 +83,11 @@ const PUBLIC_ROUTE_KEYS = [
   'evento',
 ];
 
-export type PublicRouteTarget = 'cabine-natal' | 'loja-midia-fire' | 'home';
+export type PublicRouteTarget =
+  | 'cabine-natal'
+  | 'loja-midia-fire'
+  | 'projetos-futuros'
+  | 'home';
 
 /**
  * Navigates cleanly between public SPA routes (`/?cabine=natal`, `/?loja=midia-fire`, `/`)
@@ -104,6 +108,8 @@ export function navigateToPublicRoute(target: PublicRouteTarget): void {
       url.searchParams.set('cabine', 'natal');
     } else if (target === 'loja-midia-fire') {
       url.searchParams.set('loja', 'midia-fire');
+    } else if (target === 'projetos-futuros') {
+      url.searchParams.set('pesquisa', 'louvor');
     }
 
     const nextUrl = `${url.pathname}${url.search}${url.hash}`;
@@ -116,6 +122,8 @@ export function navigateToPublicRoute(target: PublicRouteTarget): void {
         ? '#cabine-natal'
         : target === 'loja-midia-fire'
         ? '#loja-midia-fire'
+        : target === 'projetos-futuros'
+        ? '#projetos-futuros'
         : '';
   }
 }

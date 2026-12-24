@@ -50,6 +50,8 @@ export const BACKUP_COLLECTIONS = [
   'confra_registrations',
   'media_survey_settings',
   'media_survey_responses',
+  'future_projects_survey_settings',
+  'future_projects_survey_responses',
   'confra_photo_events',
   'christmas_animation_settings',
   'christmas_animation_views',

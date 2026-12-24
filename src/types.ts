@@ -202,6 +202,7 @@ export type ViewTab =
   | 'attendance'
   | 'secretariat'
   | 'survey'
+  | 'future_projects'
   | 'henrique_projects';
 
 export interface ChurchLeadershipMember {
@@ -999,4 +1000,48 @@ export interface ConfraGalleryPhotoFile {
   dataUrl: string;
   createdAt: string;
 }
+
+// ==========================================
+// PESQUISAS E PROJETOS FUTUROS — MINISTÉRIO DE LOUVOR
+// ==========================================
+export type FutureSurveyFormStatus = 'aberto' | 'pausado' | 'encerrado';
+
+export interface FutureSurveyQuestion {
+  id: string;
+  text: string;
+  required: boolean;
+  order: number;
+}
+
+export interface FutureSurveySettings {
+  id: 'default';
+  title: string;
+  guidance: string;
+  status: FutureSurveyFormStatus;
+  pausedMessage?: string;
+  closedMessage?: string;
+  questions: FutureSurveyQuestion[];
+  updatedByUid?: string;
+  updatedByName?: string;
+  updatedAt: string;
+}
+
+export interface FutureSurveyAnswer {
+  questionId: string;
+  questionText: string;
+  answer: string;
+}
+
+export interface FutureSurveyResponse {
+  id: string;
+  responseCode: string;
+  respondentName: string;
+  phone: string;
+  ministryRole: string;
+  answers: FutureSurveyAnswer[];
+  createdAt: string;
+  updatedAt: string;
+  localOnly?: boolean;
+}
+
 

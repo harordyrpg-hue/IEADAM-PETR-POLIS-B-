@@ -29,6 +29,12 @@ const PublicMediaSurveyPage = lazy(() =>
   }))
 );
 
+const PublicFutureProjectsSurveyPage = lazy(() =>
+  import('./components/public/PublicFutureProjectsSurveyPage.js').then((m) => ({
+    default: m.PublicFutureProjectsSurveyPage,
+  }))
+);
+
 const PublicConfraGalleryPage = lazy(() =>
   import('./components/public/PublicConfraGalleryPage.js').then((m) => ({
     default: m.PublicConfraGalleryPage,
@@ -120,6 +126,7 @@ type ActiveRouteState =
   | { kind: 'baptism' }
   | { kind: 'church' }
   | { kind: 'media_survey' }
+  | { kind: 'future_survey' }
   | { kind: 'confra_gallery' }
   | { kind: 'christmas_animation' }
   | { kind: 'natal_photo' }
@@ -167,6 +174,14 @@ function resolvePublicRoute(): ActiveRouteState {
       }
       if (hash === '#galeria' || hash.startsWith('#galeria')) {
         return { kind: 'confra_gallery' };
+      }
+      if (
+        hash === '#projetos-futuros' ||
+        hash.startsWith('#projetos-futuros') ||
+        hash === '#pesquisa-louvor' ||
+        hash.startsWith('#pesquisa-louvor')
+      ) {
+        return { kind: 'future_survey' };
       }
       if (hash === '#pesquisa' || hash.startsWith('#pesquisa')) {
         return { kind: 'media_survey' };
@@ -237,6 +252,15 @@ function resolvePublicRoute(): ActiveRouteState {
       return { kind: 'confra_gallery' };
     }
     if (
+      sp.get('pesquisa') === 'louvor' ||
+      sp.get('pesquisa') === 'projetos-futuros' ||
+      sp.get('tab') === 'projetos-futuros' ||
+      sp.get('view') === 'projetos-futuros' ||
+      sp.get('page') === 'projetos-futuros'
+    ) {
+      return { kind: 'future_survey' };
+    }
+    if (
       sp.has('pesquisa') ||
       sp.get('tab') === 'pesquisa' ||
       sp.get('view') === 'pesquisa' ||
@@ -301,6 +325,14 @@ function resolvePublicRoute(): ActiveRouteState {
     if (path === '/galeria' || path.startsWith('/galeria')) {
       return { kind: 'confra_gallery' };
     }
+    if (
+      path === '/projetos-futuros' ||
+      path.startsWith('/projetos-futuros') ||
+      path === '/pesquisa-louvor' ||
+      path.startsWith('/pesquisa-louvor')
+    ) {
+      return { kind: 'future_survey' };
+    }
     if (path === '/pesquisa' || path.startsWith('/pesquisa')) {
       return { kind: 'media_survey' };
     }
@@ -343,6 +375,8 @@ export default function App() {
           <PublicChristmasAnimationPage />
         ) : route.kind === 'confra_gallery' ? (
           <PublicConfraGalleryPage />
+        ) : route.kind === 'future_survey' ? (
+          <PublicFutureProjectsSurveyPage />
         ) : route.kind === 'media_survey' ? (
           <PublicMediaSurveyPage />
         ) : route.kind === 'baptism' ? (
