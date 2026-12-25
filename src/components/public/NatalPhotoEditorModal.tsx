@@ -41,10 +41,6 @@ const FILTER_ITEMS: { id: NatalPhotoFilter; label: string }[] = [
   { id: 'pb', label: 'P&B' },
 ];
 
-const APERTURE_RATIO = NATAL_POLAROID_LAYOUT.photoW / NATAL_POLAROID_LAYOUT.photoH;
-const STAGE_W = 716;
-const STAGE_H = 632;
-
 function touchDistance(t1: React.Touch, t2: React.Touch): number {
   return Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
 }
@@ -56,6 +52,16 @@ export const NatalPhotoEditorModal: React.FC<NatalPhotoEditorModalProps> = ({
   onCancel,
   onApply,
 }) => {
+  const stageW =
+    design === 'culto_oficial'
+      ? NATAL_CULTO_OFICIAL_APERTURE.w
+      : NATAL_POLAROID_LAYOUT.photoW;
+  const stageH =
+    design === 'culto_oficial'
+      ? NATAL_CULTO_OFICIAL_APERTURE.h
+      : NATAL_POLAROID_LAYOUT.photoH;
+  const apertureRatio = stageW / stageH;
+
   const [draft, setDraft] = useState<NatalPhotoTransform>(() => ({ ...initialTransform }));
   const [activeTool, setActiveTool] = useState<EditorTool>('crop');
   const [showGrid, setShowGrid] = useState<boolean>(true);
@@ -124,8 +130,8 @@ export const NatalPhotoEditorModal: React.FC<NatalPhotoEditorModalProps> = ({
         loadedImg,
         0,
         0,
-        STAGE_W,
-        STAGE_H,
+        stageW,
+        stageH,
         draft,
         design === 'noite_santa'
           ? '#0B1326'
@@ -135,7 +141,7 @@ export const NatalPhotoEditorModal: React.FC<NatalPhotoEditorModalProps> = ({
       );
     });
     return () => window.cancelAnimationFrame(raf);
-  }, [draft, loadedImg, design]);
+  }, [draft, loadedImg, design, stageW, stageH]);
 
   // Keyboard Escape to cancel
   useEffect(() => {
@@ -153,8 +159,8 @@ export const NatalPhotoEditorModal: React.FC<NatalPhotoEditorModalProps> = ({
     originOffsetY: number
   ) => {
     const rect = stageRef.current?.getBoundingClientRect();
-    const scaleFactor = rect && rect.width > 0 ? STAGE_W / rect.width : 1;
-    const sensitivity = Math.max(STAGE_W * 0.44, 240);
+    const scaleFactor = rect && rect.width > 0 ? stageW / rect.width : 1;
+    const sensitivity = Math.max(stageW * 0.44, 240);
     const nextX = Math.max(
       -1,
       Math.min(1, originOffsetX + (dx * scaleFactor) / sensitivity)
@@ -208,8 +214,8 @@ export const NatalPhotoEditorModal: React.FC<NatalPhotoEditorModalProps> = ({
       const midX = (e.touches[0].clientX + e.touches[1].clientX) / 2;
       const midY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
       const rect = stageRef.current?.getBoundingClientRect();
-      const scaleFactor = rect && rect.width > 0 ? STAGE_W / rect.width : 1;
-      const sensitivity = Math.max(STAGE_W * 0.44, 240);
+      const scaleFactor = rect && rect.width > 0 ? stageW / rect.width : 1;
+      const sensitivity = Math.max(stageW * 0.44, 240);
       const nextX = Math.max(
         -1,
         Math.min(
@@ -396,12 +402,12 @@ export const NatalPhotoEditorModal: React.FC<NatalPhotoEditorModalProps> = ({
           className={`relative w-full max-w-[520px] max-h-full bg-black touch-none ${
             isInteracting ? 'cursor-grabbing' : 'cursor-grab'
           }`}
-          style={{ aspectRatio: `${APERTURE_RATIO}` }}
+          style={{ aspectRatio: `${apertureRatio}` }}
         >
           <canvas
             ref={canvasRef}
-            width={STAGE_W}
-            height={STAGE_H}
+            width={stageW}
+            height={stageH}
             className="w-full h-full block rounded-sm"
             aria-label="Área de edição da foto"
           />

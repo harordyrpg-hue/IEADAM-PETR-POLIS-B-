@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   Copy,
   Loader2,
+  MessageCircle,
   Plus,
   ShoppingBag,
   Trash2,
@@ -17,6 +18,7 @@ import { compressOrderPhotoForUpload } from '../../utils/confraPhotoRenderer.js'
 import { copyTextSafely, navigateToPublicRoute } from '../../utils/publicUrl.js';
 import {
   buildMidiaFireDeliveryNote,
+  buildMidiaFireReceiptWhatsAppUrl,
   calculateMidiaFireTotals,
   encodeMidiaFirePhotoFilename,
   formatBRL,
@@ -30,6 +32,8 @@ import {
   MIDIA_FIRE_POLAROID_MAX_PHOTOS,
   MIDIA_FIRE_QUADRO_MAX_PHOTOS,
   MIDIA_FIRE_QUADRO_UNIT_PRICE,
+  MIDIA_FIRE_WHATSAPP_DISPLAY,
+  MIDIA_FIRE_WHATSAPP_LEADER,
   MidiaFireBoothPhoto,
   MidiaFirePhotoSource,
   MidiaFireProductKind,
@@ -1215,24 +1219,49 @@ export const PublicMidiaFireStorePage: React.FC = () => {
 
             {submitError && <p className="text-xs text-rose-300">{submitError}</p>}
 
-            <button
-              type="button"
-              disabled={submitting}
-              onClick={() => void handleCopyPixAndSubmitOrder()}
-              className="w-full min-h-[54px] px-6 bg-[#DFBE6F] hover:bg-[#EBCE86] disabled:opacity-50 text-[#050B16] text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
-            >
-              {submitting ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Enviando...</span>
-                </>
-              ) : (
-                <>
-                  <Copy className="w-4 h-4" />
-                  <span>Copiar Pix e enviar pedido</span>
-                </>
-              )}
-            </button>
+            <div className="space-y-3">
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() => void handleCopyPixAndSubmitOrder()}
+                className="w-full min-h-[54px] px-6 bg-[#DFBE6F] hover:bg-[#EBCE86] disabled:opacity-50 text-[#050B16] text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
+              >
+                {submitting ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>Enviando...</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-4 h-4" />
+                    <span>Copiar Pix e enviar pedido</span>
+                  </>
+                )}
+              </button>
+
+              <a
+                href={buildMidiaFireReceiptWhatsAppUrl({
+                  customerName,
+                  customerPhone,
+                  totalAmount: totals.totalAmount,
+                  summary: buildMidiaFireDeliveryNote({
+                    hasPolaroid: totals.polaroidActive,
+                    polaroidCount: polaroidPhotos.length,
+                    hasQuadro: totals.quadroActive,
+                    quadroCount: quadroPhotos.length,
+                  }),
+                })}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full min-h-[48px] px-6 bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold flex items-center justify-center gap-2 transition-colors"
+              >
+                <MessageCircle className="w-4 h-4 shrink-0" />
+                <span>Enviar comprovante via WhatsApp</span>
+              </a>
+              <p className="text-center text-xs text-slate-400">
+                {MIDIA_FIRE_WHATSAPP_LEADER} · {MIDIA_FIRE_WHATSAPP_DISPLAY}
+              </p>
+            </div>
           </section>
         )}
 
@@ -1266,6 +1295,25 @@ export const PublicMidiaFireStorePage: React.FC = () => {
             </div>
 
             <div className="space-y-3 pt-2">
+              <a
+                href={buildMidiaFireReceiptWhatsAppUrl({
+                  orderCode: createdOrder.orderCode,
+                  customerName: createdOrder.customerName,
+                  customerPhone: createdOrder.customerPhone,
+                  totalAmount: createdOrder.totalAmount,
+                  summary: createdOrder.deliveryNote,
+                })}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full min-h-[52px] px-5 bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold flex items-center justify-center gap-2 transition-colors"
+              >
+                <MessageCircle className="w-4 h-4 shrink-0" />
+                <span>Enviar comprovante via WhatsApp</span>
+              </a>
+              <p className="text-xs text-slate-400">
+                {MIDIA_FIRE_WHATSAPP_LEADER} · {MIDIA_FIRE_WHATSAPP_DISPLAY}
+              </p>
+
               <button
                 type="button"
                 onClick={() => void handleCopyPixOnly()}

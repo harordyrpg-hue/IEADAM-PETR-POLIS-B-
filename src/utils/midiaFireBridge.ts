@@ -12,6 +12,35 @@ export interface MidiaFireBoothPhoto {
 
 export const MIDIA_FIRE_PIX_KEY = 'fireegeracao@gmail.com';
 export const MIDIA_FIRE_PIX_BENEFICIARY = 'Geração Fire';
+export const MIDIA_FIRE_WHATSAPP_NUMBER = '559281968573';
+export const MIDIA_FIRE_WHATSAPP_DISPLAY = '+55 92 8196-8573';
+export const MIDIA_FIRE_WHATSAPP_LEADER = 'Líder Emilly';
+
+export function buildMidiaFireReceiptWhatsAppUrl(params: {
+  customerName?: string;
+  customerPhone?: string;
+  totalAmount?: number;
+  orderCode?: string;
+  summary?: string;
+}): string {
+  const lines: string[] = [
+    `Olá, ${MIDIA_FIRE_WHATSAPP_LEADER}! Segue o comprovante do meu pedido na Loja MIDIA FIRE:`,
+  ];
+  if (params.orderCode) lines.push(`• Pedido: ${params.orderCode}`);
+  if (params.customerName?.trim()) lines.push(`• Nome: ${params.customerName.trim()}`);
+  if (params.customerPhone?.trim()) lines.push(`• Telefone: ${params.customerPhone.trim()}`);
+  if (params.summary?.trim()) lines.push(`• Itens: ${params.summary.trim()}`);
+  if (typeof params.totalAmount === 'number' && params.totalAmount > 0) {
+    lines.push(
+      `• Valor: ${params.totalAmount.toLocaleString('pt-BR', {
+        style: 'currency',
+        currency: 'BRL',
+      })}`
+    );
+  }
+  const text = encodeURIComponent(lines.join('\n'));
+  return `https://wa.me/${MIDIA_FIRE_WHATSAPP_NUMBER}?text=${text}`;
+}
 
 export const MIDIA_FIRE_POLAROID_BASE_PRICE = 10;
 export const MIDIA_FIRE_POLAROID_INCLUDED_PHOTOS = 5;
