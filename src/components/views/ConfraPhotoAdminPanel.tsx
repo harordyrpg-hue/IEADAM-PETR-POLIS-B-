@@ -1,15 +1,19 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertCircle,
   Check,
   Copy,
   ExternalLink,
   Images,
   LayoutGrid,
   List,
+  Play,
   QrCode,
+  RefreshCw,
   Search,
   Trash2,
   Upload,
+  Video,
   X,
 } from 'lucide-react';
 import QRCode from 'qrcode';
@@ -17,15 +21,27 @@ import { useApp } from '../../context/AppContext.js';
 import { ConfraGalleryPhoto } from '../../types.js';
 import { api } from '../../services/api.js';
 import { buildPublicUrl, copyTextSafely } from '../../utils/publicUrl.js';
-import { prepareSimpleGalleryPhoto } from '../../utils/galleryImageUtils.js';
+import {
+  cleanMediaTitle,
+  formatVideoDuration,
+  isGalleryImageFile,
+  isGalleryVideoFile,
+  isGalleryVideoRecord,
+  prepareGalleryMedia,
+} from '../../utils/galleryImageUtils.js';
 
 interface QueuedGalleryUploadItem {
   id: string;
   file: File;
+  mediaType: 'photo' | 'video';
   previewUrl: string;
   title: string;
   status: 'pending' | 'processing' | 'done' | 'error';
+  progress?: number;
+  errorMessage?: string;
 }
+
+const UPLOAD_CONCURRENCY = 3;
 
 export const ConfraPhotoAdminPanel: React.FC = () => {
   const { notify, requestConfirm } = useApp();
@@ -38,7 +54,9 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
   const [galleryUploadProgress, setGalleryUploadProgress] = useState<{
     current: number;
     total: number;
+    failed: number;
   } | null>(null);
+  const [quotaFallbackActive, setQuotaFallbackActive] = useState(false);
   const [gallerySearch, setGallerySearch] = useState('');
   const [adminViewMode, setAdminViewMode] = useState<'grid' | 'list'>('grid');
   const [clearingAll, setClearingAll] = useState(false);
@@ -58,10 +76,11 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
   const galleryLink = useMemo(() => buildPublicUrl('/?galeria=1'), []);
 
   useEffect(() => {
+    setQuotaFallbackActive(api.isGalleryFirestoreQuotaBlocked());
     return () => {
       queuedGalleryRef.current.forEach((item) => {
         try {
-          URL.revokeObjectURL(item.previewUrl);
+          if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
         } catch {}
       });
     };
@@ -70,7 +89,23 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
   useEffect(() => {
     setGalleryLoading(true);
     const unsubGallery = api.subscribeConfraGalleryPhotos((list) => {
-      setGalleryPhotos(list);
+      setGalleryPhotos((prev) => {
+        // Merge in any freshly uploaded items that haven't arrived in the snapshot tick yet
+        const map = new Map<string, ConfraGalleryPhoto>();
+        for (const item of list) map.set(item.id, item);
+        const now = Date.now();
+        for (const item of prev) {
+          if (!map.has(item.id) && item.localOnly) {
+            const age = now - new Date(item.createdAt || 0).getTime();
+            if (age < 15000) {
+              map.set(item.id, item);
+            }
+          }
+        }
+        return Array.from(map.values()).sort(
+          (a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()
+        );
+      });
       setGalleryLoading(false);
     });
     return () => {
@@ -78,13 +113,26 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
     };
   }, []);
 
+  const mediaCounts = useMemo(() => {
+    let videos = 0;
+    let photos = 0;
+    for (const item of galleryPhotos) {
+      if (isGalleryVideoRecord(item)) videos++;
+      else photos++;
+    }
+    return { photos, videos, total: galleryPhotos.length };
+  }, [galleryPhotos]);
+
   const filteredGalleryPhotos = useMemo(() => {
     const q = gallerySearch.trim().toLowerCase();
     if (!q) return galleryPhotos;
     return galleryPhotos.filter((photo) => {
       const matchTitle = (photo.title || '').toLowerCase().includes(q);
       const matchPhotog = (photo.photographer || '').toLowerCase().includes(q);
-      return matchTitle || matchPhotog;
+      const isVid = isGalleryVideoRecord(photo);
+      const matchType =
+        (q.includes('vid') && isVid) || (q.includes('fot') && !isVid);
+      return matchTitle || matchPhotog || matchType;
     });
   }, [galleryPhotos, gallerySearch]);
 
@@ -113,32 +161,39 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
   };
 
   const enqueueGalleryFiles = (rawFiles: File[]) => {
-    const imageFiles = rawFiles.filter(
-      (f) => f.type.startsWith('image/') || /\.(jpg|jpeg|png|webp|heic|heif)$/i.test(f.name)
+    const validFiles = rawFiles.filter(
+      (f) => isGalleryImageFile(f) || isGalleryVideoFile(f)
     );
-    if (imageFiles.length === 0) {
-      notify('Selecione arquivos de imagem válidos (JPG, PNG, WebP).', 'error');
+    if (validFiles.length === 0) {
+      notify('Selecione fotos (JPG, PNG, WebP) ou vídeos (MP4, MOV, WebM).', 'error');
       return;
     }
 
-    const newItems: QueuedGalleryUploadItem[] = imageFiles.map((file, idx) => {
-      const cleanName = (file.name || `foto_${Date.now()}.jpg`)
-        .replace(/\.[^.]+$/, '')
-        .replace(/[_-]+/g, ' ')
-        .replace(/\s+/g, ' ')
-        .trim()
-        .slice(0, 120);
+    let vidCount = 0;
+    let imgCount = 0;
+    const newItems: QueuedGalleryUploadItem[] = validFiles.map((file, idx) => {
+      const isVideo = isGalleryVideoFile(file);
+      if (isVideo) vidCount++;
+      else imgCount++;
       return {
         id: `q_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 7)}`,
         file,
+        mediaType: isVideo ? 'video' : 'photo',
         previewUrl: URL.createObjectURL(file),
-        title: cleanName || 'Foto Midia Fire',
+        title: cleanMediaTitle(
+          file.name,
+          isVideo ? 'Vídeo Midia Fire' : 'Foto Midia Fire'
+        ),
         status: 'pending',
+        progress: 0,
       };
     });
 
     setQueuedGalleryFiles((prev) => [...prev, ...newItems]);
-    notify(`${newItems.length} foto(s) adicionada(s) à fila.`, 'info');
+    const parts: string[] = [];
+    if (imgCount > 0) parts.push(`${imgCount} foto(s)`);
+    if (vidCount > 0) parts.push(`${vidCount} vídeo(s)`);
+    notify(`${parts.join(' e ')} adicionado(s) à fila.`, 'info');
   };
 
   const handleGalleryUploadFiles = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -184,55 +239,121 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
     if (pendingItems.length === 0 || galleryUploading) return;
 
     setGalleryUploading(true);
+    let completedCount = 0;
     let uploadedCount = 0;
+    let failedCount = 0;
+    let anyServerFallback = false;
+
+    setGalleryUploadProgress({
+      current: 0,
+      total: pendingItems.length,
+      failed: 0,
+    });
+
+    const uploadSingle = async (item: QueuedGalleryUploadItem) => {
+      setQueuedGalleryFiles((prev) =>
+        prev.map((q) =>
+          q.id === item.id
+            ? { ...q, status: 'processing', progress: 5, errorMessage: undefined }
+            : q
+        )
+      );
+
+      try {
+        const assets = await prepareGalleryMedia(item.file);
+        const { photo, savedMode } = await api.uploadConfraGalleryPhoto({
+          title: item.title.trim() || assets.title,
+          moment: 'Geral',
+          photographer: galleryUploadPhotographer.trim() || 'Mídia Fire',
+          filename: assets.filename,
+          thumbnailDataUrl: assets.thumbnailDataUrl,
+          thumbnailBlob: assets.thumbnailBlob,
+          fullBlob: assets.fullBlob,
+          mediaType: assets.mediaType,
+          mimeType: assets.mimeType,
+          durationSec: assets.durationSec,
+          fileSize: assets.fileSize,
+          width: assets.width,
+          height: assets.height,
+          faces: [],
+          onProgress: (percent) => {
+            setQueuedGalleryFiles((prev) =>
+              prev.map((q) =>
+                q.id === item.id ? { ...q, progress: Math.max(10, percent) } : q
+              )
+            );
+          },
+        });
+
+        if (savedMode === 'server') {
+          anyServerFallback = true;
+          setQuotaFallbackActive(true);
+        }
+
+        // Immediately display published item in the album without waiting for any snapshot delay
+        setGalleryPhotos((prev) => {
+          if (prev.some((p) => p.id === photo.id)) return prev;
+          return [photo, ...prev];
+        });
+
+        uploadedCount++;
+        setQueuedGalleryFiles((prev) => {
+          const target = prev.find((q) => q.id === item.id);
+          if (target) {
+            try {
+              URL.revokeObjectURL(target.previewUrl);
+            } catch {}
+          }
+          return prev.filter((q) => q.id !== item.id);
+        });
+      } catch (fileErr: any) {
+        console.error('Erro ao subir mídia:', item.file.name, fileErr);
+        failedCount++;
+        const reason = String(fileErr?.message || 'Erro no envio');
+        setQueuedGalleryFiles((prev) =>
+          prev.map((q) =>
+            q.id === item.id
+              ? { ...q, status: 'error', progress: 0, errorMessage: reason.slice(0, 90) }
+              : q
+          )
+        );
+      } finally {
+        completedCount++;
+        setGalleryUploadProgress({
+          current: completedCount,
+          total: pendingItems.length,
+          failed: failedCount,
+        });
+      }
+    };
 
     try {
-      for (let i = 0; i < pendingItems.length; i++) {
-        const item = pendingItems[i];
-        setQueuedGalleryFiles((prev) =>
-          prev.map((q) => (q.id === item.id ? { ...q, status: 'processing' } : q))
-        );
-        setGalleryUploadProgress({ current: i + 1, total: pendingItems.length });
-
-        try {
-          const assets = await prepareSimpleGalleryPhoto(item.file);
-          await api.uploadConfraGalleryPhoto({
-            title: item.title.trim() || assets.title,
-            moment: 'Geral',
-            photographer: galleryUploadPhotographer.trim() || 'Mídia Fire',
-            filename: assets.filename,
-            thumbnailDataUrl: assets.thumbnailDataUrl,
-            fullDataUrl: assets.fullDataUrl,
-            width: assets.width,
-            height: assets.height,
-            faces: [],
-          });
-          uploadedCount++;
-          setQueuedGalleryFiles((prev) =>
-            prev.map((q) => (q.id === item.id ? { ...q, status: 'done' } : q))
-          );
-        } catch (fileErr) {
-          console.error('Erro ao subir foto:', item.file.name, fileErr);
-          setQueuedGalleryFiles((prev) =>
-            prev.map((q) => (q.id === item.id ? { ...q, status: 'error' } : q))
-          );
+      // Run up to UPLOAD_CONCURRENCY items in parallel for super-fast batch publishing
+      const queue = [...pendingItems];
+      const workers = Array.from(
+        { length: Math.min(UPLOAD_CONCURRENCY, queue.length) },
+        async () => {
+          while (queue.length > 0) {
+            const next = queue.shift();
+            if (!next) break;
+            await uploadSingle(next);
+          }
         }
-      }
+      );
+      await Promise.all(workers);
 
-      if (uploadedCount > 0) {
-        notify(`${uploadedCount} foto(s) publicada(s) na galeria!`, 'success');
-        setQueuedGalleryFiles((prev) => {
-          prev.forEach((item) => {
-            if (item.status === 'done') {
-              try {
-                URL.revokeObjectURL(item.previewUrl);
-              } catch {}
-            }
-          });
-          return prev.filter((item) => item.status !== 'done');
-        });
+      if (uploadedCount > 0 && failedCount === 0) {
+        notify(
+          `${uploadedCount} arquivo(s) publicado(s) na galeria!${anyServerFallback ? ' (Salvo no servidor)' : ''}`,
+          'success'
+        );
+      } else if (uploadedCount > 0 && failedCount > 0) {
+        notify(
+          `${uploadedCount} publicado(s) e ${failedCount} com erro. Toque em "Tentar novamente" nos itens em vermelho.`,
+          'info'
+        );
       } else {
-        notify('Não foi possível publicar as fotos selecionadas.', 'error');
+        notify('Não foi possível publicar os arquivos selecionados.', 'error');
       }
     } finally {
       setGalleryUploading(false);
@@ -241,19 +362,21 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
   };
 
   const handleDeleteGalleryPhoto = async (photo: ConfraGalleryPhoto) => {
+    const isVid = isGalleryVideoRecord(photo);
     const ok = await requestConfirm({
-      title: 'Excluir foto da galeria',
+      title: isVid ? 'Excluir vídeo da galeria' : 'Excluir foto da galeria',
       message: `Deseja remover "${photo.title}" da galeria pública?`,
       confirmLabel: 'Excluir',
       danger: true,
     });
     if (!ok) return;
 
+    setGalleryPhotos((prev) => prev.filter((p) => p.id !== photo.id));
     try {
       await api.deleteConfraGalleryPhoto(photo.id);
-      notify('Foto removida.', 'info');
+      notify(isVid ? 'Vídeo removido.' : 'Foto removida.', 'info');
     } catch {
-      notify('Erro ao excluir foto.', 'error');
+      notify('Erro ao excluir item.', 'error');
     }
   };
 
@@ -261,22 +384,26 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
     if (galleryPhotos.length === 0 || clearingAll) return;
     const ok = await requestConfirm({
       title: 'Limpar toda a galeria',
-      message: `Deseja apagar todas as ${galleryPhotos.length} foto(s) publicadas na Galeria Midia Fire?`,
-      confirmLabel: 'Apagar todas',
+      message: `Deseja apagar todos os ${galleryPhotos.length} item(ns) publicados na Galeria Midia Fire?`,
+      confirmLabel: 'Apagar tudo',
       danger: true,
     });
     if (!ok) return;
 
+    const ids = galleryPhotos.map((p) => p.id);
     setClearingAll(true);
+    setGalleryPhotos([]);
     try {
-      await api.clearAllConfraGalleryPhotos(galleryPhotos.map((p) => p.id));
-      notify('Todas as fotos foram removidas da galeria.', 'success');
+      await api.clearAllConfraGalleryPhotos(ids);
+      notify('Todos os itens foram removidos da galeria.', 'success');
     } catch {
       notify('Erro ao limpar a galeria.', 'error');
     } finally {
       setClearingAll(false);
     }
   };
+
+  const errorCount = queuedGalleryFiles.filter((q) => q.status === 'error').length;
 
   return (
     <div className="space-y-5">
@@ -289,13 +416,16 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
               <span>GALERIA DE FOTOS MIDIA FIRE</span>
             </h2>
             <p className="text-xs text-neutral-400">
-              Envie suas fotos para o álbum público. Os visitantes podem apenas visualizar e baixar.
+              Envie fotos e vídeos para o álbum público. Os visitantes podem visualizar e baixar.
             </p>
           </div>
 
           <div className="flex items-center gap-3">
             <span className="text-xs font-mono tabular-nums text-neutral-300">
-              {galleryPhotos.length} {galleryPhotos.length === 1 ? 'foto' : 'fotos'}
+              {mediaCounts.photos} {mediaCounts.photos === 1 ? 'foto' : 'fotos'}
+              {mediaCounts.videos > 0
+                ? ` · ${mediaCounts.videos} ${mediaCounts.videos === 1 ? 'vídeo' : 'vídeos'}`
+                : ''}
             </span>
             {galleryPhotos.length > 0 && (
               <button
@@ -310,6 +440,17 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
             )}
           </div>
         </div>
+
+        {quotaFallbackActive && (
+          <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-start gap-2.5 text-xs text-amber-200">
+            <AlertCircle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+            <div className="leading-relaxed">
+              O limite diário gratuito de gravações do Firestore foi atingido hoje. As fotos e vídeos
+              enviados agora estão sendo salvos diretamente no servidor para aparecer imediatamente
+              no álbum. A cota do Firestore renova automaticamente à meia-noite (Horário do Pacífico).
+            </div>
+          </div>
+        )}
 
         <div className="flex flex-col sm:flex-row sm:items-center gap-2 p-3 bg-neutral-950 border border-neutral-800 rounded-xl">
           <div className="flex-1 min-w-0">
@@ -349,7 +490,7 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
         </div>
       </div>
 
-      {/* Upload & Photo Management */}
+      {/* Upload & Media Management */}
       <div className="bg-neutral-900 border border-neutral-800 rounded-2xl p-4 sm:p-5 space-y-5">
         <div className="p-4 bg-neutral-950 border border-neutral-800 rounded-2xl space-y-4">
           <div className="max-w-sm space-y-1">
@@ -369,7 +510,7 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
           <input
             ref={galleryFileInputRef}
             type="file"
-            accept="image/*"
+            accept="image/*,video/*,.mp4,.mov,.webm,.m4v,.3gp"
             multiple
             onChange={handleGalleryUploadFiles}
             className="sr-only"
@@ -405,12 +546,15 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
                 : 'border-neutral-700 hover:border-amber-400/60 bg-neutral-900/50'
             }`}
           >
-            <Upload className="w-7 h-7 text-amber-400 mx-auto" />
+            <div className="flex items-center justify-center gap-2 text-amber-400">
+              <Upload className="w-7 h-7" />
+              <Video className="w-6 h-6 opacity-85" />
+            </div>
             <div className="text-sm font-bold text-neutral-100">
-              Clique para escolher fotos ou arraste aqui
+              Clique para escolher fotos e vídeos ou arraste aqui
             </div>
             <p className="text-xs text-neutral-400">
-              JPG, PNG ou WebP · publicação rápida em lote.
+              JPG, PNG, WebP, HEIC, MP4, MOV e WebM · envio rápido em lote.
             </p>
           </div>
 
@@ -418,7 +562,8 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
             <div className="space-y-3 pt-2 border-t border-neutral-800">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="text-xs font-bold text-amber-300 font-mono tabular-nums">
-                  {queuedGalleryFiles.length} foto(s) na fila
+                  {queuedGalleryFiles.length} arquivo(s) na fila
+                  {errorCount > 0 ? ` · ${errorCount} erro(s)` : ''}
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
@@ -444,11 +589,17 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
                     onClick={handlePublishQueuedPhotos}
                     className="px-4 min-h-[38px] bg-amber-400 hover:bg-amber-300 text-neutral-950 text-xs font-extrabold rounded-xl flex items-center gap-1.5 cursor-pointer disabled:opacity-60 whitespace-nowrap"
                   >
-                    <Upload className="w-3.5 h-3.5" />
+                    {errorCount > 0 && !galleryUploading ? (
+                      <RefreshCw className="w-3.5 h-3.5" />
+                    ) : (
+                      <Upload className="w-3.5 h-3.5" />
+                    )}
                     <span>
                       {galleryUploading
                         ? 'Publicando...'
-                        : `Publicar ${queuedGalleryFiles.length} foto(s)`}
+                        : errorCount === queuedGalleryFiles.length
+                        ? `Tentar novamente (${queuedGalleryFiles.length})`
+                        : `Publicar ${queuedGalleryFiles.length} arquivo(s)`}
                     </span>
                   </button>
                 </div>
@@ -457,7 +608,7 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
               {galleryUploadProgress && (
                 <div className="p-3 bg-neutral-900 border border-amber-500/30 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <div className="text-xs font-semibold text-amber-300 font-mono tabular-nums">
-                    Publicando foto {galleryUploadProgress.current} de {galleryUploadProgress.total}...
+                    Publicando {galleryUploadProgress.current} de {galleryUploadProgress.total} arquivo(s)...
                   </div>
                   <div className="w-full sm:w-48 h-1.5 bg-neutral-800 rounded-full overflow-hidden">
                     <div
@@ -476,14 +627,38 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
                 {queuedGalleryFiles.map((item) => (
                   <div
                     key={item.id}
-                    className="bg-neutral-900 border border-neutral-800 rounded-xl overflow-hidden flex flex-col"
+                    className={`bg-neutral-900 border rounded-xl overflow-hidden flex flex-col ${
+                      item.status === 'error'
+                        ? 'border-rose-500/60'
+                        : item.status === 'processing'
+                        ? 'border-amber-400/60'
+                        : 'border-neutral-800'
+                    }`}
                   >
-                    <div className="relative aspect-[4/3] bg-black">
-                      <img
-                        src={item.previewUrl}
-                        alt={item.title}
-                        className="w-full h-full object-cover"
-                      />
+                    <div className="relative aspect-[4/3] bg-black overflow-hidden">
+                      {item.mediaType === 'video' ? (
+                        <video
+                          src={item.previewUrl}
+                          muted
+                          playsInline
+                          preload="metadata"
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <img
+                          src={item.previewUrl}
+                          alt={item.title}
+                          className="w-full h-full object-cover"
+                        />
+                      )}
+
+                      {item.mediaType === 'video' && (
+                        <span className="absolute bottom-1.5 left-1.5 px-1.5 py-0.5 rounded bg-black/75 text-amber-300 text-[10px] font-semibold inline-flex items-center gap-1">
+                          <Play className="w-2.5 h-2.5 fill-current" />
+                          <span>Vídeo</span>
+                        </span>
+                      )}
+
                       {!galleryUploading && item.status !== 'done' && (
                         <button
                           type="button"
@@ -494,19 +669,31 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
                           <X className="w-3.5 h-3.5" />
                         </button>
                       )}
+
+                      {item.status === 'processing' && (
+                        <div className="absolute inset-x-0 bottom-0 h-1 bg-black/60">
+                          <div
+                            className="h-full bg-amber-400 transition-all duration-200"
+                            style={{ width: `${item.progress || 10}%` }}
+                          />
+                        </div>
+                      )}
                     </div>
-                    <div className="p-2 space-y-1.5">
+                    <div className="p-2 space-y-1">
                       <input
                         type="text"
                         value={item.title}
                         disabled={galleryUploading}
                         onChange={(e) => handleUpdateQueuedPhoto(item.id, e.target.value)}
-                        aria-label="Título da foto"
+                        aria-label="Título do arquivo"
                         className="w-full px-2 py-1 rounded-lg bg-neutral-950 border border-neutral-800 text-[11px] text-neutral-100 focus:outline-none focus:border-amber-400"
                       />
-                      <div className="flex items-center justify-end">
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="text-[10px] text-neutral-500 truncate">
+                          {item.errorMessage || ''}
+                        </span>
                         <span
-                          className={`text-[10px] font-mono ${
+                          className={`text-[10px] font-mono shrink-0 ${
                             item.status === 'done'
                               ? 'text-emerald-400'
                               : item.status === 'processing'
@@ -519,7 +706,7 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
                           {item.status === 'done'
                             ? 'Publicada'
                             : item.status === 'processing'
-                            ? 'Enviando...'
+                            ? `${item.progress || 0}%`
                             : item.status === 'error'
                             ? 'Erro'
                             : 'Na fila'}
@@ -568,94 +755,116 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
               type="text"
               value={gallerySearch}
               onChange={(e) => setGallerySearch(e.target.value)}
-              placeholder="Buscar título ou fotógrafo..."
+              placeholder="Buscar título, foto, vídeo..."
               className="w-full min-h-[38px] pl-9 pr-3 bg-neutral-950 border border-neutral-800 focus:border-amber-400 rounded-xl text-xs text-neutral-100 placeholder-neutral-500 focus:outline-none"
             />
           </div>
         </div>
 
-        {/* Published Photos */}
+        {/* Published Photos & Videos */}
         {galleryLoading ? (
           <div className="py-12 text-center text-xs text-neutral-400">
-            Carregando fotos...
+            Carregando galeria...
           </div>
         ) : filteredGalleryPhotos.length === 0 ? (
           <div className="py-12 px-4 text-center bg-neutral-950 border border-neutral-800 rounded-2xl space-y-2">
             <Images className="w-7 h-7 text-neutral-600 mx-auto" />
             <div className="text-sm font-semibold text-neutral-300">
-              {galleryPhotos.length === 0 ? 'Álbum vazio' : 'Nenhuma foto encontrada'}
+              {galleryPhotos.length === 0 ? 'Álbum vazio' : 'Nenhum arquivo encontrado'}
             </div>
             <p className="text-xs text-neutral-500 max-w-md mx-auto">
-              Carregue as fotos acima para começar a montar a GALERIA DE FOTOS MIDIA FIRE.
+              Carregue fotos e vídeos acima para montar a GALERIA DE FOTOS MIDIA FIRE.
             </p>
           </div>
         ) : adminViewMode === 'grid' ? (
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3">
-            {filteredGalleryPhotos.map((photo) => (
-              <article
-                key={photo.id}
-                className="bg-neutral-950 border border-neutral-800 rounded-2xl overflow-hidden flex flex-col"
-              >
-                <div className="aspect-[4/3] w-full bg-neutral-900 overflow-hidden">
-                  <img
-                    src={photo.thumbnailDataUrl}
-                    alt={photo.title}
-                    referrerPolicy="no-referrer"
-                    className="w-full h-full object-cover"
-                  />
-                </div>
-                <div className="p-2.5 flex items-center justify-between gap-2">
-                  <div className="min-w-0">
+            {filteredGalleryPhotos.map((photo) => {
+              const isVid = isGalleryVideoRecord(photo);
+              const dur = isVid ? formatVideoDuration(photo.durationSec) : '';
+              return (
+                <article
+                  key={photo.id}
+                  className="bg-neutral-950 border border-neutral-800 rounded-2xl overflow-hidden flex flex-col"
+                >
+                  <div className="relative aspect-[4/3] w-full bg-neutral-900 overflow-hidden">
+                    <img
+                      src={photo.thumbnailDataUrl}
+                      alt={photo.title}
+                      referrerPolicy="no-referrer"
+                      className="w-full h-full object-cover"
+                    />
+                    {isVid && (
+                      <div className="absolute bottom-2 left-2 px-1.5 py-0.5 rounded bg-black/75 text-amber-300 text-[10px] font-semibold inline-flex items-center gap-1 tabular-nums">
+                        <Play className="w-2.5 h-2.5 fill-current" />
+                        <span>{dur || 'Vídeo'}</span>
+                      </div>
+                    )}
+                  </div>
+                  <div className="p-2.5 flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold text-neutral-100 truncate">
+                        {photo.title}
+                      </div>
+                      <div className="text-[11px] text-neutral-500 truncate">
+                        {photo.photographer || 'Mídia Fire'}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteGalleryPhoto(photo)}
+                      title={isVid ? 'Excluir vídeo' : 'Excluir foto'}
+                      className="w-8 h-8 rounded-lg bg-neutral-900 hover:bg-rose-500/20 text-neutral-400 hover:text-rose-300 border border-neutral-800 flex items-center justify-center cursor-pointer shrink-0"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="bg-neutral-950 border border-neutral-800 rounded-2xl divide-y divide-neutral-800 overflow-hidden">
+            {filteredGalleryPhotos.map((photo) => {
+              const isVid = isGalleryVideoRecord(photo);
+              const dur = isVid ? formatVideoDuration(photo.durationSec) : '';
+              return (
+                <div
+                  key={photo.id}
+                  className="p-3 flex items-center gap-3 hover:bg-neutral-900/50 transition-colors"
+                >
+                  <div className="relative w-12 h-12 rounded-lg overflow-hidden bg-neutral-900 shrink-0">
+                    <img
+                      src={photo.thumbnailDataUrl}
+                      alt={photo.title}
+                      referrerPolicy="no-referrer"
+                      className="w-full h-full object-cover"
+                    />
+                    {isVid && (
+                      <span className="absolute inset-0 bg-black/35 flex items-center justify-center">
+                        <Play className="w-4 h-4 text-amber-300 fill-current" />
+                      </span>
+                    )}
+                  </div>
+                  <div className="min-w-0 flex-1">
                     <div className="text-xs font-semibold text-neutral-100 truncate">
                       {photo.title}
                     </div>
                     <div className="text-[11px] text-neutral-500 truncate">
-                      {photo.photographer || 'Mídia Fire'}
+                      {isVid ? `Vídeo${dur ? ` · ${dur}` : ''}` : 'Foto'} ·{' '}
+                      {photo.photographer || 'Mídia Fire'} · {photo.width}×{photo.height}
                     </div>
                   </div>
                   <button
                     type="button"
                     onClick={() => handleDeleteGalleryPhoto(photo)}
-                    title="Excluir foto"
+                    title={isVid ? 'Excluir vídeo' : 'Excluir foto'}
                     className="w-8 h-8 rounded-lg bg-neutral-900 hover:bg-rose-500/20 text-neutral-400 hover:text-rose-300 border border-neutral-800 flex items-center justify-center cursor-pointer shrink-0"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
                 </div>
-              </article>
-            ))}
-          </div>
-        ) : (
-          <div className="bg-neutral-950 border border-neutral-800 rounded-2xl divide-y divide-neutral-800 overflow-hidden">
-            {filteredGalleryPhotos.map((photo) => (
-              <div
-                key={photo.id}
-                className="p-3 flex items-center gap-3 hover:bg-neutral-900/50 transition-colors"
-              >
-                <img
-                  src={photo.thumbnailDataUrl}
-                  alt={photo.title}
-                  referrerPolicy="no-referrer"
-                  className="w-12 h-12 rounded-lg object-cover bg-neutral-900 shrink-0"
-                />
-                <div className="min-w-0 flex-1">
-                  <div className="text-xs font-semibold text-neutral-100 truncate">
-                    {photo.title}
-                  </div>
-                  <div className="text-[11px] text-neutral-500 truncate">
-                    {photo.photographer || 'Mídia Fire'} · {photo.width}×{photo.height}
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => handleDeleteGalleryPhoto(photo)}
-                  title="Excluir foto"
-                  className="w-8 h-8 rounded-lg bg-neutral-900 hover:bg-rose-500/20 text-neutral-400 hover:text-rose-300 border border-neutral-800 flex items-center justify-center cursor-pointer shrink-0"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>
@@ -693,7 +902,7 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
                 />
               </div>
               <p className="text-xs text-neutral-400">
-                Aponte a câmera para abrir a galeria, visualizar e baixar as fotos.
+                Aponte a câmera para abrir a galeria, visualizar e baixar as fotos e vídeos.
               </p>
               <button
                 type="button"

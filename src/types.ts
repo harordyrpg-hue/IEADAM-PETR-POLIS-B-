@@ -991,6 +991,13 @@ export interface ConfraGalleryPhoto {
   uploadedByName: string;
   createdAt: string;
   updatedAt: string;
+  mediaType?: 'photo' | 'video';
+  mimeType?: string;
+  mediaUrl?: string;
+  filename?: string;
+  durationSec?: number;
+  fileSize?: number;
+  localOnly?: boolean;
 }
 
 export interface ConfraGalleryPhotoFile {
@@ -999,6 +1006,9 @@ export interface ConfraGalleryPhotoFile {
   filename: string;
   dataUrl: string;
   createdAt: string;
+  mediaType?: 'photo' | 'video';
+  mimeType?: string;
+  localOnly?: boolean;
 }
 
 // ==========================================

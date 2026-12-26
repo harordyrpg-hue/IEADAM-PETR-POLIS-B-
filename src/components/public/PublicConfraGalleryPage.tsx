@@ -12,6 +12,7 @@ import {
   LayoutGrid,
   List,
   Loader2,
+  Play,
   Search,
   Square,
   X,
@@ -25,6 +26,10 @@ import {
   isAppleMobileDevice,
   savePreparedImageFiles,
 } from '../../utils/confraPhotoRenderer.js';
+import {
+  formatVideoDuration,
+  isGalleryVideoRecord,
+} from '../../utils/galleryImageUtils.js';
 
 type GalleryViewMode = 'compact' | 'grid' | 'large' | 'masonry' | 'list';
 
@@ -160,6 +165,10 @@ export const PublicConfraGalleryPage: React.FC = () => {
   const fetchHighRes = useCallback(
     async (photo: ConfraGalleryPhoto): Promise<string> => {
       if (highResCache[photo.id]) return highResCache[photo.id];
+      if (photo.mediaUrl) {
+        setHighResCache((prev) => ({ ...prev, [photo.id]: photo.mediaUrl! }));
+        return photo.mediaUrl;
+      }
       setLoadingHighResId(photo.id);
       try {
         const fileDoc = await api.getConfraGalleryPhotoFile(photo.id);
@@ -224,6 +233,17 @@ export const PublicConfraGalleryPage: React.FC = () => {
     setLightboxIndex(index);
   };
 
+  const triggerDirectVideoDownload = (url: string, filename: string) => {
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.rel = 'noopener noreferrer';
+    a.style.display = 'none';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+  };
+
   const handleDownloadSingle = async (
     photo: ConfraGalleryPhoto,
     e?: React.MouseEvent
@@ -232,9 +252,23 @@ export const PublicConfraGalleryPage: React.FC = () => {
     if (downloadingId) return;
     setDownloadingId(photo.id);
     try {
+      const src =
+        photo.mediaUrl ||
+        highResCache[photo.id] ||
+        (await fetchHighRes(photo));
+
+      if (isGalleryVideoRecord(photo)) {
+        const ext = (photo.filename?.split('.').pop() || 'mp4')
+          .toLowerCase()
+          .replace(/[^a-z0-9]/g, '');
+        const downloadName = `${sanitizeDownloadBase(photo.title, photo.id)}.${ext || 'mp4'}`;
+        triggerDirectVideoDownload(src, downloadName);
+        setStatusNotice('Download do vídeo iniciado!');
+        return;
+      }
+
       const hadPreparedFile = preparedFilesRef.current.has(photo.id);
       let file = preparedFilesRef.current.get(photo.id);
-      const src = highResCache[photo.id] || (await fetchHighRes(photo));
       if (!file) {
         file = await buildJpegFile(
           src,
@@ -255,7 +289,7 @@ export const PublicConfraGalleryPage: React.FC = () => {
         setIosHoldFallback(src);
       }
     } catch {
-      setStatusNotice('Não foi possível baixar a foto.');
+      setStatusNotice('Não foi possível baixar o arquivo.');
     } finally {
       setDownloadingId(null);
     }
@@ -267,11 +301,32 @@ export const PublicConfraGalleryPage: React.FC = () => {
 
     setDownloadingBatch(true);
     try {
-      const hadAllPrepared = targets.every((p) =>
+      const videoTargets = targets.filter((p) => isGalleryVideoRecord(p));
+      const photoTargets = targets.filter((p) => !isGalleryVideoRecord(p));
+
+      for (const vid of videoTargets) {
+        const src = vid.mediaUrl || (await fetchHighRes(vid));
+        const ext = (vid.filename?.split('.').pop() || 'mp4')
+          .toLowerCase()
+          .replace(/[^a-z0-9]/g, '');
+        triggerDirectVideoDownload(
+          src,
+          `${sanitizeDownloadBase(vid.title, vid.id)}.${ext || 'mp4'}`
+        );
+      }
+
+      if (photoTargets.length === 0) {
+        setStatusNotice(`${videoTargets.length} vídeo(s) baixado(s)!`);
+        setSelectionMode(false);
+        setSelectedIds([]);
+        return;
+      }
+
+      const hadAllPrepared = photoTargets.every((p) =>
         preparedFilesRef.current.has(p.id)
       );
       const files: File[] = [];
-      for (const photo of targets) {
+      for (const photo of photoTargets) {
         let file = preparedFilesRef.current.get(photo.id);
         if (!file) {
           const src = await fetchHighRes(photo);
@@ -291,20 +346,20 @@ export const PublicConfraGalleryPage: React.FC = () => {
 
       const result = await savePreparedImageFiles(files);
       if (result === 'shared' || result === 'downloaded') {
-        setStatusNotice(`${files.length} foto(s) salva(s)!`);
+        setStatusNotice(`${files.length + videoTargets.length} arquivo(s) salvo(s)!`);
         setSelectionMode(false);
         setSelectedIds([]);
       } else if (result === 'ios_hold_fallback') {
         if (files.length === 1) {
           const firstSrc =
-            highResCache[targets[0].id] || targets[0].thumbnailDataUrl;
+            highResCache[photoTargets[0].id] || photoTargets[0].thumbnailDataUrl;
           setIosHoldFallback(firstSrc);
         } else {
           setStatusNotice('Toque em uma foto e salve individualmente no iPhone.');
         }
       }
     } catch {
-      setStatusNotice('Erro ao preparar fotos para download.');
+      setStatusNotice('Erro ao preparar arquivos para download.');
     } finally {
       setDownloadingBatch(false);
     }
@@ -356,7 +411,12 @@ export const PublicConfraGalleryPage: React.FC = () => {
               <p className="text-[11px] text-zinc-400 leading-none mt-0.5 tabular-nums">
                 {loading
                   ? 'Carregando...'
-                  : `${photos.length} ${photos.length === 1 ? 'foto' : 'fotos'}`}
+                  : (() => {
+                      const vids = photos.filter((p) => isGalleryVideoRecord(p)).length;
+                      const imgs = photos.length - vids;
+                      if (vids === 0) return `${imgs} ${imgs === 1 ? 'foto' : 'fotos'}`;
+                      return `${imgs} ${imgs === 1 ? 'foto' : 'fotos'} · ${vids} ${vids === 1 ? 'vídeo' : 'vídeos'}`;
+                    })()}
               </p>
             </div>
           </div>
@@ -522,6 +582,7 @@ export const PublicConfraGalleryPage: React.FC = () => {
           <div className="grid grid-cols-4 sm:grid-cols-6 lg:grid-cols-8 xl:grid-cols-10 gap-0.5 sm:gap-1">
             {displayedPhotos.map((photo, idx) => {
               const selected = selectedIds.includes(photo.id);
+              const isVid = isGalleryVideoRecord(photo);
               return (
                 <button
                   key={photo.id}
@@ -538,6 +599,11 @@ export const PublicConfraGalleryPage: React.FC = () => {
                       selected ? 'scale-90 opacity-75' : 'group-hover:scale-105'
                     }`}
                   />
+                  {isVid && (
+                    <span className="absolute bottom-1 left-1 w-5 h-5 rounded-full bg-black/70 text-amber-300 flex items-center justify-center">
+                      <Play className="w-2.5 h-2.5 fill-current ml-0.5" />
+                    </span>
+                  )}
                   {selectionMode && (
                     <div
                       className={`absolute top-1.5 right-1.5 w-5 h-5 rounded-full flex items-center justify-center border ${
@@ -558,6 +624,8 @@ export const PublicConfraGalleryPage: React.FC = () => {
           <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-1.5 sm:gap-3">
             {displayedPhotos.map((photo, idx) => {
               const selected = selectedIds.includes(photo.id);
+              const isVid = isGalleryVideoRecord(photo);
+              const dur = isVid ? formatVideoDuration(photo.durationSec) : '';
               return (
                 <div
                   key={photo.id}
@@ -573,6 +641,12 @@ export const PublicConfraGalleryPage: React.FC = () => {
                       selected ? 'scale-90 opacity-75' : 'group-hover:scale-105'
                     }`}
                   />
+                  {isVid && (
+                    <span className="absolute bottom-2 left-2 px-1.5 py-0.5 rounded bg-black/75 text-amber-300 text-[10px] font-semibold inline-flex items-center gap-1 tabular-nums">
+                      <Play className="w-2.5 h-2.5 fill-current" />
+                      {dur ? <span>{dur}</span> : null}
+                    </span>
+                  )}
                   {!selectionMode && (
                     <button
                       type="button"
@@ -623,6 +697,12 @@ export const PublicConfraGalleryPage: React.FC = () => {
                         selected ? 'scale-95 opacity-75' : 'group-hover:scale-[1.03]'
                       }`}
                     />
+                    {isGalleryVideoRecord(photo) && (
+                      <span className="absolute bottom-3 left-3 px-2 py-1 rounded-md bg-black/75 text-amber-300 text-xs font-semibold inline-flex items-center gap-1.5 tabular-nums">
+                        <Play className="w-3 h-3 fill-current" />
+                        <span>{formatVideoDuration(photo.durationSec) || 'Vídeo'}</span>
+                      </span>
+                    )}
                     {selectionMode && (
                       <div
                         className={`absolute top-3 right-3 w-6 h-6 rounded-full flex items-center justify-center border ${
@@ -686,6 +766,12 @@ export const PublicConfraGalleryPage: React.FC = () => {
                       selected ? 'opacity-70' : 'group-hover:opacity-95'
                     }`}
                   />
+                  {isGalleryVideoRecord(photo) && (
+                    <span className="absolute bottom-2 left-2 px-1.5 py-0.5 rounded bg-black/75 text-amber-300 text-[10px] font-semibold inline-flex items-center gap-1 tabular-nums">
+                      <Play className="w-2.5 h-2.5 fill-current" />
+                      <span>{formatVideoDuration(photo.durationSec) || 'Vídeo'}</span>
+                    </span>
+                  )}
                   {!selectionMode && (
                     <button
                       type="button"
@@ -735,19 +821,29 @@ export const PublicConfraGalleryPage: React.FC = () => {
                       )}
                     </div>
                   )}
-                  <img
-                    src={photo.thumbnailDataUrl}
-                    alt={photo.title}
-                    loading="lazy"
-                    referrerPolicy="no-referrer"
-                    className="w-14 h-14 sm:w-16 sm:h-16 rounded-lg object-cover bg-zinc-900 shrink-0"
-                  />
+                  <div className="relative w-14 h-14 sm:w-16 sm:h-16 rounded-lg overflow-hidden bg-zinc-900 shrink-0">
+                    <img
+                      src={photo.thumbnailDataUrl}
+                      alt={photo.title}
+                      loading="lazy"
+                      referrerPolicy="no-referrer"
+                      className="w-full h-full object-cover"
+                    />
+                    {isGalleryVideoRecord(photo) && (
+                      <span className="absolute inset-0 bg-black/35 flex items-center justify-center">
+                        <Play className="w-5 h-5 text-amber-300 fill-current" />
+                      </span>
+                    )}
+                  </div>
                   <div className="min-w-0 flex-1">
                     <p className="text-sm font-medium text-zinc-100 truncate">
                       {photo.title}
                     </p>
                     <p className="text-xs text-zinc-500 truncate mt-0.5">
                       {[
+                        isGalleryVideoRecord(photo)
+                          ? `Vídeo${photo.durationSec ? ` (${formatVideoDuration(photo.durationSec)})` : ''}`
+                          : '',
                         photo.photographer,
                         formatPhotoDate(photo.createdAt),
                         photo.width && photo.height ? `${photo.width}×${photo.height}` : '',
@@ -851,14 +947,16 @@ export const PublicConfraGalleryPage: React.FC = () => {
             </div>
 
             <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={() => setZoomed((z) => !z)}
-                aria-label={zoomed ? 'Reduzir zoom' : 'Ampliar zoom'}
-                className="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center cursor-pointer"
-              >
-                {zoomed ? <ZoomOut className="w-4 h-4" /> : <ZoomIn className="w-4 h-4" />}
-              </button>
+              {!isGalleryVideoRecord(activePhoto) && (
+                <button
+                  type="button"
+                  onClick={() => setZoomed((z) => !z)}
+                  aria-label={zoomed ? 'Reduzir zoom' : 'Ampliar zoom'}
+                  className="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center cursor-pointer"
+                >
+                  {zoomed ? <ZoomOut className="w-4 h-4" /> : <ZoomIn className="w-4 h-4" />}
+                </button>
+              )}
 
               <button
                 type="button"
@@ -893,21 +991,34 @@ export const PublicConfraGalleryPage: React.FC = () => {
               </button>
             )}
 
-            {activeSrc && (
-              <img
-                src={activeSrc}
-                alt={activePhoto.title}
-                onClick={() => setZoomed((z) => !z)}
-                referrerPolicy="no-referrer"
-                className={`transition-transform duration-200 rounded-sm ${
-                  zoomed
-                    ? 'max-w-none max-h-none w-auto h-auto scale-125 cursor-zoom-out'
-                    : 'max-w-full max-h-full object-contain cursor-zoom-in'
-                }`}
+            {isGalleryVideoRecord(activePhoto) ? (
+              <video
+                key={activePhoto.id}
+                src={activePhoto.mediaUrl || highResCache[activePhoto.id] || ''}
+                poster={activePhoto.thumbnailDataUrl}
+                controls
+                playsInline
+                autoPlay
+                preload="metadata"
+                className="max-w-full max-h-full rounded-md bg-black"
               />
+            ) : (
+              activeSrc && (
+                <img
+                  src={activeSrc}
+                  alt={activePhoto.title}
+                  onClick={() => setZoomed((z) => !z)}
+                  referrerPolicy="no-referrer"
+                  className={`transition-transform duration-200 rounded-sm ${
+                    zoomed
+                      ? 'max-w-none max-h-none w-auto h-auto scale-125 cursor-zoom-out'
+                      : 'max-w-full max-h-full object-contain cursor-zoom-in'
+                  }`}
+                />
+              )
             )}
 
-            {loadingHighResId === activePhoto.id && (
+            {loadingHighResId === activePhoto.id && !isGalleryVideoRecord(activePhoto) && (
               <div className="fixed bottom-24 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full bg-black/70 text-[11px] text-zinc-300 inline-flex items-center gap-1.5">
                 <Loader2 className="w-3 h-3 animate-spin" />
                 Carregando alta resolução...

@@ -7689,7 +7689,7 @@ export const api = {
   },
 
   // ==========================================
-  // GALERIA DE FOTOS MIDIA FIRE — ÁLBUM PÚBLICO
+  // GALERIA DE FOTOS MIDIA FIRE — ÁLBUM PÚBLICO (FOTOS & VÍDEOS)
   // ==========================================
   async uploadConfraGalleryPhoto(input: {
     title: string;
@@ -7697,47 +7697,88 @@ export const api = {
     photographer?: string;
     filename: string;
     thumbnailDataUrl: string;
-    fullDataUrl: string;
+    fullDataUrl?: string;
+    thumbnailBlob?: Blob;
+    fullBlob?: Blob;
+    mediaType?: 'photo' | 'video';
+    mimeType?: string;
+    durationSec?: number;
+    fileSize?: number;
     width: number;
     height: number;
     faces?: ConfraGalleryFaceVector[];
-  }): Promise<ConfraGalleryPhoto> {
+    onProgress?: (percent: number, speedText?: string) => void;
+  }): Promise<{ photo: ConfraGalleryPhoto; savedMode: 'cloud' | 'server' }> {
     const effective = api.getEffectiveUser();
     const now = new Date().toISOString();
     const rand = Math.random().toString(36).substring(2, 7);
-    const photoId = `mf_${Date.now()}_${rand}`;
+    const isVideo =
+      input.mediaType === 'video' ||
+      Boolean(input.mimeType?.startsWith('video/')) ||
+      /\.(mp4|mov|webm|m4v|3gp|mkv)$/i.test(input.filename || '');
+    const photoId = `${isVideo ? 'mfv' : 'mf'}_${Date.now()}_${rand}`;
+    const safeFilename = (
+      input.filename || `midia_fire_${Date.now()}.${isVideo ? 'mp4' : 'jpg'}`
+    ).slice(0, 175);
+    const safeMime = input.mimeType || (isVideo ? 'video/mp4' : 'image/jpeg');
+
+    // 1. Upload binary thumbnail & full media via server /api/upload (zero Firestore bloat!)
+    let uploadedMediaUrl = input.fullDataUrl || '';
+    let uploadedThumbUrl = input.thumbnailDataUrl;
+
+    if (input.thumbnailBlob) {
+      try {
+        const thumbRes = await uploadBinaryToServerFallback(
+          input.thumbnailBlob,
+          `thumb_${photoId}.jpg`,
+          'image/jpeg'
+        );
+        if (thumbRes?.downloadUrl) {
+          uploadedThumbUrl = thumbRes.downloadUrl;
+        }
+      } catch (err) {
+        console.warn('Gallery thumbnail binary upload fallback to dataUrl:', err);
+      }
+    }
+
+    if (input.fullBlob) {
+      const fullRes = await uploadBinaryToServerFallback(
+        input.fullBlob,
+        safeFilename,
+        safeMime,
+        input.onProgress
+      );
+      if (!fullRes?.downloadUrl) {
+        throw new Error('Falha ao enviar o arquivo para o servidor.');
+      }
+      uploadedMediaUrl = fullRes.downloadUrl;
+    } else if (!uploadedMediaUrl) {
+      uploadedMediaUrl = uploadedThumbUrl;
+    }
+
+    const safeFaces = (input.faces || []).slice(0, 30);
+    const safeTitle = (input.title || (isVideo ? 'Vídeo Midia Fire' : 'Foto Midia Fire'))
+      .trim()
+      .slice(0, 155) || (isVideo ? 'Vídeo Midia Fire' : 'Foto Midia Fire');
+    const safePhotographer = (input.photographer || 'Mídia Fire').trim().slice(0, 95) || 'Mídia Fire';
 
     const fileDoc: ConfraGalleryPhotoFile = {
       id: photoId,
       photoId,
-      filename: (input.filename || `midia_fire_${Date.now()}.jpg`).slice(0, 175),
-      dataUrl: input.fullDataUrl,
+      filename: safeFilename,
+      dataUrl: uploadedMediaUrl,
       createdAt: now,
+      mediaType: isVideo ? 'video' : 'photo',
+      mimeType: safeMime,
     };
 
-    try {
-      await Promise.race([
-        setDocById('confra_gallery_photo_files', photoId, fileDoc),
-        new Promise<never>((_, reject) =>
-          setTimeout(() => reject(new Error('FIRESTORE_WRITE_TIMEOUT')), 10000)
-        ),
-      ]);
-    } catch (err: any) {
-      const msg = String(err?.message || '');
-      if (msg.includes('permission') || msg.includes('PERMISSION_DENIED')) {
-        throw err;
-      }
-      await putServerDoc('confra_gallery_photo_files', photoId, fileDoc, false);
-    }
-
-    const safeFaces = (input.faces || []).slice(0, 30);
-    const photoRecord: ConfraGalleryPhoto = {
+    const serverPhotoRecord: ConfraGalleryPhoto = {
       id: photoId,
       albumName: 'GALERIA DE FOTOS MIDIA FIRE',
-      title: (input.title || 'Foto Midia Fire').trim().slice(0, 155) || 'Foto Midia Fire',
+      title: safeTitle,
       moment: input.moment || 'Geral',
-      photographer: (input.photographer || 'Mídia Fire').trim().slice(0, 95) || 'Mídia Fire',
-      thumbnailDataUrl: input.thumbnailDataUrl,
+      photographer: safePhotographer,
+      thumbnailDataUrl: uploadedThumbUrl,
       width: Math.max(1, Math.round(input.width || 1200)),
       height: Math.max(1, Math.round(input.height || 900)),
       faceCount: safeFaces.length,
@@ -7746,24 +7787,95 @@ export const api = {
       uploadedByName: (effective.displayName || 'Mídia Fire').slice(0, 120),
       createdAt: now,
       updatedAt: now,
+      mediaType: isVideo ? 'video' : 'photo',
+      mimeType: safeMime,
+      mediaUrl: uploadedMediaUrl,
+      filename: safeFilename,
+      ...(typeof input.durationSec === 'number' && Number.isFinite(input.durationSec)
+        ? { durationSec: input.durationSec }
+        : {}),
+      ...(typeof input.fileSize === 'number' && Number.isFinite(input.fileSize)
+        ? { fileSize: input.fileSize }
+        : {}),
+      localOnly: true,
+    };
+
+    // 2. Persist immediately to server DB (SSE broadcasts instant appearance in album & admin!)
+    await putServerDoc('confra_gallery_photo_files', photoId, { ...fileDoc, localOnly: true }, false);
+    await apiFetchJson(
+      `/api/db/confra_gallery_photos/${encodeURIComponent(photoId)}?merge=false`,
+      {
+        method: 'PUT',
+        body: JSON.stringify(serverPhotoRecord),
+      }
+    );
+
+    // 3. Best-effort compact Firestore metadata sync (strictly schema-compatible; circuit breaker avoids stalls on quota limits)
+    const nowMs = Date.now();
+    const gState = (globalThis as any).__midiaFireGalleryQuotaState || { blockedUntil: 0 };
+    (globalThis as any).__midiaFireGalleryQuotaState = gState;
+
+    if (nowMs < gState.blockedUntil) {
+      return { photo: serverPhotoRecord, savedMode: 'server' };
+    }
+
+    const fbFileDoc = {
+      id: photoId,
+      photoId,
+      filename: safeFilename,
+      dataUrl: uploadedMediaUrl,
+      createdAt: now,
+    };
+    const fbPhotoDoc = {
+      id: photoId,
+      albumName: 'GALERIA DE FOTOS MIDIA FIRE',
+      title: safeTitle,
+      moment: input.moment || 'Geral',
+      photographer: safePhotographer,
+      thumbnailDataUrl: uploadedThumbUrl,
+      width: serverPhotoRecord.width,
+      height: serverPhotoRecord.height,
+      faceCount: safeFaces.length,
+      faces: safeFaces,
+      uploadedByUid: serverPhotoRecord.uploadedByUid,
+      uploadedByName: serverPhotoRecord.uploadedByName,
+      createdAt: now,
+      updatedAt: now,
     };
 
     try {
       await Promise.race([
-        setDocById('confra_gallery_photos', photoId, photoRecord),
+        Promise.all([
+          setDoc(doc(db, 'confra_gallery_photo_files', photoId), fbFileDoc),
+          setDoc(doc(db, 'confra_gallery_photos', photoId), fbPhotoDoc),
+        ]),
         new Promise<never>((_, reject) =>
-          setTimeout(() => reject(new Error('FIRESTORE_WRITE_TIMEOUT')), 9000)
+          setTimeout(() => reject(new Error('FIRESTORE_SYNC_TIMEOUT')), 4500)
         ),
       ]);
-      return photoRecord;
+      await putServerDoc('confra_gallery_photo_files', photoId, { ...fileDoc, localOnly: false }, false);
+      await putServerDoc(
+        'confra_gallery_photos',
+        photoId,
+        { ...serverPhotoRecord, localOnly: false },
+        false
+      );
+      return { photo: { ...serverPhotoRecord, localOnly: false }, savedMode: 'cloud' };
     } catch (err: any) {
-      const msg = String(err?.message || '');
-      if (msg.includes('permission') || msg.includes('PERMISSION_DENIED')) {
-        throw err;
+      if (isQuotaError(err) || String(err?.message || '').includes('FIRESTORE_SYNC_TIMEOUT')) {
+        // Trip circuit breaker for 10 min so batch uploads fly instantly with zero hanging
+        gState.blockedUntil = Date.now() + 10 * 60 * 1000;
+        if (isQuotaError(err)) {
+          notifyQuotaIfNeeded(err);
+        }
       }
-      await putServerDoc('confra_gallery_photos', photoId, photoRecord, false);
-      return photoRecord;
+      return { photo: serverPhotoRecord, savedMode: 'server' };
     }
+  },
+
+  isGalleryFirestoreQuotaBlocked(): boolean {
+    const gState = (globalThis as any).__midiaFireGalleryQuotaState;
+    return Boolean(gState && Date.now() < gState.blockedUntil);
   },
 
   subscribeConfraGalleryPhotos(
@@ -7780,12 +7892,12 @@ export const api = {
   async getConfraGalleryPhotoFile(photoId: string): Promise<ConfraGalleryPhotoFile | null> {
     if (!photoId) return null;
     try {
-      const fbDoc = await getDocById<ConfraGalleryPhotoFile>('confra_gallery_photo_files', photoId);
-      if (fbDoc?.dataUrl) return fbDoc;
-    } catch {}
-    try {
       const srvDoc = await fetchServerDoc<ConfraGalleryPhotoFile>('confra_gallery_photo_files', photoId);
       if (srvDoc?.dataUrl) return srvDoc;
+    } catch {}
+    try {
+      const fbDoc = await getDocById<ConfraGalleryPhotoFile>('confra_gallery_photo_files', photoId);
+      if (fbDoc?.dataUrl) return fbDoc;
     } catch {}
     return null;
   },
@@ -7811,18 +7923,43 @@ export const api = {
       safeUpdates.faces = bounded;
       safeUpdates.faceCount = bounded.length;
     }
-    await updateDocById('confra_gallery_photos', photoId, safeUpdates);
+    await patchServerDoc('confra_gallery_photos', photoId, safeUpdates);
+    try {
+      await updateDocById('confra_gallery_photos', photoId, safeUpdates);
+    } catch {}
   },
 
   async deleteConfraGalleryPhoto(photoId: string): Promise<void> {
-    await deleteDocById('confra_gallery_photo_files', photoId).catch(() => {});
-    await deleteDocById('confra_gallery_photos', photoId);
+    markDeletedLocalId('confra_gallery_photos', photoId);
+    markDeletedLocalId('confra_gallery_photo_files', photoId);
+    await deleteServerDoc('confra_gallery_photo_files', photoId).catch(() => {});
+    await deleteServerDoc('confra_gallery_photos', photoId).catch(() => {});
+    if (!api.isGalleryFirestoreQuotaBlocked()) {
+      await Promise.race([
+        Promise.all([
+          deleteDocById('confra_gallery_photo_files', photoId).catch(() => {}),
+          deleteDocById('confra_gallery_photos', photoId).catch(() => {}),
+        ]),
+        new Promise((r) => setTimeout(r, 3000)),
+      ]).catch(() => {});
+    }
   },
 
   async clearAllConfraGalleryPhotos(photoIds: string[]): Promise<void> {
     for (const id of photoIds) {
-      await deleteDocById('confra_gallery_photo_files', id).catch(() => {});
-      await deleteDocById('confra_gallery_photos', id).catch(() => {});
+      markDeletedLocalId('confra_gallery_photos', id);
+      markDeletedLocalId('confra_gallery_photo_files', id);
+    }
+    const ops = photoIds.flatMap((id) => [
+      { type: 'delete' as const, col: 'confra_gallery_photo_files', id },
+      { type: 'delete' as const, col: 'confra_gallery_photos', id },
+    ]);
+    await batchServerOps(ops);
+    if (!api.isGalleryFirestoreQuotaBlocked()) {
+      for (const id of photoIds) {
+        await deleteDocById('confra_gallery_photo_files', id).catch(() => {});
+        await deleteDocById('confra_gallery_photos', id).catch(() => {});
+      }
     }
   },
 };
