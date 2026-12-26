@@ -33,6 +33,8 @@ import {
 import {
   GalleryDriveFolder,
   STATIC_GALLERY_DRIVE_FOLDERS,
+  buildDirectDriveDownloadUrl,
+  extractDriveFileIdFromRecordId,
   fetchDriveFolderMedia,
   loadGalleryDriveFolders,
 } from '../../utils/driveFolderUtils.js';
@@ -411,8 +413,11 @@ export const PublicConfraGalleryPage: React.FC = () => {
           .toLowerCase()
           .replace(/[^a-z0-9]/g, '');
         const downloadName = `${sanitizeDownloadBase(photo.title, photo.id)}.${ext || 'mp4'}`;
+        const driveFileId = extractDriveFileIdFromRecordId(photo.id);
         const directUrl = src.startsWith('/api/gallery/drive/media/')
           ? `${src}${src.includes('?') ? '&' : '?'}download=1&name=${encodeURIComponent(downloadName)}`
+          : driveFileId
+          ? buildDirectDriveDownloadUrl(driveFileId)
           : src;
         triggerDirectVideoDownload(directUrl, downloadName);
         setStatusNotice('Download do vídeo iniciado!');
@@ -422,9 +427,13 @@ export const PublicConfraGalleryPage: React.FC = () => {
       const hadPreparedFile = preparedFilesRef.current.has(photo.id);
       let file = preparedFilesRef.current.get(photo.id);
       if (!file) {
-        if (src.startsWith('/api/gallery/drive/media/')) {
-          // Download original unmodified bytes straight from our server proxy (zero quality loss)
-          const res = await fetch(src, { credentials: 'same-origin' });
+        if (
+          src.startsWith('/api/gallery/drive/media/') ||
+          src.includes('lh3.googleusercontent.com/d/')
+        ) {
+          // Download original unmodified bytes straight from CDN/proxy (zero quality loss)
+          const isLocal = src.startsWith('/');
+          const res = await fetch(src, isLocal ? { credentials: 'same-origin' } : undefined);
           if (!res.ok) throw new Error('Falha ao baixar foto original.');
           const blob = await res.blob();
           const ext = (photo.filename?.split('.').pop() || 'jpg')
@@ -478,8 +487,11 @@ export const PublicConfraGalleryPage: React.FC = () => {
           .toLowerCase()
           .replace(/[^a-z0-9]/g, '');
         const downloadName = `${sanitizeDownloadBase(vid.title, vid.id)}.${ext || 'mp4'}`;
+        const driveFileId = extractDriveFileIdFromRecordId(vid.id);
         const directUrl = src.startsWith('/api/gallery/drive/media/')
           ? `${src}${src.includes('?') ? '&' : '?'}download=1&name=${encodeURIComponent(downloadName)}`
+          : driveFileId
+          ? buildDirectDriveDownloadUrl(driveFileId)
           : src;
         triggerDirectVideoDownload(directUrl, downloadName);
       }
@@ -499,8 +511,12 @@ export const PublicConfraGalleryPage: React.FC = () => {
         let file = preparedFilesRef.current.get(photo.id);
         if (!file) {
           const src = await fetchHighRes(photo);
-          if (src.startsWith('/api/gallery/drive/media/')) {
-            const res = await fetch(src, { credentials: 'same-origin' });
+          if (
+            src.startsWith('/api/gallery/drive/media/') ||
+            src.includes('lh3.googleusercontent.com/d/')
+          ) {
+            const isLocal = src.startsWith('/');
+            const res = await fetch(src, isLocal ? { credentials: 'same-origin' } : undefined);
             if (!res.ok) continue;
             const blob = await res.blob();
             const ext = (photo.filename?.split('.').pop() || 'jpg')
@@ -594,11 +610,14 @@ export const PublicConfraGalleryPage: React.FC = () => {
                 GALERIA DE FOTOS MIDIA FIRE
               </h1>
               <p className="text-[11px] text-zinc-400 leading-none mt-0.5 tabular-nums">
-                {loading
+                {activeDriveFolderId && driveLoadingFolderId === activeDriveFolderId
+                  ? 'Carregando...'
+                  : loading && activeSourcePhotos.length === 0
                   ? 'Carregando...'
                   : (() => {
-                      const vids = photos.filter((p) => isGalleryVideoRecord(p)).length;
-                      const imgs = photos.length - vids;
+                      const vids = activeSourcePhotos.filter((p) => isGalleryVideoRecord(p)).length;
+                      const imgs = activeSourcePhotos.length - vids;
+                      if (imgs === 0 && vids > 0) return `${vids} ${vids === 1 ? 'vídeo' : 'vídeos'}`;
                       if (vids === 0) return `${imgs} ${imgs === 1 ? 'foto' : 'fotos'}`;
                       return `${imgs} ${imgs === 1 ? 'foto' : 'fotos'} · ${vids} ${vids === 1 ? 'vídeo' : 'vídeos'}`;
                     })()}
@@ -1243,16 +1262,30 @@ export const PublicConfraGalleryPage: React.FC = () => {
             )}
 
             {isGalleryVideoRecord(activePhoto) ? (
-              <video
-                key={activePhoto.id}
-                src={activePhoto.mediaUrl || highResCache[activePhoto.id] || ''}
-                poster={activePhoto.thumbnailDataUrl}
-                controls
-                playsInline
-                autoPlay
-                preload="metadata"
-                className="max-w-full max-h-full rounded-md bg-black"
-              />
+              (activePhoto.mediaUrl || '').includes('drive.google.com/file/d/') ? (
+                <div className="w-full max-w-4xl aspect-video rounded-lg overflow-hidden bg-black shadow-2xl">
+                  <iframe
+                    key={activePhoto.id}
+                    src={activePhoto.mediaUrl}
+                    title={activePhoto.title}
+                    allow="autoplay; fullscreen"
+                    allowFullScreen
+                    referrerPolicy="no-referrer"
+                    className="w-full h-full border-0 bg-black"
+                  />
+                </div>
+              ) : (
+                <video
+                  key={activePhoto.id}
+                  src={activePhoto.mediaUrl || highResCache[activePhoto.id] || ''}
+                  poster={activePhoto.thumbnailDataUrl}
+                  controls
+                  playsInline
+                  autoPlay
+                  preload="metadata"
+                  className="max-w-full max-h-full rounded-md bg-black"
+                />
+              )
             ) : (
               activeSrc && (
                 <img

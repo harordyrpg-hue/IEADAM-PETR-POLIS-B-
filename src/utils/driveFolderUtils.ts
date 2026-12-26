@@ -9,9 +9,9 @@ export interface GalleryDriveFolder {
 const SAFE_DRIVE_ID_RE = /^[a-zA-Z0-9_-]{10,120}$/;
 
 /**
- * Optional permanent Drive folders configured directly in the app.
- * These remain available on both dev and published URLs without using Firestore quota
- * and regardless of server restarts.
+ * Permanent Drive folders configured directly in the app.
+ * Available on Vercel (mpetb.vercel.app), dev, and published URLs
+ * without Firestore quota usage and regardless of server restarts.
  */
 export const STATIC_GALLERY_DRIVE_FOLDERS: GalleryDriveFolder[] = [
   {
@@ -56,13 +56,11 @@ export function extractGoogleDriveFolderId(rawInput: string): string | null {
       return null;
     }
 
-    // /drive/folders/ID, /drive/u/0/folders/ID, /drive/mobile/folders/ID
     const folderMatch = parsed.pathname.match(/\/folders\/([a-zA-Z0-9_-]{10,120})/);
     if (folderMatch && SAFE_DRIVE_ID_RE.test(folderMatch[1])) {
       return folderMatch[1];
     }
 
-    // /embeddedfolderview?id=ID or /open?id=ID
     const idParam = parsed.searchParams.get('id');
     if (idParam && SAFE_DRIVE_ID_RE.test(idParam)) {
       return idParam;
@@ -87,13 +85,72 @@ export function buildDriveOpenUrl(folderId: string): string {
   return `https://drive.google.com/drive/folders/${encodeURIComponent(folderId)}?usp=sharing`;
 }
 
+export function buildDirectDriveThumbUrl(fileId: string, mediaType: 'photo' | 'video'): string {
+  if (!SAFE_DRIVE_ID_RE.test(fileId || '')) return '';
+  if (mediaType === 'video') {
+    return `https://drive.google.com/thumbnail?id=${encodeURIComponent(fileId)}&sz=w800`;
+  }
+  return `https://lh3.googleusercontent.com/d/${encodeURIComponent(fileId)}=w800`;
+}
+
+export function buildDirectDrivePhotoFullUrl(fileId: string): string {
+  if (!SAFE_DRIVE_ID_RE.test(fileId || '')) return '';
+  return `https://lh3.googleusercontent.com/d/${encodeURIComponent(fileId)}=s0`;
+}
+
+export function buildDirectDriveVideoPreviewUrl(fileId: string): string {
+  if (!SAFE_DRIVE_ID_RE.test(fileId || '')) return '';
+  return `https://drive.google.com/file/d/${encodeURIComponent(fileId)}/preview`;
+}
+
+export function buildDirectDriveDownloadUrl(fileId: string): string {
+  if (!SAFE_DRIVE_ID_RE.test(fileId || '')) return '';
+  return `https://drive.usercontent.google.com/download?id=${encodeURIComponent(
+    fileId
+  )}&export=download&confirm=t`;
+}
+
+export function extractDriveFileIdFromRecordId(recordId: string): string | null {
+  if (!recordId || !recordId.startsWith('drv_')) return null;
+  const candidate = recordId.slice(4);
+  return SAFE_DRIVE_ID_RE.test(candidate) ? candidate : null;
+}
+
+function cleanMediaTitle(rawName: string): string {
+  const base = (rawName || '').replace(/\.[^.]+$/, '');
+  return (
+    base
+      .replace(/[_-]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 120) || 'Mídia Fire'
+  );
+}
+
+function guessMimeType(filename: string, mediaType: 'photo' | 'video'): string {
+  const ext = (filename.split('.').pop() || '').toLowerCase();
+  if (mediaType === 'video') {
+    if (ext === 'mov') return 'video/quicktime';
+    if (ext === 'webm') return 'video/webm';
+    if (ext === 'm4v') return 'video/x-m4v';
+    if (ext === '3gp') return 'video/3gpp';
+    return 'video/mp4';
+  }
+  if (ext === 'png') return 'image/png';
+  if (ext === 'webp') return 'image/webp';
+  if (ext === 'gif') return 'image/gif';
+  return 'image/jpeg';
+}
+
 function sanitizeFolders(raw: unknown): GalleryDriveFolder[] {
   if (!Array.isArray(raw)) return [];
   const seen = new Set<string>();
   const out: GalleryDriveFolder[] = [];
   for (const item of raw) {
     if (!item || typeof item !== 'object') continue;
-    const rawId = String((item as any).folderId || extractGoogleDriveFolderId(String((item as any).url || '')) || '');
+    const rawId = String(
+      (item as any).folderId || extractGoogleDriveFolderId(String((item as any).url || '')) || ''
+    );
     if (!SAFE_DRIVE_ID_RE.test(rawId) || seen.has(rawId)) continue;
     seen.add(rawId);
     out.push({
@@ -123,7 +180,10 @@ export async function loadGalleryDriveFolders(): Promise<GalleryDriveFolder[]> {
     const res = await fetch('/api/db/settings/gallery_drive_folders', {
       credentials: 'same-origin',
     });
-    if (!res.ok) return mergeStaticAndServerFolders([]);
+    const ct = (res.headers.get('content-type') || '').toLowerCase();
+    if (!res.ok || !ct.includes('application/json')) {
+      return mergeStaticAndServerFolders([]);
+    }
     const data = await res.json();
     const list = sanitizeFolders(data?.item?.folders);
     return mergeStaticAndServerFolders(list);
@@ -146,31 +206,86 @@ export async function saveGalleryDriveFolders(
       updatedAt: new Date().toISOString(),
     }),
   });
-  if (!res.ok) {
+  const ct = (res.headers.get('content-type') || '').toLowerCase();
+  if (!res.ok || !ct.includes('application/json')) {
     throw new Error('Não foi possível salvar as pastas do Google Drive no servidor.');
   }
   return mergeStaticAndServerFolders(clean);
 }
 
+export interface DriveFolderMediaItem {
+  id: string;
+  fileId: string;
+  title: string;
+  filename: string;
+  mediaType: 'photo' | 'video';
+  mimeType: string;
+  width?: number;
+  height?: number;
+  durationSec?: number;
+  fileSize?: number;
+  thumbnailUrl: string;
+  mediaUrl: string;
+  downloadUrl: string;
+  folderName?: string;
+}
+
 export interface DriveFolderMediaResponse {
   folderId: string;
-  items: {
-    id: string;
-    fileId: string;
-    title: string;
-    filename: string;
-    mediaType: 'photo' | 'video';
-    mimeType: string;
-    width?: number;
-    height?: number;
-    durationSec?: number;
-    fileSize?: number;
-    thumbnailUrl: string;
-    mediaUrl: string;
-    downloadUrl: string;
-    folderName?: string;
-  }[];
+  items: DriveFolderMediaItem[];
   count: number;
+  source: 'api' | 'manifest';
+}
+
+interface StaticManifest {
+  generatedAt?: string;
+  folders?: Record<string, { f: string; n: string; t: 'p' | 'v' }[]>;
+}
+
+let cachedManifestPromise: Promise<StaticManifest | null> | null = null;
+let serverApiUnavailable = false;
+
+function loadStaticManifest(): Promise<StaticManifest | null> {
+  if (!cachedManifestPromise) {
+    cachedManifestPromise = fetch('/gallery-drive-manifest.json', {
+      cache: 'default',
+    })
+      .then(async (res) => {
+        if (!res.ok) return null;
+        const ct = (res.headers.get('content-type') || '').toLowerCase();
+        if (!ct.includes('json')) return null;
+        return (await res.json()) as StaticManifest;
+      })
+      .catch(() => null);
+  }
+  return cachedManifestPromise;
+}
+
+function mapManifestEntries(
+  entries: { f: string; n: string; t: 'p' | 'v' }[]
+): DriveFolderMediaItem[] {
+  const out: DriveFolderMediaItem[] = [];
+  for (const e of entries) {
+    if (!e || !SAFE_DRIVE_ID_RE.test(e.f)) continue;
+    const isVid = e.t === 'v';
+    const mediaType: 'photo' | 'video' = isVid ? 'video' : 'photo';
+    const filename = String(e.n || `${isVid ? 'video' : 'foto'}.${isVid ? 'mp4' : 'jpg'}`);
+    out.push({
+      id: `drv_${e.f}`,
+      fileId: e.f,
+      title: cleanMediaTitle(filename),
+      filename,
+      mediaType,
+      mimeType: guessMimeType(filename, mediaType),
+      // Direct Google CDN URLs (verified CORS * for photos + inline embed preview for videos)
+      thumbnailUrl: buildDirectDriveThumbUrl(e.f, mediaType),
+      mediaUrl: isVid
+        ? buildDirectDriveVideoPreviewUrl(e.f)
+        : buildDirectDrivePhotoFullUrl(e.f),
+      downloadUrl: buildDirectDriveDownloadUrl(e.f),
+    });
+  }
+  return out;
 }
 
 export async function fetchDriveFolderMedia(
@@ -180,21 +295,91 @@ export async function fetchDriveFolderMedia(
   if (!SAFE_DRIVE_ID_RE.test(folderId || '')) {
     throw new Error('ID da pasta inválido.');
   }
-  const qs = options.forceRefresh ? '?refresh=1' : '';
-  const res = await fetch(
-    `/api/gallery/drive/list/${encodeURIComponent(folderId)}${qs}`,
-    { credentials: 'same-origin' }
-  );
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    throw new Error(
-      data?.error || 'Não foi possível carregar os arquivos desta pasta.'
-    );
-  }
-  return {
-    folderId: String(data?.folderId || folderId),
-    items: Array.isArray(data?.items) ? data.items : [],
-    count: Number(data?.count) || 0,
-  };
-}
 
+  // 1. On static hosting (e.g. Vercel mpetb.vercel.app), load static manifest directly (instant!)
+  if (!options.forceRefresh) {
+    const manifest = await loadStaticManifest();
+    const manifestEntries = manifest?.folders?.[folderId];
+    if (Array.isArray(manifestEntries) && manifestEntries.length > 0) {
+      const items = mapManifestEntries(manifestEntries);
+      return {
+        folderId,
+        items,
+        count: items.length,
+        source: 'manifest',
+      };
+    }
+  }
+
+  // 2. When Express backend is available (AI Studio / Node server), use live Drive API proxy
+  if (!serverApiUnavailable || options.forceRefresh) {
+    try {
+      const qs = options.forceRefresh ? '?refresh=1' : '';
+      const res = await fetch(
+        `/api/gallery/drive/list/${encodeURIComponent(folderId)}${qs}`,
+        { credentials: 'same-origin' }
+      );
+      const ct = (res.headers.get('content-type') || '').toLowerCase();
+      if (!ct.includes('application/json')) {
+        // Running on static host (Vercel) without Express API routes
+        serverApiUnavailable = true;
+      } else {
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new Error(
+            data?.error || 'Não foi possível carregar os arquivos desta pasta.'
+          );
+        }
+        const rawItems: any[] = Array.isArray(data?.items) ? data.items : [];
+        const normalized: DriveFolderMediaItem[] = rawItems.map((item) => {
+          const fileId = String(item.fileId || extractDriveFileIdFromRecordId(item.id) || '');
+          const isVid = item.mediaType === 'video';
+          const mediaType: 'photo' | 'video' = isVid ? 'video' : 'photo';
+          return {
+            id: String(item.id || `drv_${fileId}`),
+            fileId,
+            title: String(item.title || 'Mídia Fire'),
+            filename: String(item.filename || `${fileId}.${isVid ? 'mp4' : 'jpg'}`),
+            mediaType,
+            mimeType: String(item.mimeType || guessMimeType(item.filename || '', mediaType)),
+            width: item.width,
+            height: item.height,
+            durationSec: item.durationSec,
+            fileSize: item.fileSize,
+            // Use fast direct CDN URLs so photos & thumbnails work everywhere identically
+            thumbnailUrl: fileId ? buildDirectDriveThumbUrl(fileId, mediaType) : item.thumbnailUrl,
+            mediaUrl: item.mediaUrl,
+            downloadUrl: fileId ? buildDirectDriveDownloadUrl(fileId) : item.downloadUrl,
+            folderName: item.folderName,
+          };
+        });
+        return {
+          folderId: String(data?.folderId || folderId),
+          items: normalized,
+          count: normalized.length,
+          source: 'api',
+        };
+      }
+    } catch (err: any) {
+      if (String(err?.message || '').includes('privada')) {
+        throw err;
+      }
+      serverApiUnavailable = true;
+    }
+  }
+
+  // 3. Fallback to static manifest even after forceRefresh fails on static host
+  const manifest = await loadStaticManifest();
+  const manifestEntries = manifest?.folders?.[folderId];
+  if (Array.isArray(manifestEntries) && manifestEntries.length > 0) {
+    const items = mapManifestEntries(manifestEntries);
+    return {
+      folderId,
+      items,
+      count: items.length,
+      source: 'manifest',
+    };
+  }
+
+  throw new Error('Não foi possível carregar os arquivos desta pasta.');
+}
