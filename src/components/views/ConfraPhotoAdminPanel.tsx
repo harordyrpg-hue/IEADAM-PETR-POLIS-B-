@@ -4,8 +4,9 @@ import {
   Copy,
   ExternalLink,
   Images,
+  LayoutGrid,
+  List,
   QrCode,
-  RefreshCw,
   Search,
   Trash2,
   Upload,
@@ -16,11 +17,7 @@ import { useApp } from '../../context/AppContext.js';
 import { ConfraGalleryPhoto } from '../../types.js';
 import { api } from '../../services/api.js';
 import { buildPublicUrl, copyTextSafely } from '../../utils/publicUrl.js';
-import {
-  extractAllFacesFromSource,
-  prepareGalleryImageAssets,
-  reindexGalleryPhotoFromDataUrl,
-} from '../../utils/confraFaceRecognition.js';
+import { prepareSimpleGalleryPhoto } from '../../utils/galleryImageUtils.js';
 
 interface QueuedGalleryUploadItem {
   id: string;
@@ -36,15 +33,16 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
   const [galleryPhotos, setGalleryPhotos] = useState<ConfraGalleryPhoto[]>([]);
   const [galleryLoading, setGalleryLoading] = useState(true);
   const [galleryUploadPhotographer, setGalleryUploadPhotographer] =
-    useState('Equipe de Mídia');
+    useState('Mídia Fire');
   const [galleryUploading, setGalleryUploading] = useState(false);
   const [galleryUploadProgress, setGalleryUploadProgress] = useState<{
     current: number;
     total: number;
-    stage: string;
   } | null>(null);
   const [gallerySearch, setGallerySearch] = useState('');
-  const [reindexingPhotoId, setReindexingPhotoId] = useState<string | null>(null);
+  const [adminViewMode, setAdminViewMode] = useState<'grid' | 'list'>('grid');
+  const [clearingAll, setClearingAll] = useState(false);
+
   const [queuedGalleryFiles, setQueuedGalleryFiles] = useState<QueuedGalleryUploadItem[]>([]);
   const queuedGalleryRef = useRef<QueuedGalleryUploadItem[]>([]);
   queuedGalleryRef.current = queuedGalleryFiles;
@@ -94,19 +92,19 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
     const ok = await copyTextSafely(galleryLink);
     if (ok) {
       setCopiedLink(true);
-      notify('Link do álbum copiado!', 'success');
+      notify('Link da galeria copiado!', 'success');
       window.setTimeout(() => setCopiedLink(false), 2500);
     } else {
-      notify(`Link do álbum: ${galleryLink}`, 'info');
+      notify(`Link da galeria: ${galleryLink}`, 'info');
     }
   };
 
   const handleOpenQrModal = async () => {
     try {
       const dataUrl = await QRCode.toDataURL(galleryLink, {
-        width: 400,
+        width: 480,
         margin: 2,
-        color: { dark: '#0f172a', light: '#ffffff' },
+        color: { dark: '#09090b', light: '#ffffff' },
       });
       setQrModal({ url: galleryLink, dataUrl });
     } catch {
@@ -134,13 +132,13 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
         id: `q_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 7)}`,
         file,
         previewUrl: URL.createObjectURL(file),
-        title: cleanName || 'Foto do álbum',
+        title: cleanName || 'Foto Midia Fire',
         status: 'pending',
       };
     });
 
     setQueuedGalleryFiles((prev) => [...prev, ...newItems]);
-    notify(`${newItems.length} foto(s) pronta(s) para publicar no álbum.`, 'info');
+    notify(`${newItems.length} foto(s) adicionada(s) à fila.`, 'info');
   };
 
   const handleGalleryUploadFiles = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -173,12 +171,9 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
     });
   };
 
-  const handleUpdateQueuedPhoto = (
-    id: string,
-    updates: Partial<Pick<QueuedGalleryUploadItem, 'title'>>
-  ) => {
+  const handleUpdateQueuedPhoto = (id: string, title: string) => {
     setQueuedGalleryFiles((prev) =>
-      prev.map((item) => (item.id === id ? { ...item, ...updates } : item))
+      prev.map((item) => (item.id === id ? { ...item, title } : item))
     );
   };
 
@@ -197,39 +192,27 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
         setQueuedGalleryFiles((prev) =>
           prev.map((q) => (q.id === item.id ? { ...q, status: 'processing' } : q))
         );
-        setGalleryUploadProgress({
-          current: i + 1,
-          total: pendingItems.length,
-          stage: 'Preparando foto...',
-        });
+        setGalleryUploadProgress({ current: i + 1, total: pendingItems.length });
 
         try {
-          const assets = await prepareGalleryImageAssets(item.file);
-          const faces = await extractAllFacesFromSource(assets.analysisCanvas, 'admin');
-
-          setGalleryUploadProgress({
-            current: i + 1,
-            total: pendingItems.length,
-            stage: 'Publicando no álbum...',
-          });
-
+          const assets = await prepareSimpleGalleryPhoto(item.file);
           await api.uploadConfraGalleryPhoto({
             title: item.title.trim() || assets.title,
             moment: 'Geral',
-            photographer: galleryUploadPhotographer.trim() || 'Equipe de Mídia',
+            photographer: galleryUploadPhotographer.trim() || 'Mídia Fire',
             filename: assets.filename,
             thumbnailDataUrl: assets.thumbnailDataUrl,
             fullDataUrl: assets.fullDataUrl,
             width: assets.width,
             height: assets.height,
-            faces,
+            faces: [],
           });
           uploadedCount++;
           setQueuedGalleryFiles((prev) =>
             prev.map((q) => (q.id === item.id ? { ...q, status: 'done' } : q))
           );
         } catch (fileErr) {
-          console.error('Erro ao subir foto da galeria:', item.file.name, fileErr);
+          console.error('Erro ao subir foto:', item.file.name, fileErr);
           setQueuedGalleryFiles((prev) =>
             prev.map((q) => (q.id === item.id ? { ...q, status: 'error' } : q))
           );
@@ -237,7 +220,7 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
       }
 
       if (uploadedCount > 0) {
-        notify(`${uploadedCount} foto(s) publicada(s) no álbum!`, 'success');
+        notify(`${uploadedCount} foto(s) publicada(s) na galeria!`, 'success');
         setQueuedGalleryFiles((prev) => {
           prev.forEach((item) => {
             if (item.status === 'done') {
@@ -257,38 +240,41 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
     }
   };
 
-  const handleReindexGalleryPhoto = async (photo: ConfraGalleryPhoto) => {
-    try {
-      setReindexingPhotoId(photo.id);
-      const fileDoc = await api.getConfraGalleryPhotoFile(photo.id);
-      const sourceUrl = fileDoc?.dataUrl || photo.thumbnailDataUrl;
-      const faces = await reindexGalleryPhotoFromDataUrl(sourceUrl);
-      await api.updateConfraGalleryPhoto(photo.id, {
-        faces,
-        faceCount: faces.length,
-      });
-      notify('Busca facial atualizada para esta foto.', 'success');
-    } catch {
-      notify('Erro ao atualizar esta foto.', 'error');
-    } finally {
-      setReindexingPhotoId(null);
-    }
-  };
-
   const handleDeleteGalleryPhoto = async (photo: ConfraGalleryPhoto) => {
     const ok = await requestConfirm({
-      title: 'Excluir foto do álbum',
-      message: `Deseja remover "${photo.title}" permanentemente do álbum público?`,
-      confirmLabel: 'Excluir Foto',
+      title: 'Excluir foto da galeria',
+      message: `Deseja remover "${photo.title}" da galeria pública?`,
+      confirmLabel: 'Excluir',
       danger: true,
     });
     if (!ok) return;
 
     try {
       await api.deleteConfraGalleryPhoto(photo.id);
-      notify('Foto removida do álbum.', 'info');
+      notify('Foto removida.', 'info');
     } catch {
-      notify('Erro ao excluir foto do álbum.', 'error');
+      notify('Erro ao excluir foto.', 'error');
+    }
+  };
+
+  const handleClearAllPhotos = async () => {
+    if (galleryPhotos.length === 0 || clearingAll) return;
+    const ok = await requestConfirm({
+      title: 'Limpar toda a galeria',
+      message: `Deseja apagar todas as ${galleryPhotos.length} foto(s) publicadas na Galeria Midia Fire?`,
+      confirmLabel: 'Apagar todas',
+      danger: true,
+    });
+    if (!ok) return;
+
+    setClearingAll(true);
+    try {
+      await api.clearAllConfraGalleryPhotos(galleryPhotos.map((p) => p.id));
+      notify('Todas as fotos foram removidas da galeria.', 'success');
+    } catch {
+      notify('Erro ao limpar a galeria.', 'error');
+    } finally {
+      setClearingAll(false);
     }
   };
 
@@ -300,21 +286,34 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
           <div className="space-y-0.5">
             <h2 className="text-base sm:text-lg font-bold text-neutral-100 flex items-center gap-2">
               <Images className="w-5 h-5 text-amber-400" />
-              <span>Álbum de Fotos</span>
+              <span>GALERIA DE FOTOS MIDIA FIRE</span>
             </h2>
             <p className="text-xs text-neutral-400">
-              Publique, visualize e gerencie as fotos do álbum público.
+              Envie suas fotos para o álbum público. Os visitantes podem apenas visualizar e baixar.
             </p>
           </div>
 
-          <div className="text-xs font-mono tabular-nums text-neutral-300">
-            {galleryPhotos.length} {galleryPhotos.length === 1 ? 'foto publicada' : 'fotos publicadas'}
+          <div className="flex items-center gap-3">
+            <span className="text-xs font-mono tabular-nums text-neutral-300">
+              {galleryPhotos.length} {galleryPhotos.length === 1 ? 'foto' : 'fotos'}
+            </span>
+            {galleryPhotos.length > 0 && (
+              <button
+                type="button"
+                disabled={clearingAll}
+                onClick={handleClearAllPhotos}
+                className="px-3 min-h-[34px] rounded-lg bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/25 text-rose-300 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>{clearingAll ? 'Limpando...' : 'Limpar álbum'}</span>
+              </button>
+            )}
           </div>
         </div>
 
         <div className="flex flex-col sm:flex-row sm:items-center gap-2 p-3 bg-neutral-950 border border-neutral-800 rounded-xl">
           <div className="flex-1 min-w-0">
-            <div className="text-[11px] font-medium text-neutral-500">Link público do álbum</div>
+            <div className="text-[11px] font-medium text-neutral-500">Link público da galeria</div>
             <div className="text-xs font-mono text-neutral-200 truncate">{galleryLink}</div>
           </div>
 
@@ -328,16 +327,15 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
               <span>{copiedLink ? 'Copiado' : 'Copiar'}</span>
             </button>
 
-            <button
-              type="button"
-              onClick={() => {
-                window.location.hash = '#galeria';
-              }}
-              className="px-3 min-h-[38px] bg-amber-400 hover:bg-amber-300 text-neutral-950 text-xs font-bold rounded-xl flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+            <a
+              href={galleryLink}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="px-3 min-h-[38px] bg-amber-400 hover:bg-amber-300 text-neutral-950 text-xs font-bold rounded-xl flex items-center gap-1.5 whitespace-nowrap"
             >
               <ExternalLink className="w-3.5 h-3.5" />
-              <span>Abrir Álbum</span>
-            </button>
+              <span>Abrir Galeria</span>
+            </a>
 
             <button
               type="button"
@@ -363,7 +361,7 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
               value={galleryUploadPhotographer}
               onChange={(e) => setGalleryUploadPhotographer(e.target.value)}
               disabled={galleryUploading}
-              placeholder="Equipe de Mídia"
+              placeholder="Mídia Fire"
               className="w-full min-h-[40px] px-3 bg-neutral-900 border border-neutral-700 focus:border-amber-400 rounded-xl text-xs text-neutral-100 placeholder-neutral-500 focus:outline-none"
             />
           </div>
@@ -401,7 +399,7 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
                 galleryFileInputRef.current?.click();
               }
             }}
-            className={`rounded-2xl border-2 border-dashed p-5 text-center transition-colors cursor-pointer space-y-2 ${
+            className={`rounded-2xl border-2 border-dashed p-6 text-center transition-colors cursor-pointer space-y-2 ${
               isDragOverGallery
                 ? 'border-amber-400 bg-amber-400/10'
                 : 'border-neutral-700 hover:border-amber-400/60 bg-neutral-900/50'
@@ -409,10 +407,10 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
           >
             <Upload className="w-7 h-7 text-amber-400 mx-auto" />
             <div className="text-sm font-bold text-neutral-100">
-              Clique para escolher várias fotos (ou arraste aqui)
+              Clique para escolher fotos ou arraste aqui
             </div>
             <p className="text-xs text-neutral-400">
-              Adicione fotos em JPG, PNG ou WebP para publicar imediatamente no álbum.
+              JPG, PNG ou WebP · publicação rápida em lote.
             </p>
           </div>
 
@@ -430,7 +428,7 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
                     onClick={() => galleryFileInputRef.current?.click()}
                     className="px-3 min-h-[36px] bg-neutral-800 hover:bg-neutral-700 text-neutral-200 border border-neutral-700 text-xs font-semibold rounded-xl cursor-pointer disabled:opacity-50 whitespace-nowrap"
                   >
-                    + Adicionar Mais
+                    + Adicionar
                   </button>
                   <button
                     type="button"
@@ -438,7 +436,7 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
                     onClick={handleClearQueuedPhotos}
                     className="px-3 min-h-[36px] bg-neutral-900 hover:bg-neutral-800 text-neutral-400 hover:text-neutral-200 border border-neutral-800 text-xs font-semibold rounded-xl cursor-pointer disabled:opacity-50 whitespace-nowrap"
                   >
-                    Limpar Fila
+                    Limpar fila
                   </button>
                   <button
                     type="button"
@@ -450,7 +448,7 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
                     <span>
                       {galleryUploading
                         ? 'Publicando...'
-                        : `Publicar ${queuedGalleryFiles.length} Foto(s)`}
+                        : `Publicar ${queuedGalleryFiles.length} foto(s)`}
                     </span>
                   </button>
                 </div>
@@ -459,8 +457,7 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
               {galleryUploadProgress && (
                 <div className="p-3 bg-neutral-900 border border-amber-500/30 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <div className="text-xs font-semibold text-amber-300 font-mono tabular-nums">
-                    Foto {galleryUploadProgress.current} de {galleryUploadProgress.total} ·{' '}
-                    {galleryUploadProgress.stage}
+                    Publicando foto {galleryUploadProgress.current} de {galleryUploadProgress.total}...
                   </div>
                   <div className="w-full sm:w-48 h-1.5 bg-neutral-800 rounded-full overflow-hidden">
                     <div
@@ -491,7 +488,7 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => handleRemoveQueuedPhoto(item.id)}
-                          aria-label={`Remover ${item.title} da fila`}
+                          aria-label={`Remover ${item.title}`}
                           className="absolute top-1.5 right-1.5 w-7 h-7 rounded-lg bg-black/75 hover:bg-rose-600 text-white flex items-center justify-center cursor-pointer"
                         >
                           <X className="w-3.5 h-3.5" />
@@ -503,15 +500,13 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
                         type="text"
                         value={item.title}
                         disabled={galleryUploading}
-                        onChange={(e) =>
-                          handleUpdateQueuedPhoto(item.id, { title: e.target.value })
-                        }
+                        onChange={(e) => handleUpdateQueuedPhoto(item.id, e.target.value)}
                         aria-label="Título da foto"
                         className="w-full px-2 py-1 rounded-lg bg-neutral-950 border border-neutral-800 text-[11px] text-neutral-100 focus:outline-none focus:border-amber-400"
                       />
                       <div className="flex items-center justify-end">
                         <span
-                          className={`text-[10px] font-mono shrink-0 ${
+                          className={`text-[10px] font-mono ${
                             item.status === 'done'
                               ? 'text-emerald-400'
                               : item.status === 'processing'
@@ -524,7 +519,7 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
                           {item.status === 'done'
                             ? 'Publicada'
                             : item.status === 'processing'
-                            ? 'Publicando...'
+                            ? 'Enviando...'
                             : item.status === 'error'
                             ? 'Erro'
                             : 'Na fila'}
@@ -538,9 +533,36 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
           )}
         </div>
 
-        {/* Search Bar */}
-        <div className="flex items-center justify-end">
-          <div className="relative w-full lg:w-80">
+        {/* Search + View mode toggle */}
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-neutral-950 border border-neutral-800">
+            <button
+              type="button"
+              onClick={() => setAdminViewMode('grid')}
+              className={`h-8 px-2.5 rounded-lg text-xs font-medium inline-flex items-center gap-1 cursor-pointer ${
+                adminViewMode === 'grid'
+                  ? 'bg-neutral-800 text-neutral-100'
+                  : 'text-neutral-400 hover:text-neutral-200'
+              }`}
+            >
+              <LayoutGrid className="w-3.5 h-3.5" />
+              <span>Grade</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setAdminViewMode('list')}
+              className={`h-8 px-2.5 rounded-lg text-xs font-medium inline-flex items-center gap-1 cursor-pointer ${
+                adminViewMode === 'list'
+                  ? 'bg-neutral-800 text-neutral-100'
+                  : 'text-neutral-400 hover:text-neutral-200'
+              }`}
+            >
+              <List className="w-3.5 h-3.5" />
+              <span>Lista</span>
+            </button>
+          </div>
+
+          <div className="relative w-full sm:w-72">
             <Search className="w-4 h-4 text-neutral-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
@@ -552,75 +574,88 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
           </div>
         </div>
 
-        {/* Admin Gallery Grid */}
+        {/* Published Photos */}
         {galleryLoading ? (
           <div className="py-12 text-center text-xs text-neutral-400">
-            Carregando álbum de fotos...
+            Carregando fotos...
           </div>
         ) : filteredGalleryPhotos.length === 0 ? (
           <div className="py-12 px-4 text-center bg-neutral-950 border border-neutral-800 rounded-2xl space-y-2">
             <Images className="w-7 h-7 text-neutral-600 mx-auto" />
             <div className="text-sm font-semibold text-neutral-300">
-              Nenhuma foto encontrada
+              {galleryPhotos.length === 0 ? 'Álbum vazio' : 'Nenhuma foto encontrada'}
             </div>
             <p className="text-xs text-neutral-500 max-w-md mx-auto">
-              Selecione fotos acima para publicar no álbum público.
+              Carregue as fotos acima para começar a montar a GALERIA DE FOTOS MIDIA FIRE.
             </p>
           </div>
+        ) : adminViewMode === 'grid' ? (
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3">
+            {filteredGalleryPhotos.map((photo) => (
+              <article
+                key={photo.id}
+                className="bg-neutral-950 border border-neutral-800 rounded-2xl overflow-hidden flex flex-col"
+              >
+                <div className="aspect-[4/3] w-full bg-neutral-900 overflow-hidden">
+                  <img
+                    src={photo.thumbnailDataUrl}
+                    alt={photo.title}
+                    referrerPolicy="no-referrer"
+                    className="w-full h-full object-cover"
+                  />
+                </div>
+                <div className="p-2.5 flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="text-xs font-semibold text-neutral-100 truncate">
+                      {photo.title}
+                    </div>
+                    <div className="text-[11px] text-neutral-500 truncate">
+                      {photo.photographer || 'Mídia Fire'}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteGalleryPhoto(photo)}
+                    title="Excluir foto"
+                    className="w-8 h-8 rounded-lg bg-neutral-900 hover:bg-rose-500/20 text-neutral-400 hover:text-rose-300 border border-neutral-800 flex items-center justify-center cursor-pointer shrink-0"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </article>
+            ))}
+          </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
-            {filteredGalleryPhotos.map((photo) => {
-              const isReindexing = reindexingPhotoId === photo.id;
-              return (
-                <article
-                  key={photo.id}
-                  className="bg-neutral-950 border border-neutral-800 rounded-2xl overflow-hidden flex flex-col"
+          <div className="bg-neutral-950 border border-neutral-800 rounded-2xl divide-y divide-neutral-800 overflow-hidden">
+            {filteredGalleryPhotos.map((photo) => (
+              <div
+                key={photo.id}
+                className="p-3 flex items-center gap-3 hover:bg-neutral-900/50 transition-colors"
+              >
+                <img
+                  src={photo.thumbnailDataUrl}
+                  alt={photo.title}
+                  referrerPolicy="no-referrer"
+                  className="w-12 h-12 rounded-lg object-cover bg-neutral-900 shrink-0"
+                />
+                <div className="min-w-0 flex-1">
+                  <div className="text-xs font-semibold text-neutral-100 truncate">
+                    {photo.title}
+                  </div>
+                  <div className="text-[11px] text-neutral-500 truncate">
+                    {photo.photographer || 'Mídia Fire'} · {photo.width}×{photo.height}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleDeleteGalleryPhoto(photo)}
+                  title="Excluir foto"
+                  className="w-8 h-8 rounded-lg bg-neutral-900 hover:bg-rose-500/20 text-neutral-400 hover:text-rose-300 border border-neutral-800 flex items-center justify-center cursor-pointer shrink-0"
                 >
-                  <div className="aspect-[4/3] w-full bg-neutral-900 overflow-hidden">
-                    <img
-                      src={photo.thumbnailDataUrl}
-                      alt={photo.title}
-                      referrerPolicy="no-referrer"
-                      className="w-full h-full object-cover"
-                    />
-                  </div>
-                  <div className="p-3 space-y-2.5 flex-1 flex flex-col justify-between">
-                    <div className="space-y-0.5">
-                      <div className="text-xs font-bold text-neutral-100 truncate">
-                        {photo.title}
-                      </div>
-                      <div className="text-[11px] text-neutral-500 truncate">
-                        {photo.photographer || 'Equipe de Mídia'}
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-1.5 pt-2 border-t border-neutral-900">
-                      <button
-                        type="button"
-                        disabled={isReindexing}
-                        onClick={() => handleReindexGalleryPhoto(photo)}
-                        title="Atualizar reconhecimento facial desta foto"
-                        className="flex-1 px-2.5 min-h-[34px] bg-neutral-900 hover:bg-neutral-800 text-amber-300 border border-neutral-800 rounded-lg text-[11px] font-semibold flex items-center justify-center gap-1 cursor-pointer disabled:opacity-50 whitespace-nowrap"
-                      >
-                        <RefreshCw
-                          className={`w-3.5 h-3.5 ${isReindexing ? 'animate-spin' : ''}`}
-                        />
-                        <span>{isReindexing ? '...' : 'Atualizar Rosto'}</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteGalleryPhoto(photo)}
-                        title="Excluir foto do álbum"
-                        className="px-2.5 min-h-[34px] bg-neutral-900 hover:bg-rose-500/20 text-neutral-400 hover:text-rose-300 border border-neutral-800 rounded-lg flex items-center justify-center cursor-pointer shrink-0"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                </article>
-              );
-            })}
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            ))}
           </div>
         )}
       </div>
@@ -638,7 +673,7 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
             <div className="flex items-center justify-between p-4 border-b border-neutral-800">
               <h3 className="font-bold text-neutral-100 text-sm flex items-center gap-2">
                 <QrCode className="w-4 h-4 text-amber-400" />
-                <span>QR Code — Álbum de Fotos</span>
+                <span>QR Code — Galeria Midia Fire</span>
               </h3>
               <button
                 type="button"
@@ -653,12 +688,12 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
               <div className="p-3 bg-white rounded-2xl inline-block">
                 <img
                   src={qrModal.dataUrl}
-                  alt="QR Code do Álbum de Fotos"
+                  alt="QR Code Galeria Midia Fire"
                   className="w-52 h-52 object-contain"
                 />
               </div>
               <p className="text-xs text-neutral-400">
-                Aponte a câmera para visualizar e baixar as fotos do álbum.
+                Aponte a câmera para abrir a galeria, visualizar e baixar as fotos.
               </p>
               <button
                 type="button"
@@ -668,7 +703,7 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
                 }}
                 className="w-full min-h-[42px] bg-amber-400 hover:bg-amber-300 text-neutral-950 font-bold text-xs rounded-xl cursor-pointer"
               >
-                Copiar Link do Álbum
+                Copiar Link da Galeria
               </button>
             </div>
           </div>

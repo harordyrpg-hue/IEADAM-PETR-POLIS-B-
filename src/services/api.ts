@@ -7689,28 +7689,28 @@ export const api = {
   },
 
   // ==========================================
-  // GALERIA CONFRA FIRE 2026 — ÁLBUM COM RECONHECIMENTO FACIAL
+  // GALERIA DE FOTOS MIDIA FIRE — ÁLBUM PÚBLICO
   // ==========================================
   async uploadConfraGalleryPhoto(input: {
     title: string;
-    moment: ConfraGalleryMoment;
+    moment?: ConfraGalleryMoment;
     photographer?: string;
     filename: string;
     thumbnailDataUrl: string;
     fullDataUrl: string;
     width: number;
     height: number;
-    faces: ConfraGalleryFaceVector[];
+    faces?: ConfraGalleryFaceVector[];
   }): Promise<ConfraGalleryPhoto> {
     const effective = api.getEffectiveUser();
     const now = new Date().toISOString();
     const rand = Math.random().toString(36).substring(2, 7);
-    const photoId = `cg_${Date.now()}_${rand}`;
+    const photoId = `mf_${Date.now()}_${rand}`;
 
     const fileDoc: ConfraGalleryPhotoFile = {
       id: photoId,
       photoId,
-      filename: (input.filename || `confra_fire_2026_${Date.now()}.jpg`).slice(0, 175),
+      filename: (input.filename || `midia_fire_${Date.now()}.jpg`).slice(0, 175),
       dataUrl: input.fullDataUrl,
       createdAt: now,
     };
@@ -7733,17 +7733,17 @@ export const api = {
     const safeFaces = (input.faces || []).slice(0, 30);
     const photoRecord: ConfraGalleryPhoto = {
       id: photoId,
-      albumName: 'GALERIA CONFRA FIRE 2026',
-      title: (input.title || 'Confra Fire 2026').trim().slice(0, 155) || 'Confra Fire 2026',
+      albumName: 'GALERIA DE FOTOS MIDIA FIRE',
+      title: (input.title || 'Foto Midia Fire').trim().slice(0, 155) || 'Foto Midia Fire',
       moment: input.moment || 'Geral',
-      photographer: (input.photographer || 'Equipe de Mídia').trim().slice(0, 95) || 'Equipe de Mídia',
+      photographer: (input.photographer || 'Mídia Fire').trim().slice(0, 95) || 'Mídia Fire',
       thumbnailDataUrl: input.thumbnailDataUrl,
       width: Math.max(1, Math.round(input.width || 1200)),
       height: Math.max(1, Math.round(input.height || 900)),
       faceCount: safeFaces.length,
       faces: safeFaces,
       uploadedByUid: (effective.uid || 'admin').slice(0, 128),
-      uploadedByName: (effective.displayName || 'Equipe de Mídia').slice(0, 120),
+      uploadedByName: (effective.displayName || 'Mídia Fire').slice(0, 120),
       createdAt: now,
       updatedAt: now,
     };
@@ -7798,13 +7798,13 @@ export const api = {
       updatedAt: new Date().toISOString(),
     };
     if (typeof updates.title === 'string') {
-      safeUpdates.title = updates.title.trim().slice(0, 155) || 'Confra Fire 2026';
+      safeUpdates.title = updates.title.trim().slice(0, 155) || 'Foto Midia Fire';
     }
     if (updates.moment) {
       safeUpdates.moment = updates.moment;
     }
     if (typeof updates.photographer === 'string') {
-      safeUpdates.photographer = updates.photographer.trim().slice(0, 95) || 'Equipe de Mídia';
+      safeUpdates.photographer = updates.photographer.trim().slice(0, 95) || 'Mídia Fire';
     }
     if (Array.isArray(updates.faces)) {
       const bounded = updates.faces.slice(0, 30);
@@ -7817,6 +7817,13 @@ export const api = {
   async deleteConfraGalleryPhoto(photoId: string): Promise<void> {
     await deleteDocById('confra_gallery_photo_files', photoId).catch(() => {});
     await deleteDocById('confra_gallery_photos', photoId);
+  },
+
+  async clearAllConfraGalleryPhotos(photoIds: string[]): Promise<void> {
+    for (const id of photoIds) {
+      await deleteDocById('confra_gallery_photo_files', id).catch(() => {});
+      await deleteDocById('confra_gallery_photos', id).catch(() => {});
+    }
   },
 };
 

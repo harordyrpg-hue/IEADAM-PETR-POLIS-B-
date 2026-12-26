@@ -1,22 +1,22 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AlertCircle,
-  Camera,
   Check,
-  CheckCircle2,
   CheckSquare,
   ChevronLeft,
   ChevronRight,
+  Columns2,
   Download,
+  Grid2x2,
+  Grid3x3,
   Images,
+  LayoutGrid,
+  List,
   Loader2,
-  Maximize2,
-  RotateCcw,
-  ScanFace,
   Search,
-  SwitchCamera,
-  Upload,
+  Square,
   X,
+  ZoomIn,
+  ZoomOut,
 } from 'lucide-react';
 import { ConfraGalleryPhoto } from '../../types.js';
 import { api } from '../../services/api.js';
@@ -25,20 +25,23 @@ import {
   isAppleMobileDevice,
   savePreparedImageFiles,
 } from '../../utils/confraPhotoRenderer.js';
-import {
-  extractSelfieDescriptorFromDataUrl,
-  extractSelfieDescriptorFromFile,
-  FaceMatchResult,
-  matchGalleryPhotosByFace,
-} from '../../utils/confraFaceRecognition.js';
 
-type FaceSensitivity = 'precise' | 'normal' | 'broad';
+type GalleryViewMode = 'compact' | 'grid' | 'large' | 'masonry' | 'list';
 
-const SENSITIVITY_THRESHOLDS: Record<FaceSensitivity, number> = {
-  precise: 0.48,
-  normal: 0.56,
-  broad: 0.62,
-};
+const VIEW_MODE_STORAGE_KEY = 'midia_fire_gallery_view_mode_v1';
+
+const VIEW_MODE_OPTIONS: {
+  id: GalleryViewMode;
+  label: string;
+  title: string;
+  icon: React.ComponentType<{ className?: string }>;
+}[] = [
+  { id: 'compact', label: 'Compacta', title: 'Grade compacta', icon: Grid3x3 },
+  { id: 'grid', label: 'Grade', title: 'Grade padrão', icon: LayoutGrid },
+  { id: 'large', label: 'Grande', title: 'Grade grande', icon: Grid2x2 },
+  { id: 'masonry', label: 'Mosaico', title: 'Mosaico natural', icon: Columns2 },
+  { id: 'list', label: 'Lista', title: 'Visualização em lista', icon: List },
+];
 
 function sanitizeDownloadBase(title: string, fallbackId: string): string {
   const slug = (title || '')
@@ -48,57 +51,75 @@ function sanitizeDownloadBase(title: string, fallbackId: string): string {
     .replace(/[^a-z0-9]+/g, '_')
     .replace(/^_+|_+$/g, '')
     .slice(0, 48);
-  return slug ? `foto_${slug}` : `foto_${fallbackId.slice(-6)}`;
+  return slug ? `midia_fire_${slug}` : `midia_fire_${fallbackId.slice(-6)}`;
+}
+
+function formatPhotoDate(iso?: string): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleDateString('pt-BR', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  });
+}
+
+function loadStoredViewMode(): GalleryViewMode {
+  try {
+    const raw = localStorage.getItem(VIEW_MODE_STORAGE_KEY);
+    if (
+      raw === 'compact' ||
+      raw === 'grid' ||
+      raw === 'large' ||
+      raw === 'masonry' ||
+      raw === 'list'
+    ) {
+      return raw;
+    }
+  } catch {}
+  return 'grid';
 }
 
 export const PublicConfraGalleryPage: React.FC = () => {
   const [photos, setPhotos] = useState<ConfraGalleryPhoto[]>([]);
   const [loading, setLoading] = useState(true);
 
-  // Manual search & sort
-  const [searchQuery, setSearchQuery] = useState('');
+  // View layout & sort
+  const [viewMode, setViewMode] = useState<GalleryViewMode>(loadStoredViewMode);
   const [sortOrder, setSortOrder] = useState<'newest' | 'oldest'>('newest');
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
 
-  // Batch multi-select mode
+  // Multi-select batch download
   const [selectionMode, setSelectionMode] = useState(false);
-  const [selectedPhotoIds, setSelectedPhotoIds] = useState<string[]>([]);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
 
-  // Facial recognition state
-  const [selfieDescriptor, setSelfieDescriptor] = useState<number[] | null>(null);
-  const [selfiePreviewUrl, setSelfiePreviewUrl] = useState<string | null>(null);
-  const [sensitivity, setSensitivity] = useState<FaceSensitivity>('normal');
-  const [analyzingSelfie, setAnalyzingSelfie] = useState(false);
-  const [faceError, setFaceError] = useState<string | null>(null);
-
-  // Selfie Live Camera Modal
-  const [selfieCameraOpen, setSelfieCameraOpen] = useState(false);
-  const [cameraReady, setCameraReady] = useState(false);
-  const [facingMode, setFacingMode] = useState<'user' | 'environment'>('user');
-  const [cameraError, setCameraError] = useState<string | null>(null);
-  const videoRef = useRef<HTMLVideoElement | null>(null);
-  const streamRef = useRef<MediaStream | null>(null);
-
-  // Hidden file inputs for selfie upload / native camera
-  const selfieFileInputRef = useRef<HTMLInputElement | null>(null);
-  const selfieNativeCamRef = useRef<HTMLInputElement | null>(null);
-
-  // Fullscreen Lightbox, Swipe & Download state
+  // Lightbox & high-res cache
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
+  const [zoomed, setZoomed] = useState(false);
   const [highResCache, setHighResCache] = useState<Record<string, string>>({});
   const [loadingHighResId, setLoadingHighResId] = useState<string | null>(null);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [downloadingBatch, setDownloadingBatch] = useState(false);
+  const [statusNotice, setStatusNotice] = useState<string | null>(null);
   const [iosHoldFallback, setIosHoldFallback] = useState<string | null>(null);
   const [iosReadyFiles, setIosReadyFiles] = useState<File[] | null>(null);
-  const [statusNotice, setStatusNotice] = useState<string | null>(null);
+
   const touchStartXRef = useRef<number | null>(null);
   const preparedFilesRef = useRef<Map<string, File>>(new Map());
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(VIEW_MODE_STORAGE_KEY, viewMode);
+    } catch {}
+  }, [viewMode]);
 
   useEffect(() => {
     let active = true;
     const timeout = window.setTimeout(() => {
       if (active) setLoading(false);
-    }, 2500);
+    }, 3000);
 
     const unsub = api.subscribeConfraGalleryPhotos((list) => {
       if (!active) return;
@@ -113,1160 +134,884 @@ export const PublicConfraGalleryPage: React.FC = () => {
     };
   }, []);
 
-  // Auto-dismiss brief feedback notices
   useEffect(() => {
     if (!statusNotice) return;
-    const timer = window.setTimeout(() => setStatusNotice(null), 3500);
+    const timer = window.setTimeout(() => setStatusNotice(null), 3200);
     return () => window.clearTimeout(timer);
   }, [statusNotice]);
 
-  // Lock page scroll when modal or lightbox is open
-  useEffect(() => {
-    if (lightboxIndex === null && !selfieCameraOpen) return;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.body.style.overflow = prevOverflow;
-    };
-  }, [lightboxIndex, selfieCameraOpen]);
-
-  const stopSelfieCamera = useCallback(() => {
-    if (streamRef.current) {
-      streamRef.current.getTracks().forEach((t) => {
-        try {
-          t.stop();
-        } catch {}
-      });
-      streamRef.current = null;
-    }
-    if (videoRef.current) {
-      videoRef.current.srcObject = null;
-    }
-    setCameraReady(false);
-  }, []);
-
-  useEffect(() => {
-    return () => {
-      stopSelfieCamera();
-    };
-  }, [stopSelfieCamera]);
-
-  const startSelfieCamera = useCallback(
-    async (mode: 'user' | 'environment') => {
-      stopSelfieCamera();
-      setCameraError(null);
-      setCameraReady(false);
-
-      if (!navigator.mediaDevices?.getUserMedia) {
-        setSelfieCameraOpen(false);
-        selfieNativeCamRef.current?.click();
-        return;
-      }
-
-      try {
-        const stream = await navigator.mediaDevices.getUserMedia({
-          video: {
-            facingMode: { ideal: mode },
-            width: { ideal: 1080 },
-            height: { ideal: 1080 },
-          },
-          audio: false,
-        });
-        streamRef.current = stream;
-        const vid = videoRef.current;
-        if (vid) {
-          vid.srcObject = stream;
-          vid.setAttribute('playsinline', 'true');
-          const mark = () => {
-            if (vid.videoWidth > 0) setCameraReady(true);
-          };
-          vid.onloadedmetadata = mark;
-          vid.oncanplay = mark;
-          await vid.play().catch(() => {});
-          mark();
-        }
-      } catch {
-        setCameraError(
-          'Não foi possível abrir a câmera. Escolha uma foto do seu rosto na galeria.'
-        );
-      }
-    },
-    [stopSelfieCamera]
-  );
-
-  const handleOpenSelfieCamera = () => {
-    setFaceError(null);
-    setStatusNotice(null);
-    setSelfieCameraOpen(true);
-    window.setTimeout(() => {
-      void startSelfieCamera(facingMode);
-    }, 60);
-  };
-
-  const handleCaptureSelfie = async () => {
-    const vid = videoRef.current;
-    if (!vid || !vid.videoWidth || !vid.videoHeight) return;
-
-    const canvas = document.createElement('canvas');
-    canvas.width = vid.videoWidth;
-    canvas.height = vid.videoHeight;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-
-    if (facingMode === 'user') {
-      ctx.translate(canvas.width, 0);
-      ctx.scale(-1, 1);
-    }
-    ctx.drawImage(vid, 0, 0, canvas.width, canvas.height);
-
-    const dataUrl = canvas.toDataURL('image/jpeg', 0.92);
-    stopSelfieCamera();
-    setSelfieCameraOpen(false);
-
-    setAnalyzingSelfie(true);
-    setFaceError(null);
-    setStatusNotice(null);
-    try {
-      const result = await extractSelfieDescriptorFromDataUrl(dataUrl);
-      if (!result) {
-        setFaceError(
-          'Não identificamos um rosto nítido na selfie. Tente novamente em um local iluminado.'
-        );
-        return;
-      }
-      setSelfieDescriptor(result.descriptor);
-      setSelfiePreviewUrl(result.previewUrl);
-    } catch {
-      setFaceError('Não foi possível processar a selfie. Tente enviar uma foto da galeria.');
-    } finally {
-      setAnalyzingSelfie(false);
-    }
-  };
-
-  const handleSelfieFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
-
-    stopSelfieCamera();
-    setSelfieCameraOpen(false);
-    setAnalyzingSelfie(true);
-    setFaceError(null);
-    setStatusNotice(null);
-
-    try {
-      const result = await extractSelfieDescriptorFromFile(file);
-      if (!result) {
-        setFaceError(
-          'Nenhum rosto identificado nesta foto. Escolha uma foto com o rosto bem visível.'
-        );
-        return;
-      }
-      setSelfieDescriptor(result.descriptor);
-      setSelfiePreviewUrl(result.previewUrl);
-    } catch {
-      setFaceError('Não foi possível abrir esta foto. Tente outra imagem.');
-    } finally {
-      setAnalyzingSelfie(false);
-    }
-  };
-
-  const clearFacialFilter = () => {
-    setSelfieDescriptor(null);
-    setSelfiePreviewUrl(null);
-    setFaceError(null);
-    setStatusNotice(null);
-  };
-
-  const toggleSelectionMode = () => {
-    setSelectionMode((prev) => {
-      if (prev) setSelectedPhotoIds([]);
-      return !prev;
-    });
-  };
-
-  const clearSelection = () => {
-    setSelectedPhotoIds([]);
-    setSelectionMode(false);
-  };
-
-  const togglePhotoSelection = (photoId: string) => {
-    setSelectedPhotoIds((prev) => {
-      if (prev.includes(photoId)) return prev.filter((id) => id !== photoId);
-      if (prev.length >= 10) {
-        setStatusNotice('Máximo de 10 fotos por download.');
-        return prev;
-      }
-      return [...prev, photoId];
-    });
-  };
-
-  // Compute facial matches + manual search cleanly
-  const faceMatchMap = useMemo(() => {
-    if (!selfieDescriptor) return new Map<string, FaceMatchResult>();
-    const threshold = SENSITIVITY_THRESHOLDS[sensitivity];
-    const matches = matchGalleryPhotosByFace(selfieDescriptor, photos, threshold);
-    return new Map(matches.map((m) => [m.photo.id, m]));
-  }, [photos, selfieDescriptor, sensitivity]);
-
-  const visiblePhotos = useMemo(() => {
-    let list = photos;
-
-    if (selfieDescriptor) {
-      list = list.filter((p) => faceMatchMap.has(p.id));
-      list = [...list].sort((a, b) => {
-        const da = faceMatchMap.get(a.id)?.distance ?? 99;
-        const db = faceMatchMap.get(b.id)?.distance ?? 99;
-        return da - db;
-      });
-    } else if (sortOrder === 'oldest') {
-      list = [...list].reverse();
-    }
-
+  const displayedPhotos = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    if (q) {
-      list = list.filter(
-        (p) =>
-          p.title.toLowerCase().includes(q) ||
-          (p.photographer || '').toLowerCase().includes(q)
-      );
-    }
+    const filtered = q
+      ? photos.filter(
+          (p) =>
+            (p.title || '').toLowerCase().includes(q) ||
+            (p.photographer || '').toLowerCase().includes(q)
+        )
+      : photos;
 
-    return list;
-  }, [faceMatchMap, photos, searchQuery, selfieDescriptor, sortOrder]);
+    return [...filtered].sort((a, b) => {
+      const ta = new Date(a.createdAt || 0).getTime();
+      const tb = new Date(b.createdAt || 0).getTime();
+      return sortOrder === 'newest' ? tb - ta : ta - tb;
+    });
+  }, [photos, searchQuery, sortOrder]);
 
-  // Fetch full high-res image & prepare JPEG File on demand (lightbox or download)
-  const resolveHighResUrl = useCallback(
+  const fetchHighRes = useCallback(
     async (photo: ConfraGalleryPhoto): Promise<string> => {
-      if (highResCache[photo.id]) {
-        if (!preparedFilesRef.current.has(photo.id)) {
-          void buildJpegFile(highResCache[photo.id], sanitizeDownloadBase(photo.title, photo.id))
-            .then((file) => preparedFilesRef.current.set(photo.id, file))
-            .catch(() => {});
-        }
-        return highResCache[photo.id];
-      }
+      if (highResCache[photo.id]) return highResCache[photo.id];
       setLoadingHighResId(photo.id);
       try {
         const fileDoc = await api.getConfraGalleryPhotoFile(photo.id);
-        const url = fileDoc?.dataUrl || photo.thumbnailDataUrl;
-        setHighResCache((prev) => ({ ...prev, [photo.id]: url }));
-        void buildJpegFile(url, sanitizeDownloadBase(photo.title, photo.id))
-          .then((file) => preparedFilesRef.current.set(photo.id, file))
-          .catch(() => {});
-        return url;
+        const src = fileDoc?.dataUrl || photo.thumbnailDataUrl;
+        setHighResCache((prev) => ({ ...prev, [photo.id]: src }));
+        return src;
       } finally {
-        setLoadingHighResId((curr) => (curr === photo.id ? null : curr));
+        setLoadingHighResId((prev) => (prev === photo.id ? null : prev));
       }
     },
     [highResCache]
   );
 
-  const activeLightboxPhoto =
-    lightboxIndex !== null && visiblePhotos[lightboxIndex] ? visiblePhotos[lightboxIndex] : null;
-
+  // Preload active lightbox high-res image & reset zoom on slide change
   useEffect(() => {
-    if (!activeLightboxPhoto) return;
-    setIosHoldFallback(null);
-    setIosReadyFiles(null);
-    if (!highResCache[activeLightboxPhoto.id]) {
-      void resolveHighResUrl(activeLightboxPhoto);
-    } else if (!preparedFilesRef.current.has(activeLightboxPhoto.id)) {
-      void buildJpegFile(
-        highResCache[activeLightboxPhoto.id],
-        sanitizeDownloadBase(activeLightboxPhoto.title, activeLightboxPhoto.id)
-      )
-        .then((file) => preparedFilesRef.current.set(activeLightboxPhoto.id, file))
-        .catch(() => {});
-    }
-  }, [activeLightboxPhoto, highResCache, resolveHighResUrl]);
+    setZoomed(false);
+    if (lightboxIndex === null) return;
+    const photo = displayedPhotos[lightboxIndex];
+    if (!photo) return;
+    void fetchHighRes(photo);
+    // Lock body scroll
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, [lightboxIndex, displayedPhotos, fetchHighRes]);
 
+  // Keyboard navigation in lightbox
   useEffect(() => {
     if (lightboxIndex === null) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setLightboxIndex(null);
-      else if (e.key === 'ArrowRight') {
-        setLightboxIndex((i) =>
-          i === null ? null : Math.min(visiblePhotos.length - 1, i + 1)
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setLightboxIndex(null);
+      } else if (e.key === 'ArrowRight') {
+        setLightboxIndex((prev) =>
+          prev === null ? null : (prev + 1) % displayedPhotos.length
         );
       } else if (e.key === 'ArrowLeft') {
-        setLightboxIndex((i) => (i === null ? null : Math.max(0, i - 1)));
+        setLightboxIndex((prev) =>
+          prev === null
+            ? null
+            : (prev - 1 + displayedPhotos.length) % displayedPhotos.length
+        );
       }
     };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [lightboxIndex, visiblePhotos.length]);
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [lightboxIndex, displayedPhotos.length]);
 
-  const handleDownloadSingle = (photo: ConfraGalleryPhoto, e?: React.MouseEvent) => {
-    e?.stopPropagation();
-    setStatusNotice(null);
-    setIosHoldFallback(null);
-    setIosReadyFiles(null);
+  const toggleSelectId = (id: string) => {
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
 
-    const cachedFile = preparedFilesRef.current.get(photo.id);
-    if (cachedFile) {
-      // SYNCHRONOUS fast path: preserves iPhone Safari tap gesture -> opens "Salvar Imagem" straight to Fotos!
-      void savePreparedImageFiles([cachedFile]).then((res) => {
-        if (res === 'cancelled') return;
-        if (res === 'ios_hold_fallback') {
-          const idx = visiblePhotos.findIndex((p) => p.id === photo.id);
-          if (idx >= 0) setLightboxIndex(idx);
-          setIosHoldFallback(highResCache[photo.id] || photo.thumbnailDataUrl);
-          setIosReadyFiles([cachedFile]);
-          return;
-        }
-        setStatusNotice(
-          res === 'shared'
-            ? 'Foto pronta! Toque em "Salvar Imagem" para guardar em Fotos.'
-            : 'Foto salva em imagem!'
-        );
-      });
+  const handlePhotoClick = (index: number, photo: ConfraGalleryPhoto) => {
+    if (selectionMode) {
+      toggleSelectId(photo.id);
       return;
     }
+    setLightboxIndex(index);
+  };
 
+  const handleDownloadSingle = async (
+    photo: ConfraGalleryPhoto,
+    e?: React.MouseEvent
+  ) => {
+    e?.stopPropagation();
+    if (downloadingId) return;
     setDownloadingId(photo.id);
-    void (async () => {
-      try {
-        const highResUrl = await resolveHighResUrl(photo);
-        const file = await buildJpegFile(
-          highResUrl,
+    try {
+      const hadPreparedFile = preparedFilesRef.current.has(photo.id);
+      let file = preparedFilesRef.current.get(photo.id);
+      const src = highResCache[photo.id] || (await fetchHighRes(photo));
+      if (!file) {
+        file = await buildJpegFile(
+          src,
           sanitizeDownloadBase(photo.title, photo.id)
         );
         preparedFilesRef.current.set(photo.id, file);
-
-        // On iPhone, async awaits expire the tap gesture — open the photo with a fresh-tap "Salvar em Fotos" button.
-        if (isAppleMobileDevice()) {
-          const idx = visiblePhotos.findIndex((p) => p.id === photo.id);
-          if (idx >= 0) setLightboxIndex(idx);
-          setIosHoldFallback(highResUrl);
-          setIosReadyFiles([file]);
-          return;
-        }
-
-        const res = await savePreparedImageFiles([file]);
-        if (res !== 'cancelled') {
-          setStatusNotice('Foto salva em imagem!');
-        }
-      } catch {
-        setFaceError('Não foi possível baixar esta foto agora.');
-      } finally {
-        setDownloadingId(null);
       }
-    })();
+
+      if (isAppleMobileDevice() && !hadPreparedFile) {
+        setIosReadyFiles([file]);
+        return;
+      }
+
+      const result = await savePreparedImageFiles([file]);
+      if (result === 'shared' || result === 'downloaded') {
+        setStatusNotice('Foto salva!');
+      } else if (result === 'ios_hold_fallback') {
+        setIosHoldFallback(src);
+      }
+    } catch {
+      setStatusNotice('Não foi possível baixar a foto.');
+    } finally {
+      setDownloadingId(null);
+    }
   };
 
-  const handleDownloadBatchList = async (targetPhotos: ConfraGalleryPhoto[]) => {
-    if (targetPhotos.length === 0 || downloadingBatch) return;
-    const batch = targetPhotos.slice(0, 10);
+  const handleDownloadSelected = async () => {
+    const targets = displayedPhotos.filter((p) => selectedIds.includes(p.id));
+    if (targets.length === 0 || downloadingBatch) return;
+
     setDownloadingBatch(true);
-    setStatusNotice(null);
-    setIosHoldFallback(null);
-    setIosReadyFiles(null);
     try {
+      const hadAllPrepared = targets.every((p) =>
+        preparedFilesRef.current.has(p.id)
+      );
       const files: File[] = [];
-      let firstUrl = '';
-      for (let idx = 0; idx < batch.length; idx++) {
-        const photo = batch[idx];
-        const url = await resolveHighResUrl(photo);
-        if (idx === 0) firstUrl = url;
-        const cached = preparedFilesRef.current.get(photo.id);
-        const file =
-          cached ||
-          (await buildJpegFile(url, `${sanitizeDownloadBase(photo.title, photo.id)}_${idx + 1}`));
-        preparedFilesRef.current.set(photo.id, file);
+      for (const photo of targets) {
+        let file = preparedFilesRef.current.get(photo.id);
+        if (!file) {
+          const src = await fetchHighRes(photo);
+          file = await buildJpegFile(
+            src,
+            sanitizeDownloadBase(photo.title, photo.id)
+          );
+          preparedFilesRef.current.set(photo.id, file);
+        }
         files.push(file);
       }
 
-      if (isAppleMobileDevice()) {
-        const idx = visiblePhotos.findIndex((p) => p.id === batch[0].id);
-        setLightboxIndex(idx >= 0 ? idx : 0);
-        setIosHoldFallback(firstUrl);
+      if (isAppleMobileDevice() && !hadAllPrepared) {
         setIosReadyFiles(files);
         return;
       }
 
-      const res = await savePreparedImageFiles(files);
-      if (res !== 'cancelled') {
-        setStatusNotice(`${files.length} foto(s) salvas em imagem!`);
+      const result = await savePreparedImageFiles(files);
+      if (result === 'shared' || result === 'downloaded') {
+        setStatusNotice(`${files.length} foto(s) salva(s)!`);
+        setSelectionMode(false);
+        setSelectedIds([]);
+      } else if (result === 'ios_hold_fallback') {
+        if (files.length === 1) {
+          const firstSrc =
+            highResCache[targets[0].id] || targets[0].thumbnailDataUrl;
+          setIosHoldFallback(firstSrc);
+        } else {
+          setStatusNotice('Toque em uma foto e salve individualmente no iPhone.');
+        }
       }
     } catch {
-      setFaceError('Não foi possível baixar todas de uma vez. Baixe uma por vez.');
+      setStatusNotice('Erro ao preparar fotos para download.');
     } finally {
       setDownloadingBatch(false);
     }
   };
 
-  const selectedPhotoObjects = useMemo(
-    () => photos.filter((p) => selectedPhotoIds.includes(p.id)),
-    [photos, selectedPhotoIds]
-  );
+  const handleConfirmIosReadyFiles = async () => {
+    if (!iosReadyFiles || iosReadyFiles.length === 0) return;
+    const files = iosReadyFiles;
+    setIosReadyFiles(null);
+    const result = await savePreparedImageFiles(files);
+    if (result === 'shared' || result === 'downloaded') {
+      setStatusNotice(`${files.length} foto(s) salva(s)!`);
+      setSelectionMode(false);
+      setSelectedIds([]);
+    } else if (result === 'ios_hold_fallback') {
+      if (files.length === 1) {
+        const reader = new FileReader();
+        reader.onload = () => {
+          if (typeof reader.result === 'string') {
+            setIosHoldFallback(reader.result);
+          }
+        };
+        reader.readAsDataURL(files[0]);
+      } else {
+        setStatusNotice('Toque em uma foto e segure para salvar no iPhone.');
+      }
+    }
+  };
+
+  const activePhoto =
+    lightboxIndex !== null ? displayedPhotos[lightboxIndex] : null;
+  const activeSrc = activePhoto
+    ? highResCache[activePhoto.id] || activePhoto.thumbnailDataUrl
+    : null;
 
   return (
-    <div
-      className="min-h-screen min-h-[100dvh] bg-[#0B0A09] text-[#F7F3EA] flex flex-col overflow-x-hidden"
-      style={{ fontFamily: '"Plus Jakarta Sans", system-ui, sans-serif' }}
-    >
-      {/* Hidden inputs for selfie selection */}
-      <input
-        ref={selfieFileInputRef}
-        type="file"
-        accept="image/*"
-        onChange={handleSelfieFileChange}
-        className="sr-only"
-      />
-      <input
-        ref={selfieNativeCamRef}
-        type="file"
-        accept="image/*"
-        capture="user"
-        onChange={handleSelfieFileChange}
-        className="sr-only"
-      />
-
-      {/* Minimal Sticky Header */}
-      <header className="sticky top-0 z-30 bg-[#0B0A09]/92 backdrop-blur-md border-b border-white/10">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-3">
-          <div className="min-w-0 flex items-baseline gap-2.5">
-            <span
-              className="text-sm sm:text-base font-bold tracking-tight text-[#F7F3EA] truncate"
-              style={{ fontFamily: '"Outfit", sans-serif' }}
-            >
-              Álbum de Fotos
-            </span>
-            <span className="hidden sm:inline text-xs text-stone-400 whitespace-nowrap shrink-0">
-              PT-B Mídia
-            </span>
+    <div className="min-h-screen min-h-[100dvh] bg-[#09090B] text-zinc-100 flex flex-col">
+      {/* Minimalist Professional Header */}
+      <header className="sticky top-0 z-30 bg-[#09090B]/90 backdrop-blur-md border-b border-zinc-800/80">
+        <div className="max-w-[1600px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-8 h-8 rounded-lg bg-zinc-100 text-zinc-950 flex items-center justify-center shrink-0">
+              <Images className="w-4 h-4 stroke-[2.2]" />
+            </div>
+            <div className="min-w-0">
+              <h1 className="text-sm sm:text-base font-bold tracking-tight text-white truncate">
+                GALERIA DE FOTOS MIDIA FIRE
+              </h1>
+              <p className="text-[11px] text-zinc-400 leading-none mt-0.5 tabular-nums">
+                {loading
+                  ? 'Carregando...'
+                  : `${photos.length} ${photos.length === 1 ? 'foto' : 'fotos'}`}
+              </p>
+            </div>
           </div>
 
-          <button
-            type="button"
-            onClick={handleOpenSelfieCamera}
-            disabled={analyzingSelfie}
-            className="min-h-[40px] px-3.5 sm:px-4 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-50 text-[#0B0A09] text-xs sm:text-sm font-bold flex items-center gap-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            <ScanFace className="w-4 h-4 stroke-[2.2] shrink-0" />
-            <span>{analyzingSelfie ? 'Buscando...' : 'Achar meu Rosto'}</span>
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                setSearchOpen((prev) => !prev);
+                if (searchOpen) setSearchQuery('');
+              }}
+              aria-label="Buscar fotos"
+              className={`h-9 w-9 rounded-lg border flex items-center justify-center transition-colors cursor-pointer ${
+                searchOpen
+                  ? 'bg-zinc-100 text-zinc-950 border-zinc-100'
+                  : 'bg-zinc-900 border-zinc-800 text-zinc-300 hover:text-white hover:bg-zinc-800'
+              }`}
+            >
+              <Search className="w-4 h-4" />
+            </button>
+
+            {displayedPhotos.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectionMode((prev) => !prev);
+                  setSelectedIds([]);
+                }}
+                className={`h-9 px-3 rounded-lg text-xs font-semibold border inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+                  selectionMode
+                    ? 'bg-amber-400 border-amber-400 text-zinc-950'
+                    : 'bg-zinc-900 border-zinc-800 text-zinc-200 hover:bg-zinc-800'
+                }`}
+              >
+                <CheckSquare className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">
+                  {selectionMode ? 'Cancelar' : 'Selecionar'}
+                </span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Collapsible clean search row */}
+        {searchOpen && (
+          <div className="max-w-[1600px] mx-auto px-4 sm:px-6 pb-3">
+            <div className="relative max-w-md">
+              <Search className="w-4 h-4 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                autoFocus
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Buscar por nome ou fotógrafo..."
+                className="w-full h-9 pl-9 pr-8 rounded-lg bg-zinc-900 border border-zinc-700 text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:border-zinc-500"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-white cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Photos-app-style View Mode Bar */}
+        <div className="max-w-[1600px] mx-auto px-4 sm:px-6 py-2 border-t border-zinc-800/60 flex items-center justify-between gap-3 overflow-x-auto">
+          <div className="flex items-center gap-1 shrink-0" role="group" aria-label="Modo de visualização">
+            {VIEW_MODE_OPTIONS.map((opt) => {
+              const Icon = opt.icon;
+              const active = viewMode === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  title={opt.title}
+                  onClick={() => setViewMode(opt.id)}
+                  className={`h-8 px-2.5 rounded-md text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
+                    active
+                      ? 'bg-zinc-100 text-zinc-950 font-semibold'
+                      : 'text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800/70'
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5 shrink-0" />
+                  <span className="hidden sm:inline">{opt.label}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            {selectionMode && displayedPhotos.length > 0 && (
+              <button
+                type="button"
+                onClick={() =>
+                  setSelectedIds(
+                    selectedIds.length === displayedPhotos.length
+                      ? []
+                      : displayedPhotos.map((p) => p.id)
+                  )
+                }
+                className="text-xs font-medium text-amber-300 hover:text-amber-200 cursor-pointer whitespace-nowrap"
+              >
+                {selectedIds.length === displayedPhotos.length
+                  ? 'Desmarcar'
+                  : 'Selecionar todas'}
+              </button>
+            )}
+
+            <select
+              value={sortOrder}
+              onChange={(e) => setSortOrder(e.target.value as 'newest' | 'oldest')}
+              aria-label="Ordenar fotos"
+              className="h-8 px-2 rounded-md bg-zinc-900 border border-zinc-800 text-xs text-zinc-300 focus:outline-none cursor-pointer"
+            >
+              <option value="newest">Mais recentes</option>
+              <option value="oldest">Mais antigas</option>
+            </select>
+          </div>
         </div>
       </header>
 
-      <main
-        className={`flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-10 space-y-6 sm:space-y-8 ${
-          selectionMode && selectedPhotoObjects.length > 0 ? 'pb-28' : 'pb-12'
-        }`}
-      >
-        {/* Clean Editorial Album Intro */}
-        <section className="border-b border-white/10 pb-6 sm:pb-8 space-y-5">
-          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-5">
-            <div className="space-y-2 max-w-2xl">
-              <div className="text-xs font-medium text-amber-300/90">
-                PT-B Mídia · Galeria Pública
-              </div>
-              <h1
-                className="text-2xl sm:text-4xl font-bold tracking-tight text-[#F7F3EA] text-balance leading-[1.12]"
-                style={{ fontFamily: '"Outfit", sans-serif' }}
-              >
-                Álbum de Fotos
-              </h1>
-              <p className="text-sm sm:text-base text-stone-400 leading-relaxed">
-                Toque em qualquer foto para visualizar em tela cheia ou baixar diretamente no seu aparelho.
-              </p>
-              {photos.length > 0 && (
-                <div className="text-xs text-stone-500 font-mono tabular-nums pt-0.5">
-                  {photos.length} {photos.length === 1 ? 'foto disponível' : 'fotos disponíveis'}
-                </div>
-              )}
-            </div>
+      {/* Subtle status toast */}
+      {statusNotice && (
+        <div className="fixed top-28 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full bg-zinc-100 text-zinc-950 text-xs font-semibold shadow-xl">
+          {statusNotice}
+        </div>
+      )}
 
-            {/* Optional Facial Search Controls */}
-            <div className="flex flex-wrap sm:flex-nowrap items-center gap-2.5 shrink-0">
-              <button
-                type="button"
-                disabled={analyzingSelfie}
-                onClick={handleOpenSelfieCamera}
-                className="flex-1 sm:flex-none min-h-[44px] px-4 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-50 text-[#0B0A09] font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <Camera className="w-4 h-4 stroke-[2.2] shrink-0" />
-                <span>{analyzingSelfie ? 'Analisando...' : 'Tirar Selfie'}</span>
-              </button>
-
-              <button
-                type="button"
-                disabled={analyzingSelfie}
-                onClick={() => selfieFileInputRef.current?.click()}
-                className="flex-1 sm:flex-none min-h-[44px] px-4 rounded-xl bg-white/[0.06] hover:bg-white/[0.1] disabled:opacity-50 border border-white/12 text-[#F7F3EA] font-semibold text-xs sm:text-sm flex items-center justify-center gap-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <Upload className="w-4 h-4 text-amber-300 shrink-0" />
-                <span>Enviar Foto</span>
-              </button>
-            </div>
-          </div>
-
-          {/* Active Facial Search Bar */}
-          {selfieDescriptor && (
-            <div className="p-3.5 sm:p-4 rounded-2xl bg-[#14120F] border border-white/10 flex flex-col md:flex-row md:items-center justify-between gap-3.5">
-              <div className="flex items-center gap-3 min-w-0">
-                {selfiePreviewUrl && (
-                  <img
-                    src={selfiePreviewUrl}
-                    alt="Sua selfie de busca"
-                    className="w-11 h-11 rounded-xl object-cover border border-amber-300/40 shrink-0"
-                  />
-                )}
-                <div className="min-w-0">
-                  <div className="text-sm font-semibold text-amber-300">
-                    Fotos encontradas ·{' '}
-                    <span className="font-mono tabular-nums">{visiblePhotos.length}</span>
-                  </div>
-                  <p className="text-xs text-stone-400">
-                    Ordenadas pelas mais parecidas com o seu rosto.
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2">
-                <div className="flex items-center gap-1 p-1 bg-[#0B0A09] border border-white/10 rounded-xl">
-                  {(
-                    [
-                      { id: 'precise', label: 'Exata' },
-                      { id: 'normal', label: 'Normal' },
-                      { id: 'broad', label: 'Mais fotos' },
-                    ] as const
-                  ).map((opt) => (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => setSensitivity(opt.id)}
-                      className={`px-2.5 sm:px-3 min-h-[34px] rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
-                        sensitivity === opt.id
-                          ? 'bg-amber-400 text-[#0B0A09] font-bold'
-                          : 'text-stone-300 hover:text-white'
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  ))}
-                </div>
-
-                {visiblePhotos.length > 1 && (
-                  <button
-                    type="button"
-                    disabled={downloadingBatch}
-                    onClick={() => void handleDownloadBatchList(visiblePhotos)}
-                    className="min-h-[40px] px-3.5 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-50 text-[#0B0A09] text-xs font-bold flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
-                  >
-                    <Download className="w-3.5 h-3.5" />
-                    <span>
-                      {downloadingBatch
-                        ? 'Baixando...'
-                        : `Baixar (${Math.min(10, visiblePhotos.length)})`}
-                    </span>
-                  </button>
-                )}
-
-                <button
-                  type="button"
-                  onClick={clearFacialFilter}
-                  className="min-h-[40px] px-3.5 rounded-xl bg-white/10 hover:bg-white/15 text-[#F7F3EA] text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  <span>Ver Todas</span>
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* Error or Temporary Feedback Notice */}
-          {(faceError || statusNotice) && (
-            <div className="space-y-2">
-              {faceError && (
-                <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/25 text-rose-200 text-xs sm:text-sm flex items-center justify-between gap-2.5">
-                  <div className="flex items-start gap-2">
-                    <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
-                    <span>{faceError}</span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setFaceError(null)}
-                    aria-label="Fechar aviso"
-                    className="p-1 text-rose-300 hover:text-white cursor-pointer shrink-0"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
-              )}
-
-              {statusNotice && (
-                <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-emerald-200 text-xs sm:text-sm flex items-center justify-between gap-2.5">
-                  <div className="flex items-center gap-2">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                    <span>{statusNotice}</span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setStatusNotice(null)}
-                    aria-label="Fechar aviso"
-                    className="p-1 text-emerald-300 hover:text-white cursor-pointer shrink-0"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
-              )}
-            </div>
-          )}
-        </section>
-
-        {/* Search, Sort & Multi-Select Toolbar */}
-        <section className="flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-center justify-between">
-          <div className="relative flex-1 sm:max-w-sm">
-            <Search className="w-4 h-4 text-stone-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Buscar foto..."
-              className="w-full min-h-[44px] pl-10 pr-10 rounded-xl bg-[#14120F] border border-white/10 focus:border-amber-400/80 focus:outline-none text-sm text-[#F7F3EA] placeholder:text-stone-500"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => setSearchQuery('')}
-                aria-label="Limpar busca"
-                className="absolute right-1.5 top-1/2 -translate-y-1/2 min-h-[36px] min-w-[36px] rounded-lg text-stone-400 hover:text-white flex items-center justify-center cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            )}
-          </div>
-
-          <div className="flex items-center justify-between sm:justify-end gap-2">
-            {!selfieDescriptor && (
-              <div className="flex items-center gap-1 p-1 bg-[#14120F] border border-white/10 rounded-xl">
-                <button
-                  type="button"
-                  onClick={() => setSortOrder('newest')}
-                  className={`px-3 min-h-[36px] rounded-lg text-xs font-semibold whitespace-nowrap cursor-pointer transition-colors ${
-                    sortOrder === 'newest'
-                      ? 'bg-amber-400 text-[#0B0A09] font-bold'
-                      : 'text-stone-300 hover:text-white'
-                  }`}
-                >
-                  Recentes
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSortOrder('oldest')}
-                  className={`px-3 min-h-[36px] rounded-lg text-xs font-semibold whitespace-nowrap cursor-pointer transition-colors ${
-                    sortOrder === 'oldest'
-                      ? 'bg-amber-400 text-[#0B0A09] font-bold'
-                      : 'text-stone-300 hover:text-white'
-                  }`}
-                >
-                  Antigas
-                </button>
-              </div>
-            )}
-
-            {visiblePhotos.length > 0 && (
-              <button
-                type="button"
-                onClick={toggleSelectionMode}
-                className={`min-h-[44px] px-3.5 rounded-xl border text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
-                  selectionMode
-                    ? 'bg-amber-400 text-[#0B0A09] border-amber-400 font-bold'
-                    : 'bg-[#14120F] text-stone-200 border-white/12 hover:border-white/25'
-                }`}
-              >
-                <CheckSquare className="w-4 h-4 shrink-0" />
-                <span>{selectionMode ? 'Concluir' : 'Selecionar várias'}</span>
-              </button>
-            )}
-          </div>
-        </section>
-
-        {/* Responsive Photography Grid */}
+      {/* Main Album Content */}
+      <main className="flex-1 max-w-[1600px] w-full mx-auto px-2 sm:px-6 py-4 sm:py-6 pb-24">
         {loading ? (
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-4">
-            {Array.from({ length: 10 }).map((_, idx) => (
+          <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-1.5 sm:gap-3">
+            {Array.from({ length: 12 }).map((_, i) => (
               <div
-                key={idx}
-                className="rounded-2xl overflow-hidden bg-[#14120F] border border-white/10 animate-pulse"
-              >
-                <div className="aspect-[4/3] bg-white/[0.04]" />
-                <div className="p-2.5 flex items-center justify-between gap-2">
-                  <div className="h-3.5 w-2/3 bg-white/[0.05] rounded" />
-                  <div className="h-9 w-20 bg-white/[0.05] rounded-xl shrink-0" />
-                </div>
-              </div>
+                key={i}
+                className="aspect-square rounded-md bg-zinc-900 animate-pulse"
+              />
             ))}
           </div>
-        ) : visiblePhotos.length === 0 ? (
-          <div className="rounded-2xl bg-[#14120F] border border-white/10 p-10 sm:p-16 text-center space-y-3">
-            <Images className="w-9 h-9 text-amber-300/60 mx-auto" />
-            <h2
-              className="text-lg font-bold text-[#F7F3EA]"
-              style={{ fontFamily: '"Outfit", sans-serif' }}
-            >
-              {photos.length === 0
-                ? 'Nenhuma foto publicada ainda'
-                : selfieDescriptor
-                ? 'Nenhuma foto encontrada com esse rosto'
-                : 'Nenhuma foto encontrada'}
+        ) : displayedPhotos.length === 0 ? (
+          <div className="min-h-[55vh] flex flex-col items-center justify-center text-center px-6 space-y-3">
+            <div className="w-14 h-14 rounded-2xl bg-zinc-900 border border-zinc-800 flex items-center justify-center text-zinc-500">
+              <Images className="w-6 h-6" />
+            </div>
+            <h2 className="text-base sm:text-lg font-semibold text-zinc-200">
+              {searchQuery
+                ? 'Nenhuma foto encontrada'
+                : 'Nenhuma foto publicada ainda'}
             </h2>
-            <p className="text-sm text-stone-400 max-w-md mx-auto">
-              {photos.length === 0
-                ? 'Em breve as fotos serão publicadas aqui pela equipe de mídia.'
-                : selfieDescriptor
-                ? 'Toque em "Mais fotos" acima ou limpe o filtro para ver todo o álbum.'
-                : 'Limpe o campo de busca acima para ver todas as fotos.'}
+            <p className="text-xs sm:text-sm text-zinc-500 max-w-sm">
+              {searchQuery
+                ? 'Tente buscar por outro nome.'
+                : 'As fotos da Galeria Midia Fire aparecerão aqui assim que forem carregadas.'}
             </p>
-            {selfieDescriptor && (
-              <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
-                {sensitivity !== 'broad' && (
-                  <button
-                    type="button"
-                    onClick={() => setSensitivity('broad')}
-                    className="min-h-[44px] px-4 rounded-xl bg-amber-400 text-[#0B0A09] text-xs font-bold cursor-pointer"
-                  >
-                    Ver Mais Fotos Parecidas
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={clearFacialFilter}
-                  className="min-h-[44px] px-4 rounded-xl bg-white/10 text-[#F7F3EA] text-xs font-semibold cursor-pointer"
-                >
-                  Mostrar Todas as Fotos
-                </button>
-              </div>
-            )}
           </div>
-        ) : (
-          <section className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-4">
-            {visiblePhotos.map((photo, index) => {
-              const isDownloading = downloadingId === photo.id;
-              const isSelected = selectedPhotoIds.includes(photo.id);
-
+        ) : viewMode === 'compact' ? (
+          /* COMPACT DENSE PHOTO WALL */
+          <div className="grid grid-cols-4 sm:grid-cols-6 lg:grid-cols-8 xl:grid-cols-10 gap-0.5 sm:gap-1">
+            {displayedPhotos.map((photo, idx) => {
+              const selected = selectedIds.includes(photo.id);
+              return (
+                <button
+                  key={photo.id}
+                  type="button"
+                  onClick={() => handlePhotoClick(idx, photo)}
+                  className="group relative aspect-square bg-zinc-900 overflow-hidden cursor-pointer focus:outline-none"
+                >
+                  <img
+                    src={photo.thumbnailDataUrl}
+                    alt={photo.title}
+                    loading="lazy"
+                    referrerPolicy="no-referrer"
+                    className={`w-full h-full object-cover transition-transform duration-300 ${
+                      selected ? 'scale-90 opacity-75' : 'group-hover:scale-105'
+                    }`}
+                  />
+                  {selectionMode && (
+                    <div
+                      className={`absolute top-1.5 right-1.5 w-5 h-5 rounded-full flex items-center justify-center border ${
+                        selected
+                          ? 'bg-amber-400 border-amber-400 text-zinc-950'
+                          : 'bg-black/45 border-white/70 text-transparent'
+                      }`}
+                    >
+                      <Check className="w-3 h-3 stroke-[3]" />
+                    </div>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        ) : viewMode === 'grid' ? (
+          /* STANDARD SQUARE GRID */
+          <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-1.5 sm:gap-3">
+            {displayedPhotos.map((photo, idx) => {
+              const selected = selectedIds.includes(photo.id);
+              return (
+                <div
+                  key={photo.id}
+                  onClick={() => handlePhotoClick(idx, photo)}
+                  className="group relative aspect-square rounded-md sm:rounded-lg bg-zinc-900 overflow-hidden cursor-pointer"
+                >
+                  <img
+                    src={photo.thumbnailDataUrl}
+                    alt={photo.title}
+                    loading="lazy"
+                    referrerPolicy="no-referrer"
+                    className={`w-full h-full object-cover transition-transform duration-300 ${
+                      selected ? 'scale-90 opacity-75' : 'group-hover:scale-105'
+                    }`}
+                  />
+                  {!selectionMode && (
+                    <button
+                      type="button"
+                      onClick={(e) => void handleDownloadSingle(photo, e)}
+                      aria-label={`Baixar ${photo.title}`}
+                      className="absolute bottom-2 right-2 w-8 h-8 rounded-full bg-black/65 hover:bg-black/85 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
+                    >
+                      {downloadingId === photo.id ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Download className="w-3.5 h-3.5" />
+                      )}
+                    </button>
+                  )}
+                  {selectionMode && (
+                    <div
+                      className={`absolute top-2 right-2 w-6 h-6 rounded-full flex items-center justify-center border ${
+                        selected
+                          ? 'bg-amber-400 border-amber-400 text-zinc-950'
+                          : 'bg-black/45 border-white/75 text-transparent'
+                      }`}
+                    >
+                      <Check className="w-3.5 h-3.5 stroke-[3]" />
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        ) : viewMode === 'large' ? (
+          /* LARGE EDITORIAL GRID */
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5 px-2 sm:px-0">
+            {displayedPhotos.map((photo, idx) => {
+              const selected = selectedIds.includes(photo.id);
               return (
                 <article
                   key={photo.id}
-                  className={`group relative rounded-2xl overflow-hidden bg-[#14120F] border transition-colors flex flex-col ${
-                    isSelected
-                      ? 'border-amber-400 ring-1 ring-amber-400/50'
-                      : 'border-white/10 hover:border-white/25'
-                  }`}
+                  onClick={() => handlePhotoClick(idx, photo)}
+                  className="group bg-zinc-950 border border-zinc-800/80 rounded-xl overflow-hidden cursor-pointer hover:border-zinc-700 transition-colors"
                 >
-                  <button
-                    type="button"
-                    onClick={() =>
-                      selectionMode ? togglePhotoSelection(photo.id) : setLightboxIndex(index)
-                    }
-                    className="relative aspect-[4/3] w-full overflow-hidden bg-black block cursor-pointer text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
-                    aria-label={selectionMode ? `Selecionar ${photo.title}` : `Visualizar ${photo.title}`}
-                  >
+                  <div className="relative aspect-[4/3] bg-zinc-900 overflow-hidden">
                     <img
-                      src={highResCache[photo.id] || photo.thumbnailDataUrl}
+                      src={photo.thumbnailDataUrl}
                       alt={photo.title}
                       loading="lazy"
                       referrerPolicy="no-referrer"
-                      className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                      className={`w-full h-full object-cover transition-transform duration-300 ${
+                        selected ? 'scale-95 opacity-75' : 'group-hover:scale-[1.03]'
+                      }`}
                     />
-
-                    {/* Subtle hover expand cue on desktop */}
-                    {!selectionMode && (
-                      <div className="hidden sm:flex absolute top-2.5 right-2.5 w-8 h-8 rounded-lg bg-black/60 text-white/90 items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">
-                        <Maximize2 className="w-3.5 h-3.5" />
-                      </div>
-                    )}
-
                     {selectionMode && (
                       <div
-                        className={`absolute top-2.5 right-2.5 w-7 h-7 rounded-lg border flex items-center justify-center transition-colors ${
-                          isSelected
-                            ? 'bg-amber-400 border-amber-400 text-[#0B0A09]'
-                            : 'bg-black/65 border-white/40 text-transparent'
+                        className={`absolute top-3 right-3 w-6 h-6 rounded-full flex items-center justify-center border ${
+                          selected
+                            ? 'bg-amber-400 border-amber-400 text-zinc-950'
+                            : 'bg-black/50 border-white/80 text-transparent'
                         }`}
                       >
-                        <Check className="w-4 h-4 stroke-[3]" />
+                        <Check className="w-3.5 h-3.5 stroke-[3]" />
                       </div>
                     )}
-                  </button>
-
-                  <div className="p-2.5 sm:p-3 bg-[#14120F] flex flex-col gap-2">
-                    <div className="text-xs font-medium text-stone-200 truncate">
-                      {photo.title}
+                  </div>
+                  <div className="px-3.5 py-2.5 flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-xs font-medium text-zinc-100 truncate">
+                        {photo.title}
+                      </p>
+                      <p className="text-[11px] text-zinc-500 truncate">
+                        {[photo.photographer, formatPhotoDate(photo.createdAt)]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </p>
                     </div>
-
-                    <button
-                      type="button"
-                      disabled={isDownloading}
-                      onClick={(e) => handleDownloadSingle(photo, e)}
-                      className="w-full min-h-[42px] sm:min-h-[40px] px-3 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-50 text-[#0B0A09] text-xs font-bold flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors"
-                    >
-                      {isDownloading ? (
-                        <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
-                      ) : (
-                        <Download className="w-3.5 h-3.5 stroke-[2.3] shrink-0" />
-                      )}
-                      <span>{isDownloading ? 'Baixando...' : 'Baixar'}</span>
-                    </button>
+                    {!selectionMode && (
+                      <button
+                        type="button"
+                        onClick={(e) => void handleDownloadSingle(photo, e)}
+                        aria-label={`Baixar ${photo.title}`}
+                        className="h-8 px-2.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-200 text-xs font-medium inline-flex items-center gap-1 shrink-0 cursor-pointer"
+                      >
+                        {downloadingId === photo.id ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <Download className="w-3.5 h-3.5" />
+                        )}
+                        <span>Baixar</span>
+                      </button>
+                    )}
                   </div>
                 </article>
               );
             })}
-          </section>
+          </div>
+        ) : viewMode === 'masonry' ? (
+          /* NATURAL ASPECT-RATIO MASONRY */
+          <div className="columns-2 sm:columns-3 lg:columns-4 xl:columns-5 gap-2 sm:gap-3 space-y-2 sm:space-y-3 px-1 sm:px-0">
+            {displayedPhotos.map((photo, idx) => {
+              const selected = selectedIds.includes(photo.id);
+              return (
+                <div
+                  key={photo.id}
+                  onClick={() => handlePhotoClick(idx, photo)}
+                  className="break-inside-avoid group relative rounded-lg bg-zinc-900 overflow-hidden cursor-pointer"
+                >
+                  <img
+                    src={photo.thumbnailDataUrl}
+                    alt={photo.title}
+                    loading="lazy"
+                    referrerPolicy="no-referrer"
+                    className={`w-full h-auto block transition-opacity ${
+                      selected ? 'opacity-70' : 'group-hover:opacity-95'
+                    }`}
+                  />
+                  {!selectionMode && (
+                    <button
+                      type="button"
+                      onClick={(e) => void handleDownloadSingle(photo, e)}
+                      aria-label={`Baixar ${photo.title}`}
+                      className="absolute bottom-2 right-2 w-8 h-8 rounded-full bg-black/65 hover:bg-black/85 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
+                    >
+                      {downloadingId === photo.id ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Download className="w-3.5 h-3.5" />
+                      )}
+                    </button>
+                  )}
+                  {selectionMode && (
+                    <div
+                      className={`absolute top-2 right-2 w-6 h-6 rounded-full flex items-center justify-center border ${
+                        selected
+                          ? 'bg-amber-400 border-amber-400 text-zinc-950'
+                          : 'bg-black/45 border-white/75 text-transparent'
+                      }`}
+                    >
+                      <Check className="w-3.5 h-3.5 stroke-[3]" />
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          /* LIST VIEW */
+          <div className="bg-zinc-950 border border-zinc-800/80 rounded-xl divide-y divide-zinc-800/80 overflow-hidden mx-2 sm:mx-0">
+            {displayedPhotos.map((photo, idx) => {
+              const selected = selectedIds.includes(photo.id);
+              return (
+                <div
+                  key={photo.id}
+                  onClick={() => handlePhotoClick(idx, photo)}
+                  className="p-2.5 sm:p-3 flex items-center gap-3 hover:bg-zinc-900/70 transition-colors cursor-pointer"
+                >
+                  {selectionMode && (
+                    <div className="text-zinc-400 shrink-0">
+                      {selected ? (
+                        <CheckSquare className="w-4 h-4 text-amber-400" />
+                      ) : (
+                        <Square className="w-4 h-4" />
+                      )}
+                    </div>
+                  )}
+                  <img
+                    src={photo.thumbnailDataUrl}
+                    alt={photo.title}
+                    loading="lazy"
+                    referrerPolicy="no-referrer"
+                    className="w-14 h-14 sm:w-16 sm:h-16 rounded-lg object-cover bg-zinc-900 shrink-0"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-medium text-zinc-100 truncate">
+                      {photo.title}
+                    </p>
+                    <p className="text-xs text-zinc-500 truncate mt-0.5">
+                      {[
+                        photo.photographer,
+                        formatPhotoDate(photo.createdAt),
+                        photo.width && photo.height ? `${photo.width}×${photo.height}` : '',
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </p>
+                  </div>
+                  {!selectionMode && (
+                    <button
+                      type="button"
+                      onClick={(e) => void handleDownloadSingle(photo, e)}
+                      className="h-9 px-3 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-100 text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
+                    >
+                      {downloadingId === photo.id ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Download className="w-3.5 h-3.5" />
+                      )}
+                      <span className="hidden sm:inline">Baixar</span>
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
         )}
       </main>
 
-      {/* Subtle Footer */}
-      <footer className="border-t border-white/10 py-5 px-4 text-center">
-        <p className="text-xs text-stone-500">
-          Feito pela equipe de mídia · PT-B Mídia
-        </p>
-      </footer>
-
-      {/* Floating Batch Download Bar */}
-      {selectionMode && selectedPhotoObjects.length > 0 && (
-        <div className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] inset-x-3 sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 z-30 max-w-md w-auto bg-[#181511]/95 backdrop-blur-md border border-amber-300/35 rounded-2xl p-2.5 sm:px-4 shadow-2xl flex items-center justify-between gap-3">
-          <span className="text-xs font-semibold text-amber-200 font-mono tabular-nums px-1 whitespace-nowrap">
-            {selectedPhotoObjects.length}{' '}
-            {selectedPhotoObjects.length === 1 ? 'selecionada' : 'selecionadas'}
+      {/* Multi-Select Bottom Action Bar */}
+      {selectionMode && selectedIds.length > 0 && (
+        <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 px-4 py-2.5 rounded-2xl bg-zinc-900/95 backdrop-blur-md border border-zinc-700 shadow-2xl flex items-center gap-4">
+          <span className="text-xs font-semibold text-zinc-100 whitespace-nowrap tabular-nums">
+            {selectedIds.length} selecionada(s)
           </span>
-
-          <div className="flex items-center gap-1.5 shrink-0">
-            <button
-              type="button"
-              disabled={downloadingBatch}
-              onClick={() => void handleDownloadBatchList(selectedPhotoObjects)}
-              className="min-h-[40px] px-3.5 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-50 text-[#0B0A09] text-xs font-bold flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
-            >
-              {downloadingBatch ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
-              ) : (
-                <Download className="w-3.5 h-3.5 shrink-0" />
-              )}
-              <span>{downloadingBatch ? 'Baixando...' : 'Baixar selecionadas'}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={clearSelection}
-              aria-label="Cancelar seleção"
-              className="min-h-[40px] min-w-[40px] rounded-xl bg-white/10 hover:bg-white/15 text-stone-200 flex items-center justify-center cursor-pointer"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
+          <button
+            type="button"
+            disabled={downloadingBatch}
+            onClick={() => void handleDownloadSelected()}
+            className="h-9 px-4 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-60 text-zinc-950 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+          >
+            {downloadingBatch ? (
+              <>
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                <span>Preparando...</span>
+              </>
+            ) : (
+              <>
+                <Download className="w-3.5 h-3.5" />
+                <span>Baixar fotos</span>
+              </>
+            )}
+          </button>
         </div>
       )}
 
-      {/* ======================================================
-          SELFIE LIVE CAMERA MODAL
-          ====================================================== */}
-      {selfieCameraOpen && (
-        <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-md bg-[#14120F] border border-white/15 rounded-2xl overflow-hidden">
-            <div className="flex items-center justify-between px-4 py-3 border-b border-white/10">
-              <span className="text-sm font-bold text-[#F7F3EA] flex items-center gap-2">
-                <ScanFace className="w-4 h-4 text-amber-300" />
-                <span>Selfie para Achar suas Fotos</span>
-              </span>
-              <button
-                type="button"
-                onClick={() => {
-                  stopSelfieCamera();
-                  setSelfieCameraOpen(false);
-                }}
-                className="min-h-[44px] min-w-[44px] rounded-lg bg-white/10 hover:bg-white/15 text-stone-200 flex items-center justify-center cursor-pointer"
-                aria-label="Fechar câmera"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="p-4 space-y-4">
-              {cameraError ? (
-                <div className="p-4 bg-white/5 rounded-xl text-xs text-stone-200 space-y-3 text-center">
-                  <p>{cameraError}</p>
-                  <div className="flex flex-col gap-2">
-                    <button
-                      type="button"
-                      onClick={() => selfieNativeCamRef.current?.click()}
-                      className="w-full min-h-[46px] px-4 bg-amber-400 text-[#0B0A09] font-bold rounded-xl cursor-pointer"
-                    >
-                      Usar Câmera do Celular
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSelfieCameraOpen(false);
-                        selfieFileInputRef.current?.click();
-                      }}
-                      className="w-full min-h-[46px] px-4 bg-white/10 text-[#F7F3EA] font-semibold rounded-xl cursor-pointer"
-                    >
-                      Escolher Foto da Galeria
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <>
-                  <div className="relative aspect-square max-h-[54vh] mx-auto w-full rounded-2xl overflow-hidden bg-black">
-                    <video
-                      ref={videoRef}
-                      playsInline
-                      muted
-                      autoPlay
-                      className={`w-full h-full object-cover ${
-                        facingMode === 'user' ? 'scale-x-[-1]' : ''
-                      }`}
-                    />
-                    <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-                      <div className="w-48 h-60 sm:w-52 sm:h-64 rounded-full border-2 border-amber-300/75 shadow-[0_0_0_9999px_rgba(0,0,0,0.42)]" />
-                    </div>
-                    {!cameraReady && (
-                      <div className="absolute inset-0 flex items-center justify-center bg-black/70 text-xs text-amber-200">
-                        Abrindo câmera...
-                      </div>
-                    )}
-                  </div>
-
-                  <p className="text-center text-xs text-stone-400">
-                    Centralize seu rosto dentro do círculo com boa iluminação.
-                  </p>
-
-                  <div className="flex items-center gap-2.5">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const next = facingMode === 'user' ? 'environment' : 'user';
-                        setFacingMode(next);
-                        void startSelfieCamera(next);
-                      }}
-                      className="min-h-[48px] px-4 bg-white/10 hover:bg-white/15 text-[#F7F3EA] rounded-xl flex items-center justify-center gap-2 text-xs font-semibold cursor-pointer whitespace-nowrap"
-                    >
-                      <SwitchCamera className="w-4 h-4" />
-                      <span>Virar</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      disabled={!cameraReady}
-                      onClick={handleCaptureSelfie}
-                      className="flex-1 min-h-[48px] px-5 bg-amber-400 hover:bg-amber-300 disabled:opacity-45 text-[#0B0A09] font-bold text-sm rounded-xl flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
-                    >
-                      <ScanFace className="w-4 h-4 stroke-[2.2]" />
-                      <span>Procurar Minhas Fotos</span>
-                    </button>
-                  </div>
-                </>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ======================================================
-          FULLSCREEN PHOTO LIGHTBOX (View & Download Only)
-          ====================================================== */}
-      {activeLightboxPhoto && lightboxIndex !== null && (
+      {/* Fullscreen Lightbox */}
+      {activePhoto && lightboxIndex !== null && (
         <div
-          className="fixed inset-0 z-50 bg-black/95 backdrop-blur-sm flex flex-col justify-between p-3 sm:p-6 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
-          onClick={() => setLightboxIndex(null)}
+          className="fixed inset-0 z-50 bg-black flex flex-col select-none"
           onTouchStart={(e) => {
             touchStartXRef.current = e.touches[0]?.clientX ?? null;
           }}
           onTouchEnd={(e) => {
-            if (touchStartXRef.current === null) return;
-            const endX = e.changedTouches[0]?.clientX ?? touchStartXRef.current;
-            const delta = endX - touchStartXRef.current;
+            const startX = touchStartXRef.current;
             touchStartXRef.current = null;
-            if (delta < -48 && lightboxIndex < visiblePhotos.length - 1) {
-              setLightboxIndex((i) =>
-                i === null ? null : Math.min(visiblePhotos.length - 1, i + 1)
+            if (startX === null || zoomed) return;
+            const endX = e.changedTouches[0]?.clientX ?? startX;
+            const diff = endX - startX;
+            if (Math.abs(diff) > 55) {
+              setLightboxIndex((prev) =>
+                prev === null
+                  ? null
+                  : diff < 0
+                  ? (prev + 1) % displayedPhotos.length
+                  : (prev - 1 + displayedPhotos.length) % displayedPhotos.length
               );
-            } else if (delta > 48 && lightboxIndex > 0) {
-              setLightboxIndex((i) => (i === null ? null : Math.max(0, i - 1)));
             }
           }}
         >
-          {/* Lightbox Top Bar */}
-          <div
-            className="flex items-center justify-between gap-3 max-w-5xl w-full mx-auto"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="min-w-0">
-              <div className="text-sm sm:text-base font-semibold text-[#F7F3EA] truncate">
-                {activeLightboxPhoto.title}
-              </div>
-              <div className="text-xs text-stone-400 font-mono tabular-nums flex items-center gap-2">
-                <span>
-                  {lightboxIndex + 1} / {visiblePhotos.length}
-                </span>
-                {activeLightboxPhoto.photographer && (
-                  <>
-                    <span aria-hidden="true">·</span>
-                    <span className="truncate font-sans">{activeLightboxPhoto.photographer}</span>
-                  </>
-                )}
-              </div>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setLightboxIndex(null)}
-              className="min-h-[44px] min-w-[44px] rounded-xl bg-white/10 hover:bg-white/20 text-white flex items-center justify-center cursor-pointer shrink-0"
-              aria-label="Fechar foto"
-            >
-              <X className="w-5 h-5" />
-            </button>
-          </div>
-
-          {iosHoldFallback && (
-            <div
-              className="max-w-md mx-auto my-2 p-3 rounded-xl bg-amber-400/15 border border-amber-300/35 text-xs text-amber-100 text-center space-y-1.5"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div>
-                <strong>Salvar em Fotos:</strong> toque em{' '}
-                <strong>“{iosReadyFiles && iosReadyFiles.length > 1 ? `Salvar ${iosReadyFiles.length} Imagens` : 'Salvar em Fotos'}”</strong>{' '}
-                abaixo ou pressione e segure a foto.
-              </div>
-            </div>
-          )}
-
-          {/* Main Image & Prev/Next */}
-          <div
-            className="flex-1 min-h-0 flex items-center justify-center gap-3 max-w-6xl w-full mx-auto my-2"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <button
-              type="button"
-              disabled={lightboxIndex <= 0}
-              onClick={() => setLightboxIndex((i) => (i === null ? null : Math.max(0, i - 1)))}
-              className="hidden sm:flex min-h-[44px] min-w-[44px] rounded-xl bg-white/10 hover:bg-white/20 disabled:opacity-25 text-white items-center justify-center cursor-pointer shrink-0"
-              aria-label="Foto anterior"
-            >
-              <ChevronLeft className="w-5 h-5" />
-            </button>
-
-            <div className="relative max-h-full max-w-full flex items-center justify-center">
-              <img
-                src={
-                  iosHoldFallback ||
-                  highResCache[activeLightboxPhoto.id] ||
-                  activeLightboxPhoto.thumbnailDataUrl
-                }
-                alt={activeLightboxPhoto.title}
-                referrerPolicy="no-referrer"
-                className="max-h-[68dvh] sm:max-h-[74dvh] max-w-full object-contain rounded-xl select-none"
-              />
-              {loadingHighResId === activeLightboxPhoto.id && (
-                <div className="absolute bottom-3 left-1/2 -translate-x-1/2 px-3 py-1.5 rounded-lg bg-black/75 text-[11px] text-stone-200 flex items-center gap-1.5 whitespace-nowrap">
-                  <Loader2 className="w-3.5 h-3.5 animate-spin text-amber-300" />
-                  <span>Carregando alta qualidade...</span>
-                </div>
-              )}
-            </div>
-
-            <button
-              type="button"
-              disabled={lightboxIndex >= visiblePhotos.length - 1}
-              onClick={() =>
-                setLightboxIndex((i) =>
-                  i === null ? null : Math.min(visiblePhotos.length - 1, i + 1)
-                )
-              }
-              className="hidden sm:flex min-h-[44px] min-w-[44px] rounded-xl bg-white/10 hover:bg-white/20 disabled:opacity-25 text-white items-center justify-center cursor-pointer shrink-0"
-              aria-label="Próxima foto"
-            >
-              <ChevronRight className="w-5 h-5" />
-            </button>
-          </div>
-
-          {/* Mobile Lightbox Prev/Next */}
-          {visiblePhotos.length > 1 && (
-            <div
-              className="flex sm:hidden items-center justify-between max-w-xl w-full mx-auto mb-2 px-1"
-              onClick={(e) => e.stopPropagation()}
-            >
+          {/* Top bar */}
+          <div className="h-14 px-3 sm:px-5 flex items-center justify-between gap-3 bg-gradient-to-b from-black/85 to-transparent shrink-0">
+            <div className="flex items-center gap-3 min-w-0">
               <button
                 type="button"
-                disabled={lightboxIndex <= 0}
-                onClick={() => setLightboxIndex((i) => (i === null ? null : Math.max(0, i - 1)))}
-                className="min-h-[40px] px-3 rounded-xl bg-white/10 disabled:opacity-30 text-xs text-white flex items-center gap-1 cursor-pointer"
+                onClick={() => setLightboxIndex(null)}
+                aria-label="Fechar visualização"
+                className="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center cursor-pointer shrink-0"
               >
-                <ChevronLeft className="w-4 h-4" />
-                <span>Anterior</span>
+                <X className="w-4 h-4" />
               </button>
-              <span className="text-[11px] text-stone-400">Deslize para navegar</span>
+              <div className="min-w-0">
+                <p className="text-xs sm:text-sm font-semibold text-white truncate">
+                  {activePhoto.title}
+                </p>
+                <p className="text-[11px] text-zinc-400 tabular-nums">
+                  {lightboxIndex + 1} / {displayedPhotos.length}
+                  {activePhoto.photographer ? ` · ${activePhoto.photographer}` : ''}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
               <button
                 type="button"
-                disabled={lightboxIndex >= visiblePhotos.length - 1}
+                onClick={() => setZoomed((z) => !z)}
+                aria-label={zoomed ? 'Reduzir zoom' : 'Ampliar zoom'}
+                className="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center cursor-pointer"
+              >
+                {zoomed ? <ZoomOut className="w-4 h-4" /> : <ZoomIn className="w-4 h-4" />}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => void handleDownloadSingle(activePhoto)}
+                className="h-9 px-3.5 rounded-full bg-amber-400 hover:bg-amber-300 text-zinc-950 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                {downloadingId === activePhoto.id ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Download className="w-3.5 h-3.5" />
+                )}
+                <span>Baixar</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Center image area */}
+          <div className="relative flex-1 flex items-center justify-center overflow-auto p-2 sm:p-6">
+            {displayedPhotos.length > 1 && (
+              <button
+                type="button"
                 onClick={() =>
-                  setLightboxIndex((i) =>
-                    i === null ? null : Math.min(visiblePhotos.length - 1, i + 1)
+                  setLightboxIndex(
+                    (lightboxIndex - 1 + displayedPhotos.length) %
+                      displayedPhotos.length
                   )
                 }
-                className="min-h-[40px] px-3 rounded-xl bg-white/10 disabled:opacity-30 text-xs text-white flex items-center gap-1 cursor-pointer"
+                aria-label="Foto anterior"
+                className="hidden sm:flex fixed left-4 top-1/2 -translate-y-1/2 z-10 w-11 h-11 rounded-full bg-white/10 hover:bg-white/20 text-white items-center justify-center cursor-pointer"
               >
-                <span>Próxima</span>
-                <ChevronRight className="w-4 h-4" />
+                <ChevronLeft className="w-5 h-5" />
               </button>
-            </div>
-          )}
+            )}
 
-          {/* Lightbox Footer: Single Download Action (uses fresh tap when iOS Files are ready) */}
-          <div
-            className="max-w-sm w-full mx-auto flex items-center justify-center"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {iosReadyFiles && iosReadyFiles.length > 0 ? (
+            {activeSrc && (
+              <img
+                src={activeSrc}
+                alt={activePhoto.title}
+                onClick={() => setZoomed((z) => !z)}
+                referrerPolicy="no-referrer"
+                className={`transition-transform duration-200 rounded-sm ${
+                  zoomed
+                    ? 'max-w-none max-h-none w-auto h-auto scale-125 cursor-zoom-out'
+                    : 'max-w-full max-h-full object-contain cursor-zoom-in'
+                }`}
+              />
+            )}
+
+            {loadingHighResId === activePhoto.id && (
+              <div className="fixed bottom-24 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full bg-black/70 text-[11px] text-zinc-300 inline-flex items-center gap-1.5">
+                <Loader2 className="w-3 h-3 animate-spin" />
+                Carregando alta resolução...
+              </div>
+            )}
+
+            {displayedPhotos.length > 1 && (
               <button
                 type="button"
-                onClick={() => {
-                  void savePreparedImageFiles(iosReadyFiles).then((res) => {
-                    if (res === 'shared' || res === 'downloaded') {
-                      setIosReadyFiles(null);
-                      setIosHoldFallback(null);
-                      setStatusNotice(
-                        iosReadyFiles.length > 1
-                          ? `${iosReadyFiles.length} fotos prontas! Toque em "Salvar Imagens" para guardar em Fotos.`
-                          : 'Foto pronta! Toque em "Salvar Imagem" para guardar em Fotos.'
-                      );
-                    }
-                  });
-                }}
-                className="w-full min-h-[48px] px-6 rounded-xl bg-amber-400 hover:bg-amber-300 text-[#0B0A09] font-bold text-sm flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer transition-colors"
+                onClick={() =>
+                  setLightboxIndex((lightboxIndex + 1) % displayedPhotos.length)
+                }
+                aria-label="Próxima foto"
+                className="hidden sm:flex fixed right-4 top-1/2 -translate-y-1/2 z-10 w-11 h-11 rounded-full bg-white/10 hover:bg-white/20 text-white items-center justify-center cursor-pointer"
               >
-                <Download className="w-4 h-4 stroke-[2.3] shrink-0" />
-                <span>
-                  {iosReadyFiles.length > 1
-                    ? `Salvar ${iosReadyFiles.length} Imagens em Fotos`
-                    : 'Salvar em Fotos'}
-                </span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                disabled={downloadingId === activeLightboxPhoto.id}
-                onClick={() => handleDownloadSingle(activeLightboxPhoto)}
-                className="w-full min-h-[48px] px-6 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-50 text-[#0B0A09] font-bold text-sm flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer transition-colors"
-              >
-                {downloadingId === activeLightboxPhoto.id ? (
-                  <Loader2 className="w-4 h-4 animate-spin shrink-0" />
-                ) : (
-                  <Download className="w-4 h-4 stroke-[2.3] shrink-0" />
-                )}
-                <span>
-                  {downloadingId === activeLightboxPhoto.id
-                    ? 'Preparando...'
-                    : 'Baixar Imagem'}
-                </span>
+                <ChevronRight className="w-5 h-5" />
               </button>
             )}
           </div>
+
+          {/* Thumbnail filmstrip */}
+          {displayedPhotos.length > 1 && (
+            <div className="h-16 px-3 py-2 flex items-center justify-start sm:justify-center gap-1.5 overflow-x-auto bg-black/90 border-t border-zinc-900 shrink-0">
+              {displayedPhotos.map((p, i) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => setLightboxIndex(i)}
+                  className={`h-11 w-11 rounded-md overflow-hidden shrink-0 transition-all cursor-pointer ${
+                    i === lightboxIndex
+                      ? 'ring-2 ring-amber-400 opacity-100 scale-105'
+                      : 'opacity-45 hover:opacity-80'
+                  }`}
+                >
+                  <img
+                    src={p.thumbnailDataUrl}
+                    alt={p.title}
+                    className="w-full h-full object-cover"
+                  />
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       )}
+
+      {/* iOS User-Gesture Ready Modal */}
+      {iosReadyFiles && iosReadyFiles.length > 0 && (
+        <div
+          className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4"
+          onClick={() => setIosReadyFiles(null)}
+        >
+          <div
+            className="w-full max-w-xs bg-zinc-900 border border-zinc-700 rounded-2xl p-6 text-center space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <p className="text-sm font-semibold text-white">
+              {iosReadyFiles.length === 1
+                ? 'Foto pronta para salvar'
+                : `${iosReadyFiles.length} fotos prontas para salvar`}
+            </p>
+            <p className="text-xs text-zinc-400">
+              Toque abaixo para salvar diretamente no app Fotos do iPhone.
+            </p>
+            <button
+              type="button"
+              onClick={() => void handleConfirmIosReadyFiles()}
+              className="w-full h-11 rounded-xl bg-amber-400 hover:bg-amber-300 text-zinc-950 font-bold text-sm cursor-pointer"
+            >
+              Salvar imagem
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* iOS Long-Press Image Fallback */}
+      {iosHoldFallback && (
+        <div
+          className="fixed inset-0 z-50 bg-black/90 flex flex-col items-center justify-center p-5 gap-4"
+          onClick={() => setIosHoldFallback(null)}
+        >
+          <p className="text-sm font-medium text-white text-center">
+            Segure a imagem e toque em <strong>Salvar em Fotos</strong>
+          </p>
+          <img
+            src={iosHoldFallback}
+            alt="Salvar foto"
+            className="max-w-full max-h-[70vh] rounded-lg"
+            onClick={(e) => e.stopPropagation()}
+          />
+          <button
+            type="button"
+            onClick={() => setIosHoldFallback(null)}
+            className="h-10 px-6 rounded-full bg-zinc-800 text-white text-xs font-semibold cursor-pointer"
+          >
+            Fechar
+          </button>
+        </div>
+      )}
+
+      {/* Quiet Footer */}
+      <footer className="py-5 text-center text-[11px] text-zinc-600 border-t border-zinc-900">
+        GALERIA DE FOTOS MIDIA FIRE
+      </footer>
     </div>
   );
 };
