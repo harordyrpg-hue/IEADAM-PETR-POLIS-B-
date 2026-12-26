@@ -32,10 +32,11 @@ import {
 } from '../../utils/galleryImageUtils.js';
 import {
   GalleryDriveFolder,
-  buildDriveEmbedUrl,
+  STATIC_GALLERY_DRIVE_FOLDERS,
+  fetchDriveFolderMedia,
   loadGalleryDriveFolders,
 } from '../../utils/driveFolderUtils.js';
-import { ExternalLink, FolderOpen } from 'lucide-react';
+import { FolderOpen } from 'lucide-react';
 
 type GalleryViewMode = 'compact' | 'grid' | 'large' | 'masonry' | 'list';
 
@@ -95,9 +96,17 @@ function loadStoredViewMode(): GalleryViewMode {
 export const PublicConfraGalleryPage: React.FC = () => {
   const [photos, setPhotos] = useState<ConfraGalleryPhoto[]>([]);
   const [loading, setLoading] = useState(true);
-  const [driveFolders, setDriveFolders] = useState<GalleryDriveFolder[]>([]);
-  const [activeDriveFolderId, setActiveDriveFolderId] = useState<string | null>(null);
-  const [driveViewMode, setDriveViewMode] = useState<'grid' | 'list'>('grid');
+  const [driveFolders, setDriveFolders] = useState<GalleryDriveFolder[]>(
+    STATIC_GALLERY_DRIVE_FOLDERS
+  );
+  const [driveMediaByFolder, setDriveMediaByFolder] = useState<
+    Record<string, ConfraGalleryPhoto[]>
+  >({});
+  const [driveLoadingFolderId, setDriveLoadingFolderId] = useState<string | null>(null);
+  const [driveError, setDriveError] = useState<string | null>(null);
+  const [activeDriveFolderId, setActiveDriveFolderId] = useState<string | null>(
+    STATIC_GALLERY_DRIVE_FOLDERS[0]?.folderId || null
+  );
 
   // View layout & sort
   const [viewMode, setViewMode] = useState<GalleryViewMode>(loadStoredViewMode);
@@ -153,17 +162,124 @@ export const PublicConfraGalleryPage: React.FC = () => {
     };
   }, []);
 
-  // Auto-select first Drive folder when there are no site-uploaded photos
+  // Auto-select first Drive folder when folders load and none is active
+  const autoSelectedRef = useRef(Boolean(STATIC_GALLERY_DRIVE_FOLDERS[0]?.folderId));
   useEffect(() => {
     if (
-      !loading &&
+      !autoSelectedRef.current &&
       driveFolders.length > 0 &&
-      photos.length === 0 &&
       activeDriveFolderId === null
     ) {
+      autoSelectedRef.current = true;
       setActiveDriveFolderId(driveFolders[0].folderId);
     }
-  }, [loading, driveFolders, photos.length, activeDriveFolderId]);
+  }, [driveFolders, activeDriveFolderId]);
+
+  // Silently preload sibling Drive folders so tab counts & switching are instant
+  useEffect(() => {
+    if (driveFolders.length === 0) return;
+    let cancelled = false;
+    for (const folder of driveFolders) {
+      if (folder.folderId === activeDriveFolderId || driveMediaByFolder[folder.folderId]) continue;
+      fetchDriveFolderMedia(folder.folderId)
+        .then((res) => {
+          if (cancelled) return;
+          const mapped: ConfraGalleryPhoto[] = res.items.map((item, idx) => ({
+            id: item.id,
+            albumName: 'GALERIA DE FOTOS MIDIA FIRE',
+            title: item.title,
+            moment: 'Geral',
+            photographer: folder.name || 'Mídia Fire',
+            thumbnailDataUrl: item.thumbnailUrl,
+            mediaUrl: item.mediaUrl,
+            filename: item.filename,
+            mediaType: item.mediaType,
+            mimeType: item.mimeType,
+            width: item.width || (item.mediaType === 'video' ? 1280 : 1600),
+            height: item.height || (item.mediaType === 'video' ? 720 : 1200),
+            ...(item.durationSec ? { durationSec: item.durationSec } : {}),
+            ...(item.fileSize ? { fileSize: item.fileSize } : {}),
+            faceCount: 0,
+            faces: [],
+            uploadedByUid: 'drive',
+            uploadedByName: folder.name || 'Mídia Fire',
+            createdAt: new Date(Date.now() - idx * 1000).toISOString(),
+            updatedAt: new Date().toISOString(),
+          }));
+          setDriveMediaByFolder((prev) =>
+            prev[folder.folderId] ? prev : { ...prev, [folder.folderId]: mapped }
+          );
+        })
+        .catch(() => {});
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [driveFolders, activeDriveFolderId, driveMediaByFolder]);
+
+  // Load media items natively from our server proxy when a Drive folder tab is selected
+  useEffect(() => {
+    if (!activeDriveFolderId) return;
+    if (driveMediaByFolder[activeDriveFolderId]) {
+      setDriveError(null);
+      return;
+    }
+    const folder = driveFolders.find((f) => f.folderId === activeDriveFolderId);
+    if (!folder) return;
+
+    let cancelled = false;
+    setDriveLoadingFolderId(activeDriveFolderId);
+    setDriveError(null);
+
+    fetchDriveFolderMedia(activeDriveFolderId)
+      .then((res) => {
+        if (cancelled) return;
+        const mapped: ConfraGalleryPhoto[] = res.items.map((item, idx) => ({
+          id: item.id,
+          albumName: 'GALERIA DE FOTOS MIDIA FIRE',
+          title: item.title,
+          moment: 'Geral',
+          photographer: folder.name || 'Mídia Fire',
+          thumbnailDataUrl: item.thumbnailUrl,
+          mediaUrl: item.mediaUrl,
+          filename: item.filename,
+          mediaType: item.mediaType,
+          mimeType: item.mimeType,
+          width: item.width || (item.mediaType === 'video' ? 1280 : 1600),
+          height: item.height || (item.mediaType === 'video' ? 720 : 1200),
+          ...(item.durationSec ? { durationSec: item.durationSec } : {}),
+          ...(item.fileSize ? { fileSize: item.fileSize } : {}),
+          faceCount: 0,
+          faces: [],
+          uploadedByUid: 'drive',
+          uploadedByName: folder.name || 'Mídia Fire',
+          createdAt: new Date(Date.now() - idx * 1000).toISOString(),
+          updatedAt: new Date().toISOString(),
+        }));
+        setDriveMediaByFolder((prev) => ({ ...prev, [activeDriveFolderId]: mapped }));
+      })
+      .catch((err: any) => {
+        if (cancelled) return;
+        setDriveError(
+          err?.message || 'Não foi possível carregar as fotos desta pasta agora.'
+        );
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setDriveLoadingFolderId((prev) => (prev === activeDriveFolderId ? null : prev));
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeDriveFolderId, driveFolders, driveMediaByFolder]);
+
+  // Reset lightbox & selection when switching folder tabs
+  useEffect(() => {
+    setLightboxIndex(null);
+    setSelectedIds([]);
+  }, [activeDriveFolderId]);
 
   useEffect(() => {
     if (!statusNotice) return;
@@ -171,22 +287,29 @@ export const PublicConfraGalleryPage: React.FC = () => {
     return () => window.clearTimeout(timer);
   }, [statusNotice]);
 
+  const activeSourcePhotos = useMemo(() => {
+    if (activeDriveFolderId) {
+      return driveMediaByFolder[activeDriveFolderId] || [];
+    }
+    return photos;
+  }, [activeDriveFolderId, driveMediaByFolder, photos]);
+
   const displayedPhotos = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     const filtered = q
-      ? photos.filter(
+      ? activeSourcePhotos.filter(
           (p) =>
             (p.title || '').toLowerCase().includes(q) ||
             (p.photographer || '').toLowerCase().includes(q)
         )
-      : photos;
+      : activeSourcePhotos;
 
     return [...filtered].sort((a, b) => {
       const ta = new Date(a.createdAt || 0).getTime();
       const tb = new Date(b.createdAt || 0).getTime();
       return sortOrder === 'newest' ? tb - ta : ta - tb;
     });
-  }, [photos, searchQuery, sortOrder]);
+  }, [activeSourcePhotos, searchQuery, sortOrder]);
 
   const fetchHighRes = useCallback(
     async (photo: ConfraGalleryPhoto): Promise<string> => {
@@ -288,7 +411,10 @@ export const PublicConfraGalleryPage: React.FC = () => {
           .toLowerCase()
           .replace(/[^a-z0-9]/g, '');
         const downloadName = `${sanitizeDownloadBase(photo.title, photo.id)}.${ext || 'mp4'}`;
-        triggerDirectVideoDownload(src, downloadName);
+        const directUrl = src.startsWith('/api/gallery/drive/media/')
+          ? `${src}${src.includes('?') ? '&' : '?'}download=1&name=${encodeURIComponent(downloadName)}`
+          : src;
+        triggerDirectVideoDownload(directUrl, downloadName);
         setStatusNotice('Download do vídeo iniciado!');
         return;
       }
@@ -296,10 +422,26 @@ export const PublicConfraGalleryPage: React.FC = () => {
       const hadPreparedFile = preparedFilesRef.current.has(photo.id);
       let file = preparedFilesRef.current.get(photo.id);
       if (!file) {
-        file = await buildJpegFile(
-          src,
-          sanitizeDownloadBase(photo.title, photo.id)
-        );
+        if (src.startsWith('/api/gallery/drive/media/')) {
+          // Download original unmodified bytes straight from our server proxy (zero quality loss)
+          const res = await fetch(src, { credentials: 'same-origin' });
+          if (!res.ok) throw new Error('Falha ao baixar foto original.');
+          const blob = await res.blob();
+          const ext = (photo.filename?.split('.').pop() || 'jpg')
+            .toLowerCase()
+            .replace(/[^a-z0-9]/g, '');
+          const mime = blob.type && blob.type.startsWith('image/') ? blob.type : 'image/jpeg';
+          file = new File(
+            [blob],
+            `${sanitizeDownloadBase(photo.title, photo.id)}.${ext || 'jpg'}`,
+            { type: mime }
+          );
+        } else {
+          file = await buildJpegFile(
+            src,
+            sanitizeDownloadBase(photo.title, photo.id)
+          );
+        }
         preparedFilesRef.current.set(photo.id, file);
       }
 
@@ -335,10 +477,11 @@ export const PublicConfraGalleryPage: React.FC = () => {
         const ext = (vid.filename?.split('.').pop() || 'mp4')
           .toLowerCase()
           .replace(/[^a-z0-9]/g, '');
-        triggerDirectVideoDownload(
-          src,
-          `${sanitizeDownloadBase(vid.title, vid.id)}.${ext || 'mp4'}`
-        );
+        const downloadName = `${sanitizeDownloadBase(vid.title, vid.id)}.${ext || 'mp4'}`;
+        const directUrl = src.startsWith('/api/gallery/drive/media/')
+          ? `${src}${src.includes('?') ? '&' : '?'}download=1&name=${encodeURIComponent(downloadName)}`
+          : src;
+        triggerDirectVideoDownload(directUrl, downloadName);
       }
 
       if (photoTargets.length === 0) {
@@ -356,10 +499,26 @@ export const PublicConfraGalleryPage: React.FC = () => {
         let file = preparedFilesRef.current.get(photo.id);
         if (!file) {
           const src = await fetchHighRes(photo);
-          file = await buildJpegFile(
-            src,
-            sanitizeDownloadBase(photo.title, photo.id)
-          );
+          if (src.startsWith('/api/gallery/drive/media/')) {
+            const res = await fetch(src, { credentials: 'same-origin' });
+            if (!res.ok) continue;
+            const blob = await res.blob();
+            const ext = (photo.filename?.split('.').pop() || 'jpg')
+              .toLowerCase()
+              .replace(/[^a-z0-9]/g, '');
+            const mime =
+              blob.type && blob.type.startsWith('image/') ? blob.type : 'image/jpeg';
+            file = new File(
+              [blob],
+              `${sanitizeDownloadBase(photo.title, photo.id)}.${ext || 'jpg'}`,
+              { type: mime }
+            );
+          } else {
+            file = await buildJpegFile(
+              src,
+              sanitizeDownloadBase(photo.title, photo.id)
+            );
+          }
           preparedFilesRef.current.set(photo.id, file);
         }
         files.push(file);
@@ -579,105 +738,72 @@ export const PublicConfraGalleryPage: React.FC = () => {
       {/* Main Album Content */}
       <main className="flex-1 max-w-[1600px] w-full mx-auto px-2 sm:px-6 py-4 sm:py-6 pb-24">
         {driveFolders.length > 0 && (
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-2 px-1 sm:px-0">
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-              {photos.length > 0 && (
+          <div className="mb-4 flex items-center gap-1.5 overflow-x-auto pb-1 px-1 sm:px-0">
+            {photos.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setActiveDriveFolderId(null)}
+                className={`h-9 px-3.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 cursor-pointer border transition-colors ${
+                  activeDriveFolderId === null
+                    ? 'bg-amber-400 border-amber-400 text-zinc-950'
+                    : 'bg-zinc-900 border-zinc-800 text-zinc-300 hover:bg-zinc-800'
+                }`}
+              >
+                <Images className="w-3.5 h-3.5" />
+                <span>Geral ({photos.length})</span>
+              </button>
+            )}
+            {driveFolders.map((folder) => {
+              const isActive = activeDriveFolderId === folder.folderId;
+              const cachedList = driveMediaByFolder[folder.folderId];
+              return (
                 <button
+                  key={folder.folderId}
                   type="button"
-                  onClick={() => setActiveDriveFolderId(null)}
+                  onClick={() => setActiveDriveFolderId(folder.folderId)}
                   className={`h-9 px-3.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 cursor-pointer border transition-colors ${
-                    activeDriveFolderId === null
+                    isActive
                       ? 'bg-amber-400 border-amber-400 text-zinc-950'
                       : 'bg-zinc-900 border-zinc-800 text-zinc-300 hover:bg-zinc-800'
                   }`}
                 >
-                  <Images className="w-3.5 h-3.5" />
-                  <span>Álbum do site ({photos.length})</span>
+                  <FolderOpen className="w-3.5 h-3.5" />
+                  <span>
+                    {folder.name}
+                    {cachedList ? ` (${cachedList.length})` : ''}
+                  </span>
                 </button>
-              )}
-              {driveFolders.map((folder) => {
-                const isActive = activeDriveFolderId === folder.folderId;
-                return (
-                  <button
-                    key={folder.folderId}
-                    type="button"
-                    onClick={() => setActiveDriveFolderId(folder.folderId)}
-                    className={`h-9 px-3.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 cursor-pointer border transition-colors ${
-                      isActive
-                        ? 'bg-amber-400 border-amber-400 text-zinc-950'
-                        : 'bg-zinc-900 border-zinc-800 text-zinc-300 hover:bg-zinc-800'
-                    }`}
-                  >
-                    <FolderOpen className="w-3.5 h-3.5" />
-                    <span>{folder.name}</span>
-                  </button>
-                );
-              })}
-            </div>
-
-            {activeDriveFolderId && (() => {
-              const activeFolder = driveFolders.find((f) => f.folderId === activeDriveFolderId);
-              if (!activeFolder) return null;
-              return (
-                <div className="flex items-center gap-2 shrink-0">
-                  <div className="inline-flex rounded-lg bg-zinc-900 border border-zinc-800 p-0.5">
-                    <button
-                      type="button"
-                      onClick={() => setDriveViewMode('grid')}
-                      className={`h-7 px-2 rounded-md text-xs font-medium inline-flex items-center gap-1 cursor-pointer ${
-                        driveViewMode === 'grid' ? 'bg-zinc-100 text-zinc-950' : 'text-zinc-400 hover:text-zinc-200'
-                      }`}
-                    >
-                      <LayoutGrid className="w-3.5 h-3.5" />
-                      <span>Grade</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setDriveViewMode('list')}
-                      className={`h-7 px-2 rounded-md text-xs font-medium inline-flex items-center gap-1 cursor-pointer ${
-                        driveViewMode === 'list' ? 'bg-zinc-100 text-zinc-950' : 'text-zinc-400 hover:text-zinc-200'
-                      }`}
-                    >
-                      <List className="w-3.5 h-3.5" />
-                      <span>Lista</span>
-                    </button>
-                  </div>
-                  <a
-                    href={activeFolder.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="h-8 px-3 rounded-lg bg-zinc-100 hover:bg-white text-zinc-950 text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap"
-                  >
-                    <ExternalLink className="w-3.5 h-3.5" />
-                    <span>Baixar no Drive</span>
-                  </a>
-                </div>
               );
-            })()}
+            })}
           </div>
         )}
 
-        {activeDriveFolderId && driveFolders.some((f) => f.folderId === activeDriveFolderId) ? (() => {
-          const activeFolder = driveFolders.find((f) => f.folderId === activeDriveFolderId)!;
-          const embedUrl = buildDriveEmbedUrl(activeFolder.folderId, driveViewMode);
-          return (
-            <div className="space-y-3">
-              <div className="rounded-2xl overflow-hidden border border-zinc-800 bg-white shadow-xl">
-                <iframe
-                  title={activeFolder.name}
-                  src={embedUrl}
-                  className="w-full h-[72vh] min-h-[480px] border-0 bg-white"
-                  loading="lazy"
-                  referrerPolicy="no-referrer"
-                  allow="autoplay"
-                />
-              </div>
-              <p className="text-center text-xs text-zinc-500">
-                Toque em qualquer foto ou vídeo para ver em tela cheia e baixar em qualidade original, ou use o botão &quot;Baixar no Drive&quot; acima.
-              </p>
+        {driveError && activeDriveFolderId ? (
+          <div className="min-h-[45vh] flex flex-col items-center justify-center text-center px-6 space-y-3">
+            <div className="w-14 h-14 rounded-2xl bg-rose-500/10 border border-rose-500/30 flex items-center justify-center text-rose-400">
+              <FolderOpen className="w-6 h-6" />
             </div>
-          );
-        })() : loading ? (
+            <h2 className="text-base sm:text-lg font-semibold text-zinc-200">
+              Não foi possível abrir esta pasta
+            </h2>
+            <p className="text-xs sm:text-sm text-zinc-400 max-w-md">{driveError}</p>
+            <button
+              type="button"
+              onClick={() => {
+                const targetId = activeDriveFolderId;
+                setDriveError(null);
+                setDriveMediaByFolder((prev) => {
+                  const next = { ...prev };
+                  delete next[targetId];
+                  return next;
+                });
+              }}
+              className="h-9 px-4 rounded-xl bg-amber-400 hover:bg-amber-300 text-zinc-950 text-xs font-bold cursor-pointer"
+            >
+              Tentar novamente
+            </button>
+          </div>
+        ) : loading || (activeDriveFolderId && driveLoadingFolderId === activeDriveFolderId) ? (
           <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-1.5 sm:gap-3">
             {Array.from({ length: 12 }).map((_, i) => (
               <div

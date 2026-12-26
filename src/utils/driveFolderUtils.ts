@@ -13,7 +13,29 @@ const SAFE_DRIVE_ID_RE = /^[a-zA-Z0-9_-]{10,120}$/;
  * These remain available on both dev and published URLs without using Firestore quota
  * and regardless of server restarts.
  */
-export const STATIC_GALLERY_DRIVE_FOLDERS: GalleryDriveFolder[] = [];
+export const STATIC_GALLERY_DRIVE_FOLDERS: GalleryDriveFolder[] = [
+  {
+    id: 'drv_fotos_gerais',
+    name: 'Fotos Gerais',
+    folderId: '1-igokeOCDyk1wOlEkoNeTJYaysb3NwIy',
+    url: 'https://drive.google.com/drive/folders/1-igokeOCDyk1wOlEkoNeTJYaysb3NwIy?usp=sharing',
+    createdAt: '2026-12-26T00:00:00.000Z',
+  },
+  {
+    id: 'drv_videos',
+    name: 'Vídeos',
+    folderId: '1y3o6Oqm4aGgq9ahMOejcppc-ix0m_ce6',
+    url: 'https://drive.google.com/drive/folders/1y3o6Oqm4aGgq9ahMOejcppc-ix0m_ce6?usp=sharing',
+    createdAt: '2026-12-26T00:00:01.000Z',
+  },
+  {
+    id: 'drv_fotos_familias',
+    name: 'Fotos das famílias',
+    folderId: '1-2GbnS2BuGERWtY8LYLHW4Brr90m01ut',
+    url: 'https://drive.google.com/drive/folders/1-2GbnS2BuGERWtY8LYLHW4Brr90m01ut?usp=sharing',
+    createdAt: '2026-12-26T00:00:02.000Z',
+  },
+];
 
 export function extractGoogleDriveFolderId(rawInput: string): string | null {
   const input = (rawInput || '').trim();
@@ -129,3 +151,50 @@ export async function saveGalleryDriveFolders(
   }
   return mergeStaticAndServerFolders(clean);
 }
+
+export interface DriveFolderMediaResponse {
+  folderId: string;
+  items: {
+    id: string;
+    fileId: string;
+    title: string;
+    filename: string;
+    mediaType: 'photo' | 'video';
+    mimeType: string;
+    width?: number;
+    height?: number;
+    durationSec?: number;
+    fileSize?: number;
+    thumbnailUrl: string;
+    mediaUrl: string;
+    downloadUrl: string;
+    folderName?: string;
+  }[];
+  count: number;
+}
+
+export async function fetchDriveFolderMedia(
+  folderId: string,
+  options: { forceRefresh?: boolean } = {}
+): Promise<DriveFolderMediaResponse> {
+  if (!SAFE_DRIVE_ID_RE.test(folderId || '')) {
+    throw new Error('ID da pasta inválido.');
+  }
+  const qs = options.forceRefresh ? '?refresh=1' : '';
+  const res = await fetch(
+    `/api/gallery/drive/list/${encodeURIComponent(folderId)}${qs}`,
+    { credentials: 'same-origin' }
+  );
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(
+      data?.error || 'Não foi possível carregar os arquivos desta pasta.'
+    );
+  }
+  return {
+    folderId: String(data?.folderId || folderId),
+    items: Array.isArray(data?.items) ? data.items : [],
+    count: Number(data?.count) || 0,
+  };
+}
+

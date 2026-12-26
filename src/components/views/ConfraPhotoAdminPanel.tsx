@@ -33,6 +33,7 @@ import {
   GalleryDriveFolder,
   buildDriveOpenUrl,
   extractGoogleDriveFolderId,
+  fetchDriveFolderMedia,
   loadGalleryDriveFolders,
   saveGalleryDriveFolders,
 } from '../../utils/driveFolderUtils.js';
@@ -85,12 +86,50 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
   const [driveFolderName, setDriveFolderName] = useState('');
   const [driveFolderLink, setDriveFolderLink] = useState('');
   const [savingDriveFolders, setSavingDriveFolders] = useState(false);
+  const [driveFolderStats, setDriveFolderStats] = useState<
+    Record<string, { loading?: boolean; photos?: number; videos?: number; error?: string }>
+  >({});
 
   const galleryLink = useMemo(() => buildPublicUrl('/?galeria=1'), []);
 
+  const refreshDriveFolderStats = async (folderId: string, forceRefresh = false) => {
+    setDriveFolderStats((prev) => ({
+      ...prev,
+      [folderId]: { ...prev[folderId], loading: true, error: undefined },
+    }));
+    try {
+      const res = await fetchDriveFolderMedia(folderId, { forceRefresh });
+      let photos = 0;
+      let videos = 0;
+      for (const item of res.items) {
+        if (item.mediaType === 'video') videos++;
+        else photos++;
+      }
+      setDriveFolderStats((prev) => ({
+        ...prev,
+        [folderId]: { loading: false, photos, videos },
+      }));
+      return { ok: true, photos, videos };
+    } catch (err: any) {
+      const msg = String(err?.message || 'Pasta indisponível ou privada.');
+      setDriveFolderStats((prev) => ({
+        ...prev,
+        [folderId]: { loading: false, error: msg },
+      }));
+      return { ok: false, error: msg };
+    }
+  };
+
   useEffect(() => {
     setQuotaFallbackActive(api.isGalleryFirestoreQuotaBlocked());
-    loadGalleryDriveFolders().then(setDriveFolders).catch(() => {});
+    loadGalleryDriveFolders()
+      .then((folders) => {
+        setDriveFolders(folders);
+        folders.forEach((f) => {
+          void refreshDriveFolderStats(f.folderId, false);
+        });
+      })
+      .catch(() => {});
     return () => {
       queuedGalleryRef.current.forEach((item) => {
         try {
@@ -128,7 +167,18 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
       setDriveFolders(saved);
       setDriveFolderName('');
       setDriveFolderLink('');
-      notify(`Pasta "${name}" vinculada à galeria!`, 'success');
+      const check = await refreshDriveFolderStats(folderId, true);
+      if (check.ok) {
+        notify(
+          `Pasta "${name}" conectada! (${check.photos} foto(s) e ${check.videos} vídeo(s) encontrados)`,
+          'success'
+        );
+      } else {
+        notify(
+          `Pasta salva, mas atenção: ${check.error}`,
+          'info'
+        );
+      }
     } catch (err: any) {
       notify(err?.message || 'Erro ao salvar pasta do Drive.', 'error');
     } finally {
@@ -563,10 +613,10 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
           <div className="space-y-0.5">
             <h3 className="text-sm sm:text-base font-bold text-neutral-100 flex items-center gap-2">
               <FolderPlus className="w-4 h-4 text-emerald-400" />
-              <span>Pastas do Google Drive (Sem cota do Firestore)</span>
+              <span>Pastas do Google Drive (Direto no site · Sem cota)</span>
             </h3>
             <p className="text-xs text-neutral-400">
-              Suba suas pastas no Google Drive como <span className="text-neutral-200 font-medium">&quot;Qualquer pessoa com o link pode ver&quot;</span> e cole os links aqui. Mantém qualidade original e não consome cota.
+              Deixe cada pasta como <span className="text-neutral-200 font-medium">&quot;Qualquer pessoa com o link pode ver&quot;</span> e cole o link abaixo. Os visitantes veem e baixam todas as fotos e vídeos <span className="text-emerald-300 font-medium">direto pelo nosso site</span>, sem abrir o aplicativo do Drive.
             </p>
           </div>
           {driveFolders.length > 0 && (
@@ -599,47 +649,63 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
             onClick={() => void handleAddDriveFolder()}
             className="sm:col-span-2 min-h-[40px] px-3 bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-neutral-950 text-xs font-bold rounded-xl cursor-pointer whitespace-nowrap"
           >
-            {savingDriveFolders ? 'Salvando...' : 'Adicionar'}
+            {savingDriveFolders ? 'Conectando...' : 'Adicionar'}
           </button>
         </div>
 
         {driveFolders.length > 0 && (
           <div className="space-y-2 pt-1">
-            {driveFolders.map((folder) => (
-              <div
-                key={folder.folderId}
-                className="p-3 bg-neutral-950 border border-neutral-800 rounded-xl flex items-center justify-between gap-3"
-              >
-                <div className="min-w-0">
-                  <div className="text-xs font-semibold text-neutral-100 truncate">
-                    {folder.name}
+            {driveFolders.map((folder) => {
+              const stat = driveFolderStats[folder.folderId];
+              return (
+                <div
+                  key={folder.folderId}
+                  className={`p-3 bg-neutral-950 border rounded-xl flex items-center justify-between gap-3 ${
+                    stat?.error ? 'border-rose-500/40' : 'border-neutral-800'
+                  }`}
+                >
+                  <div className="min-w-0">
+                    <div className="text-xs font-semibold text-neutral-100 truncate">
+                      {folder.name}
+                    </div>
+                    <div className="text-[11px] truncate mt-0.5">
+                      {stat?.loading ? (
+                        <span className="text-amber-300">Lendo fotos e vídeos...</span>
+                      ) : stat?.error ? (
+                        <span className="text-rose-300">{stat.error}</span>
+                      ) : stat ? (
+                        <span className="text-emerald-400 font-mono tabular-nums">
+                          {stat.photos || 0} foto(s) · {stat.videos || 0} vídeo(s) prontos no site
+                        </span>
+                      ) : (
+                        <span className="text-neutral-500 font-mono">{folder.url}</span>
+                      )}
+                    </div>
                   </div>
-                  <div className="text-[11px] font-mono text-neutral-500 truncate">
-                    {folder.url}
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      disabled={stat?.loading}
+                      onClick={() => void refreshDriveFolderStats(folder.folderId, true)}
+                      title="Reescanear pasta"
+                      className="h-8 px-2.5 rounded-lg bg-neutral-900 hover:bg-neutral-800 border border-neutral-800 text-neutral-200 text-xs font-medium inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                    >
+                      <RefreshCw className={`w-3.5 h-3.5 ${stat?.loading ? 'animate-spin' : ''}`} />
+                      <span className="hidden sm:inline">Atualizar</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={savingDriveFolders}
+                      onClick={() => void handleRemoveDriveFolder(folder)}
+                      title={`Remover ${folder.name}`}
+                      className="w-8 h-8 rounded-lg bg-neutral-900 hover:bg-rose-500/20 text-neutral-400 hover:text-rose-300 border border-neutral-800 flex items-center justify-center cursor-pointer disabled:opacity-50"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
                   </div>
                 </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <a
-                    href={folder.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="h-8 px-2.5 rounded-lg bg-neutral-900 hover:bg-neutral-800 border border-neutral-800 text-neutral-200 text-xs font-medium inline-flex items-center gap-1"
-                  >
-                    <ExternalLink className="w-3.5 h-3.5" />
-                    <span className="hidden sm:inline">Abrir</span>
-                  </a>
-                  <button
-                    type="button"
-                    disabled={savingDriveFolders}
-                    onClick={() => void handleRemoveDriveFolder(folder)}
-                    title={`Remover ${folder.name}`}
-                    className="w-8 h-8 rounded-lg bg-neutral-900 hover:bg-rose-500/20 text-neutral-400 hover:text-rose-300 border border-neutral-800 flex items-center justify-center cursor-pointer disabled:opacity-50"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>

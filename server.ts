@@ -41,6 +41,11 @@ import {
   streamDriveFileToResponse,
   syncDriveFileMutation,
 } from './server/drive.js';
+import {
+  listPublicDriveFolder,
+  streamPublicDriveMedia,
+  streamPublicDriveThumbnail,
+} from './server/publicDriveGallery.js';
 
 dotenv.config();
 
@@ -2105,6 +2110,55 @@ app.post('/api/photo-event/hit', async (req, res) => {
     return res.json({ item: updated });
   } catch (err: any) {
     return res.status(500).json({ error: err?.message || 'Erro ao registrar métrica.' });
+  }
+});
+
+// ==========================================
+// PUBLIC GOOGLE DRIVE GALLERY PROXY (ZERO QUOTA)
+// Visitors view & download natively inside our site without opening Google Drive.
+// ==========================================
+app.get('/api/gallery/drive/list/:folderId', async (req, res) => {
+  const folderId = String(req.params.folderId || '').trim();
+  const forceRefresh = req.query.refresh === '1';
+  try {
+    const result = await listPublicDriveFolder(folderId, { forceRefresh });
+    res.setHeader('Cache-Control', forceRefresh ? 'no-store' : 'public, max-age=120');
+    return res.json({
+      folderId,
+      items: result.items,
+      count: result.items.length,
+      source: result.source,
+      cached: result.cached,
+    });
+  } catch (err: any) {
+    const status = Number(err?.statusCode) || 502;
+    return res.status(status).json({
+      error: err?.message || 'Não foi possível ler os arquivos desta pasta do Google Drive.',
+    });
+  }
+});
+
+app.get('/api/gallery/drive/thumb/:fileId', async (req, res) => {
+  const fileId = String(req.params.fileId || '').trim();
+  try {
+    await streamPublicDriveThumbnail(fileId, res);
+  } catch {
+    if (!res.headersSent) res.status(502).end();
+  }
+});
+
+app.get('/api/gallery/drive/media/:fileId', async (req, res) => {
+  const fileId = String(req.params.fileId || '').trim();
+  const download = req.query.download === '1';
+  const filename = typeof req.query.name === 'string' ? req.query.name : undefined;
+  try {
+    await streamPublicDriveMedia(fileId, req, res, { download, filename });
+  } catch (err: any) {
+    if (!res.headersSent) {
+      return res.status(502).json({
+        error: err?.message || 'Não foi possível carregar o arquivo do Google Drive.',
+      });
+    }
   }
 });
 
