@@ -85,11 +85,8 @@ export function buildDriveOpenUrl(folderId: string): string {
   return `https://drive.google.com/drive/folders/${encodeURIComponent(folderId)}?usp=sharing`;
 }
 
-export function buildDirectDriveThumbUrl(fileId: string, mediaType: 'photo' | 'video'): string {
+export function buildDirectDriveThumbUrl(fileId: string, _mediaType: 'photo' | 'video'): string {
   if (!SAFE_DRIVE_ID_RE.test(fileId || '')) return '';
-  if (mediaType === 'video') {
-    return `https://drive.google.com/thumbnail?id=${encodeURIComponent(fileId)}&sz=w800`;
-  }
   return `https://lh3.googleusercontent.com/d/${encodeURIComponent(fileId)}=w800`;
 }
 

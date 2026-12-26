@@ -753,7 +753,9 @@ export async function savePreparedImageFiles(files: File[]): Promise<SavePhotoRe
     const objectUrl = URL.createObjectURL(file);
     const link = document.createElement('a');
     link.href = objectUrl;
-    link.download = file.name.endsWith('.jpg') ? file.name : `${file.name}.jpg`;
+    link.download = /\.(jpg|jpeg|png|webp|heic|mp4|mov|webm)$/i.test(file.name)
+      ? file.name
+      : `${file.name}.jpg`;
     link.style.display = 'none';
     document.body.appendChild(link);
     link.click();
