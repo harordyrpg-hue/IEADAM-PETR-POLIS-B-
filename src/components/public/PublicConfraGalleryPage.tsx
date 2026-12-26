@@ -5,7 +5,6 @@ import {
   ArrowUpRight,
   Check,
   CheckSquare,
-  ChevronLeft,
   ChevronRight,
   Columns2,
   Download,
@@ -38,11 +37,11 @@ import {
   STATIC_GALLERY_DRIVE_FOLDERS,
   buildDirectDriveDownloadUrl,
   buildDirectDriveThumbUrl,
-  buildDirectDriveVideoPreviewUrl,
   extractDriveFileIdFromRecordId,
   fetchDriveFolderMedia,
   loadGalleryDriveFolders,
 } from '../../utils/driveFolderUtils.js';
+import { NativeDriveVideoPlayer } from './NativeDriveVideoPlayer.js';
 
 type GalleryViewMode = 'compact' | 'grid' | 'large' | 'masonry' | 'list';
 
@@ -246,9 +245,6 @@ export const PublicConfraGalleryPage: React.FC = () => {
     title: string;
     filename: string;
   } | null>(null);
-  const [videoFrameLoaded, setVideoFrameLoaded] = useState(false);
-  const [videoFrameError, setVideoFrameError] = useState(false);
-  const [videoPosterFailed, setVideoPosterFailed] = useState(false);
   const [showSwipeHint, setShowSwipeHint] = useState(false);
   const hasShownSwipeHintRef = useRef(false);
 
@@ -263,6 +259,7 @@ export const PublicConfraGalleryPage: React.FC = () => {
   const filmstripRef = useRef<HTMLDivElement | null>(null);
   const activeThumbRef = useRef<HTMLButtonElement | null>(null);
   const preparedFilesRef = useRef<Map<string, File>>(new Map());
+  const videoBlobCacheRef = useRef<Map<string, string>>(new Map());
   const folderSectionRef = useRef<HTMLElement | null>(null);
   const youtubeSectionRef = useRef<HTMLElement | null>(null);
 
@@ -903,27 +900,62 @@ export const PublicConfraGalleryPage: React.FC = () => {
       ? displayedPhotos[(lightboxIndex + 1) % displayedPhotos.length]
       : null;
 
-  // Reset video loading/poster states on item change and reveal iframe gracefully even if onLoad lags
+  // Revoke any cached video blob URLs on unmount to keep mobile memory clean
   useEffect(() => {
-    setVideoFrameLoaded(false);
-    setVideoFrameError(false);
-    setVideoPosterFailed(false);
-    if (!activePhoto || !isActiveVideo) return;
-    const isDriveIframe = (activePhoto.mediaUrl || '').includes('drive.google.com/file/d/');
-    if (!isDriveIframe) return;
-    const timer = window.setTimeout(() => {
-      setVideoFrameLoaded(true);
-    }, 6000);
-    return () => window.clearTimeout(timer);
-  }, [activePhoto?.id, isActiveVideo]);
+    const cache = videoBlobCacheRef.current;
+    return () => {
+      cache.forEach((url) => {
+        try {
+          URL.revokeObjectURL(url);
+        } catch {}
+      });
+      cache.clear();
+    };
+  }, []);
 
-  useEffect(() => {
-    if (!videoFrameError || !isActiveVideo) return;
-    const timer = window.setTimeout(() => {
-      setVideoFrameLoaded(true);
-    }, 6000);
-    return () => window.clearTimeout(timer);
-  }, [videoFrameError, isActiveVideo]);
+  const handleVideoReady = useCallback(
+    (photoId: string, blobUrl: string, file: File) => {
+      const cache = videoBlobCacheRef.current;
+      // Keep up to 6 recent videos in RAM for instant replay & zero-wait iPhone saving
+      if (cache.has(photoId)) {
+        const old = cache.get(photoId);
+        if (old && old !== blobUrl) {
+          try {
+            URL.revokeObjectURL(old);
+          } catch {}
+        }
+        cache.delete(photoId);
+      }
+      cache.set(photoId, blobUrl);
+      while (cache.size > 6) {
+        const oldestKey = cache.keys().next().value;
+        if (!oldestKey) break;
+        const oldestUrl = cache.get(oldestKey);
+        if (oldestUrl) {
+          try {
+            URL.revokeObjectURL(oldestUrl);
+          } catch {}
+        }
+        cache.delete(oldestKey);
+      }
+      preparedFilesRef.current.set(photoId, file);
+    },
+    []
+  );
+
+  const activePhotoId = activePhoto?.id || '';
+  const handleActiveVideoReady = useCallback(
+    (blobUrl: string, file: File) => {
+      if (!activePhotoId) return;
+      handleVideoReady(activePhotoId, blobUrl, file);
+    },
+    [activePhotoId, handleVideoReady]
+  );
+
+  const handleActiveVideoDownload = useCallback(() => {
+    if (!activePhoto) return;
+    void handleDownloadSingle(activePhoto);
+  }, [activePhoto]);
 
   // First-time subtle swipe tutorial (shown ONLY once when opening a photo with >1 items)
   useEffect(() => {
@@ -1610,18 +1642,6 @@ export const PublicConfraGalleryPage: React.FC = () => {
               </div>
 
               <div className="flex items-center gap-2 shrink-0">
-                {displayedPhotos.length > 0 && !selectionMode && (
-                  <button
-                    type="button"
-                    onClick={() => setLightboxIndex(0)}
-                    className="h-8 px-2.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-200 text-xs font-medium inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
-                  >
-                    <ChevronLeft className="w-3.5 h-3.5 -mr-1 opacity-70" />
-                    <ChevronRight className="w-3.5 h-3.5 opacity-70" />
-                    <span>Passar fotos</span>
-                  </button>
-                )}
-
                 {selectionMode && displayedPhotos.length > 0 && (
                   <button
                     type="button"
@@ -2106,110 +2126,30 @@ export const PublicConfraGalleryPage: React.FC = () => {
             onTouchCancel={isActiveVideo ? undefined : handleLightboxTouchEnd}
           >
             {isActiveVideo ? (
-              /* Dedicated Responsive HD Video Stage: fits vertical (9:16), square, and horizontal (16:9) inside exact viewport */
-              (() => {
-                const driveFileId = extractDriveFileIdFromRecordId(activePhoto.id);
-                const rawMediaUrl = activePhoto.mediaUrl || highResCache[activePhoto.id] || '';
-                const isDirectDriveStream =
-                  rawMediaUrl.includes('drive.usercontent.google.com/download');
-                const isLegacyDriveIframe =
-                  rawMediaUrl.includes('drive.google.com/file/d/');
-                const shouldUseIframe =
-                  isLegacyDriveIframe || (videoFrameError && Boolean(driveFileId));
-                const iframeUrl = isLegacyDriveIframe
-                  ? rawMediaUrl
-                  : driveFileId
-                  ? buildDirectDriveVideoPreviewUrl(driveFileId)
-                  : '';
-
-                return (
-                  <div
-                    className={`relative w-full h-full min-h-0 min-w-0 flex items-center justify-center overflow-hidden ${
-                      lightboxFullscreen
-                        ? 'pt-[calc(env(safe-area-inset-top)+4rem)] pb-[max(0.75rem,env(safe-area-inset-bottom))] px-0 sm:px-4'
-                        : 'p-2 sm:p-4'
-                    }`}
-                  >
-                    {shouldUseIframe && iframeUrl ? (
-                      <div
-                        className={`relative w-full h-full max-w-5xl max-h-full min-h-0 min-w-0 overflow-hidden bg-black ${
-                          lightboxFullscreen ? 'sm:rounded-xl' : 'rounded-xl sm:rounded-2xl sm:border sm:border-white/10 shadow-2xl'
-                        }`}
-                      >
-                        {!videoFrameLoaded && (
-                          <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-black pointer-events-none">
-                            {!videoPosterFailed && activePhoto.thumbnailDataUrl && (
-                              <img
-                                src={activePhoto.thumbnailDataUrl}
-                                alt=""
-                                aria-hidden="true"
-                                referrerPolicy="no-referrer"
-                                onError={() => setVideoPosterFailed(true)}
-                                className="w-full h-full object-contain opacity-85"
-                              />
-                            )}
-                            <div className="absolute flex flex-col items-center gap-2.5 px-4 py-3 rounded-2xl bg-black/70 backdrop-blur-sm border border-white/15">
-                              <Loader2 className="w-7 h-7 text-amber-400 animate-spin" />
-                              <span className="text-xs font-medium text-zinc-100">
-                                Carregando vídeo...
-                              </span>
-                            </div>
-                          </div>
-                        )}
-
-                        <iframe
-                          key={`iframe_${activePhoto.id}`}
-                          src={iframeUrl}
-                          title={activePhoto.title}
-                          loading="eager"
-                          allow="autoplay; fullscreen; encrypted-media; picture-in-picture"
-                          allowFullScreen
-                          referrerPolicy="no-referrer"
-                          onLoad={() => setVideoFrameLoaded(true)}
-                          className={`w-full h-full border-0 bg-black transition-opacity duration-300 ${
-                            videoFrameLoaded ? 'opacity-100' : 'opacity-0'
-                          }`}
-                        />
-                      </div>
-                    ) : videoFrameError ? (
-                      <div className="flex flex-col items-center justify-center gap-3 px-6 text-center max-w-sm">
-                        <div className="w-14 h-14 rounded-2xl bg-zinc-900 border border-zinc-800 flex items-center justify-center text-zinc-400">
-                          <Video className="w-6 h-6" />
-                        </div>
-                        <p className="text-sm font-semibold text-white">
-                          Não foi possível reproduzir este vídeo aqui
-                        </p>
-                        <p className="text-xs text-zinc-400">
-                          Baixe o arquivo para assistir em qualidade original.
-                        </p>
-                        <button
-                          type="button"
-                          onClick={() => void handleDownloadSingle(activePhoto)}
-                          className="h-10 px-5 rounded-full bg-amber-400 hover:bg-amber-300 text-zinc-950 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
-                        >
-                          <Download className="w-4 h-4" />
-                          <span>Baixar vídeo</span>
-                        </button>
-                      </div>
-                    ) : (
-                      <video
-                        key={`vid_${activePhoto.id}`}
-                        src={rawMediaUrl}
-                        poster={videoPosterFailed ? undefined : activePhoto.thumbnailDataUrl}
-                        crossOrigin={isDirectDriveStream ? 'anonymous' : undefined}
-                        controls
-                        playsInline
-                        autoPlay
-                        preload="auto"
-                        onError={() => setVideoFrameError(true)}
-                        className={`w-full h-full max-w-full max-h-full min-h-0 min-w-0 bg-black object-contain ${
-                          lightboxFullscreen ? '' : 'rounded-lg sm:rounded-xl'
-                        }`}
-                      />
-                    )}
-                  </div>
-                );
-              })()
+              /* Dedicated Native MP4 Video Stage (zero Google Drive iframe, 100% responsive & original quality) */
+              <div
+                className={`relative w-full h-full min-h-0 min-w-0 flex items-center justify-center overflow-hidden ${
+                  lightboxFullscreen
+                    ? 'pt-[calc(env(safe-area-inset-top)+4rem)] pb-[max(0.75rem,env(safe-area-inset-bottom))] px-0 sm:px-4'
+                    : 'p-2 sm:p-4'
+                }`}
+              >
+                <NativeDriveVideoPlayer
+                  key={activePhoto.id}
+                  mediaUrl={activePhoto.mediaUrl || highResCache[activePhoto.id] || ''}
+                  poster={activePhoto.thumbnailDataUrl}
+                  title={activePhoto.title}
+                  filename={
+                    activePhoto.filename ||
+                    `${sanitizeDownloadBase(activePhoto.title, activePhoto.id)}.mp4`
+                  }
+                  driveFileId={extractDriveFileIdFromRecordId(activePhoto.id)}
+                  fullscreen={lightboxFullscreen}
+                  cachedBlobUrl={videoBlobCacheRef.current.get(activePhoto.id) || null}
+                  onVideoReady={handleActiveVideoReady}
+                  onDownload={handleActiveVideoDownload}
+                />
+              </div>
             ) : (
               /* Sliding 3-panel carousel track for photos */
               <div
