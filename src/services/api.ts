@@ -1225,42 +1225,56 @@ function parseXhrError(xhr: XMLHttpRequest): string {
 async function uploadSingleToServerFallback(
   blob: Blob,
   filename: string,
-  mimeType: string,
+  _mimeType: string,
   onProgress?: (percent: number, speedText?: string) => void
 ): Promise<{ downloadUrl: string; filename: string; size?: number }> {
-  const startTime = Date.now();
-  return new Promise((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    xhr.open('POST', '/api/upload', true);
-    xhr.setRequestHeader('x-filename', encodeURIComponent(filename));
-    xhr.setRequestHeader('Content-Type', mimeType || 'application/octet-stream');
-    xhr.timeout = 180000;
+  const attemptUpload = () =>
+    new Promise<{ downloadUrl: string; filename: string; size?: number }>((resolve, reject) => {
+      const startTime = Date.now();
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', '/api/upload', true);
+      xhr.withCredentials = true;
+      xhr.setRequestHeader('x-filename', encodeURIComponent(filename));
+      xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+      xhr.timeout = 180000;
 
-    xhr.upload.onprogress = (e) => {
-      if (e.lengthComputable && onProgress) {
-        const percent = Math.min(99, Math.round((e.loaded / Math.max(1, e.total)) * 100));
-        const elapsed = Math.max(0.1, (Date.now() - startTime) / 1000);
-        const speedMb = e.loaded / (1024 * 1024) / elapsed;
-        onProgress(percent, `${speedMb.toFixed(1)} MB/s`);
-      }
-    };
-
-    xhr.onload = () => {
-      if (xhr.status >= 200 && xhr.status < 300) {
-        try {
-          resolve(JSON.parse(xhr.responseText));
-        } catch (pErr) {
-          reject(pErr);
+      xhr.upload.onprogress = (e) => {
+        if (e.lengthComputable && onProgress) {
+          const percent = Math.min(99, Math.round((e.loaded / Math.max(1, e.total)) * 100));
+          const elapsed = Math.max(0.1, (Date.now() - startTime) / 1000);
+          const speedMb = e.loaded / (1024 * 1024) / elapsed;
+          onProgress(percent, `${speedMb.toFixed(1)} MB/s`);
         }
-      } else {
-        reject(new Error(parseXhrError(xhr)));
-      }
-    };
+      };
 
-    xhr.onerror = () => reject(new Error('Erro de conexão ao enviar arquivo.'));
-    xhr.ontimeout = () => reject(new Error('Tempo limite de upload excedido.'));
-    xhr.send(blob);
-  });
+      xhr.onload = () => {
+        if (xhr.status >= 200 && xhr.status < 300) {
+          try {
+            const parsed = JSON.parse(xhr.responseText);
+            if (!parsed?.downloadUrl) {
+              reject(new Error('Resposta inválida do servidor ao salvar o arquivo.'));
+              return;
+            }
+            resolve(parsed);
+          } catch (pErr) {
+            reject(pErr);
+          }
+        } else {
+          reject(new Error(parseXhrError(xhr)));
+        }
+      };
+
+      xhr.onerror = () => reject(new Error('Erro de conexão ao enviar arquivo.'));
+      xhr.ontimeout = () => reject(new Error('Tempo limite de upload excedido.'));
+      xhr.send(blob);
+    });
+
+  try {
+    return await attemptUpload();
+  } catch {
+    await new Promise((r) => setTimeout(r, 450));
+    return await attemptUpload();
+  }
 }
 
 async function uploadBinaryToServerFallback(
@@ -1290,35 +1304,44 @@ async function uploadBinaryToServerFallback(
     const end = Math.min(file.size, start + CHUNK_SIZE_BYTES);
     const slice = file.slice(start, end);
 
-    await new Promise<void>((resolve, reject) => {
-      const xhr = new XMLHttpRequest();
-      xhr.open('POST', '/api/upload/chunk', true);
-      xhr.setRequestHeader('x-upload-id', initRes.uploadId);
-      xhr.setRequestHeader('x-chunk-index', String(chunkIndex));
-      xhr.setRequestHeader('Content-Type', 'application/octet-stream');
-      xhr.timeout = 180000;
+    const sendChunk = () =>
+      new Promise<void>((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open('POST', '/api/upload/chunk', true);
+        xhr.withCredentials = true;
+        xhr.setRequestHeader('x-upload-id', initRes.uploadId);
+        xhr.setRequestHeader('x-chunk-index', String(chunkIndex));
+        xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+        xhr.timeout = 180000;
 
-      xhr.upload.onprogress = (e) => {
-        if (e.lengthComputable && onProgress) {
-          const totalLoaded = start + e.loaded;
-          const percent = Math.min(98, Math.round((totalLoaded / file.size) * 100));
-          const elapsed = Math.max(0.1, (Date.now() - startTime) / 1000);
-          const speedMb = totalLoaded / (1024 * 1024) / elapsed;
-          onProgress(percent, `${speedMb.toFixed(1)} MB/s`);
-        }
-      };
+        xhr.upload.onprogress = (e) => {
+          if (e.lengthComputable && onProgress) {
+            const totalLoaded = start + e.loaded;
+            const percent = Math.min(98, Math.round((totalLoaded / file.size) * 100));
+            const elapsed = Math.max(0.1, (Date.now() - startTime) / 1000);
+            const speedMb = totalLoaded / (1024 * 1024) / elapsed;
+            onProgress(percent, `${speedMb.toFixed(1)} MB/s`);
+          }
+        };
 
-      xhr.onload = () => {
-        if (xhr.status >= 200 && xhr.status < 300) {
-          resolve();
-        } else {
-          reject(new Error(parseXhrError(xhr)));
-        }
-      };
-      xhr.onerror = () => reject(new Error('Erro de conexão durante envio em partes.'));
-      xhr.ontimeout = () => reject(new Error('Tempo limite excedido ao enviar parte do arquivo.'));
-      xhr.send(slice);
-    });
+        xhr.onload = () => {
+          if (xhr.status >= 200 && xhr.status < 300) {
+            resolve();
+          } else {
+            reject(new Error(parseXhrError(xhr)));
+          }
+        };
+        xhr.onerror = () => reject(new Error('Erro de conexão durante envio em partes.'));
+        xhr.ontimeout = () => reject(new Error('Tempo limite excedido ao enviar parte do arquivo.'));
+        xhr.send(slice);
+      });
+
+    try {
+      await sendChunk();
+    } catch {
+      await new Promise((r) => setTimeout(r, 500));
+      await sendChunk();
+    }
   }
 
   if (onProgress) onProgress(99, 'Finalizando...');
@@ -7810,12 +7833,9 @@ export const api = {
       }
     );
 
-    // 3. Best-effort compact Firestore metadata sync (strictly schema-compatible; circuit breaker avoids stalls on quota limits)
-    const nowMs = Date.now();
-    const gState = (globalThis as any).__midiaFireGalleryQuotaState || { blockedUntil: 0 };
-    (globalThis as any).__midiaFireGalleryQuotaState = gState;
-
-    if (nowMs < gState.blockedUntil) {
+    // 3. Best-effort compact Firestore metadata sync ONLY when quota is not known to be exhausted.
+    // Persisted in localStorage so reloads never restart endless Firestore SDK write retries.
+    if (api.isGalleryFirestoreQuotaBlocked()) {
       return { photo: serverPhotoRecord, savedMode: 'server' };
     }
 
@@ -7850,7 +7870,7 @@ export const api = {
           setDoc(doc(db, 'confra_gallery_photos', photoId), fbPhotoDoc),
         ]),
         new Promise<never>((_, reject) =>
-          setTimeout(() => reject(new Error('FIRESTORE_SYNC_TIMEOUT')), 4500)
+          setTimeout(() => reject(new Error('FIRESTORE_SYNC_TIMEOUT')), 4000)
         ),
       ]);
       await putServerDoc('confra_gallery_photo_files', photoId, { ...fileDoc, localOnly: false }, false);
@@ -7863,8 +7883,13 @@ export const api = {
       return { photo: { ...serverPhotoRecord, localOnly: false }, savedMode: 'cloud' };
     } catch (err: any) {
       if (isQuotaError(err) || String(err?.message || '').includes('FIRESTORE_SYNC_TIMEOUT')) {
-        // Trip circuit breaker for 10 min so batch uploads fly instantly with zero hanging
-        gState.blockedUntil = Date.now() + 10 * 60 * 1000;
+        const blockUntil = Date.now() + 60 * 60 * 1000;
+        const gState = (globalThis as any).__midiaFireGalleryQuotaState || { blockedUntil: 0 };
+        gState.blockedUntil = blockUntil;
+        (globalThis as any).__midiaFireGalleryQuotaState = gState;
+        try {
+          localStorage.setItem('midia_fire_fs_quota_blocked_until', String(blockUntil));
+        } catch {}
         if (isQuotaError(err)) {
           notifyQuotaIfNeeded(err);
         }
@@ -7874,8 +7899,16 @@ export const api = {
   },
 
   isGalleryFirestoreQuotaBlocked(): boolean {
+    if (hasFirestoreQuotaExceeded()) return true;
     const gState = (globalThis as any).__midiaFireGalleryQuotaState;
-    return Boolean(gState && Date.now() < gState.blockedUntil);
+    if (gState && Date.now() < gState.blockedUntil) return true;
+    try {
+      const stored = Number(localStorage.getItem('midia_fire_fs_quota_blocked_until') || '0');
+      if (Number.isFinite(stored) && Date.now() < stored) {
+        return true;
+      }
+    } catch {}
+    return false;
   },
 
   subscribeConfraGalleryPhotos(
@@ -7924,9 +7957,11 @@ export const api = {
       safeUpdates.faceCount = bounded.length;
     }
     await patchServerDoc('confra_gallery_photos', photoId, safeUpdates);
-    try {
-      await updateDocById('confra_gallery_photos', photoId, safeUpdates);
-    } catch {}
+    if (!api.isGalleryFirestoreQuotaBlocked()) {
+      try {
+        await updateDocById('confra_gallery_photos', photoId, safeUpdates);
+      } catch {}
+    }
   },
 
   async deleteConfraGalleryPhoto(photoId: string): Promise<void> {

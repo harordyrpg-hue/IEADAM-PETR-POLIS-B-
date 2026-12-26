@@ -41,7 +41,7 @@ interface QueuedGalleryUploadItem {
   errorMessage?: string;
 }
 
-const UPLOAD_CONCURRENCY = 3;
+const UPLOAD_CONCURRENCY = 2;
 
 export const ConfraPhotoAdminPanel: React.FC = () => {
   const { notify, requestConfirm } = useApp();
@@ -619,6 +619,22 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
                         )}%`,
                       }}
                     />
+                  </div>
+                </div>
+              )}
+
+              {errorCount > 0 && (
+                <div className="p-3 bg-rose-500/10 border border-rose-500/30 rounded-xl flex items-start gap-2.5 text-xs text-rose-200">
+                  <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                  <div className="leading-relaxed min-w-0">
+                    <div className="font-semibold">
+                      {errorCount} arquivo(s) não puderam ser enviados.
+                    </div>
+                    <div className="text-rose-300/90 mt-0.5 break-words">
+                      Motivo:{' '}
+                      {queuedGalleryFiles.find((q) => q.status === 'error' && q.errorMessage)
+                        ?.errorMessage || 'Falha de conexão com o servidor.'}
+                    </div>
                   </div>
                 </div>
               )}
