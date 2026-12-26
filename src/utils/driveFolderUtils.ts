@@ -87,7 +87,7 @@ export function buildDriveOpenUrl(folderId: string): string {
 
 export function buildDirectDriveThumbUrl(fileId: string, _mediaType: 'photo' | 'video'): string {
   if (!SAFE_DRIVE_ID_RE.test(fileId || '')) return '';
-  return `https://lh3.googleusercontent.com/d/${encodeURIComponent(fileId)}=w800`;
+  return `https://lh3.googleusercontent.com/d/${encodeURIComponent(fileId)}=w1000`;
 }
 
 export function buildDirectDrivePhotoFullUrl(fileId: string): string {
@@ -274,10 +274,13 @@ function mapManifestEntries(
       filename,
       mediaType,
       mimeType: guessMimeType(filename, mediaType),
-      // Direct Google CDN URLs (verified CORS * for photos + inline embed preview for videos)
+      // Direct Google CDN URLs:
+      // - Crisp w1000 thumbnails for fast high-DPI grids
+      // - Full original =s0 for photos in lightbox & download
+      // - Original full-bitrate MP4 (HTTP 206 + Access-Control-Allow-Origin: *) for native <video crossOrigin="anonymous">
       thumbnailUrl: buildDirectDriveThumbUrl(e.f, mediaType),
       mediaUrl: isVid
-        ? buildDirectDriveVideoPreviewUrl(e.f)
+        ? buildDirectDriveDownloadUrl(e.f)
         : buildDirectDrivePhotoFullUrl(e.f),
       downloadUrl: buildDirectDriveDownloadUrl(e.f),
     });

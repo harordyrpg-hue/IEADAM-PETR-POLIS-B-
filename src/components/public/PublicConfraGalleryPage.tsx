@@ -16,6 +16,7 @@ import {
   List,
   Loader2,
   Maximize2,
+  MoveHorizontal,
   Play,
   Search,
   Square,
@@ -37,6 +38,7 @@ import {
   STATIC_GALLERY_DRIVE_FOLDERS,
   buildDirectDriveDownloadUrl,
   buildDirectDriveThumbUrl,
+  buildDirectDriveVideoPreviewUrl,
   extractDriveFileIdFromRecordId,
   fetchDriveFolderMedia,
   loadGalleryDriveFolders,
@@ -45,6 +47,7 @@ import {
 type GalleryViewMode = 'compact' | 'grid' | 'large' | 'masonry' | 'list';
 
 const VIEW_MODE_STORAGE_KEY = 'midia_fire_gallery_view_mode_v1';
+const SWIPE_HINT_STORAGE_KEY = 'midia_fire_swipe_hint_seen_v1';
 
 const VIEW_MODE_OPTIONS: {
   id: GalleryViewMode;
@@ -246,6 +249,8 @@ export const PublicConfraGalleryPage: React.FC = () => {
   const [videoFrameLoaded, setVideoFrameLoaded] = useState(false);
   const [videoFrameError, setVideoFrameError] = useState(false);
   const [videoPosterFailed, setVideoPosterFailed] = useState(false);
+  const [showSwipeHint, setShowSwipeHint] = useState(false);
+  const hasShownSwipeHintRef = useRef(false);
 
   // Smooth touch swipe + pinch-to-zoom state
   const [dragX, setDragX] = useState(0);
@@ -525,23 +530,33 @@ export const PublicConfraGalleryPage: React.FC = () => {
     setLightboxIndex(null);
   }, []);
 
+  const dismissSwipeHint = useCallback(() => {
+    setShowSwipeHint(false);
+    hasShownSwipeHintRef.current = true;
+    try {
+      localStorage.setItem(SWIPE_HINT_STORAGE_KEY, '1');
+    } catch {}
+  }, []);
+
   const goPrevPhoto = useCallback(() => {
     if (displayedPhotos.length <= 1) return;
+    dismissSwipeHint();
     resetTransform();
     setLightboxIndex((prev) =>
       prev === null
         ? 0
         : (prev - 1 + displayedPhotos.length) % displayedPhotos.length
     );
-  }, [displayedPhotos.length, resetTransform]);
+  }, [displayedPhotos.length, resetTransform, dismissSwipeHint]);
 
   const goNextPhoto = useCallback(() => {
     if (displayedPhotos.length <= 1) return;
+    dismissSwipeHint();
     resetTransform();
     setLightboxIndex((prev) =>
       prev === null ? 0 : (prev + 1) % displayedPhotos.length
     );
-  }, [displayedPhotos.length, resetTransform]);
+  }, [displayedPhotos.length, resetTransform, dismissSwipeHint]);
 
   // Keyboard navigation in lightbox
   useEffect(() => {
@@ -700,26 +715,41 @@ export const PublicConfraGalleryPage: React.FC = () => {
           ? buildDirectDriveDownloadUrl(driveFileId)
           : src;
 
-        // On iPhone/iPad: try native Share Sheet with real video/mp4 File when same-origin
+        // On iPhone/iPad: fetch real video/mp4 (works on BOTH Express AND Vercel thanks to ACAO: *)
+        // and present native Share Sheet -> "Salvar Vídeo" directly in Fotos (not Arquivos!)
         if (isAppleMobileDevice()) {
-          if (isSameOriginProxy) {
+          const cachedVideo = preparedFilesRef.current.get(photo.id);
+          if (cachedVideo) {
+            const shared = await savePreparedImageFiles([cachedVideo]);
+            if (shared === 'shared') {
+              setStatusNotice('Vídeo salvo!');
+              return;
+            }
+            if (shared === 'cancelled') return;
+          }
+          const fetchUrl = isSameOriginProxy ? src : directUrl;
+          const canCorsFetch =
+            isSameOriginProxy ||
+            fetchUrl.includes('drive.usercontent.google.com/download');
+          if (canCorsFetch) {
             try {
-              const res = await fetch(src, { credentials: 'same-origin' });
-              if (res.ok) {
+              const res = await fetch(
+                fetchUrl,
+                isSameOriginProxy ? { credentials: 'same-origin' } : undefined
+              );
+              const ct = (res.headers.get('content-type') || '').toLowerCase();
+              if (res.ok && !ct.includes('text/html')) {
                 const blob = await res.blob();
                 const videoFile = new File([blob], downloadName, {
                   type: blob.type?.startsWith('video/') ? blob.type : 'video/mp4',
                 });
-                const shared = await savePreparedImageFiles([videoFile]);
-                if (shared === 'shared') {
-                  setStatusNotice('Vídeo salvo!');
-                  return;
-                }
-                if (shared === 'cancelled') return;
+                preparedFilesRef.current.set(photo.id, videoFile);
+                // Fresh tap gesture guarantees iOS shows "Salvar Vídeo" straight into Fotos app
+                setIosReadyFiles([videoFile]);
+                return;
               }
             } catch {}
           }
-          // Cross-origin Drive video on static host: guide iPhone user clearly to save straight to Fotos
           setIosVideoFallback({
             url: directUrl,
             title: photo.title,
@@ -886,6 +916,31 @@ export const PublicConfraGalleryPage: React.FC = () => {
     }, 6000);
     return () => window.clearTimeout(timer);
   }, [activePhoto?.id, isActiveVideo]);
+
+  useEffect(() => {
+    if (!videoFrameError || !isActiveVideo) return;
+    const timer = window.setTimeout(() => {
+      setVideoFrameLoaded(true);
+    }, 6000);
+    return () => window.clearTimeout(timer);
+  }, [videoFrameError, isActiveVideo]);
+
+  // First-time subtle swipe tutorial (shown ONLY once when opening a photo with >1 items)
+  useEffect(() => {
+    if (lightboxIndex === null || isActiveVideo || displayedPhotos.length <= 1) {
+      setShowSwipeHint(false);
+      return;
+    }
+    if (hasShownSwipeHintRef.current) return;
+    try {
+      if (localStorage.getItem(SWIPE_HINT_STORAGE_KEY) === '1') {
+        hasShownSwipeHintRef.current = true;
+        return;
+      }
+    } catch {}
+    hasShownSwipeHintRef.current = true;
+    setShowSwipeHint(true);
+  }, [lightboxIndex, isActiveVideo, displayedPhotos.length]);
 
   const handleLightboxTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
     const g = gestureRef.current;
@@ -1751,7 +1806,11 @@ export const PublicConfraGalleryPage: React.FC = () => {
                     >
                       <div className="relative aspect-[4/3] bg-zinc-900 overflow-hidden">
                         <GalleryThumbImage
-                          src={photo.thumbnailDataUrl}
+                          src={
+                            isVid
+                              ? photo.thumbnailDataUrl
+                              : photo.mediaUrl || photo.thumbnailDataUrl
+                          }
                           alt={photo.title}
                           isVideo={isVid}
                           className={`w-full h-full object-cover transition-transform duration-300 ${
@@ -1951,19 +2010,19 @@ export const PublicConfraGalleryPage: React.FC = () => {
         </div>
       )}
 
-      {/* Photo & Video Lightbox (Normal with thumbnails + Clean Fullscreen mode) */}
+      {/* Photo & Video Lightbox (Fully responsive 100dvh, clean edge-to-edge, swipe navigation, NO arrow buttons) */}
       {activePhoto && lightboxIndex !== null && (
         <div
           ref={lightboxRef}
           role="dialog"
           aria-modal="true"
           aria-label={activePhoto.title}
-          className="fixed inset-0 z-50 bg-black flex flex-col select-none"
+          className="fixed inset-0 z-50 w-full h-[100dvh] max-h-[100dvh] overflow-hidden bg-black flex flex-col select-none"
         >
           {/* Normal Top Bar (Hidden in Fullscreen mode) */}
           {!lightboxFullscreen ? (
-            <div className="h-14 px-3 sm:px-5 flex items-center justify-between gap-2 border-b border-white/10 shrink-0 bg-black/95 z-30">
-              <div className="flex items-center gap-2.5 min-w-0">
+            <div className="min-h-[3.5rem] pt-[env(safe-area-inset-top)] px-3 sm:px-5 flex items-center justify-between gap-2 border-b border-white/10 shrink-0 bg-black/95 z-30">
+              <div className="flex items-center gap-2.5 min-w-0 py-2">
                 <button
                   type="button"
                   onClick={closeLightbox}
@@ -1983,7 +2042,7 @@ export const PublicConfraGalleryPage: React.FC = () => {
                 </div>
               </div>
 
-              <div className="flex items-center gap-2 shrink-0">
+              <div className="flex items-center gap-2 shrink-0 py-2">
                 <button
                   type="button"
                   onClick={enterLightboxFullscreen}
@@ -2009,13 +2068,13 @@ export const PublicConfraGalleryPage: React.FC = () => {
               </div>
             </div>
           ) : (
-            /* Clean Distraction-Free Fullscreen Top Controls: ONLY Back (top-left) & Download (top-right) */
+            /* Clean Distraction-Free Fullscreen Controls: ONLY Back (top-left) & Download (top-right) */
             <>
               <button
                 type="button"
                 onClick={exitLightboxFullscreen}
                 aria-label="Voltar"
-                className="fixed top-4 left-4 z-40 w-11 h-11 rounded-full bg-black/55 hover:bg-black/80 border border-white/20 text-white backdrop-blur-md flex items-center justify-center cursor-pointer transition-colors shadow-xl"
+                className="fixed top-[max(0.75rem,env(safe-area-inset-top))] left-3 sm:left-4 z-40 w-11 h-11 rounded-full bg-black/60 hover:bg-black/85 border border-white/20 text-white backdrop-blur-md flex items-center justify-center cursor-pointer transition-colors shadow-xl"
               >
                 <ArrowLeft className="w-5 h-5" />
               </button>
@@ -2024,7 +2083,7 @@ export const PublicConfraGalleryPage: React.FC = () => {
                 type="button"
                 onClick={() => void handleDownloadSingle(activePhoto)}
                 aria-label="Baixar"
-                className="fixed top-4 right-4 z-40 h-11 px-4 rounded-full bg-black/55 hover:bg-amber-400 hover:text-zinc-950 border border-white/20 text-white backdrop-blur-md text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors shadow-xl"
+                className="fixed top-[max(0.75rem,env(safe-area-inset-top))] right-3 sm:right-4 z-40 h-11 px-4 rounded-full bg-black/60 hover:bg-amber-400 hover:text-zinc-950 border border-white/20 text-white backdrop-blur-md text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors shadow-xl"
               >
                 {downloadingId === activePhoto.id ? (
                   <Loader2 className="w-4 h-4 animate-spin" />
@@ -2036,9 +2095,9 @@ export const PublicConfraGalleryPage: React.FC = () => {
             </>
           )}
 
-          {/* Center Media Stage: 3-slide finger drag + pinch for photos, full adaptive native player for videos */}
+          {/* Center Media Stage: strict min-h-0 / min-w-0 containment prevents ANY overflow on mobile or desktop */}
           <div
-            className={`relative flex-1 overflow-hidden flex items-center justify-center bg-black ${
+            className={`relative flex-1 min-h-0 min-w-0 w-full overflow-hidden flex items-center justify-center bg-black ${
               isActiveVideo ? 'touch-auto' : 'touch-none'
             }`}
             onTouchStart={isActiveVideo ? undefined : handleLightboxTouchStart}
@@ -2046,113 +2105,115 @@ export const PublicConfraGalleryPage: React.FC = () => {
             onTouchEnd={isActiveVideo ? undefined : handleLightboxTouchEnd}
             onTouchCancel={isActiveVideo ? undefined : handleLightboxTouchEnd}
           >
-            {/* Side < arrow: always visible for photos; desktop-only for videos so it never covers player controls on mobile */}
-            {displayedPhotos.length > 1 && (
-              <button
-                type="button"
-                onClick={goPrevPhoto}
-                aria-label="Mídia anterior"
-                className={`${
-                  isActiveVideo ? 'hidden sm:flex' : 'flex'
-                } absolute left-2.5 sm:left-4 top-1/2 -translate-y-1/2 z-30 w-11 h-11 rounded-full bg-black/55 hover:bg-amber-400 hover:text-zinc-950 border border-white/20 text-white backdrop-blur-sm items-center justify-center cursor-pointer transition-colors shadow-xl`}
-              >
-                <ChevronLeft className="w-5 h-5" />
-              </button>
-            )}
-
             {isActiveVideo ? (
-              /* Dedicated Adaptive Video Stage (handles both vertical 9:16 and horizontal 16:9 cleanly!) */
-              <div
-                className={`relative w-full h-full flex items-center justify-center ${
-                  lightboxFullscreen
-                    ? 'pt-16 pb-16 sm:px-16'
-                    : 'px-0 sm:px-16 py-2'
-                }`}
-              >
-                {(activePhoto.mediaUrl || '').includes('drive.google.com/file/d/') ? (
+              /* Dedicated Responsive HD Video Stage: fits vertical (9:16), square, and horizontal (16:9) inside exact viewport */
+              (() => {
+                const driveFileId = extractDriveFileIdFromRecordId(activePhoto.id);
+                const rawMediaUrl = activePhoto.mediaUrl || highResCache[activePhoto.id] || '';
+                const isDirectDriveStream =
+                  rawMediaUrl.includes('drive.usercontent.google.com/download');
+                const isLegacyDriveIframe =
+                  rawMediaUrl.includes('drive.google.com/file/d/');
+                const shouldUseIframe =
+                  isLegacyDriveIframe || (videoFrameError && Boolean(driveFileId));
+                const iframeUrl = isLegacyDriveIframe
+                  ? rawMediaUrl
+                  : driveFileId
+                  ? buildDirectDriveVideoPreviewUrl(driveFileId)
+                  : '';
+
+                return (
                   <div
-                    className={`relative w-full h-full max-w-6xl max-h-full overflow-hidden bg-zinc-950 ${
+                    className={`relative w-full h-full min-h-0 min-w-0 flex items-center justify-center overflow-hidden ${
                       lightboxFullscreen
-                        ? 'sm:rounded-xl'
-                        : 'sm:rounded-2xl sm:border sm:border-white/10 shadow-2xl'
+                        ? 'pt-[calc(env(safe-area-inset-top)+4rem)] pb-[max(0.75rem,env(safe-area-inset-bottom))] px-0 sm:px-4'
+                        : 'p-2 sm:p-4'
                     }`}
                   >
-                    {/* Instant thumbnail poster + spinner while Drive video iframe initializes (zero black flash) */}
-                    {!videoFrameLoaded && (
-                      <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-zinc-950 pointer-events-none">
-                        {!videoPosterFailed && activePhoto.thumbnailDataUrl && (
-                          <img
-                            src={activePhoto.thumbnailDataUrl}
-                            alt=""
-                            aria-hidden="true"
-                            referrerPolicy="no-referrer"
-                            onError={() => setVideoPosterFailed(true)}
-                            className="absolute inset-0 w-full h-full object-contain opacity-45 blur-[1px]"
-                          />
+                    {shouldUseIframe && iframeUrl ? (
+                      <div
+                        className={`relative w-full h-full max-w-5xl max-h-full min-h-0 min-w-0 overflow-hidden bg-black ${
+                          lightboxFullscreen ? 'sm:rounded-xl' : 'rounded-xl sm:rounded-2xl sm:border sm:border-white/10 shadow-2xl'
+                        }`}
+                      >
+                        {!videoFrameLoaded && (
+                          <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-black pointer-events-none">
+                            {!videoPosterFailed && activePhoto.thumbnailDataUrl && (
+                              <img
+                                src={activePhoto.thumbnailDataUrl}
+                                alt=""
+                                aria-hidden="true"
+                                referrerPolicy="no-referrer"
+                                onError={() => setVideoPosterFailed(true)}
+                                className="w-full h-full object-contain opacity-85"
+                              />
+                            )}
+                            <div className="absolute flex flex-col items-center gap-2.5 px-4 py-3 rounded-2xl bg-black/70 backdrop-blur-sm border border-white/15">
+                              <Loader2 className="w-7 h-7 text-amber-400 animate-spin" />
+                              <span className="text-xs font-medium text-zinc-100">
+                                Carregando vídeo...
+                              </span>
+                            </div>
+                          </div>
                         )}
-                        <div className="relative z-10 flex flex-col items-center gap-2.5 px-4 py-3 rounded-2xl bg-black/65 backdrop-blur-sm border border-white/10">
-                          <Loader2 className="w-7 h-7 text-amber-400 animate-spin" />
-                          <span className="text-xs font-medium text-zinc-200">
-                            Carregando vídeo...
-                          </span>
-                        </div>
-                      </div>
-                    )}
 
-                    <iframe
-                      key={activePhoto.id}
-                      src={activePhoto.mediaUrl}
-                      title={activePhoto.title}
-                      loading="eager"
-                      allow="autoplay; fullscreen; encrypted-media; picture-in-picture"
-                      allowFullScreen
-                      referrerPolicy="no-referrer"
-                      onLoad={() => setVideoFrameLoaded(true)}
-                      className={`w-full h-full border-0 bg-black transition-opacity duration-300 ${
-                        videoFrameLoaded ? 'opacity-100' : 'opacity-0'
-                      }`}
-                    />
+                        <iframe
+                          key={`iframe_${activePhoto.id}`}
+                          src={iframeUrl}
+                          title={activePhoto.title}
+                          loading="eager"
+                          allow="autoplay; fullscreen; encrypted-media; picture-in-picture"
+                          allowFullScreen
+                          referrerPolicy="no-referrer"
+                          onLoad={() => setVideoFrameLoaded(true)}
+                          className={`w-full h-full border-0 bg-black transition-opacity duration-300 ${
+                            videoFrameLoaded ? 'opacity-100' : 'opacity-0'
+                          }`}
+                        />
+                      </div>
+                    ) : videoFrameError ? (
+                      <div className="flex flex-col items-center justify-center gap-3 px-6 text-center max-w-sm">
+                        <div className="w-14 h-14 rounded-2xl bg-zinc-900 border border-zinc-800 flex items-center justify-center text-zinc-400">
+                          <Video className="w-6 h-6" />
+                        </div>
+                        <p className="text-sm font-semibold text-white">
+                          Não foi possível reproduzir este vídeo aqui
+                        </p>
+                        <p className="text-xs text-zinc-400">
+                          Baixe o arquivo para assistir em qualidade original.
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => void handleDownloadSingle(activePhoto)}
+                          className="h-10 px-5 rounded-full bg-amber-400 hover:bg-amber-300 text-zinc-950 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <Download className="w-4 h-4" />
+                          <span>Baixar vídeo</span>
+                        </button>
+                      </div>
+                    ) : (
+                      <video
+                        key={`vid_${activePhoto.id}`}
+                        src={rawMediaUrl}
+                        poster={videoPosterFailed ? undefined : activePhoto.thumbnailDataUrl}
+                        crossOrigin={isDirectDriveStream ? 'anonymous' : undefined}
+                        controls
+                        playsInline
+                        autoPlay
+                        preload="auto"
+                        onError={() => setVideoFrameError(true)}
+                        className={`w-full h-full max-w-full max-h-full min-h-0 min-w-0 bg-black object-contain ${
+                          lightboxFullscreen ? '' : 'rounded-lg sm:rounded-xl'
+                        }`}
+                      />
+                    )}
                   </div>
-                ) : videoFrameError ? (
-                  <div className="flex flex-col items-center justify-center gap-3 px-6 text-center max-w-sm">
-                    <div className="w-14 h-14 rounded-2xl bg-zinc-900 border border-zinc-800 flex items-center justify-center text-zinc-400">
-                      <Video className="w-6 h-6" />
-                    </div>
-                    <p className="text-sm font-semibold text-white">
-                      Não foi possível reproduzir este vídeo aqui
-                    </p>
-                    <p className="text-xs text-zinc-400">
-                      Você pode baixar o arquivo diretamente para assistir em alta qualidade.
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => void handleDownloadSingle(activePhoto)}
-                      className="h-10 px-5 rounded-full bg-amber-400 hover:bg-amber-300 text-zinc-950 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
-                    >
-                      <Download className="w-4 h-4" />
-                      <span>Baixar vídeo</span>
-                    </button>
-                  </div>
-                ) : (
-                  <video
-                    key={activePhoto.id}
-                    src={activePhoto.mediaUrl || highResCache[activePhoto.id] || ''}
-                    poster={videoPosterFailed ? undefined : activePhoto.thumbnailDataUrl}
-                    controls
-                    playsInline
-                    autoPlay
-                    preload="metadata"
-                    onError={() => setVideoFrameError(true)}
-                    className={`max-w-full max-h-full bg-black ${
-                      lightboxFullscreen ? '' : 'sm:rounded-xl shadow-2xl'
-                    }`}
-                  />
-                )}
-              </div>
+                );
+              })()
             ) : (
               /* Sliding 3-panel carousel track for photos */
               <div
-                className="relative w-full h-full flex items-center justify-center"
+                className="relative w-full h-full min-h-0 min-w-0 flex items-center justify-center"
                 style={{
                   transform: `translate3d(${dragX}px, 0, 0)`,
                   transition: isDragging ? 'none' : 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)',
@@ -2161,26 +2222,28 @@ export const PublicConfraGalleryPage: React.FC = () => {
                 {/* Previous slide peek (visible while dragging right) */}
                 {prevLightboxPhoto && (
                   <div
-                    className="absolute inset-0 flex items-center justify-center px-2 sm:px-14 pointer-events-none"
+                    className="absolute inset-0 min-h-0 min-w-0 flex items-center justify-center px-1 sm:px-6 pointer-events-none"
                     style={{ transform: 'translate3d(-100%, 0, 0)' }}
                   >
                     <GalleryThumbImage
                       src={
                         highResCache[prevLightboxPhoto.id] ||
-                        prevLightboxPhoto.thumbnailDataUrl
+                        (isGalleryVideoRecord(prevLightboxPhoto)
+                          ? prevLightboxPhoto.thumbnailDataUrl
+                          : prevLightboxPhoto.mediaUrl || prevLightboxPhoto.thumbnailDataUrl)
                       }
                       alt=""
                       eager
                       isVideo={isGalleryVideoRecord(prevLightboxPhoto)}
-                      className="max-w-full max-h-full object-contain"
+                      className="max-w-full max-h-full w-auto h-auto object-contain"
                     />
                   </div>
                 )}
 
                 {/* Active center photo slide */}
                 <div
-                  className={`w-full h-full flex items-center justify-center ${
-                    lightboxFullscreen ? 'p-0' : 'px-2 sm:px-16 py-2'
+                  className={`w-full h-full min-h-0 min-w-0 flex items-center justify-center ${
+                    lightboxFullscreen ? 'p-0' : 'px-1 sm:px-6 py-2'
                   }`}
                 >
                   {activeSrc && (
@@ -2200,7 +2263,7 @@ export const PublicConfraGalleryPage: React.FC = () => {
                           : 'transform 180ms cubic-bezier(0.22, 1, 0.36, 1)',
                         transformOrigin: 'center center',
                       }}
-                      className="max-w-full max-h-full object-contain pointer-events-auto"
+                      className="max-w-full max-h-full w-auto h-auto object-contain pointer-events-auto"
                     />
                   )}
                 </div>
@@ -2208,75 +2271,41 @@ export const PublicConfraGalleryPage: React.FC = () => {
                 {/* Next slide peek (visible while dragging left) */}
                 {nextLightboxPhoto && (
                   <div
-                    className="absolute inset-0 flex items-center justify-center px-2 sm:px-14 pointer-events-none"
+                    className="absolute inset-0 min-h-0 min-w-0 flex items-center justify-center px-1 sm:px-6 pointer-events-none"
                     style={{ transform: 'translate3d(100%, 0, 0)' }}
                   >
                     <GalleryThumbImage
                       src={
                         highResCache[nextLightboxPhoto.id] ||
-                        nextLightboxPhoto.thumbnailDataUrl
+                        (isGalleryVideoRecord(nextLightboxPhoto)
+                          ? nextLightboxPhoto.thumbnailDataUrl
+                          : nextLightboxPhoto.mediaUrl || nextLightboxPhoto.thumbnailDataUrl)
                       }
                       alt=""
                       eager
                       isVideo={isGalleryVideoRecord(nextLightboxPhoto)}
-                      className="max-w-full max-h-full object-contain"
+                      className="max-w-full max-h-full w-auto h-auto object-contain"
                     />
                   </div>
                 )}
               </div>
             )}
 
-            {/* Side > arrow: always visible for photos; desktop-only for videos so it never covers player controls on mobile */}
-            {displayedPhotos.length > 1 && (
-              <button
-                type="button"
-                onClick={goNextPhoto}
-                aria-label="Próxima mídia"
-                className={`${
-                  isActiveVideo ? 'hidden sm:flex' : 'flex'
-                } absolute right-2.5 sm:right-4 top-1/2 -translate-y-1/2 z-30 w-11 h-11 rounded-full bg-black/55 hover:bg-amber-400 hover:text-zinc-950 border border-white/20 text-white backdrop-blur-sm items-center justify-center cursor-pointer transition-colors shadow-xl`}
+            {/* Subtle first-time swipe tutorial (only appears once on photos, fades away as soon as user switches photo) */}
+            {!isActiveVideo && showSwipeHint && (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute bottom-4 sm:bottom-6 left-1/2 -translate-x-1/2 z-30 px-4 py-2 rounded-full bg-zinc-900/80 border border-white/15 backdrop-blur-md text-zinc-100 text-xs font-medium inline-flex items-center gap-2 shadow-xl whitespace-nowrap"
               >
-                <ChevronRight className="w-5 h-5" />
-              </button>
+                <MoveHorizontal className="w-4 h-4 text-amber-400 animate-pulse" />
+                <span>Arraste para o lado para ver mais</span>
+              </div>
             )}
           </div>
 
-          {/* Mobile Video Navigation Bar (keeps < > completely clear of Drive video controls!) */}
-          {isActiveVideo && displayedPhotos.length > 1 && (
-            <div
-              className={`sm:hidden shrink-0 z-30 flex items-center justify-center gap-5 px-4 ${
-                lightboxFullscreen
-                  ? 'fixed bottom-3 left-0 right-0 pointer-events-none'
-                  : 'h-12 bg-black/95 border-t border-white/10'
-              }`}
-            >
-              <button
-                type="button"
-                onClick={goPrevPhoto}
-                aria-label="Vídeo anterior"
-                className="pointer-events-auto h-9 w-11 rounded-full bg-white/10 hover:bg-amber-400 hover:text-zinc-950 border border-white/15 text-white flex items-center justify-center cursor-pointer transition-colors"
-              >
-                <ChevronLeft className="w-5 h-5" />
-              </button>
-              {!lightboxFullscreen && (
-                <span className="text-xs font-mono tabular-nums text-zinc-400 min-w-[64px] text-center">
-                  {lightboxIndex + 1} / {displayedPhotos.length}
-                </span>
-              )}
-              <button
-                type="button"
-                onClick={goNextPhoto}
-                aria-label="Próximo vídeo"
-                className="pointer-events-auto h-9 w-11 rounded-full bg-white/10 hover:bg-amber-400 hover:text-zinc-950 border border-white/15 text-white flex items-center justify-center cursor-pointer transition-colors"
-              >
-                <ChevronRight className="w-5 h-5" />
-              </button>
-            </div>
-          )}
-
           {/* Bottom Thumbnail Filmstrip (Hidden in Fullscreen mode) */}
           {!lightboxFullscreen && displayedPhotos.length > 1 && (
-            <div className="border-t border-white/10 bg-black/95 py-2.5 px-2 sm:px-4 shrink-0 z-30">
+            <div className="shrink-0 min-w-0 w-full border-t border-white/10 bg-black/95 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] px-2 sm:px-4 z-30">
               <div
                 ref={filmstripRef}
                 className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar max-w-full px-1 py-0.5"
@@ -2290,14 +2319,15 @@ export const PublicConfraGalleryPage: React.FC = () => {
                       ref={isActive ? activeThumbRef : null}
                       type="button"
                       onClick={() => {
+                        dismissSwipeHint();
                         resetTransform();
                         setLightboxIndex(idx);
                       }}
                       aria-label={`Ver ${thumb.title}`}
                       className={`relative shrink-0 rounded-lg overflow-hidden cursor-pointer transition-all ${
                         isActive
-                          ? 'w-14 h-14 sm:w-16 sm:h-16 ring-2 ring-amber-400 opacity-100'
-                          : 'w-11 h-11 sm:w-12 sm:h-12 opacity-45 hover:opacity-85'
+                          ? 'w-12 h-12 sm:w-14 sm:h-14 ring-2 ring-amber-400 opacity-100'
+                          : 'w-10 h-10 sm:w-11 sm:h-11 opacity-45 hover:opacity-85'
                       }`}
                     >
                       <GalleryThumbImage
@@ -2308,7 +2338,7 @@ export const PublicConfraGalleryPage: React.FC = () => {
                       />
                       {isVidThumb && (
                         <span className="absolute inset-0 bg-black/30 flex items-center justify-center pointer-events-none">
-                          <Play className="w-3.5 h-3.5 text-amber-300 fill-current drop-shadow" />
+                          <Play className="w-3 h-3 text-amber-300 fill-current drop-shadow" />
                         </span>
                       )}
                     </button>
@@ -2332,12 +2362,19 @@ export const PublicConfraGalleryPage: React.FC = () => {
           >
             <h3 className="text-sm font-bold text-white">
               {iosReadyFiles.length === 1
-                ? 'Salvar no app Fotos'
-                : `Salvar ${iosReadyFiles.length} fotos no app Fotos`}
+                ? iosReadyFiles[0].type.startsWith('video/')
+                  ? 'Salvar vídeo no app Fotos'
+                  : 'Salvar foto no app Fotos'
+                : `Salvar ${iosReadyFiles.length} arquivos no app Fotos`}
             </h3>
             <p className="text-xs text-zinc-400 leading-relaxed">
               Toque em <strong>Salvar em Fotos</strong> e escolha{' '}
-              <strong>&quot;Salvar Imagem&quot;</strong> no menu do iPhone (assim vai direto para a galeria, sem ir para Arquivos).
+              <strong>
+                {iosReadyFiles.length === 1 && iosReadyFiles[0].type.startsWith('video/')
+                  ? '"Salvar Vídeo"'
+                  : '"Salvar Imagem"'}
+              </strong>{' '}
+              no menu do iPhone (assim vai direto para a galeria, sem ir para Arquivos).
             </p>
             <div className="flex gap-2">
               <button
