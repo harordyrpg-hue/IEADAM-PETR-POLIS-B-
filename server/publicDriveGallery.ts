@@ -515,8 +515,11 @@ export async function streamPublicDriveMedia(
   }
 
   const upstreamHeaders: Record<string, string> = {};
-  if (typeof req.headers.range === 'string' && req.headers.range.trim()) {
-    upstreamHeaders.Range = req.headers.range.trim();
+  if (typeof req.headers.range === 'string') {
+    const trimmedRange = req.headers.range.trim();
+    if (/^bytes=\d*-\d*$/.test(trimmedRange)) {
+      upstreamHeaders.Range = trimmedRange;
+    }
   }
 
   let targetUrl = `https://drive.usercontent.google.com/download?id=${encodeURIComponent(
@@ -545,17 +548,25 @@ export async function streamPublicDriveMedia(
   }
 
   if (!response.ok && response.status !== 206) {
-    res.status(response.status === 404 ? 404 : 502).json({
+    res.status(response.status === 404 ? 404 : response.status === 416 ? 416 : 502).json({
       error: 'Não foi possível carregar o arquivo do Google Drive.',
     });
     return;
   }
 
-  const finalCt = response.headers.get('content-type') || 'application/octet-stream';
+  const finalCt = (response.headers.get('content-type') || 'application/octet-stream').toLowerCase();
+  if (finalCt.includes('text/html')) {
+    res.status(403).json({
+      error: 'Não foi possível reproduzir este arquivo diretamente.',
+    });
+    return;
+  }
+
   res.status(response.status);
   res.setHeader('Content-Type', finalCt);
   res.setHeader('Accept-Ranges', response.headers.get('accept-ranges') || 'bytes');
   res.setHeader('Cache-Control', 'public, max-age=3600');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
 
   const cl = response.headers.get('content-length');
   if (cl) res.setHeader('Content-Length', cl);

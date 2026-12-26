@@ -107,6 +107,73 @@ export function buildDirectDriveDownloadUrl(fileId: string): string {
   )}&export=download&confirm=t`;
 }
 
+export function buildProxyDriveMediaUrl(fileId: string): string {
+  if (!SAFE_DRIVE_ID_RE.test(fileId || '')) return '';
+  return `/api/gallery/drive/media/${encodeURIComponent(fileId)}`;
+}
+
+const VIDEO_DOWNLOAD_CHUNK_BYTES = 2 * 1024 * 1024; // 2 MB chunks (safely below Vercel 4.5 MB cap)
+
+export async function fetchCompleteVideoBlob(
+  proxyUrl: string,
+  options: { signal?: AbortSignal; onProgress?: (percent: number) => void } = {}
+): Promise<Blob> {
+  const chunks: Uint8Array[] = [];
+  let start = 0;
+  let total = Infinity;
+  let mimeType = 'video/mp4';
+
+  for (let i = 0; i < 120; i++) {
+    const end =
+      total !== Infinity
+        ? Math.min(start + VIDEO_DOWNLOAD_CHUNK_BYTES - 1, total - 1)
+        : start + VIDEO_DOWNLOAD_CHUNK_BYTES - 1;
+
+    const res = await fetch(proxyUrl, {
+      credentials: 'same-origin',
+      headers: { Range: `bytes=${start}-${end}` },
+      signal: options.signal,
+    });
+
+    const ct = (res.headers.get('content-type') || '').toLowerCase();
+    if ((!res.ok && res.status !== 206) || ct.includes('text/html')) {
+      throw new Error('Não foi possível baixar o vídeo agora.');
+    }
+
+    if (i === 0 && ct.startsWith('video/')) {
+      mimeType = ct.split(';')[0];
+    }
+
+    const buf = new Uint8Array(await res.arrayBuffer());
+    if (buf.byteLength === 0) break;
+    chunks.push(buf);
+
+    const cr = res.headers.get('content-range') || '';
+    const crMatch = /bytes\s+(\d+)-(\d+)\/(\d+|\*)/i.exec(cr);
+    if (crMatch) {
+      const rangeEnd = Number(crMatch[2]);
+      const parsedTotal = crMatch[3] === '*' ? Infinity : Number(crMatch[3]);
+      if (Number.isFinite(parsedTotal)) total = parsedTotal;
+      start = rangeEnd + 1;
+      if (total !== Infinity) {
+        options.onProgress?.(Math.min(99, Math.round((start / total) * 100)));
+        if (start >= total) break;
+      }
+    } else {
+      // Server returned full 200 response
+      break;
+    }
+
+    if (res.status === 200) break;
+  }
+
+  if (chunks.length === 0) {
+    throw new Error('Vídeo vazio ou indisponível.');
+  }
+  options.onProgress?.(100);
+  return new Blob(chunks as BlobPart[], { type: mimeType });
+}
+
 export function extractDriveFileIdFromRecordId(recordId: string): string | null {
   if (!recordId || !recordId.startsWith('drv_')) return null;
   const candidate = recordId.slice(4);
@@ -274,15 +341,16 @@ function mapManifestEntries(
       filename,
       mediaType,
       mimeType: guessMimeType(filename, mediaType),
-      // Direct Google CDN URLs:
       // - Crisp w1000 thumbnails for fast high-DPI grids
       // - Full original =s0 for photos in lightbox & download
-      // - Original full-bitrate MP4 (HTTP 206 + Access-Control-Allow-Origin: *) for native <video crossOrigin="anonymous">
+      // - Same-origin /api/gallery/drive/media proxy for videos (prevents Google Sec-Fetch-Site 403 on real browsers)
       thumbnailUrl: buildDirectDriveThumbUrl(e.f, mediaType),
       mediaUrl: isVid
-        ? buildDirectDriveDownloadUrl(e.f)
+        ? buildProxyDriveMediaUrl(e.f)
         : buildDirectDrivePhotoFullUrl(e.f),
-      downloadUrl: buildDirectDriveDownloadUrl(e.f),
+      downloadUrl: isVid
+        ? buildProxyDriveMediaUrl(e.f)
+        : buildDirectDriveDownloadUrl(e.f),
     });
   }
   return out;
@@ -346,10 +414,14 @@ export async function fetchDriveFolderMedia(
             height: item.height,
             durationSec: item.durationSec,
             fileSize: item.fileSize,
-            // Use fast direct CDN URLs so photos & thumbnails work everywhere identically
+            // Use fast direct CDN URLs for photos/thumbnails and same-origin proxy for videos
             thumbnailUrl: fileId ? buildDirectDriveThumbUrl(fileId, mediaType) : item.thumbnailUrl,
-            mediaUrl: item.mediaUrl,
-            downloadUrl: fileId ? buildDirectDriveDownloadUrl(fileId) : item.downloadUrl,
+            mediaUrl: isVid && fileId ? buildProxyDriveMediaUrl(fileId) : item.mediaUrl,
+            downloadUrl: fileId
+              ? isVid
+                ? buildProxyDriveMediaUrl(fileId)
+                : buildDirectDriveDownloadUrl(fileId)
+              : item.downloadUrl,
             folderName: item.folderName,
           };
         });

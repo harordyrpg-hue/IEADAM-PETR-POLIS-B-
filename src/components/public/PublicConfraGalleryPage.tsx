@@ -37,7 +37,9 @@ import {
   STATIC_GALLERY_DRIVE_FOLDERS,
   buildDirectDriveDownloadUrl,
   buildDirectDriveThumbUrl,
+  buildProxyDriveMediaUrl,
   extractDriveFileIdFromRecordId,
+  fetchCompleteVideoBlob,
   fetchDriveFolderMedia,
   loadGalleryDriveFolders,
 } from '../../utils/driveFolderUtils.js';
@@ -46,7 +48,7 @@ import { NativeDriveVideoPlayer } from './NativeDriveVideoPlayer.js';
 type GalleryViewMode = 'compact' | 'grid' | 'large' | 'masonry' | 'list';
 
 const VIEW_MODE_STORAGE_KEY = 'midia_fire_gallery_view_mode_v1';
-const SWIPE_HINT_STORAGE_KEY = 'midia_fire_swipe_hint_seen_v1';
+const SWIPE_HINT_DELAY_MS = 60_000;
 
 const VIEW_MODE_OPTIONS: {
   id: GalleryViewMode;
@@ -246,7 +248,6 @@ export const PublicConfraGalleryPage: React.FC = () => {
     filename: string;
   } | null>(null);
   const [showSwipeHint, setShowSwipeHint] = useState(false);
-  const hasShownSwipeHintRef = useRef(false);
 
   // Smooth touch swipe + pinch-to-zoom state
   const [dragX, setDragX] = useState(0);
@@ -529,10 +530,6 @@ export const PublicConfraGalleryPage: React.FC = () => {
 
   const dismissSwipeHint = useCallback(() => {
     setShowSwipeHint(false);
-    hasShownSwipeHintRef.current = true;
-    try {
-      localStorage.setItem(SWIPE_HINT_STORAGE_KEY, '1');
-    } catch {}
   }, []);
 
   const goPrevPhoto = useCallback(() => {
@@ -705,57 +702,75 @@ export const PublicConfraGalleryPage: React.FC = () => {
           .replace(/[^a-z0-9]/g, '');
         const downloadName = `${sanitizeDownloadBase(photo.title, photo.id)}.${ext || 'mp4'}`;
         const driveFileId = extractDriveFileIdFromRecordId(photo.id);
-        const isSameOriginProxy = src.startsWith('/api/gallery/drive/media/');
-        const directUrl = isSameOriginProxy
-          ? `${src}${src.includes('?') ? '&' : '?'}download=1&name=${encodeURIComponent(downloadName)}`
+        const proxyUrl = src.startsWith('/api/gallery/drive/media/')
+          ? src
           : driveFileId
+          ? buildProxyDriveMediaUrl(driveFileId)
+          : '';
+        const directFallbackUrl = driveFileId
           ? buildDirectDriveDownloadUrl(driveFileId)
           : src;
 
-        // On iPhone/iPad: fetch real video/mp4 (works on BOTH Express AND Vercel thanks to ACAO: *)
-        // and present native Share Sheet -> "Salvar Vídeo" directly in Fotos (not Arquivos!)
-        if (isAppleMobileDevice()) {
-          const cachedVideo = preparedFilesRef.current.get(photo.id);
-          if (cachedVideo) {
+        // Fast cached video File path (especially great for iPhone Share Sheet -> Fotos)
+        const cachedVideo = preparedFilesRef.current.get(photo.id);
+        if (cachedVideo) {
+          if (isAppleMobileDevice()) {
             const shared = await savePreparedImageFiles([cachedVideo]);
             if (shared === 'shared') {
               setStatusNotice('Vídeo salvo!');
               return;
             }
             if (shared === 'cancelled') return;
+          } else {
+            const objUrl = URL.createObjectURL(cachedVideo);
+            triggerDirectDownload(objUrl, downloadName);
+            window.setTimeout(() => URL.revokeObjectURL(objUrl), 30000);
+            setStatusNotice('Download do vídeo iniciado!');
+            return;
           }
-          const fetchUrl = isSameOriginProxy ? src : directUrl;
-          const canCorsFetch =
-            isSameOriginProxy ||
-            fetchUrl.includes('drive.usercontent.google.com/download');
-          if (canCorsFetch) {
-            try {
-              const res = await fetch(
-                fetchUrl,
-                isSameOriginProxy ? { credentials: 'same-origin' } : undefined
-              );
-              const ct = (res.headers.get('content-type') || '').toLowerCase();
-              if (res.ok && !ct.includes('text/html')) {
-                const blob = await res.blob();
-                const videoFile = new File([blob], downloadName, {
-                  type: blob.type?.startsWith('video/') ? blob.type : 'video/mp4',
-                });
-                preparedFilesRef.current.set(photo.id, videoFile);
-                // Fresh tap gesture guarantees iOS shows "Salvar Vídeo" straight into Fotos app
-                setIosReadyFiles([videoFile]);
-                return;
-              }
-            } catch {}
+        }
+
+        // Download full original MP4 in 2 MB Range chunks via same-origin proxy
+        // (avoids Google Sec-Fetch-Site 403 AND Vercel 4.5 MB serverless limit)
+        if (proxyUrl) {
+          try {
+            const blob = await fetchCompleteVideoBlob(proxyUrl);
+            const videoFile = new File([blob], downloadName, {
+              type: blob.type?.startsWith('video/') ? blob.type : 'video/mp4',
+            });
+            preparedFilesRef.current.set(photo.id, videoFile);
+
+            if (isAppleMobileDevice()) {
+              // Fresh tap gesture guarantees iOS shows "Salvar Vídeo" straight into Fotos app
+              setIosReadyFiles([videoFile]);
+              return;
+            }
+
+            const objUrl = URL.createObjectURL(blob);
+            triggerDirectDownload(objUrl, downloadName);
+            window.setTimeout(() => URL.revokeObjectURL(objUrl), 30000);
+            setStatusNotice('Vídeo baixado!');
+            return;
+          } catch {
+            // Fall through to direct link fallback if proxy is unavailable
           }
+        }
+
+        if (isAppleMobileDevice()) {
           setIosVideoFallback({
-            url: directUrl,
+            url: directFallbackUrl,
             title: photo.title,
             filename: downloadName,
           });
           return;
         }
 
-        triggerDirectDownload(directUrl, downloadName);
+        triggerDirectDownload(
+          proxyUrl
+            ? `${proxyUrl}?download=1&name=${encodeURIComponent(downloadName)}`
+            : directFallbackUrl,
+          downloadName
+        );
         setStatusNotice('Download do vídeo iniciado!');
         return;
       }
@@ -798,8 +813,22 @@ export const PublicConfraGalleryPage: React.FC = () => {
           .replace(/[^a-z0-9]/g, '');
         const downloadName = `${sanitizeDownloadBase(vid.title, vid.id)}.${ext || 'mp4'}`;
         const driveFileId = extractDriveFileIdFromRecordId(vid.id);
-        const directUrl = src.startsWith('/api/gallery/drive/media/')
-          ? `${src}${src.includes('?') ? '&' : '?'}download=1&name=${encodeURIComponent(downloadName)}`
+        const proxyUrl = src.startsWith('/api/gallery/drive/media/')
+          ? src
+          : driveFileId
+          ? buildProxyDriveMediaUrl(driveFileId)
+          : '';
+        if (proxyUrl) {
+          try {
+            const blob = await fetchCompleteVideoBlob(proxyUrl);
+            const objUrl = URL.createObjectURL(blob);
+            triggerDirectDownload(objUrl, downloadName);
+            window.setTimeout(() => URL.revokeObjectURL(objUrl), 30000);
+            continue;
+          } catch {}
+        }
+        const directUrl = proxyUrl
+          ? `${proxyUrl}?download=1&name=${encodeURIComponent(downloadName)}`
           : driveFileId
           ? buildDirectDriveDownloadUrl(driveFileId)
           : src;
@@ -957,21 +986,18 @@ export const PublicConfraGalleryPage: React.FC = () => {
     void handleDownloadSingle(activePhoto);
   }, [activePhoto]);
 
-  // First-time subtle swipe tutorial (shown ONLY once when opening a photo with >1 items)
+  // Show subtle swipe hint only on photos after staying on the same photo for more than 1 minute
   useEffect(() => {
+    setShowSwipeHint(false);
     if (lightboxIndex === null || isActiveVideo || displayedPhotos.length <= 1) {
-      setShowSwipeHint(false);
       return;
     }
-    if (hasShownSwipeHintRef.current) return;
-    try {
-      if (localStorage.getItem(SWIPE_HINT_STORAGE_KEY) === '1') {
-        hasShownSwipeHintRef.current = true;
-        return;
-      }
-    } catch {}
-    hasShownSwipeHintRef.current = true;
-    setShowSwipeHint(true);
+    const timer = window.setTimeout(() => {
+      setShowSwipeHint(true);
+    }, SWIPE_HINT_DELAY_MS);
+    return () => {
+      window.clearTimeout(timer);
+    };
   }, [lightboxIndex, isActiveVideo, displayedPhotos.length]);
 
   const handleLightboxTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
@@ -2231,11 +2257,12 @@ export const PublicConfraGalleryPage: React.FC = () => {
               </div>
             )}
 
-            {/* Subtle first-time swipe tutorial (only appears once on photos, fades away as soon as user switches photo) */}
-            {!isActiveVideo && showSwipeHint && (
+            {/* Subtle swipe hint shown only on photos after staying > 1 minute */}
+            {!isActiveVideo && showSwipeHint && displayedPhotos.length > 1 && (
               <div
-                aria-hidden="true"
-                className="pointer-events-none absolute bottom-4 sm:bottom-6 left-1/2 -translate-x-1/2 z-30 px-4 py-2 rounded-full bg-zinc-900/80 border border-white/15 backdrop-blur-md text-zinc-100 text-xs font-medium inline-flex items-center gap-2 shadow-xl whitespace-nowrap"
+                role="status"
+                aria-live="polite"
+                className="pointer-events-none absolute bottom-4 sm:bottom-6 left-1/2 -translate-x-1/2 z-30 px-4 py-2 rounded-full bg-zinc-900/85 border border-white/15 backdrop-blur-md text-zinc-100 text-xs font-medium inline-flex items-center gap-2 shadow-xl whitespace-nowrap"
               >
                 <MoveHorizontal className="w-4 h-4 text-amber-400 animate-pulse" />
                 <span>Arraste para o lado para ver mais</span>
