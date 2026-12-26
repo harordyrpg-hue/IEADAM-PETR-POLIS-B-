@@ -3,6 +3,7 @@ import path from 'path';
 import fs from 'fs';
 import crypto from 'crypto';
 import dotenv from 'dotenv';
+import multer from 'multer';
 import { initializeApp as initializeFbApp, getApps as getFbApps } from 'firebase/app';
 import {
   getFirestore as getFbFirestore,
@@ -141,13 +142,86 @@ app.use(
   }
 );
 
+// Configure multer disk storage for standard multipart/form-data uploads
+const uploadStorage = multer.diskStorage({
+  destination: (_req, _file, cb) => {
+    cb(null, UPLOADS_DIR);
+  },
+  filename: (req, file, cb) => {
+    const requested = typeof req.body?.filename === 'string' && req.body.filename.trim()
+      ? req.body.filename.trim()
+      : file.originalname || `file_${Date.now()}`;
+    const { uniqueName } = sanitizeStoredFilename(requested);
+    cb(null, uniqueName);
+  },
+});
+
+const multipartUpload = multer({
+  storage: uploadStorage,
+  limits: {
+    fileSize: 200 * 1024 * 1024, // 200 MB per file
+    files: 1,
+  },
+});
+
+function resolveSafePath(baseDir: string, childName: string): string | null {
+  const safeBase = path.basename(childName || '');
+  if (!safeBase || safeBase === '.' || safeBase === '..') return null;
+  const fullPath = path.resolve(baseDir, safeBase);
+  if (!fullPath.startsWith(baseDir + path.sep)) return null;
+  return fullPath;
+}
+
+// Standard multipart/form-data upload endpoint (works cleanly across proxies & mobile browsers)
+app.post('/api/upload/multipart', (req, res) => {
+  multipartUpload.single('file')(req, res, (err: any) => {
+    if (err) {
+      console.error('[Upload Multipart API] Error:', err);
+      const status = err?.code === 'LIMIT_FILE_SIZE' ? 413 : 400;
+      const msg =
+        err?.code === 'LIMIT_FILE_SIZE'
+          ? 'Arquivo excede o limite de 200 MB.'
+          : err?.message || 'Falha ao processar upload multipart.';
+      return res.status(status).json({ error: msg });
+    }
+
+    const file = (req as any).file as Express.Multer.File | undefined;
+    if (!file || !file.filename || file.size === 0) {
+      if (file?.path) {
+        fs.promises.unlink(file.path).catch(() => {});
+      }
+      return res.status(400).json({ error: 'Nenhum conteúdo recebido no upload.' });
+    }
+
+    const originalName = safeDecodeURIComponent(
+      (typeof req.body?.filename === 'string' && req.body.filename.trim()) ||
+        file.originalname ||
+        file.filename
+    );
+
+    return res.json({
+      success: true,
+      filename: file.filename,
+      originalName,
+      downloadUrl: `/uploads/${file.filename}`,
+      size: file.size,
+    });
+  });
+});
+
 // Dedicated single-shot binary upload endpoint (registered before express.json so JSON files also upload as raw Buffer)
 app.post('/api/upload', express.raw({ type: '*/*', limit: '30mb' }), (req, res) => {
   const rawFileName = (req.headers['x-filename'] as string) || `file_${Date.now()}`;
   const { originalName, uniqueName } = sanitizeStoredFilename(rawFileName);
-  const filePath = path.join(UPLOADS_DIR, uniqueName);
+  const filePath = resolveSafePath(UPLOADS_DIR, uniqueName);
+  if (!filePath) {
+    return res.status(400).json({ error: 'Nome de arquivo inválido.' });
+  }
 
   const buffer = Buffer.isBuffer(req.body) ? req.body : Buffer.from(req.body || '');
+  if (!buffer || buffer.length === 0) {
+    return res.status(400).json({ error: 'Corpo do arquivo recebido está vazio.' });
+  }
 
   fs.writeFile(filePath, buffer, (err) => {
     if (err) {
@@ -175,12 +249,16 @@ app.post('/api/upload/chunk', express.raw({ type: '*/*', limit: '16mb' }), async
     return res.status(400).json({ error: 'Metadados de parte inválidos no upload.' });
   }
 
-  const chunkDir = path.join(CHUNKS_DIR, uploadId);
-  if (!fs.existsSync(chunkDir)) {
+  const chunkDir = resolveSafePath(CHUNKS_DIR, uploadId);
+  if (!chunkDir || !fs.existsSync(chunkDir)) {
     return res.status(404).json({ error: 'Sessão de upload não encontrada ou expirada.' });
   }
 
   const buffer = Buffer.isBuffer(req.body) ? req.body : Buffer.from(req.body || '');
+  if (!buffer || buffer.length === 0) {
+    return res.status(400).json({ error: 'Parte do arquivo recebida está vazia.' });
+  }
+
   const chunkPath = path.join(chunkDir, `part_${String(chunkIndex).padStart(6, '0')}`);
 
   try {
@@ -194,12 +272,56 @@ app.post('/api/upload/chunk', express.raw({ type: '*/*', limit: '16mb' }), async
 
 app.use(express.json({ limit: '50mb' }));
 
-// Initialize a chunked upload session (bypasses Cloud Run 32 MiB single-request body limit)
+// JSON base64 single-file fallback upload (works even when raw binary or multipart is blocked by proxy)
+app.post('/api/upload/base64', async (req, res) => {
+  const rawFileName = String(req.body?.filename || `file_${Date.now()}`);
+  const rawData = String(req.body?.dataBase64 || '');
+  if (!rawData) {
+    return res.status(400).json({ error: 'Dados base64 ausentes.' });
+  }
+
+  const stripped = rawData.includes(',') ? rawData.slice(rawData.indexOf(',') + 1) : rawData;
+  let buffer: Buffer;
+  try {
+    buffer = Buffer.from(stripped, 'base64');
+  } catch {
+    return res.status(400).json({ error: 'Codificação base64 inválida.' });
+  }
+
+  if (!buffer || buffer.length === 0) {
+    return res.status(400).json({ error: 'Arquivo decodificado está vazio.' });
+  }
+
+  const { originalName, uniqueName } = sanitizeStoredFilename(rawFileName);
+  const filePath = resolveSafePath(UPLOADS_DIR, uniqueName);
+  if (!filePath) {
+    return res.status(400).json({ error: 'Nome de arquivo inválido.' });
+  }
+
+  try {
+    await fs.promises.writeFile(filePath, buffer);
+    return res.json({
+      success: true,
+      filename: uniqueName,
+      originalName,
+      downloadUrl: `/uploads/${uniqueName}`,
+      size: buffer.length,
+    });
+  } catch (err) {
+    console.error('[Upload Base64 API] Error writing file:', err);
+    return res.status(500).json({ error: 'Falha ao salvar arquivo base64 no servidor.' });
+  }
+});
+
+// Initialize a chunked upload session (bypasses Cloud Run / nginx single-request body limits)
 app.post('/api/upload/init', async (req, res) => {
   const rawFilename = String(req.body?.filename || `file_${Date.now()}`);
   const decodedFilename = safeDecodeURIComponent(rawFilename);
   const uploadId = `up_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
-  const chunkDir = path.join(CHUNKS_DIR, uploadId);
+  const chunkDir = resolveSafePath(CHUNKS_DIR, uploadId);
+  if (!chunkDir) {
+    return res.status(500).json({ error: 'Falha ao gerar diretório de upload.' });
+  }
 
   try {
     await fs.promises.mkdir(chunkDir, { recursive: true });
@@ -207,6 +329,37 @@ app.post('/api/upload/init', async (req, res) => {
   } catch (err) {
     console.error('[Upload Init API] Error creating chunk dir:', err);
     return res.status(500).json({ error: 'Falha ao iniciar sessão de upload no servidor.' });
+  }
+});
+
+// JSON base64 chunk endpoint (sub-1MB JSON slices bypass strict nginx/iframe proxy limits)
+app.post('/api/upload/chunk-json', async (req, res) => {
+  const uploadId = String(req.body?.uploadId || '').replace(/[^a-zA-Z0-9_\-]/g, '');
+  const chunkIndex = Number(req.body?.chunkIndex);
+  const rawData = String(req.body?.dataBase64 || '');
+
+  if (!uploadId || !Number.isInteger(chunkIndex) || chunkIndex < 0 || !rawData) {
+    return res.status(400).json({ error: 'Dados de parte JSON inválidos no upload.' });
+  }
+
+  const chunkDir = resolveSafePath(CHUNKS_DIR, uploadId);
+  if (!chunkDir || !fs.existsSync(chunkDir)) {
+    return res.status(404).json({ error: 'Sessão de upload não encontrada ou expirada.' });
+  }
+
+  const stripped = rawData.includes(',') ? rawData.slice(rawData.indexOf(',') + 1) : rawData;
+  const buffer = Buffer.from(stripped, 'base64');
+  if (!buffer || buffer.length === 0) {
+    return res.status(400).json({ error: 'Parte JSON decodificada está vazia.' });
+  }
+
+  const chunkPath = path.join(chunkDir, `part_${String(chunkIndex).padStart(6, '0')}`);
+  try {
+    await fs.promises.writeFile(chunkPath, buffer);
+    return res.json({ success: true, chunkIndex, size: buffer.length });
+  } catch (err) {
+    console.error('[Upload Chunk JSON API] Error writing chunk:', err);
+    return res.status(500).json({ error: 'Falha ao gravar parte JSON do arquivo no servidor.' });
   }
 });
 
@@ -220,13 +373,16 @@ app.post('/api/upload/complete', async (req, res) => {
     return res.status(400).json({ error: 'Dados inválidos para finalizar o upload.' });
   }
 
-  const chunkDir = path.join(CHUNKS_DIR, uploadId);
-  if (!fs.existsSync(chunkDir)) {
+  const chunkDir = resolveSafePath(CHUNKS_DIR, uploadId);
+  if (!chunkDir || !fs.existsSync(chunkDir)) {
     return res.status(404).json({ error: 'Sessão de upload não encontrada.' });
   }
 
   const { originalName, uniqueName } = sanitizeStoredFilename(rawFilename);
-  const finalPath = path.join(UPLOADS_DIR, uniqueName);
+  const finalPath = resolveSafePath(UPLOADS_DIR, uniqueName);
+  if (!finalPath) {
+    return res.status(400).json({ error: 'Nome de arquivo inválido.' });
+  }
 
   try {
     let totalSize = 0;

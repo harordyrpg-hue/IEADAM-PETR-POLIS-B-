@@ -29,6 +29,14 @@ import {
   isGalleryVideoRecord,
   prepareGalleryMedia,
 } from '../../utils/galleryImageUtils.js';
+import {
+  GalleryDriveFolder,
+  buildDriveOpenUrl,
+  extractGoogleDriveFolderId,
+  loadGalleryDriveFolders,
+  saveGalleryDriveFolders,
+} from '../../utils/driveFolderUtils.js';
+import { FolderPlus } from 'lucide-react';
 
 interface QueuedGalleryUploadItem {
   id: string;
@@ -73,10 +81,16 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
     dataUrl: string;
   } | null>(null);
 
+  const [driveFolders, setDriveFolders] = useState<GalleryDriveFolder[]>([]);
+  const [driveFolderName, setDriveFolderName] = useState('');
+  const [driveFolderLink, setDriveFolderLink] = useState('');
+  const [savingDriveFolders, setSavingDriveFolders] = useState(false);
+
   const galleryLink = useMemo(() => buildPublicUrl('/?galeria=1'), []);
 
   useEffect(() => {
     setQuotaFallbackActive(api.isGalleryFirestoreQuotaBlocked());
+    loadGalleryDriveFolders().then(setDriveFolders).catch(() => {});
     return () => {
       queuedGalleryRef.current.forEach((item) => {
         try {
@@ -85,6 +99,56 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
       });
     };
   }, []);
+
+  const handleAddDriveFolder = async () => {
+    const folderId = extractGoogleDriveFolderId(driveFolderLink);
+    if (!folderId) {
+      notify('Cole um link válido de pasta do Google Drive.', 'error');
+      return;
+    }
+    if (driveFolders.some((f) => f.folderId === folderId)) {
+      notify('Essa pasta do Google Drive já foi adicionada.', 'info');
+      return;
+    }
+    const name =
+      driveFolderName.trim() || `Pasta ${driveFolders.length + 1}`;
+    const next: GalleryDriveFolder[] = [
+      ...driveFolders,
+      {
+        id: `drv_${Date.now()}`,
+        name: name.slice(0, 80),
+        folderId,
+        url: buildDriveOpenUrl(folderId),
+        createdAt: new Date().toISOString(),
+      },
+    ];
+    setSavingDriveFolders(true);
+    try {
+      const saved = await saveGalleryDriveFolders(next);
+      setDriveFolders(saved);
+      setDriveFolderName('');
+      setDriveFolderLink('');
+      notify(`Pasta "${name}" vinculada à galeria!`, 'success');
+    } catch (err: any) {
+      notify(err?.message || 'Erro ao salvar pasta do Drive.', 'error');
+    } finally {
+      setSavingDriveFolders(false);
+    }
+  };
+
+  const handleRemoveDriveFolder = async (folder: GalleryDriveFolder) => {
+    const next = driveFolders.filter((f) => f.folderId !== folder.folderId);
+    setSavingDriveFolders(true);
+    try {
+      const saved = await saveGalleryDriveFolders(next);
+      setDriveFolders(saved);
+      notify(`Pasta "${folder.name}" removida.`, 'info');
+    } catch (err: any) {
+      notify(err?.message || 'Erro ao remover pasta do Drive.', 'error');
+    } finally {
+      setSavingDriveFolders(false);
+    }
+  };
 
   useEffect(() => {
     setGalleryLoading(true);
@@ -260,6 +324,9 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
       );
 
       try {
+        if (!item.file || item.file.size === 0) {
+          throw new Error('Arquivo vazio ou inacessível no dispositivo.');
+        }
         const assets = await prepareGalleryMedia(item.file);
         const { photo, savedMode } = await api.uploadConfraGalleryPhoto({
           title: item.title.trim() || assets.title,
@@ -313,7 +380,7 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
         setQueuedGalleryFiles((prev) =>
           prev.map((q) =>
             q.id === item.id
-              ? { ...q, status: 'error', progress: 0, errorMessage: reason.slice(0, 90) }
+              ? { ...q, status: 'error', progress: 0, errorMessage: reason.slice(0, 280) }
               : q
           )
         );
@@ -490,6 +557,93 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
         </div>
       </div>
 
+      {/* Zero-Quota Google Drive Folders */}
+      <div className="bg-neutral-900 border border-emerald-500/25 rounded-2xl p-4 sm:p-5 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div className="space-y-0.5">
+            <h3 className="text-sm sm:text-base font-bold text-neutral-100 flex items-center gap-2">
+              <FolderPlus className="w-4 h-4 text-emerald-400" />
+              <span>Pastas do Google Drive (Sem cota do Firestore)</span>
+            </h3>
+            <p className="text-xs text-neutral-400">
+              Suba suas pastas no Google Drive como <span className="text-neutral-200 font-medium">&quot;Qualquer pessoa com o link pode ver&quot;</span> e cole os links aqui. Mantém qualidade original e não consome cota.
+            </p>
+          </div>
+          {driveFolders.length > 0 && (
+            <span className="text-xs font-mono tabular-nums text-emerald-300 shrink-0">
+              {driveFolders.length} pasta(s) ativa(s)
+            </span>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+          <input
+            type="text"
+            value={driveFolderName}
+            onChange={(e) => setDriveFolderName(e.target.value)}
+            disabled={savingDriveFolders}
+            placeholder="Nome da pasta (ex: Louvor, Fotos...)"
+            className="sm:col-span-4 min-h-[40px] px-3 bg-neutral-950 border border-neutral-800 focus:border-emerald-400 rounded-xl text-xs text-neutral-100 placeholder-neutral-500 focus:outline-none"
+          />
+          <input
+            type="url"
+            value={driveFolderLink}
+            onChange={(e) => setDriveFolderLink(e.target.value)}
+            disabled={savingDriveFolders}
+            placeholder="Cole o link da pasta do Google Drive"
+            className="sm:col-span-6 min-h-[40px] px-3 bg-neutral-950 border border-neutral-800 focus:border-emerald-400 rounded-xl text-xs text-neutral-100 placeholder-neutral-500 focus:outline-none"
+          />
+          <button
+            type="button"
+            disabled={savingDriveFolders || !driveFolderLink.trim()}
+            onClick={() => void handleAddDriveFolder()}
+            className="sm:col-span-2 min-h-[40px] px-3 bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-neutral-950 text-xs font-bold rounded-xl cursor-pointer whitespace-nowrap"
+          >
+            {savingDriveFolders ? 'Salvando...' : 'Adicionar'}
+          </button>
+        </div>
+
+        {driveFolders.length > 0 && (
+          <div className="space-y-2 pt-1">
+            {driveFolders.map((folder) => (
+              <div
+                key={folder.folderId}
+                className="p-3 bg-neutral-950 border border-neutral-800 rounded-xl flex items-center justify-between gap-3"
+              >
+                <div className="min-w-0">
+                  <div className="text-xs font-semibold text-neutral-100 truncate">
+                    {folder.name}
+                  </div>
+                  <div className="text-[11px] font-mono text-neutral-500 truncate">
+                    {folder.url}
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <a
+                    href={folder.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="h-8 px-2.5 rounded-lg bg-neutral-900 hover:bg-neutral-800 border border-neutral-800 text-neutral-200 text-xs font-medium inline-flex items-center gap-1"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    <span className="hidden sm:inline">Abrir</span>
+                  </a>
+                  <button
+                    type="button"
+                    disabled={savingDriveFolders}
+                    onClick={() => void handleRemoveDriveFolder(folder)}
+                    title={`Remover ${folder.name}`}
+                    className="w-8 h-8 rounded-lg bg-neutral-900 hover:bg-rose-500/20 text-neutral-400 hover:text-rose-300 border border-neutral-800 flex items-center justify-center cursor-pointer disabled:opacity-50"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
       {/* Upload & Media Management */}
       <div className="bg-neutral-900 border border-neutral-800 rounded-2xl p-4 sm:p-5 space-y-5">
         <div className="p-4 bg-neutral-950 border border-neutral-800 rounded-2xl space-y-4">
@@ -623,21 +777,36 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
                 </div>
               )}
 
-              {errorCount > 0 && (
-                <div className="p-3 bg-rose-500/10 border border-rose-500/30 rounded-xl flex items-start gap-2.5 text-xs text-rose-200">
-                  <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
-                  <div className="leading-relaxed min-w-0">
-                    <div className="font-semibold">
-                      {errorCount} arquivo(s) não puderam ser enviados.
+              {errorCount > 0 && (() => {
+                const firstErr =
+                  queuedGalleryFiles.find((q) => q.status === 'error' && q.errorMessage)
+                    ?.errorMessage || 'Falha de conexão com o servidor.';
+                return (
+                  <div className="p-3 bg-rose-500/10 border border-rose-500/30 rounded-xl flex items-start justify-between gap-2.5 text-xs text-rose-200">
+                    <div className="flex items-start gap-2.5 min-w-0">
+                      <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                      <div className="leading-relaxed min-w-0">
+                        <div className="font-semibold">
+                          {errorCount} arquivo(s) não puderam ser enviados.
+                        </div>
+                        <div className="text-rose-300/90 mt-0.5 break-words font-mono text-[11px]">
+                          {firstErr}
+                        </div>
+                      </div>
                     </div>
-                    <div className="text-rose-300/90 mt-0.5 break-words">
-                      Motivo:{' '}
-                      {queuedGalleryFiles.find((q) => q.status === 'error' && q.errorMessage)
-                        ?.errorMessage || 'Falha de conexão com o servidor.'}
-                    </div>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const ok = await copyTextSafely(firstErr);
+                        notify(ok ? 'Erro copiado!' : firstErr, ok ? 'success' : 'info');
+                      }}
+                      className="px-2.5 py-1.5 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/30 text-rose-200 text-[11px] font-semibold shrink-0 cursor-pointer"
+                    >
+                      Copiar erro
+                    </button>
                   </div>
-                </div>
-              )}
+                );
+              })()}
 
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2.5 max-h-[420px] overflow-y-auto pr-1">
                 {queuedGalleryFiles.map((item) => (

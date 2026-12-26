@@ -75,16 +75,47 @@ function makeSafeSlug(text: string): string {
     .slice(0, 48) || `midia_${Date.now()}`;
 }
 
+function dataUrlToBlob(dataUrl: string): Blob {
+  const parts = dataUrl.split(',');
+  const header = parts[0] || 'data:image/jpeg;base64';
+  const base64 = parts[1] || '';
+  const mimeMatch = header.match(/data:([^;]+)/);
+  const mime = mimeMatch ? mimeMatch[1] : 'image/jpeg';
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return new Blob([bytes], { type: mime });
+}
+
 function canvasToJpegBlob(canvas: HTMLCanvasElement, quality: number): Promise<Blob> {
   return new Promise((resolve, reject) => {
-    canvas.toBlob(
-      (blob) => {
-        if (blob) resolve(blob);
-        else reject(new Error('Falha ao gerar imagem.'));
-      },
-      'image/jpeg',
-      quality
-    );
+    try {
+      canvas.toBlob(
+        (blob) => {
+          if (blob && blob.size > 0) {
+            resolve(blob);
+            return;
+          }
+          try {
+            const fallbackUrl = canvas.toDataURL('image/jpeg', quality);
+            resolve(dataUrlToBlob(fallbackUrl));
+          } catch {
+            reject(new Error('Falha ao gerar imagem.'));
+          }
+        },
+        'image/jpeg',
+        quality
+      );
+    } catch {
+      try {
+        const fallbackUrl = canvas.toDataURL('image/jpeg', quality);
+        resolve(dataUrlToBlob(fallbackUrl));
+      } catch {
+        reject(new Error('Falha ao gerar imagem.'));
+      }
+    }
   });
 }
 

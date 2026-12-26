@@ -30,6 +30,12 @@ import {
   formatVideoDuration,
   isGalleryVideoRecord,
 } from '../../utils/galleryImageUtils.js';
+import {
+  GalleryDriveFolder,
+  buildDriveEmbedUrl,
+  loadGalleryDriveFolders,
+} from '../../utils/driveFolderUtils.js';
+import { ExternalLink, FolderOpen } from 'lucide-react';
 
 type GalleryViewMode = 'compact' | 'grid' | 'large' | 'masonry' | 'list';
 
@@ -89,6 +95,9 @@ function loadStoredViewMode(): GalleryViewMode {
 export const PublicConfraGalleryPage: React.FC = () => {
   const [photos, setPhotos] = useState<ConfraGalleryPhoto[]>([]);
   const [loading, setLoading] = useState(true);
+  const [driveFolders, setDriveFolders] = useState<GalleryDriveFolder[]>([]);
+  const [activeDriveFolderId, setActiveDriveFolderId] = useState<string | null>(null);
+  const [driveViewMode, setDriveViewMode] = useState<'grid' | 'list'>('grid');
 
   // View layout & sort
   const [viewMode, setViewMode] = useState<GalleryViewMode>(loadStoredViewMode);
@@ -126,6 +135,11 @@ export const PublicConfraGalleryPage: React.FC = () => {
       if (active) setLoading(false);
     }, 3000);
 
+    loadGalleryDriveFolders().then((folders) => {
+      if (!active) return;
+      setDriveFolders(folders);
+    });
+
     const unsub = api.subscribeConfraGalleryPhotos((list) => {
       if (!active) return;
       setPhotos(list);
@@ -138,6 +152,18 @@ export const PublicConfraGalleryPage: React.FC = () => {
       unsub();
     };
   }, []);
+
+  // Auto-select first Drive folder when there are no site-uploaded photos
+  useEffect(() => {
+    if (
+      !loading &&
+      driveFolders.length > 0 &&
+      photos.length === 0 &&
+      activeDriveFolderId === null
+    ) {
+      setActiveDriveFolderId(driveFolders[0].folderId);
+    }
+  }, [loading, driveFolders, photos.length, activeDriveFolderId]);
 
   useEffect(() => {
     if (!statusNotice) return;
@@ -552,7 +578,106 @@ export const PublicConfraGalleryPage: React.FC = () => {
 
       {/* Main Album Content */}
       <main className="flex-1 max-w-[1600px] w-full mx-auto px-2 sm:px-6 py-4 sm:py-6 pb-24">
-        {loading ? (
+        {driveFolders.length > 0 && (
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2 px-1 sm:px-0">
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+              {photos.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setActiveDriveFolderId(null)}
+                  className={`h-9 px-3.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 cursor-pointer border transition-colors ${
+                    activeDriveFolderId === null
+                      ? 'bg-amber-400 border-amber-400 text-zinc-950'
+                      : 'bg-zinc-900 border-zinc-800 text-zinc-300 hover:bg-zinc-800'
+                  }`}
+                >
+                  <Images className="w-3.5 h-3.5" />
+                  <span>Álbum do site ({photos.length})</span>
+                </button>
+              )}
+              {driveFolders.map((folder) => {
+                const isActive = activeDriveFolderId === folder.folderId;
+                return (
+                  <button
+                    key={folder.folderId}
+                    type="button"
+                    onClick={() => setActiveDriveFolderId(folder.folderId)}
+                    className={`h-9 px-3.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 cursor-pointer border transition-colors ${
+                      isActive
+                        ? 'bg-amber-400 border-amber-400 text-zinc-950'
+                        : 'bg-zinc-900 border-zinc-800 text-zinc-300 hover:bg-zinc-800'
+                    }`}
+                  >
+                    <FolderOpen className="w-3.5 h-3.5" />
+                    <span>{folder.name}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {activeDriveFolderId && (() => {
+              const activeFolder = driveFolders.find((f) => f.folderId === activeDriveFolderId);
+              if (!activeFolder) return null;
+              return (
+                <div className="flex items-center gap-2 shrink-0">
+                  <div className="inline-flex rounded-lg bg-zinc-900 border border-zinc-800 p-0.5">
+                    <button
+                      type="button"
+                      onClick={() => setDriveViewMode('grid')}
+                      className={`h-7 px-2 rounded-md text-xs font-medium inline-flex items-center gap-1 cursor-pointer ${
+                        driveViewMode === 'grid' ? 'bg-zinc-100 text-zinc-950' : 'text-zinc-400 hover:text-zinc-200'
+                      }`}
+                    >
+                      <LayoutGrid className="w-3.5 h-3.5" />
+                      <span>Grade</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDriveViewMode('list')}
+                      className={`h-7 px-2 rounded-md text-xs font-medium inline-flex items-center gap-1 cursor-pointer ${
+                        driveViewMode === 'list' ? 'bg-zinc-100 text-zinc-950' : 'text-zinc-400 hover:text-zinc-200'
+                      }`}
+                    >
+                      <List className="w-3.5 h-3.5" />
+                      <span>Lista</span>
+                    </button>
+                  </div>
+                  <a
+                    href={activeFolder.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="h-8 px-3 rounded-lg bg-zinc-100 hover:bg-white text-zinc-950 text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    <span>Baixar no Drive</span>
+                  </a>
+                </div>
+              );
+            })()}
+          </div>
+        )}
+
+        {activeDriveFolderId && driveFolders.some((f) => f.folderId === activeDriveFolderId) ? (() => {
+          const activeFolder = driveFolders.find((f) => f.folderId === activeDriveFolderId)!;
+          const embedUrl = buildDriveEmbedUrl(activeFolder.folderId, driveViewMode);
+          return (
+            <div className="space-y-3">
+              <div className="rounded-2xl overflow-hidden border border-zinc-800 bg-white shadow-xl">
+                <iframe
+                  title={activeFolder.name}
+                  src={embedUrl}
+                  className="w-full h-[72vh] min-h-[480px] border-0 bg-white"
+                  loading="lazy"
+                  referrerPolicy="no-referrer"
+                  allow="autoplay"
+                />
+              </div>
+              <p className="text-center text-xs text-zinc-500">
+                Toque em qualquer foto ou vídeo para ver em tela cheia e baixar em qualidade original, ou use o botão &quot;Baixar no Drive&quot; acima.
+              </p>
+            </div>
+          );
+        })() : loading ? (
           <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-1.5 sm:gap-3">
             {Array.from({ length: 12 }).map((_, i) => (
               <div

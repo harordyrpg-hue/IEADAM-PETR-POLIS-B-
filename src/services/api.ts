@@ -1190,11 +1190,13 @@ function subscribeCollection<T>(
 // ==========================================
 // STORAGE & CHUNKED BINARY UPLOAD FALLBACK
 // ==========================================
-const CHUNK_SIZE_BYTES = 4 * 1024 * 1024;
+const CHUNK_SIZE_BYTES = 2 * 1024 * 1024; // 2 MB raw binary slices
+const JSON_CHUNK_SIZE_BYTES = 700 * 1024; // 700 KB raw (~933 KB JSON, strictly under 1 MB nginx limit)
 const resolvedChunkCache = new Map<string, string>();
 
 async function apiFetchJson<T = any>(url: string, options?: RequestInit): Promise<T> {
   const res = await fetch(url, {
+    credentials: 'same-origin',
     headers: {
       'Content-Type': 'application/json',
       ...(options?.headers || {}),
@@ -1206,88 +1208,182 @@ async function apiFetchJson<T = any>(url: string, options?: RequestInit): Promis
   try {
     parsed = text ? JSON.parse(text) : {};
   } catch {
+    if (text && text.trim().startsWith('<')) {
+      throw new Error(`[${url} · HTTP ${res.status}] Resposta HTML inesperada do servidor/proxy.`);
+    }
     parsed = { error: text };
   }
   if (!res.ok) {
-    throw new Error(parsed?.error || `Erro HTTP ${res.status}`);
+    throw new Error(parsed?.error || `[${url} · HTTP ${res.status}] Erro no servidor.`);
   }
   return parsed as T;
 }
 
-function parseXhrError(xhr: XMLHttpRequest): string {
+function parseUploadError(status: number, responseText: string, endpoint: string): string {
+  const trimmed = (responseText || '').trim();
   try {
-    const parsed = JSON.parse(xhr.responseText);
-    if (parsed?.error) return String(parsed.error);
+    const parsed = JSON.parse(trimmed);
+    if (parsed?.error) return `[${endpoint} · HTTP ${status}] ${String(parsed.error)}`;
   } catch {}
-  return `Servidor respondeu com status ${xhr.status}`;
+  if (trimmed.startsWith('<')) {
+    return `[${endpoint} · HTTP ${status}] Resposta HTML do servidor/proxy (sessão ou limite de tamanho).`;
+  }
+  return `[${endpoint} · HTTP ${status}]${trimmed ? ` ${trimmed.slice(0, 80)}` : ' Falha no servidor.'}`;
 }
 
-async function uploadSingleToServerFallback(
+function blobToDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') resolve(reader.result);
+      else reject(new Error('Falha ao ler arquivo em base64.'));
+    };
+    reader.onerror = () => reject(new Error('Erro ao converter arquivo em base64.'));
+    reader.readAsDataURL(blob);
+  });
+}
+
+async function blobToBase64(blob: Blob): Promise<string> {
+  const dataUrl = await blobToDataUrl(blob);
+  const commaIdx = dataUrl.indexOf(',');
+  return commaIdx >= 0 ? dataUrl.slice(commaIdx + 1) : dataUrl;
+}
+
+function parseXhrJsonSuccess(
+  xhr: XMLHttpRequest,
+  endpoint: string
+): { downloadUrl: string; filename: string; size?: number } {
+  const trimmed = (xhr.responseText || '').trim();
+  if (trimmed.startsWith('<')) {
+    throw new Error(
+      `[${endpoint} · HTTP ${xhr.status}] Proxy retornou HTML em vez de JSON.`
+    );
+  }
+  const parsed = JSON.parse(trimmed);
+  if (!parsed?.downloadUrl) {
+    throw new Error(`[${endpoint}] Resposta inválida do servidor ao salvar o arquivo.`);
+  }
+  return parsed;
+}
+
+function uploadMultipartToServer(
   blob: Blob,
   filename: string,
-  _mimeType: string,
+  mimeType: string,
   onProgress?: (percent: number, speedText?: string) => void
 ): Promise<{ downloadUrl: string; filename: string; size?: number }> {
-  const attemptUpload = () =>
-    new Promise<{ downloadUrl: string; filename: string; size?: number }>((resolve, reject) => {
-      const startTime = Date.now();
-      const xhr = new XMLHttpRequest();
-      xhr.open('POST', '/api/upload', true);
-      xhr.withCredentials = true;
-      xhr.setRequestHeader('x-filename', encodeURIComponent(filename));
-      xhr.setRequestHeader('Content-Type', 'application/octet-stream');
-      xhr.timeout = 180000;
+  const endpoint = '/api/upload/multipart';
+  return new Promise((resolve, reject) => {
+    const startTime = Date.now();
+    const formData = new FormData();
+    const namedBlob =
+      blob instanceof File ? blob : new File([blob], filename, { type: mimeType || blob.type || 'application/octet-stream' });
+    formData.append('filename', filename);
+    formData.append('file', namedBlob, filename);
 
-      xhr.upload.onprogress = (e) => {
-        if (e.lengthComputable && onProgress) {
-          const percent = Math.min(99, Math.round((e.loaded / Math.max(1, e.total)) * 100));
-          const elapsed = Math.max(0.1, (Date.now() - startTime) / 1000);
-          const speedMb = e.loaded / (1024 * 1024) / elapsed;
-          onProgress(percent, `${speedMb.toFixed(1)} MB/s`);
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', endpoint, true);
+    xhr.timeout = 180000;
+
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable && onProgress) {
+        const percent = Math.min(99, Math.round((e.loaded / Math.max(1, e.total)) * 100));
+        const elapsed = Math.max(0.1, (Date.now() - startTime) / 1000);
+        const speedMb = e.loaded / (1024 * 1024) / elapsed;
+        onProgress(percent, `${speedMb.toFixed(1)} MB/s`);
+      }
+    };
+
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        try {
+          resolve(parseXhrJsonSuccess(xhr, endpoint));
+        } catch (err: any) {
+          reject(err);
         }
-      };
-
-      xhr.onload = () => {
-        if (xhr.status >= 200 && xhr.status < 300) {
-          try {
-            const parsed = JSON.parse(xhr.responseText);
-            if (!parsed?.downloadUrl) {
-              reject(new Error('Resposta inválida do servidor ao salvar o arquivo.'));
-              return;
-            }
-            resolve(parsed);
-          } catch (pErr) {
-            reject(pErr);
-          }
-        } else {
-          reject(new Error(parseXhrError(xhr)));
-        }
-      };
-
-      xhr.onerror = () => reject(new Error('Erro de conexão ao enviar arquivo.'));
-      xhr.ontimeout = () => reject(new Error('Tempo limite de upload excedido.'));
-      xhr.send(blob);
-    });
-
-  try {
-    return await attemptUpload();
-  } catch {
-    await new Promise((r) => setTimeout(r, 450));
-    return await attemptUpload();
-  }
+      } else {
+        reject(new Error(parseUploadError(xhr.status, xhr.responseText, endpoint)));
+      }
+    };
+    xhr.onerror = () => reject(new Error(`[${endpoint}] Erro de conexão.`));
+    xhr.ontimeout = () => reject(new Error(`[${endpoint}] Tempo limite excedido.`));
+    xhr.send(formData);
+  });
 }
 
-async function uploadBinaryToServerFallback(
+function uploadRawToServer(
+  blob: Blob,
+  filename: string,
+  onProgress?: (percent: number, speedText?: string) => void
+): Promise<{ downloadUrl: string; filename: string; size?: number }> {
+  const endpoint = '/api/upload';
+  return new Promise((resolve, reject) => {
+    const startTime = Date.now();
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', endpoint, true);
+    xhr.setRequestHeader('x-filename', encodeURIComponent(filename));
+    xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+    xhr.timeout = 180000;
+
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable && onProgress) {
+        const percent = Math.min(99, Math.round((e.loaded / Math.max(1, e.total)) * 100));
+        const elapsed = Math.max(0.1, (Date.now() - startTime) / 1000);
+        const speedMb = e.loaded / (1024 * 1024) / elapsed;
+        onProgress(percent, `${speedMb.toFixed(1)} MB/s`);
+      }
+    };
+
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        try {
+          resolve(parseXhrJsonSuccess(xhr, endpoint));
+        } catch (err: any) {
+          reject(err);
+        }
+      } else {
+        reject(new Error(parseUploadError(xhr.status, xhr.responseText, endpoint)));
+      }
+    };
+    xhr.onerror = () => reject(new Error(`[${endpoint}] Erro de conexão.`));
+    xhr.ontimeout = () => reject(new Error(`[${endpoint}] Tempo limite excedido.`));
+    xhr.send(blob);
+  });
+}
+
+async function uploadBase64ToServer(
+  blob: Blob,
+  filename: string,
+  mimeType: string,
+  onProgress?: (percent: number, speedText?: string) => void
+): Promise<{ downloadUrl: string; filename: string; size?: number }> {
+  if (onProgress) onProgress(35, 'Enviando...');
+  const dataBase64 = await blobToBase64(blob);
+  const res = await apiFetchJson<{ downloadUrl: string; filename: string; size?: number }>(
+    '/api/upload/base64',
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        filename,
+        mimeType: mimeType || blob.type || 'application/octet-stream',
+        dataBase64,
+      }),
+    }
+  );
+  if (!res?.downloadUrl) {
+    throw new Error('[/api/upload/base64] Resposta inválida do servidor.');
+  }
+  if (onProgress) onProgress(99, 'Concluindo...');
+  return res;
+}
+
+async function uploadFileViaJsonChunks(
   file: Blob,
   filename: string,
   mimeType: string,
   onProgress?: (percent: number, speedText?: string) => void
 ): Promise<{ downloadUrl: string; filename: string; size?: number }> {
-  if (file.size <= CHUNK_SIZE_BYTES) {
-    return uploadSingleToServerFallback(file, filename, mimeType, onProgress);
-  }
-
-  const totalChunks = Math.ceil(file.size / CHUNK_SIZE_BYTES);
+  const totalChunks = Math.max(1, Math.ceil(file.size / JSON_CHUNK_SIZE_BYTES));
   const initRes = await apiFetchJson<{ uploadId: string }>('/api/upload/init', {
     method: 'POST',
     body: JSON.stringify({
@@ -1300,52 +1396,41 @@ async function uploadBinaryToServerFallback(
 
   const startTime = Date.now();
   for (let chunkIndex = 0; chunkIndex < totalChunks; chunkIndex++) {
-    const start = chunkIndex * CHUNK_SIZE_BYTES;
-    const end = Math.min(file.size, start + CHUNK_SIZE_BYTES);
+    const start = chunkIndex * JSON_CHUNK_SIZE_BYTES;
+    const end = Math.min(file.size, start + JSON_CHUNK_SIZE_BYTES);
     const slice = file.slice(start, end);
+    const dataBase64 = await blobToBase64(slice);
 
-    const sendChunk = () =>
-      new Promise<void>((resolve, reject) => {
-        const xhr = new XMLHttpRequest();
-        xhr.open('POST', '/api/upload/chunk', true);
-        xhr.withCredentials = true;
-        xhr.setRequestHeader('x-upload-id', initRes.uploadId);
-        xhr.setRequestHeader('x-chunk-index', String(chunkIndex));
-        xhr.setRequestHeader('Content-Type', 'application/octet-stream');
-        xhr.timeout = 180000;
+    let lastChunkErr: any = null;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        await apiFetchJson('/api/upload/chunk-json', {
+          method: 'POST',
+          body: JSON.stringify({
+            uploadId: initRes.uploadId,
+            chunkIndex,
+            dataBase64,
+          }),
+        });
+        lastChunkErr = null;
+        break;
+      } catch (err: any) {
+        lastChunkErr = err;
+        await new Promise((r) => setTimeout(r, 400));
+      }
+    }
+    if (lastChunkErr) throw lastChunkErr;
 
-        xhr.upload.onprogress = (e) => {
-          if (e.lengthComputable && onProgress) {
-            const totalLoaded = start + e.loaded;
-            const percent = Math.min(98, Math.round((totalLoaded / file.size) * 100));
-            const elapsed = Math.max(0.1, (Date.now() - startTime) / 1000);
-            const speedMb = totalLoaded / (1024 * 1024) / elapsed;
-            onProgress(percent, `${speedMb.toFixed(1)} MB/s`);
-          }
-        };
-
-        xhr.onload = () => {
-          if (xhr.status >= 200 && xhr.status < 300) {
-            resolve();
-          } else {
-            reject(new Error(parseXhrError(xhr)));
-          }
-        };
-        xhr.onerror = () => reject(new Error('Erro de conexão durante envio em partes.'));
-        xhr.ontimeout = () => reject(new Error('Tempo limite excedido ao enviar parte do arquivo.'));
-        xhr.send(slice);
-      });
-
-    try {
-      await sendChunk();
-    } catch {
-      await new Promise((r) => setTimeout(r, 500));
-      await sendChunk();
+    if (onProgress) {
+      const percent = Math.min(98, Math.round((end / Math.max(1, file.size)) * 100));
+      const elapsed = Math.max(0.1, (Date.now() - startTime) / 1000);
+      const speedMb = end / (1024 * 1024) / elapsed;
+      onProgress(percent, `${speedMb.toFixed(1)} MB/s`);
     }
   }
 
   if (onProgress) onProgress(99, 'Finalizando...');
-  return await apiFetchJson<{ downloadUrl: string; filename: string; size?: number }>(
+  const finalRes = await apiFetchJson<{ downloadUrl: string; filename: string; size?: number }>(
     '/api/upload/complete',
     {
       method: 'POST',
@@ -1356,6 +1441,148 @@ async function uploadBinaryToServerFallback(
       }),
     }
   );
+  if (!finalRes?.downloadUrl) {
+    throw new Error('[/api/upload/complete] Resposta inválida do servidor.');
+  }
+  return finalRes;
+}
+
+async function uploadSingleToServerFallback(
+  blob: Blob,
+  filename: string,
+  mimeType: string,
+  onProgress?: (percent: number, speedText?: string) => void
+): Promise<{ downloadUrl: string; filename: string; size?: number }> {
+  const errors: string[] = [];
+
+  try {
+    return await uploadMultipartToServer(blob, filename, mimeType, onProgress);
+  } catch (err: any) {
+    errors.push(String(err?.message || 'multipart erro'));
+  }
+
+  try {
+    return await uploadRawToServer(blob, filename, onProgress);
+  } catch (err: any) {
+    errors.push(String(err?.message || 'raw erro'));
+  }
+
+  if (blob.size <= JSON_CHUNK_SIZE_BYTES) {
+    try {
+      return await uploadBase64ToServer(blob, filename, mimeType, onProgress);
+    } catch (err: any) {
+      errors.push(String(err?.message || 'base64 erro'));
+    }
+  }
+
+  throw new Error(errors.join(' | '));
+}
+
+async function uploadBinaryToServerFallback(
+  file: Blob,
+  filename: string,
+  mimeType: string,
+  onProgress?: (percent: number, speedText?: string) => void
+): Promise<{ downloadUrl: string; filename: string; size?: number }> {
+  const errors: string[] = [];
+
+  // Small/medium files: try standard multipart -> raw -> base64 first
+  if (file.size <= 3.5 * 1024 * 1024) {
+    try {
+      return await uploadSingleToServerFallback(file, filename, mimeType, onProgress);
+    } catch (err: any) {
+      errors.push(String(err?.message || 'upload direto falhou'));
+    }
+    // Fall through to sub-1MB chunked JSON uploader (bypasses strict 1MB proxy limits)
+    try {
+      return await uploadFileViaJsonChunks(file, filename, mimeType, onProgress);
+    } catch (err: any) {
+      errors.push(String(err?.message || 'chunk-json falhou'));
+      throw new Error(errors.join(' | '));
+    }
+  }
+
+  // Larger files (videos / huge photos): try 2 MB raw binary chunks first
+  try {
+    const totalChunks = Math.ceil(file.size / CHUNK_SIZE_BYTES);
+    const initRes = await apiFetchJson<{ uploadId: string }>('/api/upload/init', {
+      method: 'POST',
+      body: JSON.stringify({
+        filename,
+        totalSize: file.size,
+        totalChunks,
+        mimeType: mimeType || 'application/octet-stream',
+      }),
+    });
+
+    const startTime = Date.now();
+    for (let chunkIndex = 0; chunkIndex < totalChunks; chunkIndex++) {
+      const start = chunkIndex * CHUNK_SIZE_BYTES;
+      const end = Math.min(file.size, start + CHUNK_SIZE_BYTES);
+      const slice = file.slice(start, end);
+
+      const sendChunk = () =>
+        new Promise<void>((resolve, reject) => {
+          const endpoint = '/api/upload/chunk';
+          const xhr = new XMLHttpRequest();
+          xhr.open('POST', endpoint, true);
+          xhr.setRequestHeader('x-upload-id', initRes.uploadId);
+          xhr.setRequestHeader('x-chunk-index', String(chunkIndex));
+          xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+          xhr.timeout = 180000;
+
+          xhr.upload.onprogress = (e) => {
+            if (e.lengthComputable && onProgress) {
+              const totalLoaded = start + e.loaded;
+              const percent = Math.min(98, Math.round((totalLoaded / file.size) * 100));
+              const elapsed = Math.max(0.1, (Date.now() - startTime) / 1000);
+              const speedMb = totalLoaded / (1024 * 1024) / elapsed;
+              onProgress(percent, `${speedMb.toFixed(1)} MB/s`);
+            }
+          };
+
+          xhr.onload = () => {
+            if (xhr.status >= 200 && xhr.status < 300) {
+              resolve();
+            } else {
+              reject(new Error(parseUploadError(xhr.status, xhr.responseText, endpoint)));
+            }
+          };
+          xhr.onerror = () => reject(new Error(`[${endpoint}] Erro de conexão.`));
+          xhr.ontimeout = () => reject(new Error(`[${endpoint}] Tempo limite excedido.`));
+          xhr.send(slice);
+        });
+
+      await sendChunk();
+    }
+
+    if (onProgress) onProgress(99, 'Finalizando...');
+    const finalRes = await apiFetchJson<{ downloadUrl: string; filename: string; size?: number }>(
+      '/api/upload/complete',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          uploadId: initRes.uploadId,
+          filename,
+          totalChunks,
+        }),
+      }
+    );
+    if (!finalRes?.downloadUrl) {
+      throw new Error('[/api/upload/complete] Resposta inválida do servidor.');
+    }
+    return finalRes;
+  } catch (err: any) {
+    errors.push(String(err?.message || 'chunk binário falhou'));
+  }
+
+  // Fallback for large files/videos: sub-1MB chunked JSON base64
+  try {
+    return await uploadFileViaJsonChunks(file, filename, mimeType, onProgress);
+  } catch (err: any) {
+    errors.push(String(err?.message || 'chunk-json falhou'));
+    throw new Error(errors.join(' | '));
+  }
 }
 
 async function uploadToFirebaseStorage(
@@ -7765,16 +7992,26 @@ export const api = {
     }
 
     if (input.fullBlob) {
-      const fullRes = await uploadBinaryToServerFallback(
-        input.fullBlob,
-        safeFilename,
-        safeMime,
-        input.onProgress
-      );
-      if (!fullRes?.downloadUrl) {
-        throw new Error('Falha ao enviar o arquivo para o servidor.');
+      try {
+        const fullRes = await uploadBinaryToServerFallback(
+          input.fullBlob,
+          safeFilename,
+          safeMime,
+          input.onProgress
+        );
+        if (!fullRes?.downloadUrl) {
+          throw new Error('Falha ao enviar o arquivo para o servidor.');
+        }
+        uploadedMediaUrl = fullRes.downloadUrl;
+      } catch (uploadErr: any) {
+        // For photos under 4MB, fall back to storing the JPEG dataURL in the server DB JSON doc
+        if (!isVideo && input.fullBlob.size <= 4 * 1024 * 1024) {
+          console.warn('Gallery photo upload fallback to dataUrl:', uploadErr);
+          uploadedMediaUrl = await blobToDataUrl(input.fullBlob);
+        } else {
+          throw uploadErr;
+        }
       }
-      uploadedMediaUrl = fullRes.downloadUrl;
     } else if (!uploadedMediaUrl) {
       uploadedMediaUrl = uploadedThumbUrl;
     }
@@ -7824,7 +8061,13 @@ export const api = {
     };
 
     // 2. Persist immediately to server DB (SSE broadcasts instant appearance in album & admin!)
-    await putServerDoc('confra_gallery_photo_files', photoId, { ...fileDoc, localOnly: true }, false);
+    await apiFetchJson(
+      `/api/db/confra_gallery_photo_files/${encodeURIComponent(photoId)}?merge=false`,
+      {
+        method: 'PUT',
+        body: JSON.stringify({ ...fileDoc, localOnly: true }),
+      }
+    );
     await apiFetchJson(
       `/api/db/confra_gallery_photos/${encodeURIComponent(photoId)}?merge=false`,
       {
