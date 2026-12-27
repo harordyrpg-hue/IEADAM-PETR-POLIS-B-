@@ -1,5 +1,7 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CalendarDays, ChevronLeft, ChevronRight, Filter, Pin, SlidersHorizontal, X } from 'lucide-react';
+import { collection, getDocs, query, where } from 'firebase/firestore';
+import { db } from '../../services/firebase.js';
 import {
   PublicScheduleService,
   exportPublicDayScheduleImage,
@@ -121,25 +123,67 @@ export const PublicSchedulePage: React.FC = () => {
   const dayCardRef = useRef<HTMLDivElement | null>(null);
   const stripButtonRefs = useRef<Record<string, HTMLButtonElement | null>>({});
 
-  useEffect(() => {
-    let active = true;
-    const load = async () => {
+  const loadSchedule = useCallback(async (isActiveRef?: { current: boolean }, showSpinner = true) => {
+    const isActive = () => (isActiveRef ? isActiveRef.current : true);
+    try {
+      if (showSpinner) setLoading(true);
+      setError(null);
+
+      let loadedFromApi = false;
+      let list: PublicScheduleService[] = [];
+      let publicNotes: PublicScheduleNote[] = [];
+
       try {
-        setLoading(true);
-        setError(null);
         const res = await fetch(`/api/public/schedule?t=${Date.now()}`, {
           cache: 'no-store',
+          credentials: 'same-origin',
           headers: { Accept: 'application/json' },
         });
-        if (!res.ok) throw new Error('Falha ao carregar escala');
-        const data = await res.json();
-        if (!active) return;
+        const contentType = res.headers.get('content-type') || '';
+        if (res.ok && contentType.includes('application/json')) {
+          const data = await res.json();
+          list = Array.isArray(data?.services) ? data.services : [];
+          publicNotes = Array.isArray(data?.notes) ? data.notes : [];
+          loadedFromApi = true;
+        }
+      } catch {
+        loadedFromApi = false;
+      }
 
-        const list: PublicScheduleService[] = Array.isArray(data?.services) ? data.services : [];
-        const publicNotes: PublicScheduleNote[] = Array.isArray(data?.notes) ? data.notes : [];
-        setServices(list);
-        setNotes(publicNotes);
+      if (!loadedFromApi) {
+        // Fallback: query ONLY non-private notes directly from Firestore if proxy intercepts /api
+        const notesQuery = query(collection(db, 'team_notes'), where('isPrivate', '==', false));
+        const notesSnap = await getDocs(notesQuery);
+        publicNotes = notesSnap.docs
+          .map((d) => (d.data() || {}) as Record<string, any>)
+          .filter((n) => n.isPrivate !== true && n.isPrivate !== 'true')
+          .map((n) => ({
+            title: typeof n.title === 'string' ? n.title.trim().slice(0, 120) : '',
+            content: typeof n.content === 'string' ? n.content.trim().slice(0, 1200) : '',
+            category: typeof n.category === 'string' ? n.category.trim().slice(0, 40) : 'Alinhamento',
+            isPinned: Boolean(n.isPinned),
+            updatedAt:
+              typeof n.updatedAt === 'string'
+                ? n.updatedAt
+                : typeof n.createdAt === 'string'
+                ? n.createdAt
+                : '',
+          }))
+          .filter((n) => n.title && n.content)
+          .sort((a, b) => {
+            const pinDiff = Number(b.isPinned) - Number(a.isPinned);
+            if (pinDiff !== 0) return pinDiff;
+            return String(b.updatedAt).localeCompare(String(a.updatedAt));
+          })
+          .slice(0, 30);
+      }
 
+      if (!isActive()) return;
+
+      setServices(list);
+      setNotes(publicNotes);
+
+      if (showSpinner) {
         const todayKey = toDateKey(new Date());
         const nextSvc = list.find((s) => s.date >= todayKey) || list[0] || null;
         if (nextSvc) {
@@ -150,17 +194,36 @@ export const PublicSchedulePage: React.FC = () => {
         } else {
           setSelectedDate(todayKey);
         }
-      } catch {
-        if (active) setError('Não foi possível carregar a escala no momento.');
-      } finally {
-        if (active) setLoading(false);
+      }
+    } catch {
+      if (isActive() && showSpinner) {
+        setError('Não foi possível carregar a escala no momento.');
+      }
+    } finally {
+      if (isActive() && showSpinner) {
+        setLoading(false);
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    const activeRef = { current: true };
+    void loadSchedule(activeRef, true);
+
+    const handleVisibilityOrFocus = () => {
+      if (document.visibilityState === 'visible') {
+        void loadSchedule(activeRef, false);
       }
     };
-    void load();
+    window.addEventListener('focus', handleVisibilityOrFocus);
+    document.addEventListener('visibilitychange', handleVisibilityOrFocus);
+
     return () => {
-      active = false;
+      activeRef.current = false;
+      window.removeEventListener('focus', handleVisibilityOrFocus);
+      document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
     };
-  }, []);
+  }, [loadSchedule]);
 
   // Unique roles & people for filter dropdowns
   const availableRoles = useMemo(() => {

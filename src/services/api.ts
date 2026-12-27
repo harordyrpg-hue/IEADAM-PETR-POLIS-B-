@@ -4766,11 +4766,17 @@ export const api = {
 
   async updateTeamNote(id: string, updates: Partial<TeamNote>): Promise<void> {
     const updatedAt = new Date().toISOString();
+    const normalized: Partial<TeamNote> = { ...updates };
+    if (updates.isPrivate === true) {
+      normalized.publicOnly = false;
+    } else if ('publicOnly' in updates) {
+      normalized.publicOnly = Boolean(updates.publicOnly) && !updates.isPrivate;
+    }
     await updateDocById('team_notes', id, {
-      ...updates,
+      ...normalized,
       updatedAt,
     });
-    patchInCachedList<TeamNote>('team_notes_snapshot', id, { ...updates, updatedAt });
+    patchInCachedList<TeamNote>('team_notes_snapshot', id, { ...normalized, updatedAt });
   },
 
   async deleteTeamNote(id: string): Promise<void> {

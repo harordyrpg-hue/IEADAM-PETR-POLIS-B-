@@ -16,6 +16,7 @@ import {
 import {
   api,
   getCachedEntry,
+  setCachedEntry,
   hasFirestoreQuotaExceeded,
   onFirestoreQuotaAlert,
   PaginatedResult,
@@ -709,6 +710,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (cachedBills) setFinancialBills(cachedBills);
 
     setFilesLoading(false);
+
+    // Real-time subscription for team_notes so new/edited/pinned notes appear instantly everywhere
+    const unsubNotes = api.subscribeTeamNotes((notesList) => {
+      setTeamNotes(notesList);
+      setCachedEntry('team_notes_snapshot', notesList);
+    });
+
+    return () => {
+      unsubNotes();
+    };
   }, [user]);
 
   // Dynamically compute real-time storage stats from allFiles
