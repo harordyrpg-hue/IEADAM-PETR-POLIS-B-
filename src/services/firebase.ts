@@ -8,7 +8,6 @@ import {
 } from 'firebase/firestore';
 import {
   getAuth,
-  GoogleAuthProvider,
   Auth,
 } from 'firebase/auth';
 import { getStorage, FirebaseStorage } from 'firebase/storage';
@@ -35,11 +34,6 @@ export const db: Firestore = createFirestoreInstance();
 
 export const auth: Auth = getAuth(app);
 export const storage: FirebaseStorage = getStorage(app);
-
-export const googleProvider = new GoogleAuthProvider();
-googleProvider.setCustomParameters({
-  prompt: 'select_account',
-});
 
 export function createSecondaryAuthApp(name: string): FirebaseApp {
   const existing = getApps().find((a) => a.name === name);

@@ -1,5 +1,14 @@
 export type UserRole = 'super_admin' | 'media_admin' | 'media_member' | 'secretaria';
 
+export interface PasswordAuditEntry {
+  action: 'first_access' | 'super_admin_set_password' | 'super_admin_reset_first_access';
+  at: string;
+  ip: string;
+  byEmail: string;
+  byUid: string;
+  byRole: string;
+}
+
 export interface User {
   uid: string;
   id?: string;
@@ -11,9 +20,13 @@ export interface User {
   status: 'active' | 'blocked';
   canManageChurchPage?: boolean;
   canManageFinances?: boolean;
+  firstAccessPending?: boolean;
+  firstAccessCompletedAt?: string;
+  firstAccessVersion?: number;
   mustChangePassword?: boolean;
   passwordSetOnce?: boolean;
   passwordUpdatedAt?: string;
+  passwordAuditLog?: PasswordAuditEntry[];
   createdAt: string;
   updatedAt?: string;
 }

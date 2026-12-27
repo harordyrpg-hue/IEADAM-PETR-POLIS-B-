@@ -1,6 +1,5 @@
 import React, { useState, useEffect } from 'react';
 import {
-  Users,
   UserPlus,
   ShieldAlert,
   Edit2,
@@ -10,13 +9,32 @@ import {
   Check,
   X,
   Key,
-  Church,
+  RotateCcw,
   RefreshCw,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext.js';
 import { User, UserRole } from '../../types.js';
 import { formatDate, getRoleBadgeStyle } from '../../utils/formatters.js';
 import { api } from '../../services/api.js';
+
+function formatAuditDateTime(iso?: string): string {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return formatDate(iso);
+  return d.toLocaleString('pt-BR', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+function getAuditActionLabel(action: string): string {
+  if (action === 'super_admin_set_password') return 'Definida pelo Super Admin';
+  if (action === 'super_admin_reset_first_access') return '1º acesso redefinido';
+  return 'Primeiro acesso';
+}
 
 export const UsersView: React.FC = () => {
   const { user, notify, requestConfirm } = useApp();
@@ -25,10 +43,15 @@ export const UsersView: React.FC = () => {
   const [isAddUserOpen, setIsAddUserOpen] = useState(false);
   const [newUserName, setNewUserName] = useState('');
   const [newUserEmail, setNewUserEmail] = useState('');
-  const [newUserPassword, setNewUserPassword] = useState('12345');
   const [newUserRole, setNewUserRole] = useState<UserRole>('media_member');
   const [editingUserId, setEditingUserId] = useState<string | null>(null);
   const [editRole, setEditRole] = useState<UserRole>('media_member');
+
+  // Super Admin "Definir nova senha" modal
+  const [setPasswordTarget, setSetPasswordTarget] = useState<User | null>(null);
+  const [adminNewPassword, setAdminNewPassword] = useState('');
+  const [adminConfirmPassword, setAdminConfirmPassword] = useState('');
+  const [savingAdminPassword, setSavingAdminPassword] = useState(false);
 
   const isSuperAdmin = user?.role === 'super_admin';
 
@@ -51,43 +74,81 @@ export const UsersView: React.FC = () => {
   const handleCreateUser = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newUserName.trim() || !newUserEmail.trim()) return;
-    if (newUserPassword.trim().length < 5) {
-      notify('A senha inicial precisa ter no mínimo 5 dígitos (padrão 12345).', 'error');
-      return;
-    }
 
     try {
       await api.createTeamUser({
         name: newUserName.trim(),
         email: newUserEmail.trim().toLowerCase(),
-        initialPassword: newUserPassword.trim(),
         role: newUserRole,
       });
-      notify('Novo membro criado com sucesso!', 'success');
+      notify(
+        'Membro cadastrado! Ao digitar o e-mail no login, ele fará o primeiro acesso sozinho.',
+        'success'
+      );
       setNewUserName('');
       setNewUserEmail('');
-      setNewUserPassword('12345');
+      setNewUserRole('media_member');
       setIsAddUserOpen(false);
-      loadUsers();
+      loadUsers(true);
     } catch (err: any) {
       notify(err.message || 'Erro ao adicionar membro', 'error');
     }
   };
 
-  const handleResetPasswordToDefault = async (userItem: User) => {
+  const handleOpenSetPassword = (userItem: User) => {
+    setSetPasswordTarget(userItem);
+    setAdminNewPassword('');
+    setAdminConfirmPassword('');
+  };
+
+  const handleSubmitAdminSetPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!setPasswordTarget) return;
+    if (adminNewPassword.length < 8) {
+      notify('A nova senha deve ter no mínimo 8 caracteres.', 'error');
+      return;
+    }
+    if (adminNewPassword !== adminConfirmPassword) {
+      notify('A confirmação da senha não confere.', 'error');
+      return;
+    }
+    try {
+      setSavingAdminPassword(true);
+      await api.superAdminSetUserPassword(
+        setPasswordTarget.uid,
+        setPasswordTarget.email,
+        adminNewPassword,
+        adminConfirmPassword
+      );
+      notify(`Nova senha definida para ${setPasswordTarget.name}.`, 'success');
+      setSetPasswordTarget(null);
+      setAdminNewPassword('');
+      setAdminConfirmPassword('');
+      loadUsers(true);
+    } catch (err: any) {
+      notify(err?.message || 'Erro ao definir nova senha.', 'error');
+    } finally {
+      setSavingAdminPassword(false);
+    }
+  };
+
+  const handleResetFirstAccess = async (userItem: User) => {
     const confirmed = await requestConfirm({
-      title: 'Resetar senha para 12345',
-      message: `Deseja retornar a senha de ${userItem.name} (${userItem.email}) para a senha provisória 12345? No próximo login, o usuário deverá definir uma nova senha definitiva uma única vez.`,
-      confirmLabel: 'Resetar para 12345',
+      title: 'Redefinir primeiro acesso',
+      message: `Deseja redefinir o primeiro acesso de ${userItem.name} (${userItem.email})? A senha atual será removida e, no próximo login, a pessoa escolherá uma nova senha definitiva (mínimo 8 caracteres).`,
+      confirmLabel: 'Redefinir primeiro acesso',
       danger: false,
     });
     if (!confirmed) return;
     try {
-      await api.resetTeamUserPassword(userItem.uid, userItem.email);
-      notify(`Senha de ${userItem.name} resetada para 12345 (primeiro acesso).`, 'success');
-      loadUsers();
-    } catch {
-      notify('Erro ao resetar senha do membro.', 'error');
+      await api.superAdminResetFirstAccess(userItem.uid, userItem.email);
+      notify(
+        `Primeiro acesso redefinido para ${userItem.name}. No próximo login, escolherá uma nova senha.`,
+        'success'
+      );
+      loadUsers(true);
+    } catch (err: any) {
+      notify(err?.message || 'Erro ao redefinir primeiro acesso.', 'error');
     }
   };
 
@@ -96,7 +157,7 @@ export const UsersView: React.FC = () => {
       await api.updateUserRole(userId, role);
       notify('Permissão do usuário atualizada com sucesso!', 'success');
       setEditingUserId(null);
-      loadUsers();
+      loadUsers(true);
     } catch {
       notify('Erro ao atualizar permissão', 'error');
     }
@@ -107,7 +168,7 @@ export const UsersView: React.FC = () => {
     try {
       await api.setUserStatus(userItem.uid, newStatus);
       notify(`Usuário ${newStatus === 'active' ? 'desbloqueado' : 'bloqueado'} com sucesso`, 'info');
-      loadUsers();
+      loadUsers(true);
     } catch {
       notify('Erro ao alterar status', 'error');
     }
@@ -121,7 +182,7 @@ export const UsersView: React.FC = () => {
         `Permissão da página da igreja ${newValue ? 'concedida a' : 'removida de'} ${userItem.name}`,
         'success'
       );
-      loadUsers();
+      loadUsers(true);
     } catch {
       notify('Erro ao atualizar permissão da página da igreja', 'error');
     }
@@ -138,9 +199,9 @@ export const UsersView: React.FC = () => {
     try {
       await api.deleteTeamUser(userId);
       notify('Usuário removido da equipe', 'info');
-      loadUsers();
-    } catch {
-      notify('Erro ao remover usuário', 'error');
+      loadUsers(true);
+    } catch (err: any) {
+      notify(err?.message || 'Erro ao remover usuário', 'error');
     }
   };
 
@@ -241,6 +302,11 @@ export const UsersView: React.FC = () => {
               const roleBadge = getRoleBadgeStyle(u.role);
               const isEditingThis = editingUserId === u.uid;
               const initials = (u.name || 'M').split(' ').map((n) => n[0]).slice(0, 2).join('').toUpperCase();
+              const isPending = Boolean(u.firstAccessPending);
+              const lastAudit =
+                Array.isArray(u.passwordAuditLog) && u.passwordAuditLog.length > 0
+                  ? u.passwordAuditLog[u.passwordAuditLog.length - 1]
+                  : null;
 
               return (
                 <div key={u.uid} className="p-4 space-y-3">
@@ -267,6 +333,23 @@ export const UsersView: React.FC = () => {
                     <span className={`text-[11px] font-medium shrink-0 ${u.status === 'active' ? 'text-emerald-400' : 'text-red-400'}`}>
                       {u.status === 'active' ? 'Ativo' : 'Bloqueado'}
                     </span>
+                  </div>
+
+                  {/* First Access status + latest audit */}
+                  <div className="text-[11px] text-neutral-400 bg-neutral-950/50 border border-neutral-800 rounded-xl px-3 py-2 space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-neutral-500">Primeiro acesso:</span>
+                      <span className={isPending ? 'text-amber-400 font-semibold' : 'text-emerald-400 font-semibold'}>
+                        {isPending
+                          ? 'Pendente'
+                          : `Concluído (${formatAuditDateTime(u.firstAccessCompletedAt || u.passwordUpdatedAt)})`}
+                      </span>
+                    </div>
+                    {lastAudit && (
+                      <div className="text-[10px] text-neutral-500 font-mono truncate">
+                        {getAuditActionLabel(lastAudit.action)} · {formatAuditDateTime(lastAudit.at)} · IP {lastAudit.ip} · {lastAudit.byEmail}
+                      </div>
+                    )}
                   </div>
 
                   {isEditingThis ? (
@@ -324,11 +407,18 @@ export const UsersView: React.FC = () => {
                       {isSuperAdmin && (
                         <div className="flex items-center gap-1 shrink-0">
                           <button
-                            onClick={() => handleResetPasswordToDefault(u)}
+                            onClick={() => handleOpenSetPassword(u)}
                             className="p-2 text-neutral-400 hover:text-amber-300 hover:bg-neutral-800 rounded-xl cursor-pointer"
-                            title="Resetar senha para 12345"
+                            title="Definir nova senha"
                           >
                             <Key className="w-4 h-4" />
+                          </button>
+                          <button
+                            onClick={() => handleResetFirstAccess(u)}
+                            className="p-2 text-neutral-400 hover:text-cyan-300 hover:bg-neutral-800 rounded-xl cursor-pointer"
+                            title="Redefinir primeiro acesso"
+                          >
+                            <RotateCcw className="w-4 h-4" />
                           </button>
                           <button
                             onClick={() => {
@@ -371,9 +461,9 @@ export const UsersView: React.FC = () => {
                   <th className="px-4 py-3">Membro</th>
                   <th className="px-4 py-3">E-mail</th>
                   <th className="px-4 py-3">Acesso</th>
+                  <th className="px-4 py-3">Primeiro Acesso</th>
                   <th className="px-4 py-3">Site da Igreja</th>
                   <th className="px-4 py-3">Status</th>
-                  <th className="px-4 py-3">Desde</th>
                   <th className="px-4 py-3 text-right">Ações</th>
                 </tr>
               </thead>
@@ -382,6 +472,11 @@ export const UsersView: React.FC = () => {
                   const roleBadge = getRoleBadgeStyle(u.role);
                   const isEditingThis = editingUserId === u.uid;
                   const initials = (u.name || 'M').split(' ').map((n) => n[0]).slice(0, 2).join('').toUpperCase();
+                  const isPending = Boolean(u.firstAccessPending);
+                  const lastAudit =
+                    Array.isArray(u.passwordAuditLog) && u.passwordAuditLog.length > 0
+                      ? u.passwordAuditLog[u.passwordAuditLog.length - 1]
+                      : null;
 
                   return (
                     <tr key={u.uid} className="hover:bg-neutral-800/40 transition-colors">
@@ -438,6 +533,30 @@ export const UsersView: React.FC = () => {
                         )}
                       </td>
                       <td className="px-4 py-3">
+                        <div className="space-y-0.5">
+                          <span
+                            className={`text-[11px] font-semibold ${
+                              isPending ? 'text-amber-400' : 'text-emerald-400'
+                            }`}
+                          >
+                            {isPending ? 'Pendente' : 'Concluído'}
+                          </span>
+                          {!isPending && (u.firstAccessCompletedAt || u.passwordUpdatedAt) && (
+                            <p className="text-[10px] text-neutral-400 font-mono tabular-nums">
+                              {formatAuditDateTime(u.firstAccessCompletedAt || u.passwordUpdatedAt)}
+                            </p>
+                          )}
+                          {lastAudit && (
+                            <p
+                              className="text-[10px] text-neutral-500 font-mono truncate max-w-[220px]"
+                              title={`${getAuditActionLabel(lastAudit.action)} em ${formatAuditDateTime(lastAudit.at)} · IP ${lastAudit.ip} · Por ${lastAudit.byEmail}`}
+                            >
+                              IP {lastAudit.ip} · {lastAudit.byEmail}
+                            </p>
+                          )}
+                        </div>
+                      </td>
+                      <td className="px-4 py-3">
                         {u.role === 'super_admin' ? (
                           <span className="text-[11px] text-amber-300 font-medium">
                             Super Admin
@@ -468,19 +587,24 @@ export const UsersView: React.FC = () => {
                           {u.status === 'active' ? 'Ativo' : 'Bloqueado'}
                         </span>
                       </td>
-                      <td className="px-4 py-3 text-neutral-400 font-mono tabular-nums">
-                        {formatDate(u.createdAt)}
-                      </td>
                       <td className="px-4 py-3 text-right">
-                        <div className="flex items-center justify-end gap-1.5">
+                        <div className="flex items-center justify-end gap-1">
                           {isSuperAdmin && (
                             <>
                               <button
-                                onClick={() => handleResetPasswordToDefault(u)}
+                                onClick={() => handleOpenSetPassword(u)}
                                 className="p-1.5 text-neutral-400 hover:text-amber-300 hover:bg-neutral-800 rounded-lg cursor-pointer"
-                                title="Resetar senha para 12345 (1º acesso)"
+                                title="Definir nova senha"
                               >
                                 <Key className="w-3.5 h-3.5" />
+                              </button>
+
+                              <button
+                                onClick={() => handleResetFirstAccess(u)}
+                                className="p-1.5 text-neutral-400 hover:text-cyan-300 hover:bg-neutral-800 rounded-lg cursor-pointer"
+                                title="Redefinir primeiro acesso"
+                              >
+                                <RotateCcw className="w-3.5 h-3.5" />
                               </button>
 
                               <button
@@ -522,7 +646,7 @@ export const UsersView: React.FC = () => {
         </div>
       )}
 
-      {/* Add User Modal */}
+      {/* Add User Modal — NO password field; user sets password on first access */}
       {isAddUserOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-xs select-none">
           <div className="w-full max-w-md bg-neutral-900 border border-neutral-800 rounded-2xl p-6 shadow-2xl text-neutral-100 text-xs">
@@ -557,25 +681,6 @@ export const UsersView: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-neutral-300 font-medium mb-1">Senha Inicial de Acesso: *</label>
-                <div className="relative">
-                  <Key className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-neutral-500" />
-                  <input
-                    type="text"
-                    required
-                    minLength={5}
-                    value={newUserPassword}
-                    onChange={(e) => setNewUserPassword(e.target.value)}
-                    placeholder="Padrão 12345 (mín. 5 dígitos)"
-                    className="w-full pl-9 pr-3 py-2.5 bg-neutral-800 border border-neutral-700 rounded-lg text-neutral-200 focus:outline-none focus:border-amber-500"
-                  />
-                </div>
-                <p className="text-[10px] text-neutral-400 mt-1">
-                  Ao entrar pela primeira vez, o membro definirá sua senha definitiva uma única vez.
-                </p>
-              </div>
-
-              <div>
                 <label className="block text-neutral-300 font-medium mb-1">Papel / Nível de Acesso:</label>
                 <select
                   value={newUserRole}
@@ -589,19 +694,89 @@ export const UsersView: React.FC = () => {
                 </select>
               </div>
 
+              <p className="text-[11px] text-neutral-400 bg-neutral-950/60 border border-neutral-800 rounded-lg p-2.5 leading-relaxed">
+                Sem senha padrão: ao digitar o e-mail na tela de login, o membro fará o primeiro acesso sozinho e escolherá a senha definitiva (mínimo 8 caracteres).
+              </p>
+
               <div className="flex items-center justify-end gap-2 pt-3 border-t border-neutral-800">
                 <button
                   type="button"
                   onClick={() => setIsAddUserOpen(false)}
-                  className="px-3 py-2 bg-neutral-800 hover:bg-neutral-700 text-neutral-300 rounded-lg"
+                  className="px-3 py-2 bg-neutral-800 hover:bg-neutral-700 text-neutral-300 rounded-lg cursor-pointer"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 bg-amber-400 hover:bg-amber-300 text-neutral-950 font-semibold rounded-lg shadow-sm"
+                  className="px-4 py-2 bg-amber-400 hover:bg-amber-300 text-neutral-950 font-semibold rounded-lg shadow-sm cursor-pointer"
                 >
                   Criar Membro
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Super Admin: Definir nova senha Modal */}
+      {setPasswordTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-xs select-none">
+          <div className="w-full max-w-md bg-neutral-900 border border-neutral-800 rounded-2xl p-6 shadow-2xl text-neutral-100 text-xs">
+            <h3 className="text-sm font-semibold mb-1 flex items-center gap-2">
+              <Key className="w-4 h-4 text-amber-400" />
+              Definir nova senha
+            </h3>
+            <p className="text-[11px] text-neutral-400 mb-4">
+              {setPasswordTarget.name} · <span className="font-mono">{setPasswordTarget.email}</span>
+            </p>
+
+            <form onSubmit={handleSubmitAdminSetPassword} className="space-y-3">
+              <div>
+                <label className="block text-neutral-300 font-medium mb-1">
+                  Nova senha (mín. 8 caracteres): *
+                </label>
+                <input
+                  type="password"
+                  required
+                  minLength={8}
+                  autoComplete="new-password"
+                  value={adminNewPassword}
+                  onChange={(e) => setAdminNewPassword(e.target.value)}
+                  placeholder="Digite a nova senha"
+                  className="w-full bg-neutral-800 border border-neutral-700 rounded-lg p-2.5 text-neutral-200 focus:outline-none focus:border-amber-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-neutral-300 font-medium mb-1">
+                  Confirmar nova senha: *
+                </label>
+                <input
+                  type="password"
+                  required
+                  minLength={8}
+                  autoComplete="new-password"
+                  value={adminConfirmPassword}
+                  onChange={(e) => setAdminConfirmPassword(e.target.value)}
+                  placeholder="Repita a nova senha"
+                  className="w-full bg-neutral-800 border border-neutral-700 rounded-lg p-2.5 text-neutral-200 focus:outline-none focus:border-amber-500"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-neutral-800">
+                <button
+                  type="button"
+                  onClick={() => setSetPasswordTarget(null)}
+                  className="px-3 py-2 bg-neutral-800 hover:bg-neutral-700 text-neutral-300 rounded-lg cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingAdminPassword}
+                  className="px-4 py-2 bg-amber-400 hover:bg-amber-300 text-neutral-950 font-semibold rounded-lg shadow-sm cursor-pointer disabled:opacity-50"
+                >
+                  {savingAdminPassword ? 'Salvando...' : 'Salvar nova senha'}
                 </button>
               </div>
             </form>

@@ -48,7 +48,9 @@ import {
   streamPublicDriveThumbnail,
 } from './server/publicDriveGallery.js';
 import {
+  MIN_PASSWORD_LENGTH,
   PUBLIC_CREATE_COLLECTIONS,
+  PasswordAuditEntry,
   SessionPayload,
   checkCollectionPermission,
   checkLoginRateLimit,
@@ -57,6 +59,7 @@ import {
   getClientIp,
   hashScryptPassword,
   isSuperAdminEmail,
+  isUserFirstAccessPending,
   readSessionFromRequest,
   recordLoginFailure,
   sanitizePublicUser,
@@ -93,15 +96,39 @@ function getServerFirestore() {
 const ELINES_SECRETARIA_EMAIL = 'elinesaraujo46@gmail.com';
 
 function sanitizeFirestoreUser(raw: any, docId: string) {
-  const safe = sanitizePublicUser(raw, docId);
-  const passwordSetOnce = Boolean(raw?.passwordSetOnce);
-  const mustChangePassword =
-    typeof raw?.mustChangePassword === 'boolean' ? raw.mustChangePassword : !passwordSetOnce;
-  return {
-    ...safe,
-    passwordSetOnce,
-    mustChangePassword: passwordSetOnce ? false : mustChangePassword,
-  };
+  return sanitizePublicUser(raw, docId);
+}
+
+const PROTECTED_USER_FIELDS = [
+  'passwordHash',
+  'initialPasswordHash',
+  'passwordAuditLog',
+  'firstAccessPending',
+  'firstAccessCompletedAt',
+  'firstAccessVersion',
+  'passwordSetOnce',
+  'mustChangePassword',
+  'passwordUpdatedAt',
+] as const;
+
+function stripProtectedUserFields(obj: Record<string, any>) {
+  for (const field of PROTECTED_USER_FIELDS) {
+    delete obj[field];
+  }
+}
+
+function preserveProtectedUserFields(next: Record<string, any>, existing: Record<string, any> | undefined) {
+  if (!existing) return;
+  for (const field of PROTECTED_USER_FIELDS) {
+    if (existing[field] !== undefined) {
+      next[field] = existing[field];
+    }
+  }
+}
+
+function appendPasswordAudit(existing: any, entry: PasswordAuditEntry): PasswordAuditEntry[] {
+  const prev = Array.isArray(existing?.passwordAuditLog) ? existing.passwordAuditLog : [];
+  return [...prev.slice(-49), entry];
 }
 
 function withTimeoutPromise<T>(promise: Promise<T>, ms: number): Promise<T> {
@@ -667,17 +694,28 @@ async function handleUnifiedServerLogin(req: express.Request, res: express.Respo
       (u: any) => (u?.email || '').toLowerCase().trim() === cleanEmail
     ) as StoredUserRecord | undefined;
 
-    if (localFound && localFound.passwordHash) {
+    if (localFound) {
       if (localFound.status === 'blocked') {
         return res.status(403).json({
           error: 'Sua conta foi suspensa temporariamente pelo Administrador.',
         });
       }
 
+      if (isUserFirstAccessPending(localFound)) {
+        return res.json({
+          firstAccessPending: true,
+          email: cleanEmail,
+          name: localFound.name || cleanEmail,
+        });
+      }
+
       const check = verifyAnyPassword(cleanPass, localFound.passwordHash);
       if (!check.valid) {
         recordLoginFailure(cleanEmail, clientIp);
-        return res.status(401).json({ error: 'E-mail ou senha incorretos.' });
+        return res.status(401).json({
+          error:
+            'E-mail ou senha incorretos. Se precisar redefinir sua senha, solicite ao Super Administrador.',
+        });
       }
 
       clearLoginFailures(cleanEmail);
@@ -685,6 +723,7 @@ async function handleUnifiedServerLogin(req: express.Request, res: express.Respo
         const current = db.users[localFound.uid] || localFound;
         if (check.needsUpgrade) {
           current.passwordHash = hashScryptPassword(cleanPass);
+          current.firstAccessVersion = 2;
           current.updatedAt = new Date().toISOString();
           db.users[current.uid] = current;
         }
@@ -696,7 +735,7 @@ async function handleUnifiedServerLogin(req: express.Request, res: express.Respo
       return res.json({ user: safeUser });
     }
 
-    // 2. Check Cloud Firestore (supports legacy v1 SHA-256 hashes, scrypt hashes, and first-login initial passwords)
+    // 2. Check Cloud Firestore (supports accounts not yet mirrored into localStore)
     let firestoreResult: Awaited<ReturnType<typeof lookupFirestoreUserByEmail>> | null = null;
     try {
       firestoreResult = await lookupFirestoreUserByEmail(cleanEmail);
@@ -714,45 +753,31 @@ async function handleUnifiedServerLogin(req: express.Request, res: express.Respo
         });
       }
 
-      const passwordAlreadyDefinedOnce = Boolean(record.passwordSetOnce && record.passwordHash);
-      let needsUpgrade = false;
+      if (isUserFirstAccessPending(record)) {
+        return res.json({
+          firstAccessPending: true,
+          email: cleanEmail,
+          name: record.name || cleanEmail,
+        });
+      }
 
-      if (passwordAlreadyDefinedOnce) {
-        const check = verifyAnyPassword(cleanPass, record.passwordHash);
-        if (!check.valid) {
-          recordLoginFailure(cleanEmail, clientIp);
-          return res.status(401).json({
-            error:
-              'Senha incorreta. Após o primeiro acesso, utilize apenas a senha definitiva que você cadastrou.',
-          });
-        }
-        needsUpgrade = check.needsUpgrade;
-      } else {
-        const hasCustomInitial = Boolean(record.initialPasswordHash);
-        const validInitial = hasCustomInitial
-          ? verifyAnyPassword(cleanPass, record.initialPasswordHash).valid
-          : cleanPass === '12345';
-
-        if (!validInitial) {
-          recordLoginFailure(cleanEmail, clientIp);
-          return res.status(401).json({
-            error: hasCustomInitial
-              ? 'Senha provisória incorreta. Use a senha inicial informada pelo Administrador ou 12345 se resetada.'
-              : 'No primeiro acesso, entre utilizando seu e-mail e a senha provisória 12345.',
-          });
-        }
+      const check = verifyAnyPassword(cleanPass, record.passwordHash);
+      if (!check.valid) {
+        recordLoginFailure(cleanEmail, clientIp);
+        return res.status(401).json({
+          error:
+            'E-mail ou senha incorretos. Se precisar redefinir sua senha, solicite ao Super Administrador.',
+        });
       }
 
       clearLoginFailures(cleanEmail);
-
-      // Automatically upgrade legacy browser hash (v1: SHA-256) to server scrypt
-      if (needsUpgrade) {
-        const upgradedHash = hashScryptPassword(cleanPass);
+      const upgradedHash = check.needsUpgrade ? hashScryptPassword(cleanPass) : record.passwordHash;
+      if (check.needsUpgrade) {
         const now = new Date().toISOString();
         for (const m of matched) {
           await fbSetDoc(
             fbDoc(db, 'users', m.id),
-            { passwordHash: upgradedHash, updatedAt: now },
+            { passwordHash: upgradedHash, firstAccessVersion: 2, updatedAt: now },
             { merge: true }
           ).catch(() => {});
         }
@@ -779,78 +804,261 @@ async function handleUnifiedServerLogin(req: express.Request, res: express.Respo
         }
       }
 
-      const envSuper = isSuperAdminEmail(cleanEmail);
       const safeUser = sanitizeFirestoreUser(
         {
           ...effectiveRecord,
+          uid: effectiveRecord.uid || canonical.id,
+          id: effectiveRecord.id || canonical.id,
           email: cleanEmail,
-          ...(envSuper
-            ? {
-                role: 'super_admin',
-                roleLabel: 'Super Administrador',
-                canManageChurchPage: true,
-                canManageFinances: true,
-              }
-            : {}),
-          passwordSetOnce: passwordAlreadyDefinedOnce,
-          mustChangePassword: !passwordAlreadyDefinedOnce,
+          firstAccessPending: false,
+          firstAccessVersion: 2,
+          passwordSetOnce: true,
+          mustChangePassword: false,
         },
         canonical.id
       );
 
-      // Sync verified scrypt hash to localStore only if user exists locally without a hash
-      if (localFound && !localFound.passwordHash && passwordAlreadyDefinedOnce) {
-        await localStore.withLock((ldb) => {
-          const cur = ldb.users[localFound.uid];
-          if (cur && !cur.passwordHash) {
-            cur.passwordHash = hashScryptPassword(cleanPass);
-            cur.updatedAt = new Date().toISOString();
-            ldb.users[localFound.uid] = cur;
-          }
-        }).catch(() => {});
-      }
+      await localStore.withLock((ldb) => {
+        const existingLocal = Object.values(ldb.users || {}).find(
+          (u: any) => String(u?.email || '').toLowerCase().trim() === cleanEmail
+        ) as StoredUserRecord | undefined;
+        const targetUid = existingLocal?.uid || safeUser.uid;
+        ldb.users[targetUid] = {
+          ...(existingLocal || {}),
+          ...safeUser,
+          uid: targetUid,
+          id: targetUid,
+          passwordHash: upgradedHash,
+          firstAccessPending: false,
+          firstAccessVersion: 2,
+          passwordSetOnce: true,
+          mustChangePassword: false,
+        };
+      }).catch(() => {});
 
-      const token = signSessionToken(safeUser);
-      setSessionCookie(req, res, token);
-      return res.json({ user: safeUser });
-    }
-
-    // 3. Local pre-configured account with no password hash anywhere yet (e.g., first local setup)
-    if (localFound && !localFound.passwordHash) {
-      if (localFound.status === 'blocked') {
-        return res.status(403).json({
-          error: 'Sua conta foi suspensa temporariamente pelo Administrador.',
-        });
-      }
-      if (cleanPass.length < 5) {
-        recordLoginFailure(cleanEmail, clientIp);
-        return res.status(401).json({ error: 'E-mail ou senha incorretos.' });
-      }
-      clearLoginFailures(cleanEmail);
-      const safeUser = await localStore.withLock((db) => {
-        const cur = db.users[localFound.uid] || localFound;
-        if (!cur.passwordHash) {
-          cur.passwordHash = hashScryptPassword(cleanPass);
-          cur.updatedAt = new Date().toISOString();
-          db.users[cur.uid] = cur;
-        }
-        return sanitizePublicUser(cur, cur.uid);
-      });
       const token = signSessionToken(safeUser);
       setSessionCookie(req, res, token);
       return res.json({ user: safeUser });
     }
 
     recordLoginFailure(cleanEmail, clientIp);
-    return res.status(401).json({ error: 'E-mail ou senha incorretos.' });
+    return res.status(401).json({
+      error:
+        'E-mail ou senha incorretos. Caso você seja o Super Administrador sem acesso, verifique a variável SUPER_ADMIN_EMAILS no servidor ou solicite a redefinição do primeiro acesso.',
+    });
   } catch (err: any) {
     console.error('[Auth Login Error]', err);
-    return res.status(500).json({ error: 'Falha na autenticação. Tente novamente.' });
+    return res.status(500).json({
+      error:
+        'Falha na autenticação. Se o problema persistir, aguarde alguns instantes e tente novamente ou verifique o servidor.',
+    });
   }
 }
 
 app.post('/api/auth/login', handleUnifiedServerLogin);
 app.post('/api/firestore-auth/login', handleUnifiedServerLogin);
+
+// PUBLIC: Check whether an email exists and has pending first access
+app.post('/api/auth/check-email', async (req, res) => {
+  const cleanEmail = String(req.body?.email || '').trim().toLowerCase();
+  if (!cleanEmail || !cleanEmail.includes('@')) {
+    return res.status(400).json({ error: 'Informe um e-mail válido.' });
+  }
+
+  try {
+    const snap = localStore.readSnapshot();
+    let found: any = Object.values(snap.users || {}).find(
+      (u: any) => String(u?.email || '').toLowerCase().trim() === cleanEmail
+    );
+
+    if (!found) {
+      try {
+        const fsRes = await lookupFirestoreUserByEmail(cleanEmail);
+        if (fsRes.canonical) {
+          found = { ...fsRes.canonical.data, uid: fsRes.canonical.data.uid || fsRes.canonical.id };
+        }
+      } catch {}
+    }
+
+    if (!found) {
+      return res.status(404).json({
+        status: 'not_found',
+        error:
+          'E-mail não cadastrado na equipe PT-B Mídia. Solicite o cadastro ao Super Administrador.',
+      });
+    }
+
+    if (found.status === 'blocked') {
+      return res.status(403).json({
+        status: 'blocked',
+        error: 'Sua conta foi suspensa temporariamente pelo Administrador.',
+      });
+    }
+
+    if (isUserFirstAccessPending(found)) {
+      return res.json({
+        status: 'first_access_pending',
+        email: cleanEmail,
+        name: String(found.name || cleanEmail),
+      });
+    }
+
+    return res.json({
+      status: 'password_required',
+      email: cleanEmail,
+      name: String(found.name || cleanEmail),
+    });
+  } catch (err) {
+    console.error('[Check Email Error]', err);
+    return res.status(500).json({
+      error: 'Não foi possível verificar o e-mail agora. Tente novamente em instantes.',
+    });
+  }
+});
+
+// PUBLIC: One-time first access — allowed ONLY when firstAccessPending is true
+app.post('/api/auth/first-access', async (req, res) => {
+  const cleanEmail = String(req.body?.email || '').trim().toLowerCase();
+  const password = String(req.body?.password || '');
+  const confirmPassword = String(req.body?.confirmPassword || '');
+  const clientIp = getClientIp(req);
+
+  if (!cleanEmail || !cleanEmail.includes('@')) {
+    return res.status(400).json({ error: 'Informe um e-mail válido.' });
+  }
+
+  const rateCheck = checkLoginRateLimit(cleanEmail, clientIp);
+  if (!rateCheck.allowed) {
+    return res.status(429).json({
+      error: `${rateCheck.message} Se você for o Super Administrador, aguarde 15 minutos ou verifique SUPER_ADMIN_EMAILS no servidor.`,
+    });
+  }
+
+  if (password.length < MIN_PASSWORD_LENGTH) {
+    return res.status(400).json({
+      error: `A senha definitiva deve ter no mínimo ${MIN_PASSWORD_LENGTH} caracteres.`,
+    });
+  }
+  if (password !== confirmPassword) {
+    return res.status(400).json({
+      error: 'A confirmação da senha não confere.',
+    });
+  }
+
+  try {
+    const snap = localStore.readSnapshot();
+    const localFound = Object.values(snap.users || {}).find(
+      (u: any) => String(u?.email || '').toLowerCase().trim() === cleanEmail
+    ) as StoredUserRecord | undefined;
+
+    let fsMatch: Awaited<ReturnType<typeof lookupFirestoreUserByEmail>> | null = null;
+    if (!localFound) {
+      try {
+        fsMatch = await lookupFirestoreUserByEmail(cleanEmail);
+      } catch {
+        fsMatch = null;
+      }
+    }
+
+    const record = localFound || fsMatch?.canonical?.data;
+    if (!record) {
+      recordLoginFailure(cleanEmail, clientIp);
+      return res.status(404).json({
+        error:
+          'E-mail não cadastrado na equipe PT-B Mídia. Solicite o cadastro ao Super Administrador.',
+      });
+    }
+    if (record.status === 'blocked') {
+      return res.status(403).json({
+        error: 'Sua conta foi suspensa temporariamente pelo Administrador.',
+      });
+    }
+    if (!isUserFirstAccessPending(record)) {
+      recordLoginFailure(cleanEmail, clientIp);
+      return res.status(409).json({
+        error:
+          'O primeiro acesso desta conta já foi concluído. Entre normalmente com seu e-mail e senha.',
+      });
+    }
+
+    const now = new Date().toISOString();
+    const hashed = hashScryptPassword(password);
+    const resolvedUid = String(localFound?.uid || fsMatch?.canonical?.id || record.uid || record.id);
+    const resolvedRole = isSuperAdminEmail(cleanEmail)
+      ? 'super_admin'
+      : String(record.role || 'media_member');
+
+    const auditEntry: PasswordAuditEntry = {
+      action: 'first_access',
+      at: now,
+      ip: clientIp,
+      byEmail: cleanEmail,
+      byUid: resolvedUid,
+      byRole: resolvedRole,
+    };
+
+    const safeUser = await localStore.withLock((ldb) => {
+      const existing = ldb.users[resolvedUid] || (localFound ? ldb.users[localFound.uid] : undefined);
+      const base = existing || { ...record, uid: resolvedUid, id: resolvedUid, email: cleanEmail };
+      const targetKey = existing?.uid || resolvedUid;
+      const nextLog = appendPasswordAudit(base, auditEntry);
+      const updated: StoredUserRecord = {
+        ...base,
+        uid: targetKey,
+        id: targetKey,
+        email: cleanEmail,
+        passwordHash: hashed,
+        firstAccessPending: false,
+        firstAccessVersion: 2,
+        firstAccessCompletedAt: now,
+        passwordSetOnce: true,
+        mustChangePassword: false,
+        passwordUpdatedAt: now,
+        passwordAuditLog: nextLog,
+        updatedAt: now,
+      };
+      delete (updated as any).initialPasswordHash;
+      ldb.users[targetKey] = updated;
+      return sanitizePublicUser(updated, targetKey);
+    });
+
+    try {
+      const fsData = fsMatch || (await lookupFirestoreUserByEmail(cleanEmail));
+      if (fsData?.matched?.length) {
+        for (const m of fsData.matched) {
+          await fbSetDoc(
+            fbDoc(fsData.db, 'users', m.id),
+            {
+              passwordHash: hashed,
+              initialPasswordHash: fbDeleteField(),
+              firstAccessPending: false,
+              firstAccessVersion: 2,
+              firstAccessCompletedAt: now,
+              passwordSetOnce: true,
+              mustChangePassword: false,
+              passwordUpdatedAt: now,
+              passwordAuditLog: safeUser.passwordAuditLog,
+              updatedAt: now,
+            },
+            { merge: true }
+          ).catch(() => {});
+        }
+      }
+    } catch {}
+
+    clearLoginFailures(cleanEmail);
+    localStore.broadcastChange('users');
+    const token = signSessionToken(safeUser);
+    setSessionCookie(req, res, token);
+    return res.json({ user: safeUser });
+  } catch (err) {
+    console.error('[First Access Error]', err);
+    return res.status(500).json({
+      error:
+        'Não foi possível concluir seu primeiro acesso agora. Se você for o Super Administrador, verifique o servidor e as variáveis AUTH_SESSION_SECRET e SUPER_ADMIN_EMAILS.',
+    });
+  }
+});
 
 app.post('/api/auth/logout', (req, res) => {
   clearSessionCookie(req, res);
@@ -880,101 +1088,12 @@ app.get('/api/auth/session', (req, res) => {
           roleLabel: session.roleLabel,
           canManageChurchPage: session.canManageChurchPage,
           canManageFinances: session.canManageFinances,
-          mustChangePassword: Boolean(session.mustChangePassword),
+          mustChangePassword: false,
           status: 'active',
         },
         session.uid
       );
   return res.json({ user: safeUser });
-});
-
-// Exchange a verified Firebase Google Auth ID token for a server-signed HttpOnly session cookie
-app.post('/api/auth/google-session', async (req, res) => {
-  const idToken = String(req.body?.idToken || '').trim();
-  if (!idToken) {
-    return res.status(400).json({ error: 'Token do Google ausente.' });
-  }
-  try {
-    const cfg = getServerFirebaseConfig();
-    if (!cfg?.apiKey) {
-      return res.status(500).json({ error: 'Configuração de autenticação indisponível.' });
-    }
-    const verifyRes = await fetch(
-      `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(cfg.apiKey)}`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ idToken }),
-        signal: AbortSignal.timeout(8000),
-      }
-    );
-    if (!verifyRes.ok) {
-      return res.status(401).json({ error: 'Token do Google inválido ou expirado.' });
-    }
-    const lookup = (await verifyRes.json()) as any;
-    const fbUser = lookup?.users?.[0];
-    const cleanEmail = String(fbUser?.email || '').trim().toLowerCase();
-    const fbUid = String(fbUser?.localId || '').trim();
-    if (!cleanEmail || !fbUid || fbUser?.emailVerified === false) {
-      return res.status(401).json({ error: 'Conta Google não verificada.' });
-    }
-
-    const snap = localStore.readSnapshot();
-    let matchedUser: any =
-      snap.users?.[fbUid] ||
-      Object.values(snap.users || {}).find(
-        (u: any) => String(u?.email || '').toLowerCase().trim() === cleanEmail
-      ) ||
-      null;
-
-    if (!matchedUser) {
-      try {
-        const fsRes = await lookupFirestoreUserByEmail(cleanEmail);
-        if (fsRes.canonical) {
-          matchedUser = sanitizeFirestoreUser(fsRes.canonical.data, fsRes.canonical.id);
-        }
-      } catch {}
-    }
-
-    if (!matchedUser && isSuperAdminEmail(cleanEmail)) {
-      const now = new Date().toISOString();
-      matchedUser = {
-        uid: fbUid,
-        id: fbUid,
-        name: String(fbUser.displayName || cleanEmail),
-        email: cleanEmail,
-        role: 'super_admin',
-        roleLabel: 'Super Administrador',
-        avatar: String(fbUser.photoUrl || ''),
-        status: 'active',
-        canManageChurchPage: true,
-        canManageFinances: true,
-        passwordSetOnce: true,
-        mustChangePassword: false,
-        createdAt: now,
-        updatedAt: now,
-      };
-    }
-
-    if (!matchedUser) {
-      return res.status(403).json({
-        error: 'Conta não cadastrada na equipe PT-B Mídia. Solicite acesso ao Super Administrador.',
-      });
-    }
-    if (matchedUser.status === 'blocked') {
-      return res.status(403).json({
-        error: 'Sua conta foi suspensa temporariamente pelo Administrador.',
-      });
-    }
-
-    const safeUser = sanitizePublicUser(matchedUser, matchedUser.uid || fbUid);
-    const token = signSessionToken(safeUser);
-    setSessionCookie(req, res, token);
-    return res.json({ user: safeUser });
-  } catch (err: any) {
-    console.error('[Google Session Error]', err);
-    return res.status(500).json({ error: 'Erro ao validar sessão do Google.' });
-  }
 });
 
 app.post('/api/auth/register', async (req, res) => {
@@ -988,11 +1107,14 @@ app.post('/api/auth/register', async (req, res) => {
         'Cadastro público desabilitado. Novos membros devem ser cadastrados pelo Super Administrador no painel de equipe.',
     });
   }
-  if (cleanPass.length < 6) {
-    return res.status(400).json({ error: 'A senha deve ter pelo menos 6 caracteres.' });
+  if (cleanPass.length < MIN_PASSWORD_LENGTH) {
+    return res.status(400).json({
+      error: `A senha deve ter pelo menos ${MIN_PASSWORD_LENGTH} caracteres.`,
+    });
   }
 
   try {
+    const clientIp = getClientIp(req);
     const result = await localStore.withLock((db) => {
       const existing = Object.values(db.users).find(
         (u: any) => (u.email || '').toLowerCase() === cleanEmail
@@ -1015,6 +1137,22 @@ app.post('/api/auth/register', async (req, res) => {
         canManageChurchPage: true,
         canManageFinances: true,
         passwordHash: hashScryptPassword(cleanPass),
+        firstAccessPending: false,
+        firstAccessVersion: 2,
+        firstAccessCompletedAt: now,
+        passwordSetOnce: true,
+        mustChangePassword: false,
+        passwordUpdatedAt: now,
+        passwordAuditLog: [
+          {
+            action: 'first_access',
+            at: now,
+            ip: clientIp,
+            byEmail: cleanEmail,
+            byUid: uid,
+            byRole: 'super_admin',
+          },
+        ],
         createdAt: now,
         updatedAt: now,
       };
@@ -1034,13 +1172,205 @@ app.post('/api/auth/register', async (req, res) => {
   }
 });
 
+// ONLY SUPER ADMIN can set a member's password directly
+app.post('/api/auth/super-admin/set-password', requireAuth, async (req, res) => {
+  const session = (req as any).authUser as SessionPayload;
+  if (!userIsSuperAdmin(session)) {
+    return res.status(403).json({
+      error: 'Apenas o Super Administrador pode definir a senha de um membro.',
+    });
+  }
+  const targetUid = String(req.body?.uid || '').trim();
+  const targetEmail = String(req.body?.email || '').trim().toLowerCase();
+  const newPassword = String(req.body?.newPassword || '');
+  const confirmPassword = String(req.body?.confirmPassword || '');
+  const clientIp = getClientIp(req);
+
+  if (!targetUid && !targetEmail) {
+    return res.status(400).json({ error: 'Informe o membro que terá a senha alterada.' });
+  }
+  if (newPassword.length < MIN_PASSWORD_LENGTH) {
+    return res.status(400).json({
+      error: `A nova senha deve ter no mínimo ${MIN_PASSWORD_LENGTH} caracteres.`,
+    });
+  }
+  if (confirmPassword && newPassword !== confirmPassword) {
+    return res.status(400).json({ error: 'A confirmação da senha não confere.' });
+  }
+
+  try {
+    const now = new Date().toISOString();
+    const hashed = hashScryptPassword(newPassword);
+
+    const result = await localStore.withLock((db) => {
+      const found =
+        (targetUid && db.users[targetUid]) ||
+        (targetEmail &&
+          Object.values(db.users).find(
+            (u: any) => String(u?.email || '').toLowerCase().trim() === targetEmail
+          ));
+      if (!found) {
+        return { error: 'Membro não encontrado.', status: 404 };
+      }
+      const auditEntry: PasswordAuditEntry = {
+        action: 'super_admin_set_password',
+        at: now,
+        ip: clientIp,
+        byEmail: session.email,
+        byUid: session.uid,
+        byRole: session.role,
+      };
+      found.passwordHash = hashed;
+      delete (found as any).initialPasswordHash;
+      found.firstAccessPending = false;
+      found.firstAccessVersion = 2;
+      found.firstAccessCompletedAt = found.firstAccessCompletedAt || now;
+      found.passwordSetOnce = true;
+      found.mustChangePassword = false;
+      found.passwordUpdatedAt = now;
+      found.passwordAuditLog = appendPasswordAudit(found, auditEntry);
+      found.updatedAt = now;
+      db.users[found.uid] = found;
+      return { user: sanitizePublicUser(found, found.uid), status: 200 };
+    });
+
+    if ('error' in result) {
+      return res.status(result.status).json({ error: result.error });
+    }
+
+    // Best-effort sync to Firestore
+    try {
+      const fsData = await lookupFirestoreUserByEmail(result.user.email);
+      for (const m of fsData.matched || []) {
+        await fbSetDoc(
+          fbDoc(fsData.db, 'users', m.id),
+          {
+            passwordHash: hashed,
+            initialPasswordHash: fbDeleteField(),
+            firstAccessPending: false,
+            firstAccessVersion: 2,
+            firstAccessCompletedAt: result.user.firstAccessCompletedAt,
+            passwordSetOnce: true,
+            mustChangePassword: false,
+            passwordUpdatedAt: now,
+            passwordAuditLog: result.user.passwordAuditLog,
+            updatedAt: now,
+          },
+          { merge: true }
+        ).catch(() => {});
+      }
+    } catch {}
+
+    clearLoginFailures(result.user.email);
+    localStore.broadcastChange('users');
+    return res.json({
+      ok: true,
+      message: `Nova senha definida para ${result.user.name}.`,
+      user: result.user,
+    });
+  } catch (err: any) {
+    return res.status(500).json({ error: err?.message || 'Erro ao definir nova senha.' });
+  }
+});
+
+// ONLY SUPER ADMIN can reset a member back to "first access pending"
+app.post('/api/auth/super-admin/reset-first-access', requireAuth, async (req, res) => {
+  const session = (req as any).authUser as SessionPayload;
+  if (!userIsSuperAdmin(session)) {
+    return res.status(403).json({
+      error: 'Apenas o Super Administrador pode redefinir o primeiro acesso de um membro.',
+    });
+  }
+  const targetUid = String(req.body?.uid || '').trim();
+  const targetEmail = String(req.body?.email || '').trim().toLowerCase();
+  const clientIp = getClientIp(req);
+
+  if (!targetUid && !targetEmail) {
+    return res.status(400).json({ error: 'Informe o membro que terá o primeiro acesso redefinido.' });
+  }
+
+  try {
+    const now = new Date().toISOString();
+    const result = await localStore.withLock((db) => {
+      const found =
+        (targetUid && db.users[targetUid]) ||
+        (targetEmail &&
+          Object.values(db.users).find(
+            (u: any) => String(u?.email || '').toLowerCase().trim() === targetEmail
+          ));
+      if (!found) {
+        return { error: 'Membro não encontrado.', status: 404 };
+      }
+      const auditEntry: PasswordAuditEntry = {
+        action: 'super_admin_reset_first_access',
+        at: now,
+        ip: clientIp,
+        byEmail: session.email,
+        byUid: session.uid,
+        byRole: session.role,
+      };
+      delete found.passwordHash;
+      delete (found as any).initialPasswordHash;
+      delete found.firstAccessCompletedAt;
+      found.firstAccessPending = true;
+      found.firstAccessVersion = 2;
+      found.passwordSetOnce = false;
+      found.mustChangePassword = false;
+      found.passwordUpdatedAt = now;
+      found.passwordAuditLog = appendPasswordAudit(found, auditEntry);
+      found.updatedAt = now;
+      db.users[found.uid] = found;
+      return { user: sanitizePublicUser(found, found.uid), status: 200 };
+    });
+
+    if ('error' in result) {
+      return res.status(result.status).json({ error: result.error });
+    }
+
+    // Best-effort sync to Firestore
+    try {
+      const fsData = await lookupFirestoreUserByEmail(result.user.email);
+      for (const m of fsData.matched || []) {
+        await fbSetDoc(
+          fbDoc(fsData.db, 'users', m.id),
+          {
+            passwordHash: fbDeleteField(),
+            initialPasswordHash: fbDeleteField(),
+            firstAccessCompletedAt: fbDeleteField(),
+            firstAccessPending: true,
+            firstAccessVersion: 2,
+            passwordSetOnce: false,
+            mustChangePassword: false,
+            passwordUpdatedAt: now,
+            passwordAuditLog: result.user.passwordAuditLog,
+            updatedAt: now,
+          },
+          { merge: true }
+        ).catch(() => {});
+      }
+    } catch {}
+
+    clearLoginFailures(result.user.email);
+    localStore.broadcastChange('users');
+    return res.json({
+      ok: true,
+      message: `Primeiro acesso redefinido para ${result.user.name}. No próximo login, a pessoa escolherá uma nova senha.`,
+      user: result.user,
+    });
+  } catch (err: any) {
+    return res.status(500).json({ error: err?.message || 'Erro ao redefinir primeiro acesso.' });
+  }
+});
+
+// Keep legacy endpoint restricted to super_admin with min 8 chars + audit log
 app.post('/api/auth/reset-password', requireAuth, async (req, res) => {
   const session = (req as any).authUser as SessionPayload;
-  if (!userIsAdmin(session)) {
-    return res.status(403).json({ error: 'Apenas administradores podem redefinir senhas.' });
+  if (!userIsSuperAdmin(session)) {
+    return res.status(403).json({ error: 'Apenas o Super Administrador pode redefinir senhas.' });
   }
   const cleanEmail = String(req.body?.email || '').trim().toLowerCase();
-  const newPassword = String(req.body?.newPassword || '').trim();
+  const newPassword = String(req.body?.newPassword || '');
+  const clientIp = getClientIp(req);
   if (!cleanEmail) {
     return res.status(400).json({ error: 'Informe o e-mail da conta.' });
   }
@@ -1054,46 +1384,80 @@ app.post('/api/auth/reset-password', requireAuth, async (req, res) => {
       if (!found) {
         return { error: 'Nenhuma conta encontrada para este e-mail.', status: 404 };
       }
+      const now = new Date().toISOString();
       if (newPassword) {
-        if (newPassword.length < 6) {
-          return { error: 'A nova senha deve ter pelo menos 6 caracteres.', status: 400 };
+        if (newPassword.length < MIN_PASSWORD_LENGTH) {
+          return {
+            error: `A nova senha deve ter pelo menos ${MIN_PASSWORD_LENGTH} caracteres.`,
+            status: 400,
+          };
         }
         found.passwordHash = hashScryptPassword(newPassword);
-        found.updatedAt = new Date().toISOString();
+        delete (found as any).initialPasswordHash;
+        found.firstAccessPending = false;
+        found.firstAccessVersion = 2;
+        found.firstAccessCompletedAt = found.firstAccessCompletedAt || now;
+        found.passwordSetOnce = true;
+        found.mustChangePassword = false;
+        found.passwordUpdatedAt = now;
+        found.passwordAuditLog = appendPasswordAudit(found, {
+          action: 'super_admin_set_password',
+          at: now,
+          ip: clientIp,
+          byEmail: session.email,
+          byUid: session.uid,
+          byRole: session.role,
+        });
+        found.updatedAt = now;
         db.users[found.uid] = found;
         return { ok: true, message: 'Senha atualizada com sucesso.' };
       }
       delete found.passwordHash;
-      found.updatedAt = new Date().toISOString();
+      delete (found as any).initialPasswordHash;
+      delete found.firstAccessCompletedAt;
+      found.firstAccessPending = true;
+      found.firstAccessVersion = 2;
+      found.passwordSetOnce = false;
+      found.mustChangePassword = false;
+      found.passwordUpdatedAt = now;
+      found.passwordAuditLog = appendPasswordAudit(found, {
+        action: 'super_admin_reset_first_access',
+        at: now,
+        ip: clientIp,
+        byEmail: session.email,
+        byUid: session.uid,
+        byRole: session.role,
+      });
+      found.updatedAt = now;
       db.users[found.uid] = found;
       return {
         ok: true,
-        message: 'Acesso redefinido. Você já pode entrar definindo sua nova senha.',
+        message: 'Primeiro acesso redefinido. A pessoa escolherá uma nova senha no próximo login.',
       };
     });
 
     if ('error' in result) {
       return res.status(result.status || 400).json({ error: result.error });
     }
+    clearLoginFailures(cleanEmail);
+    localStore.broadcastChange('users');
     return res.json(result);
   } catch (err: any) {
     return res.status(500).json({ error: err?.message || 'Erro ao redefinir senha.' });
   }
 });
 
+// Admin creates ONLY profile + role — NO password, NO default password!
+// New user completes first access alone on login screen.
 app.post('/api/auth/users', requireAuth, async (req, res) => {
   const session = (req as any).authUser as SessionPayload;
   if (!userIsAdmin(session)) {
     return res.status(403).json({ error: 'Apenas administradores podem cadastrar membros.' });
   }
-  const { name, email, initialPassword, role, avatar } = req.body || {};
+  const { name, email, role, avatar } = req.body || {};
   const cleanEmail = String(email || '').trim().toLowerCase();
   if (!cleanEmail || !name) {
     return res.status(400).json({ error: 'Nome e e-mail são obrigatórios.' });
-  }
-  const pass = String(initialPassword || '12345').trim();
-  if (pass.length < 5) {
-    return res.status(400).json({ error: 'A senha inicial deve ter pelo menos 5 caracteres.' });
   }
 
   const resolvedRole =
@@ -1128,7 +1492,6 @@ app.post('/api/auth/users', requireAuth, async (req, res) => {
 
       const uid = `usr_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
       const now = new Date().toISOString();
-      const hashedInitial = hashScryptPassword(pass);
       const newUser: StoredUserRecord = {
         uid,
         id: uid,
@@ -1145,9 +1508,9 @@ app.post('/api/auth/users', requireAuth, async (req, res) => {
           resolvedRole === 'super_admin' ||
           resolvedRole === 'media_admin' ||
           resolvedRole === 'secretaria',
-        passwordHash: hashedInitial,
-        initialPasswordHash: hashedInitial,
-        mustChangePassword: true,
+        firstAccessPending: true,
+        firstAccessVersion: 2,
+        mustChangePassword: false,
         passwordSetOnce: false,
         createdAt: now,
         updatedAt: now,
@@ -1191,82 +1554,11 @@ app.get('/api/auth/profile/:uid', requireAuth, (req, res) => {
   return res.json({ user: sanitizePublicUser(found, uid) });
 });
 
-app.post('/api/firestore-auth/set-password', requireAuth, async (req, res) => {
-  const session = (req as any).authUser as SessionPayload;
-  const cleanEmail = session.email;
-  const uid = session.uid;
-  const newPassword = String(req.body?.newPassword || '').trim();
-
-  if (newPassword.length < 5) {
-    return res.status(400).json({ error: 'A senha definitiva deve ter no mínimo 5 caracteres.' });
-  }
-  if (newPassword === '12345') {
-    return res.status(400).json({
-      error: 'Por segurança, escolha uma senha diferente da senha provisória 12345.',
-    });
-  }
-
-  try {
-    const { db, matched, canonical } = await lookupFirestoreUserByEmail(cleanEmail);
-
-    if (canonical?.data?.passwordSetOnce) {
-      return res.status(409).json({
-        error: 'Sua senha definitiva já foi definida anteriormente e não pode ser alterada novamente.',
-      });
-    }
-
-    const now = new Date().toISOString();
-    const hashed = hashScryptPassword(newPassword);
-    const targetIds = new Set<string>(matched.map((m) => m.id));
-    if (uid) targetIds.add(uid);
-
-    for (const targetId of targetIds) {
-      await fbSetDoc(
-        fbDoc(db, 'users', targetId),
-        {
-          passwordHash: hashed,
-          initialPasswordHash: fbDeleteField(),
-          passwordSetOnce: true,
-          mustChangePassword: false,
-          passwordUpdatedAt: now,
-          updatedAt: now,
-        },
-        { merge: true }
-      );
-    }
-
-    // Mirror upgraded scrypt hash to localStore if user exists there
-    await localStore.withLock((ldb) => {
-      const localFound = Object.values(ldb.users || {}).find(
-        (u: any) => String(u?.email || '').toLowerCase().trim() === cleanEmail
-      ) as StoredUserRecord | undefined;
-      if (localFound) {
-        localFound.passwordHash = hashed;
-        delete (localFound as any).initialPasswordHash;
-        localFound.updatedAt = now;
-        ldb.users[localFound.uid] = localFound;
-      }
-    }).catch(() => {});
-
-    const baseUser = canonical
-      ? sanitizeFirestoreUser(canonical.data, canonical.id)
-      : { uid, id: uid, email: cleanEmail, name: session.name, role: session.role, roleLabel: session.roleLabel, canManageChurchPage: session.canManageChurchPage, canManageFinances: session.canManageFinances };
-
-    const updatedUser = {
-      ...baseUser,
-      passwordSetOnce: true,
-      mustChangePassword: false,
-      passwordUpdatedAt: now,
-      updatedAt: now,
-    };
-
-    const nextToken = signSessionToken(updatedUser);
-    setSessionCookie(req, res, nextToken);
-    return res.json({ user: updatedUser });
-  } catch (err: any) {
-    console.error('[Firestore Set Password Error]', err);
-    return res.status(500).json({ error: err?.message || 'Erro ao salvar senha definitiva.' });
-  }
+app.post('/api/firestore-auth/set-password', requireAuth, (_req, res) => {
+  return res.status(410).json({
+    error:
+      'A senha definitiva é permanente. Use o primeiro acesso na tela de login ou solicite alteração ao Super Administrador no painel de membros.',
+  });
 });
 
 // ==========================================
@@ -1335,8 +1627,7 @@ app.put('/api/db/:col/:id', async (req, res) => {
       }
 
       if (col === 'users') {
-        delete payload.passwordHash;
-        delete payload.initialPasswordHash;
+        stripProtectedUserFields(payload);
         if (payload.role === 'super_admin' && !userIsSuperAdmin(user)) {
           return {
             error: 'Apenas o Super Administrador pode conceder permissão de Super Administrador.',
@@ -1349,9 +1640,8 @@ app.put('/api/db/:col/:id', async (req, res) => {
       if (!next.id && col !== 'settings') {
         next.id = id;
       }
-      if (col === 'users' && existing) {
-        if (existing.passwordHash) next.passwordHash = existing.passwordHash;
-        if (existing.initialPasswordHash) next.initialPasswordHash = existing.initialPasswordHash;
+      if (col === 'users') {
+        preserveProtectedUserFields(next, existing);
       }
       db[col][id] = next;
       return { item: col === 'users' ? sanitizePublicUser(next, id) : next, status: 200 };
@@ -1386,8 +1676,7 @@ app.patch('/api/db/:col/:id', requireAuth, async (req, res) => {
         return { error: 'Registro não encontrado.', status: 404 };
       }
       if (col === 'users') {
-        delete updates.passwordHash;
-        delete updates.initialPasswordHash;
+        stripProtectedUserFields(updates);
         if (updates.role === 'super_admin' && !userIsSuperAdmin(user)) {
           return {
             error: 'Apenas o Super Administrador pode conceder permissão de Super Administrador.',
@@ -1397,8 +1686,7 @@ app.patch('/api/db/:col/:id', requireAuth, async (req, res) => {
       }
       const next = { ...existing, ...updates };
       if (col === 'users') {
-        if (existing.passwordHash) next.passwordHash = existing.passwordHash;
-        if (existing.initialPasswordHash) next.initialPasswordHash = existing.initialPasswordHash;
+        preserveProtectedUserFields(next, existing);
       }
       db[col][id] = next;
       return { item: col === 'users' ? sanitizePublicUser(next, id) : next, status: 200 };
@@ -1427,13 +1715,29 @@ app.delete('/api/db/:col/:id', requireAuth, async (req, res) => {
 
   try {
     let removedFileUrl = '';
-    await localStore.withLock((db) => {
+    const deleteResult = await localStore.withLock((db) => {
       const existing = db[col][id];
+      if (col === 'users' && existing?.role === 'super_admin') {
+        const activeSuperAdmins = Object.values(db.users || {}).filter(
+          (u: any) => u?.role === 'super_admin' && u?.status !== 'blocked' && u?.uid !== id && u?.id !== id
+        );
+        if (activeSuperAdmins.length === 0) {
+          return {
+            error: 'Não é permitido remover o último Super Administrador ativo.',
+            status: 409,
+          };
+        }
+      }
       if (col === 'files' && existing?.downloadUrl?.startsWith('/uploads/')) {
         removedFileUrl = existing.downloadUrl;
       }
       delete db[col][id];
+      return { ok: true, status: 200 };
     });
+
+    if ('error' in deleteResult) {
+      return res.status(deleteResult.status).json({ error: deleteResult.error });
+    }
 
     if (removedFileUrl) {
       const diskPath = path.join(UPLOADS_DIR, path.basename(removedFileUrl));
@@ -1479,15 +1783,13 @@ app.post('/api/db/batch', requireAuth, async (req, res) => {
         touched.add(col);
         const safeData = data && typeof data === 'object' ? { ...data } : {};
         if (col === 'users') {
-          delete safeData.passwordHash;
-          delete safeData.initialPasswordHash;
+          stripProtectedUserFields(safeData);
         }
         if (type === 'set') {
           const existing = db[col][id] || {};
           const next = merge ? { ...existing, ...safeData } : { ...safeData };
           if (col === 'users') {
-            if (existing.passwordHash) next.passwordHash = existing.passwordHash;
-            if (existing.initialPasswordHash) next.initialPasswordHash = existing.initialPasswordHash;
+            preserveProtectedUserFields(next, existing);
           }
           db[col][id] = next;
         } else if (type === 'update') {
@@ -1495,8 +1797,7 @@ app.post('/api/db/batch', requireAuth, async (req, res) => {
             const existing = db[col][id];
             const next = { ...existing, ...safeData };
             if (col === 'users') {
-              if (existing.passwordHash) next.passwordHash = existing.passwordHash;
-              if (existing.initialPasswordHash) next.initialPasswordHash = existing.initialPasswordHash;
+              preserveProtectedUserFields(next, existing);
             }
             db[col][id] = next;
           }

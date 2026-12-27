@@ -489,7 +489,7 @@ export const ProfileView: React.FC = () => {
             </div>
           </div>
 
-          {/* Segurança e Senha de Login */}
+          {/* Segurança e Senha de Login (somente leitura — senha permanente) */}
           <div className="p-5 sm:p-6 rounded-2xl bg-neutral-900 border border-neutral-800 space-y-2.5">
             <div className="flex items-center justify-between gap-2 pb-2 border-b border-neutral-800">
               <div className="flex items-center gap-2">
@@ -498,24 +498,24 @@ export const ProfileView: React.FC = () => {
                   Senha Definitiva de Acesso
                 </h3>
               </div>
-              {user.passwordSetOnce ? (
+              {!user.firstAccessPending ? (
                 <span className="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
-                  Definida no 1º acesso
+                  Permanente
                 </span>
               ) : (
                 <span className="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-amber-500/15 text-amber-400 border border-amber-500/30">
-                  Aguardando definição
+                  Primeiro acesso pendente
                 </span>
               )}
             </div>
             <p className="text-xs text-neutral-400 leading-relaxed">
-              {user.passwordSetOnce
-                ? 'Sua senha definitiva já foi cadastrada uma única vez após o primeiro acesso e permanece ativa para seus próximos logins. Caso precise redefinir para a senha provisória 12345, solicite ao Super Administrador.'
-                : 'A senha definitiva deve ser escolhida apenas uma vez na tela de primeiro acesso.'}
+              {!user.firstAccessPending
+                ? 'Sua senha definitiva é permanente e não expira. Apenas o Super Administrador pode alterá-la ou redefinir o primeiro acesso no painel de membros.'
+                : 'Sua senha definitiva será escolhida na tela de primeiro acesso ao digitar seu e-mail.'}
             </p>
-            {user.passwordUpdatedAt && (
+            {(user.firstAccessCompletedAt || user.passwordUpdatedAt) && (
               <p className="text-[11px] text-neutral-500 font-mono">
-                Definida em: {formatDate(user.passwordUpdatedAt)}
+                Definida em: {formatDate(user.firstAccessCompletedAt || user.passwordUpdatedAt || '')}
               </p>
             )}
           </div>

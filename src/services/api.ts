@@ -21,9 +21,6 @@ import {
   type DocumentData,
 } from 'firebase/firestore';
 import {
-  signInWithPopup,
-  signInWithRedirect,
-  getRedirectResult,
   createUserWithEmailAndPassword,
   sendPasswordResetEmail,
   signOut,
@@ -43,7 +40,6 @@ import {
   db,
   auth,
   storage,
-  googleProvider,
   FIREBASE_PROJECT_ID,
   FIRESTORE_DATABASE_ID,
   FIREBASE_STORAGE_BUCKET,
@@ -350,7 +346,7 @@ function translateAuthError(error: any): string {
   const code = error?.code || '';
   const msg = error?.message || '';
   if (code === 'auth/invalid-credential' || code === 'auth/wrong-password' || code === 'auth/user-not-found') {
-    return 'E-mail ou senha incorretos no Firebase. Se você entra com o Google ou ainda não definiu uma senha, use "Entrar com Google" ou clique em "Esqueci minha senha".';
+    return 'E-mail ou senha incorretos.';
   }
   if (code === 'auth/email-already-in-use') {
     return 'Este e-mail já está cadastrado no Firebase.';
@@ -364,15 +360,9 @@ function translateAuthError(error: any): string {
   if (code === 'auth/too-many-requests') {
     return 'Muitas tentativas seguidas. Aguarde alguns minutos ou redefina a senha pelo e-mail.';
   }
-  if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
-    return 'Janela de login com Google fechada antes de concluir. Tente novamente ou abra o app em uma nova aba.';
-  }
-  if (code === 'auth/popup-blocked') {
-    return 'O navegador bloqueou a janela de login do Google. Permita pop-ups ou abra o app em uma nova aba.';
-  }
   if (code === 'auth/unauthorized-domain') {
     const host = typeof window !== 'undefined' ? window.location.hostname : '';
-    return `Domínio não autorizado no Firebase Authentication${host ? ` (${host})` : ''}. Abra em uma aba autorizada ou use E-mail e Senha.`;
+    return `Domínio não autorizado${host ? ` (${host})` : ''}. Use E-mail e Senha.`;
   }
   if (code === 'auth/operation-not-allowed') {
     return 'Método de login não habilitado no Firebase Authentication.';
@@ -384,7 +374,7 @@ function translateAuthError(error: any): string {
     return 'Por segurança, confirme sua senha atual ou faça login novamente antes de alterar a senha.';
   }
   if (code === 'auth/account-exists-with-different-credential') {
-    return 'Este e-mail já existe com outro método de acesso. Entre com E-mail/Senha ou Google.';
+    return 'Este e-mail já está cadastrado. Entre com E-mail e Senha.';
   }
   if (code === 'auth/network-request-failed') {
     return 'Falha de conexão com o Firebase. Verifique sua internet.';
@@ -1708,8 +1698,6 @@ async function resolveChunkedFirestoreBlob(chunkUri: string, fallbackMime = 'app
 // ==========================================
 // Authentication, password verification, password hashing, and super admin
 // allowlisting (SUPER_ADMIN_EMAILS) are enforced strictly on the server.
-const DEFAULT_INITIAL_PASSWORD = '12345';
-
 const ELINES_SECRETARIA_EMAIL = 'elinesaraujo46@gmail.com';
 
 type StoredUserRecord = User & {
@@ -1727,15 +1715,14 @@ function sanitizeUserRecord(raw: StoredUserRecord): User {
     secretariaRoleAssigned: _sra,
     ...rest
   } = raw;
-  const passwordSetOnce = Boolean(raw.passwordSetOnce);
-  const mustChangePassword =
-    typeof raw.mustChangePassword === 'boolean' ? raw.mustChangePassword : !passwordSetOnce;
+  const firstAccessPending = Boolean(raw.firstAccessPending);
   return {
     ...rest,
     uid: raw.uid || raw.id || raw.firestoreDocId || '',
     id: raw.id || raw.uid || raw.firestoreDocId || '',
-    passwordSetOnce,
-    mustChangePassword: passwordSetOnce ? false : mustChangePassword,
+    firstAccessPending,
+    passwordSetOnce: !firstAccessPending,
+    mustChangePassword: false,
   };
 }
 
@@ -2114,125 +2101,92 @@ export const api = {
     }
   },
 
-  async loginWithGoogle(): Promise<User | null> {
-    const inIframe = typeof window !== 'undefined' && window.self !== window.top;
-    try {
-      const cred = await signInWithPopup(auth, googleProvider);
-      const fbUser = cred.user;
-      const idToken = await fbUser.getIdToken();
-      const res = await apiFetchJson<{ user: User }>('/api/auth/google-session', {
-        method: 'POST',
-        body: JSON.stringify({ idToken }),
-      });
-      const profile = sanitizeUserRecord(res.user as StoredUserRecord);
-      if (profile.status === 'blocked') {
-        await api.logout();
-        throw new Error('Sua conta foi suspensa temporariamente pelo Administrador.');
-      }
-      persistSessionUser(profile);
-      return profile;
-    } catch (error: any) {
-      if (error?.message?.includes('não cadastrada na equipe') || error?.message?.includes('suspensa')) {
-        await signOut(auth).catch(() => {});
-        throw error;
-      }
-
-      const code = error?.code || '';
-      const canTryRedirect =
-        !inIframe &&
-        (code === 'auth/popup-blocked' ||
-          code === 'auth/popup-closed-by-user' ||
-          code === 'auth/cancelled-popup-request' ||
-          code === 'auth/internal-error');
-
-      if (canTryRedirect) {
-        try {
-          await signInWithRedirect(auth, googleProvider);
-          return null;
-        } catch (redirectErr: any) {
-          throw new Error(translateAuthError(redirectErr));
-        }
-      }
-
-      throw new Error(error?.message ? String(error.message) : translateAuthError(error));
-    }
-  },
-
-  async checkRedirectAuth(): Promise<User | null> {
-    try {
-      const result = await getRedirectResult(auth);
-      if (!result?.user) return null;
-      const idToken = await result.user.getIdToken();
-      const res = await apiFetchJson<{ user: User }>('/api/auth/google-session', {
-        method: 'POST',
-        body: JSON.stringify({ idToken }),
-      });
-      const profile = sanitizeUserRecord(res.user as StoredUserRecord);
-      persistSessionUser(profile);
-      return profile;
-    } catch (err) {
-      console.warn('Redirect auth check note:', err);
-      return null;
-    }
-  },
-
-  async loginWithEmail(email: string, pass: string): Promise<User> {
+  async checkLoginEmail(email: string): Promise<{
+    status: 'first_access_pending' | 'password_required';
+    email: string;
+    name: string;
+  }> {
     const cleanEmail = email.trim().toLowerCase();
-    const cleanPass = pass.trim();
+    if (!cleanEmail || !cleanEmail.includes('@')) {
+      throw new Error('Informe um e-mail válido.');
+    }
+    return await apiFetchJson<{
+      status: 'first_access_pending' | 'password_required';
+      email: string;
+      name: string;
+    }>('/api/auth/check-email', {
+      method: 'POST',
+      body: JSON.stringify({ email: cleanEmail }),
+    });
+  },
 
-    if (!cleanEmail || !cleanPass) {
-      throw new Error('Informe seu e-mail e sua senha.');
+  async completeFirstAccess(
+    email: string,
+    password: string,
+    confirmPassword: string
+  ): Promise<User> {
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail || !cleanEmail.includes('@')) {
+      throw new Error('Informe um e-mail válido.');
+    }
+    if (!password || password.length < 8) {
+      throw new Error('A senha definitiva deve ter no mínimo 8 caracteres.');
+    }
+    if (password !== confirmPassword) {
+      throw new Error('A confirmação da senha não confere.');
     }
 
-    const res = await apiFetchJson<{ user: User }>('/api/auth/login', {
+    const res = await apiFetchJson<{ user: User }>('/api/auth/first-access', {
       method: 'POST',
-      body: JSON.stringify({ email: cleanEmail, password: cleanPass }),
+      body: JSON.stringify({
+        email: cleanEmail,
+        password,
+        confirmPassword,
+      }),
     });
     if (!res?.user) {
-      throw new Error('Não foi possível iniciar a sessão.');
+      throw new Error('Não foi possível concluir o primeiro acesso.');
     }
     const sanitized = sanitizeUserRecord(res.user as StoredUserRecord);
     persistSessionUser(sanitized);
     return sanitized;
   },
 
-  async completeFirstLoginPassword(newPassword: string, fallbackUser?: User): Promise<User> {
-    const current = api.getCurrentSessionUser() || fallbackUser;
-    if (!current || !current.email) {
-      throw new Error('Sessão expirada. Entre novamente com sua senha provisória.');
+  async loginWithEmail(
+    email: string,
+    pass: string
+  ): Promise<{ user?: User; firstAccessPending?: boolean; email?: string; name?: string }> {
+    const cleanEmail = email.trim().toLowerCase();
+    const cleanPass = pass;
+
+    if (!cleanEmail || !cleanPass) {
+      throw new Error('Informe seu e-mail e sua senha.');
     }
 
-    const trimmed = newPassword.trim();
-    if (!trimmed || trimmed.length < 5) {
-      throw new Error('A senha definitiva deve ter no mínimo 5 caracteres.');
-    }
-    if (trimmed === DEFAULT_INITIAL_PASSWORD) {
-      throw new Error('Por segurança, escolha uma senha diferente da senha provisória 12345.');
-    }
-
-    const res = await apiFetchJson<{ user: User }>('/api/firestore-auth/set-password', {
+    const res = await apiFetchJson<{
+      user?: User;
+      firstAccessPending?: boolean;
+      email?: string;
+      name?: string;
+    }>('/api/auth/login', {
       method: 'POST',
-      body: JSON.stringify({ newPassword: trimmed }),
+      body: JSON.stringify({ email: cleanEmail, password: cleanPass }),
     });
+
+    if (res?.firstAccessPending) {
+      return {
+        firstAccessPending: true,
+        email: res.email || cleanEmail,
+        name: res.name || cleanEmail,
+      };
+    }
+
     if (!res?.user) {
-      throw new Error('Não foi possível salvar a nova senha.');
+      throw new Error('Não foi possível iniciar a sessão.');
     }
-    const merged: User = sanitizeUserRecord({ ...current, ...res.user } as StoredUserRecord);
-    persistSessionUser(merged);
-
-    if (auth.currentUser && trimmed.length >= 6) {
-      try {
-        const hasPasswordProvider = auth.currentUser.providerData.some((p) => p.providerId === 'password');
-        if (!hasPasswordProvider && auth.currentUser.email) {
-          const cred = EmailAuthProvider.credential(auth.currentUser.email, trimmed);
-          await linkWithCredential(auth.currentUser, cred);
-        } else {
-          await updatePassword(auth.currentUser, trimmed);
-        }
-      } catch {}
-    }
-
-    return merged;
+    const sanitized = sanitizeUserRecord(res.user as StoredUserRecord);
+    persistSessionUser(sanitized);
+    return { user: sanitized };
   },
 
   async registerWithEmail(name: string, email: string, pass: string): Promise<User> {
@@ -2258,54 +2212,15 @@ export const api = {
     await signOut(auth).catch(() => {});
   },
 
-  async resetPassword(email: string, _newPassword?: string): Promise<void> {
+  async resetPassword(email: string, newPassword?: string): Promise<void> {
     const cleanEmail = email.trim().toLowerCase();
     if (!cleanEmail) {
-      throw new Error('Informe o e-mail para redefinir a senha.');
+      throw new Error('Informe o e-mail para redefinir.');
     }
-    try {
-      await sendPasswordResetEmail(auth, cleanEmail);
-    } catch (error: any) {
-      throw new Error(translateAuthError(error));
-    }
-  },
-
-  async updateOwnPassword(newPassword: string, currentPassword?: string): Promise<'linked' | 'updated'> {
-    const session = api.getCurrentSessionUser();
-    if (session && !session.passwordSetOnce) {
-      await api.completeFirstLoginPassword(newPassword);
-      return 'linked';
-    }
-    const fbUser = auth.currentUser;
-    if (!fbUser || !fbUser.email) {
-      throw new Error('A senha definitiva só pode ser definida uma única vez após o primeiro acesso.');
-    }
-    if (!newPassword || newPassword.length < 6) {
-      throw new Error('A senha deve ter no mínimo 6 caracteres.');
-    }
-
-    const hasPasswordProvider = fbUser.providerData.some((p) => p.providerId === 'password');
-
-    try {
-      if (!hasPasswordProvider) {
-        const cred = EmailAuthProvider.credential(fbUser.email, newPassword);
-        await linkWithCredential(fbUser, cred);
-        return 'linked';
-      }
-
-      if (currentPassword) {
-        const reauthCred = EmailAuthProvider.credential(fbUser.email, currentPassword);
-        await reauthenticateWithCredential(fbUser, reauthCred);
-      }
-      await updatePassword(fbUser, newPassword);
-      return 'updated';
-    } catch (error: any) {
-      if (error?.code === 'auth/provider-already-linked') {
-        await updatePassword(fbUser, newPassword);
-        return 'updated';
-      }
-      throw new Error(translateAuthError(error));
-    }
+    await apiFetchJson('/api/auth/reset-password', {
+      method: 'POST',
+      body: JSON.stringify({ email: cleanEmail, newPassword }),
+    });
   },
 
   onAuthStateChanged(callback: (user: User | null) => void) {
@@ -2324,17 +2239,6 @@ export const api = {
         const serverUser = await api.getServerSessionUser();
         if (serverUser) {
           callback(serverUser);
-          return;
-        }
-        const idToken = await fbUser.getIdToken();
-        const res = await apiFetchJson<{ user: User }>('/api/auth/google-session', {
-          method: 'POST',
-          body: JSON.stringify({ idToken }),
-        });
-        if (res?.user) {
-          const sanitized = sanitizeUserRecord(res.user as StoredUserRecord);
-          persistSessionUser(sanitized);
-          callback(sanitized);
           return;
         }
         callback(null);
@@ -2362,8 +2266,14 @@ export const api = {
   // ==========================================
   async getUsers(forceRefresh = false): Promise<User[]> {
     try {
+      const serverRes = await fetch('/api/db/users', { credentials: 'same-origin' });
+      if (serverRes.ok) {
+        const payload = await serverRes.json().catch(() => ({}));
+        if (Array.isArray(payload?.items) && payload.items.length > 0) {
+          return payload.items.map((raw: StoredUserRecord) => sanitizeUserRecord(raw));
+        }
+      }
       const list = await listColCached<StoredUserRecord>('users', 'users_snapshot', forceRefresh);
-      // Deduplicate by email/uid preferring real UID docs over legacy admin_/user_ docs
       const byKey = new Map<string, User>();
       for (const raw of list) {
         const docId = raw.firestoreDocId || raw.uid || raw.id || '';
@@ -2387,18 +2297,12 @@ export const api = {
   async createTeamUser(data: {
     name: string;
     email: string;
-    initialPassword?: string;
     role: UserRole;
     avatar?: string;
   }): Promise<User> {
     const cleanEmail = data.email.trim().toLowerCase();
-    const initialPass = (data.initialPassword || DEFAULT_INITIAL_PASSWORD).trim();
-
     if (!cleanEmail) {
       throw new Error('Informe um e-mail válido para o novo membro.');
-    }
-    if (initialPass.length < 5) {
-      throw new Error('A senha inicial precisa ter pelo menos 5 caracteres.');
     }
 
     const res = await apiFetchJson<{ user: User }>('/api/auth/users', {
@@ -2406,7 +2310,6 @@ export const api = {
       body: JSON.stringify({
         name: data.name.trim(),
         email: cleanEmail,
-        initialPassword: initialPass,
         role: data.role,
         avatar: data.avatar,
       }),
@@ -2415,39 +2318,35 @@ export const api = {
       throw new Error('Não foi possível criar o novo membro.');
     }
     const createdUser = sanitizeUserRecord(res.user as StoredUserRecord);
-    await setDocById('users', createdUser.uid, createdUser, true).catch(() => {});
-    if (data.role === 'super_admin') {
-      await setDocById(
-        'admins',
-        createdUser.uid,
-        { uid: createdUser.uid, email: cleanEmail, createdAt: createdUser.createdAt },
-        true
-      ).catch(() => {});
-    }
     invalidateCachedEntry('users_snapshot');
     return createdUser;
   },
 
-  async resetTeamUserPassword(uid: string, email?: string): Promise<void> {
-    const now = new Date().toISOString();
-    const targetIds = new Set<string>([uid]);
-    const cleanEmail = email?.trim().toLowerCase();
-    if (cleanEmail) {
-      const matched = await findUserDocsByEmail(cleanEmail).catch(() => []);
-      matched.forEach((m) => targetIds.add(m.id));
-    }
-
-    for (const targetId of targetIds) {
-      await updateDoc(doc(db, 'users', targetId), {
-        mustChangePassword: true,
-        passwordSetOnce: false,
-        passwordHash: deleteField(),
-        initialPasswordHash: deleteField(),
-        passwordUpdatedAt: deleteField(),
-        updatedAt: now,
-      }).catch(() => {});
-    }
+  async superAdminSetUserPassword(
+    uid: string,
+    email: string,
+    newPassword: string,
+    confirmPassword: string
+  ): Promise<User> {
+    const res = await apiFetchJson<{ user: User }>('/api/auth/super-admin/set-password', {
+      method: 'POST',
+      body: JSON.stringify({ uid, email, newPassword, confirmPassword }),
+    });
     invalidateCachedEntry('users_snapshot');
+    return sanitizeUserRecord(res.user as StoredUserRecord);
+  },
+
+  async superAdminResetFirstAccess(uid: string, email?: string): Promise<User> {
+    const res = await apiFetchJson<{ user: User }>('/api/auth/super-admin/reset-first-access', {
+      method: 'POST',
+      body: JSON.stringify({ uid, email }),
+    });
+    invalidateCachedEntry('users_snapshot');
+    return sanitizeUserRecord(res.user as StoredUserRecord);
+  },
+
+  async resetTeamUserPassword(uid: string, email?: string): Promise<void> {
+    await api.superAdminResetFirstAccess(uid, email);
   },
 
   async updateUserRole(uid: string, role: UserRole): Promise<void> {
@@ -2536,7 +2435,6 @@ export const api = {
     return api.createTeamUser({
       name: data.name,
       email: data.email,
-      initialPassword: DEFAULT_INITIAL_PASSWORD,
       role: data.role,
       avatar: data.avatar,
     });

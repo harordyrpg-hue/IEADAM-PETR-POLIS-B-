@@ -54,9 +54,20 @@ export interface StoredUserRecord {
   canManageChurchPage?: boolean;
   canManageFinances?: boolean;
   passwordHash?: string;
-  initialPasswordHash?: string;
+  firstAccessPending?: boolean;
+  firstAccessCompletedAt?: string;
+  firstAccessVersion?: number;
   mustChangePassword?: boolean;
   passwordSetOnce?: boolean;
+  passwordUpdatedAt?: string;
+  passwordAuditLog?: Array<{
+    action: 'first_access' | 'super_admin_set_password' | 'super_admin_reset_first_access';
+    at: string;
+    ip: string;
+    byEmail: string;
+    byUid: string;
+    byRole: string;
+  }>;
   createdAt: string;
   updatedAt?: string;
 }
@@ -310,6 +321,10 @@ function createInitialDb(): DbCollections {
       status: 'active',
       canManageChurchPage: true,
       canManageFinances: true,
+      firstAccessPending: true,
+      firstAccessVersion: 2,
+      passwordSetOnce: false,
+      mustChangePassword: false,
       createdAt: '2026-01-01T00:00:00.000Z',
       updatedAt: now,
     },
@@ -324,7 +339,10 @@ function createInitialDb(): DbCollections {
       status: 'active',
       canManageChurchPage: true,
       canManageFinances: true,
-      passwordHash: hashPassword('ptbmidia2026'),
+      firstAccessPending: true,
+      firstAccessVersion: 2,
+      passwordSetOnce: false,
+      mustChangePassword: false,
       createdAt: '2026-01-01T00:00:00.000Z',
       updatedAt: now,
     },
@@ -339,7 +357,10 @@ function createInitialDb(): DbCollections {
       status: 'active',
       canManageChurchPage: true,
       canManageFinances: true,
-      passwordHash: hashPassword('Isa180811'),
+      firstAccessPending: true,
+      firstAccessVersion: 2,
+      passwordSetOnce: false,
+      mustChangePassword: false,
       createdAt: '2026-01-01T00:00:00.000Z',
       updatedAt: now,
     },
@@ -353,7 +374,10 @@ function createInitialDb(): DbCollections {
       avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&h=200&q=80',
       status: 'active',
       canManageChurchPage: false,
-      passwordHash: hashPassword('Midiaptbfran'),
+      firstAccessPending: true,
+      firstAccessVersion: 2,
+      passwordSetOnce: false,
+      mustChangePassword: false,
       createdAt: '2026-01-01T00:00:00.000Z',
       updatedAt: now,
     },
@@ -370,6 +394,10 @@ function createInitialDb(): DbCollections {
     },
     attendance_roster_seeded: {
       seeded: true,
+      updatedAt: now,
+    },
+    first_access_v2_migrated: {
+      migrated: true,
       updatedAt: now,
     },
   };
@@ -433,6 +461,29 @@ class LocalStore {
             seeded: true,
             updatedAt: new Date().toISOString(),
           };
+        }
+        // One-time migration: put all existing users into "first access pending"
+        // changing ONLY password fields while preserving roles, permissions, and data.
+        if (!parsed.settings.first_access_v2_migrated?.migrated) {
+          const now = new Date().toISOString();
+          for (const [uid, u] of Object.entries(parsed.users || {})) {
+            if (!u || typeof u !== 'object') continue;
+            delete (u as any).passwordHash;
+            delete (u as any).initialPasswordHash;
+            delete (u as any).firstAccessCompletedAt;
+            delete (u as any).passwordUpdatedAt;
+            (u as any).firstAccessPending = true;
+            (u as any).firstAccessVersion = 2;
+            (u as any).passwordSetOnce = false;
+            (u as any).mustChangePassword = false;
+            (u as any).updatedAt = now;
+            parsed.users[uid] = u;
+          }
+          parsed.settings.first_access_v2_migrated = {
+            migrated: true,
+            updatedAt: now,
+          };
+          this.writeSync(parsed);
         }
         return parsed;
       } catch (err) {

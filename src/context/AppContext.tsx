@@ -44,12 +44,19 @@ interface ConfirmDialogState extends ConfirmOptions {
 interface AppContextType {
   user: User | null;
   authLoading: boolean;
-  loginWithGoogle: () => Promise<void>;
-  loginWithEmail: (email: string, pass: string) => Promise<void>;
+  checkLoginEmail: (email: string) => Promise<{
+    status: 'first_access_pending' | 'password_required';
+    email: string;
+    name: string;
+  }>;
+  completeFirstAccess: (email: string, password: string, confirmPassword: string) => Promise<User>;
+  loginWithEmail: (
+    email: string,
+    pass: string
+  ) => Promise<{ firstAccessPending?: boolean; email?: string; name?: string; user?: User }>;
   registerWithEmail: (name: string, email: string, pass: string) => Promise<void>;
   logout: () => Promise<void>;
   resetPassword: (email: string, newPassword?: string) => Promise<void>;
-  completeFirstLoginPassword: (newPassword: string) => Promise<User>;
   updateUserProfile: (updates: { name?: string; avatar?: string }) => Promise<void>;
   theme: 'dark' | 'light';
   toggleTheme: () => void;
@@ -597,13 +604,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setQuotaAlertMessage(msg);
     });
 
-    api.checkRedirectAuth().then((redirectUser) => {
-      if (redirectUser) {
-        setUser(redirectUser);
-        setAuthLoading(false);
-      }
-    });
-
     const initialLocalSession = api.getCurrentSessionUser();
     if (initialLocalSession?.email) {
       if (initialLocalSession.status === 'blocked') {
@@ -776,18 +776,31 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }));
   }, [allFiles, folders, events]);
 
-  const loginWithGoogle = async () => {
-    const profile = await api.loginWithGoogle();
-    if (profile) {
-      setUser(profile);
-      notify(`Bem-vindo, ${profile.name}!`, 'success');
-    }
+  const checkLoginEmail = async (email: string) => {
+    return await api.checkLoginEmail(email);
+  };
+
+  const completeFirstAccess = async (
+    email: string,
+    password: string,
+    confirmPassword: string
+  ): Promise<User> => {
+    const profile = await api.completeFirstAccess(email, password, confirmPassword);
+    setUser(profile);
+    notify(`Primeiro acesso concluído! Bem-vindo, ${profile.name}!`, 'success');
+    return profile;
   };
 
   const loginWithEmail = async (email: string, pass: string) => {
-    const profile = await api.loginWithEmail(email, pass);
-    setUser(profile);
-    notify(`Bem-vindo, ${profile.name}!`, 'success');
+    const result = await api.loginWithEmail(email, pass);
+    if (result.firstAccessPending) {
+      return result;
+    }
+    if (result.user) {
+      setUser(result.user);
+      notify(`Bem-vindo, ${result.user.name}!`, 'success');
+    }
+    return result;
   };
 
   const registerWithEmail = async (name: string, email: string, pass: string) => {
@@ -804,17 +817,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const resetPassword = async (email: string, newPassword?: string) => {
     await api.resetPassword(email, newPassword);
-    notify(
-      'E-mail de redefinição de senha enviado pelo Firebase! Verifique sua caixa de entrada ou spam.',
-      'success'
-    );
-  };
-
-  const completeFirstLoginPassword = async (newPassword: string): Promise<User> => {
-    const updated = await api.completeFirstLoginPassword(newPassword, user || undefined);
-    setUser(updated);
-    notify('Senha definitiva cadastrada! Use esta senha nos próximos acessos.', 'success');
-    return updated;
+    notify('Acesso redefinido com sucesso.', 'success');
   };
 
   const openUpload = (folderId: string | null = null, eventId: string | null = null) => {
@@ -1177,12 +1180,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       value={{
         user,
         authLoading,
-        loginWithGoogle,
+        checkLoginEmail,
+        completeFirstAccess,
         loginWithEmail,
         registerWithEmail,
         logout,
         resetPassword,
-        completeFirstLoginPassword,
         updateUserProfile,
         theme,
         toggleTheme,

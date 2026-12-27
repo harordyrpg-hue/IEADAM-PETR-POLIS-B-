@@ -11,6 +11,17 @@ const LOGIN_RATE_LOCK_MS = 15 * 60 * 1000; // 15 minutes
 
 const EPHEMERAL_SESSION_SECRET = crypto.randomBytes(32).toString('hex');
 
+export const MIN_PASSWORD_LENGTH = 8;
+
+export interface PasswordAuditEntry {
+  action: 'first_access' | 'super_admin_set_password' | 'super_admin_reset_first_access';
+  at: string;
+  ip: string;
+  byEmail: string;
+  byUid: string;
+  byRole: string;
+}
+
 export interface SessionPayload {
   uid: string;
   email: string;
@@ -19,7 +30,6 @@ export interface SessionPayload {
   roleLabel: string;
   canManageChurchPage: boolean;
   canManageFinances: boolean;
-  mustChangePassword?: boolean;
   iat: number;
   exp: number;
 }
@@ -110,7 +120,6 @@ export function signSessionToken(
       : String(user.roleLabel || normalizedRole),
     canManageChurchPage: isEnvSuperAdmin ? true : Boolean(user.canManageChurchPage),
     canManageFinances: isEnvSuperAdmin ? true : Boolean(user.canManageFinances),
-    ...(user.mustChangePassword ? { mustChangePassword: true } : {}),
     iat: nowSec,
     exp: nowSec + SESSION_TTL_SECONDS,
   };
@@ -227,6 +236,15 @@ export function verifyAnyPassword(
   return { valid: crypto.timingSafeEqual(derived, keyBuf), needsUpgrade: false };
 }
 
+export function isUserFirstAccessPending(raw: any): boolean {
+  if (!raw) return true;
+  if (raw.firstAccessPending === true) return true;
+  if (raw.firstAccessPending === false && Boolean(raw.passwordHash)) return false;
+  if (!raw.passwordHash) return true;
+  if (raw.firstAccessVersion !== 2) return true;
+  return false;
+}
+
 export function sanitizePublicUser(raw: any, fallbackId?: string) {
   if (!raw) return raw;
   const {
@@ -238,11 +256,15 @@ export function sanitizePublicUser(raw: any, fallbackId?: string) {
   const email = String(safe.email || '').trim().toLowerCase();
   const uid = String(safe.uid || safe.id || fallbackId || '');
   const envSuper = isSuperAdminEmail(email);
+  const pending = isUserFirstAccessPending(raw);
   return {
     ...safe,
     uid,
     id: String(safe.id || uid),
     email,
+    firstAccessPending: pending,
+    passwordSetOnce: !pending,
+    mustChangePassword: false,
     ...(envSuper
       ? {
           role: 'super_admin',
