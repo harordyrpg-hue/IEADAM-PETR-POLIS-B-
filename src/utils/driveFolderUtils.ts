@@ -277,6 +277,209 @@ export async function saveGalleryDriveFolders(
   return mergeStaticAndServerFolders(clean);
 }
 
+// ==========================================
+// MULTI-ALBUM PUBLIC GALLERY SUPPORT
+// ==========================================
+export interface PublicGalleryAlbum {
+  id: string;
+  slug: string;
+  title: string;
+  subtitle: string;
+  isDefault?: boolean;
+  createdAt: string;
+  driveFolders: GalleryDriveFolder[];
+}
+
+export const DEFAULT_ALBUM_SLUG = 'fire-midia';
+export const CULTO_FAMILIA_ALBUM_SLUG = 'culto-da-familia-27-12';
+
+export const STATIC_PUBLIC_GALLERY_ALBUMS: PublicGalleryAlbum[] = [
+  {
+    id: DEFAULT_ALBUM_SLUG,
+    slug: DEFAULT_ALBUM_SLUG,
+    title: 'FIRE MIDIA - ÁLBUM DE FOTOS',
+    subtitle: 'Fotos Oficiais do Ministério de Mídia do Petrópolis B',
+    isDefault: true,
+    createdAt: '2026-12-26T00:00:00.000Z',
+    driveFolders: STATIC_GALLERY_DRIVE_FOLDERS,
+  },
+  {
+    id: CULTO_FAMILIA_ALBUM_SLUG,
+    slug: CULTO_FAMILIA_ALBUM_SLUG,
+    title: 'CULTO DA FAMÍLIA 27/12',
+    subtitle: 'Fotos e vídeos oficiais do Culto da Família · 27/12',
+    createdAt: '2026-12-27T22:42:00.000Z',
+    driveFolders: [
+      {
+        id: 'drv_culto_familia_27_12',
+        name: 'FOTOS E VIDEOS',
+        folderId: '1rPfGHg0XWpmuOtEInH1C11HIFib25cqT',
+        url: 'https://drive.google.com/drive/folders/1rPfGHg0XWpmuOtEInH1C11HIFib25cqT?usp=sharing',
+        createdAt: '2026-12-27T23:07:00.000Z',
+      },
+    ],
+  },
+];
+
+export function slugifyAlbumTitle(title: string): string {
+  const base = (title || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 64);
+  return base || `album-${Date.now().toString(36)}`;
+}
+
+export function buildAlbumPublicPath(slug: string): string {
+  if (!slug || slug === DEFAULT_ALBUM_SLUG) return '/?galeria=1';
+  return `/?galeria=1&album=${encodeURIComponent(slug)}`;
+}
+
+function sanitizeAlbums(raw: unknown): PublicGalleryAlbum[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const out: PublicGalleryAlbum[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const rawSlug = String((item as any).slug || (item as any).id || '')
+      .trim()
+      .toLowerCase();
+    if (!/^[a-z0-9][a-z0-9-]{0,79}$/.test(rawSlug) || seen.has(rawSlug)) continue;
+    const title = String((item as any).title || '').trim().slice(0, 120);
+    if (!title) continue;
+    seen.add(rawSlug);
+    out.push({
+      id: rawSlug,
+      slug: rawSlug,
+      title,
+      subtitle: String((item as any).subtitle || '').trim().slice(0, 220),
+      ...(Boolean((item as any).isDefault) ? { isDefault: true } : {}),
+      createdAt: String((item as any).createdAt || new Date().toISOString()),
+      driveFolders: sanitizeFolders((item as any).driveFolders),
+    });
+  }
+  return out;
+}
+
+function mergeStaticAndServerAlbums(serverAlbums: PublicGalleryAlbum[]): PublicGalleryAlbum[] {
+  const bySlug = new Map<string, PublicGalleryAlbum>();
+
+  // Always start with static albums so none are ever lost
+  for (const st of STATIC_PUBLIC_GALLERY_ALBUMS) {
+    bySlug.set(st.slug, {
+      ...st,
+      driveFolders: [...st.driveFolders],
+    });
+  }
+
+  for (const srv of serverAlbums) {
+    const existing = bySlug.get(srv.slug);
+    if (existing) {
+      // Preserve static folders on default album while appending any extra saved folders
+      const seenFolders = new Set<string>();
+      const mergedFolders: GalleryDriveFolder[] = [];
+      const baseList = existing.isDefault
+        ? [...existing.driveFolders, ...srv.driveFolders]
+        : [...srv.driveFolders];
+      for (const f of baseList) {
+        if (!SAFE_DRIVE_ID_RE.test(f.folderId) || seenFolders.has(f.folderId)) continue;
+        seenFolders.add(f.folderId);
+        mergedFolders.push(f);
+      }
+      bySlug.set(srv.slug, {
+        ...existing,
+        title: srv.title || existing.title,
+        subtitle: srv.subtitle || existing.subtitle,
+        driveFolders: mergedFolders,
+      });
+    } else {
+      bySlug.set(srv.slug, srv);
+    }
+  }
+
+  return Array.from(bySlug.values());
+}
+
+export async function loadPublicGalleryAlbums(): Promise<PublicGalleryAlbum[]> {
+  // 1. Try server public endpoint first (no auth required, no stale cache)
+  try {
+    const res = await fetch(`/api/gallery/albums?t=${Date.now()}`, {
+      cache: 'no-store',
+      credentials: 'same-origin',
+      headers: { Accept: 'application/json' },
+    });
+    const ct = (res.headers.get('content-type') || '').toLowerCase();
+    if (res.ok && ct.includes('application/json')) {
+      const data = await res.json();
+      return mergeStaticAndServerAlbums(sanitizeAlbums(data?.albums));
+    }
+  } catch {
+    // Fall through to direct Firestore read
+  }
+
+  // 2. Fallback directly to Firestore (works on static/proxied hosts)
+  try {
+    const { doc, getDoc } = await import('firebase/firestore');
+    const { db } = await import('../services/firebase.js');
+    const snap = await getDoc(doc(db, 'settings', 'public_gallery_albums'));
+    if (snap.exists()) {
+      return mergeStaticAndServerAlbums(sanitizeAlbums((snap.data() as any)?.albums));
+    }
+  } catch {
+    // Fall back to static defaults
+  }
+
+  return mergeStaticAndServerAlbums([]);
+}
+
+export async function savePublicGalleryAlbums(
+  albums: PublicGalleryAlbum[]
+): Promise<PublicGalleryAlbum[]> {
+  const clean = mergeStaticAndServerAlbums(sanitizeAlbums(albums));
+  let savedServer = false;
+  let savedFirestore = false;
+
+  try {
+    const res = await fetch('/api/gallery/albums', {
+      method: 'PUT',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ albums: clean }),
+    });
+    const ct = (res.headers.get('content-type') || '').toLowerCase();
+    if (res.ok && ct.includes('application/json')) {
+      savedServer = true;
+    }
+  } catch {
+    savedServer = false;
+  }
+
+  try {
+    const { doc, setDoc } = await import('firebase/firestore');
+    const { db } = await import('../services/firebase.js');
+    await setDoc(
+      doc(db, 'settings', 'public_gallery_albums'),
+      {
+        id: 'public_gallery_albums',
+        albums: clean,
+        updatedAt: new Date().toISOString(),
+      },
+      { merge: false }
+    );
+    savedFirestore = true;
+  } catch {
+    savedFirestore = false;
+  }
+
+  if (!savedServer && !savedFirestore) {
+    throw new Error('Não foi possível salvar os álbuns. Verifique sua permissão e conexão.');
+  }
+
+  return clean;
+}
+
 export interface DriveFolderMediaItem {
   id: string;
   fileId: string;

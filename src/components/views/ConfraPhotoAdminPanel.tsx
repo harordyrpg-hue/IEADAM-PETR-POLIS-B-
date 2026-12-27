@@ -30,14 +30,19 @@ import {
   prepareGalleryMedia,
 } from '../../utils/galleryImageUtils.js';
 import {
+  DEFAULT_ALBUM_SLUG,
   GalleryDriveFolder,
+  PublicGalleryAlbum,
+  STATIC_PUBLIC_GALLERY_ALBUMS,
+  buildAlbumPublicPath,
   buildDriveOpenUrl,
   extractGoogleDriveFolderId,
   fetchDriveFolderMedia,
-  loadGalleryDriveFolders,
-  saveGalleryDriveFolders,
+  loadPublicGalleryAlbums,
+  savePublicGalleryAlbums,
+  slugifyAlbumTitle,
 } from '../../utils/driveFolderUtils.js';
-import { FolderPlus } from 'lucide-react';
+import { FolderPlus, Plus } from 'lucide-react';
 import { HubHeader, HubMenuRow } from '../ui/HubMenuRow.js';
 import { getDefaultTabForUser } from '../../utils/accessControl.js';
 
@@ -85,7 +90,13 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
     dataUrl: string;
   } | null>(null);
 
-  const [driveFolders, setDriveFolders] = useState<GalleryDriveFolder[]>([]);
+  const [albums, setAlbums] = useState<PublicGalleryAlbum[]>(STATIC_PUBLIC_GALLERY_ALBUMS);
+  const [selectedAlbumSlug, setSelectedAlbumSlug] = useState<string>(DEFAULT_ALBUM_SLUG);
+  const [creatingAlbum, setCreatingAlbum] = useState(false);
+  const [newAlbumTitle, setNewAlbumTitle] = useState('');
+  const [newAlbumSubtitle, setNewAlbumSubtitle] = useState('');
+  const [savingAlbum, setSavingAlbum] = useState(false);
+
   const [driveFolderName, setDriveFolderName] = useState('');
   const [driveFolderLink, setDriveFolderLink] = useState('');
   const [savingDriveFolders, setSavingDriveFolders] = useState(false);
@@ -93,7 +104,17 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
     Record<string, { loading?: boolean; photos?: number; videos?: number; error?: string }>
   >({});
 
-  const galleryLink = useMemo(() => buildPublicUrl('/?galeria=1'), []);
+  const activeAlbum = useMemo(
+    () => albums.find((a) => a.slug === selectedAlbumSlug) || albums[0] || STATIC_PUBLIC_GALLERY_ALBUMS[0],
+    [albums, selectedAlbumSlug]
+  );
+  const isDefaultAlbumSelected = activeAlbum.slug === DEFAULT_ALBUM_SLUG;
+  const driveFolders = activeAlbum.driveFolders;
+
+  const galleryLink = useMemo(
+    () => buildPublicUrl(buildAlbumPublicPath(activeAlbum.slug)),
+    [activeAlbum.slug]
+  );
 
   const refreshDriveFolderStats = async (folderId: string, forceRefresh = false) => {
     setDriveFolderStats((prev) => ({
@@ -125,11 +146,13 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
 
   useEffect(() => {
     setQuotaFallbackActive(api.isGalleryFirestoreQuotaBlocked());
-    loadGalleryDriveFolders()
-      .then((folders) => {
-        setDriveFolders(folders);
-        folders.forEach((f) => {
-          void refreshDriveFolderStats(f.folderId, false);
+    loadPublicGalleryAlbums()
+      .then((loadedAlbums) => {
+        setAlbums(loadedAlbums);
+        loadedAlbums.forEach((album) => {
+          album.driveFolders.forEach((f) => {
+            void refreshDriveFolderStats(f.folderId, false);
+          });
         });
       })
       .catch(() => {});
@@ -142,6 +165,43 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
     };
   }, []);
 
+  const handleCreateAlbum = async () => {
+    const title = newAlbumTitle.trim();
+    if (!title) {
+      notify('Informe o nome do álbum.', 'error');
+      return;
+    }
+    const baseSlug = slugifyAlbumTitle(title);
+    let slug = baseSlug;
+    let suffix = 2;
+    while (albums.some((a) => a.slug === slug)) {
+      slug = `${baseSlug}-${suffix++}`;
+    }
+    const created: PublicGalleryAlbum = {
+      id: slug,
+      slug,
+      title: title.slice(0, 120),
+      subtitle: newAlbumSubtitle.trim().slice(0, 220),
+      createdAt: new Date().toISOString(),
+      driveFolders: [],
+    };
+    const nextAlbums = [...albums, created];
+    setSavingAlbum(true);
+    try {
+      const saved = await savePublicGalleryAlbums(nextAlbums);
+      setAlbums(saved);
+      setSelectedAlbumSlug(slug);
+      setNewAlbumTitle('');
+      setNewAlbumSubtitle('');
+      setCreatingAlbum(false);
+      notify(`Álbum "${created.title}" criado! Agora você pode adicionar as pastas do Drive.`, 'success');
+    } catch (err: any) {
+      notify(err?.message || 'Erro ao criar álbum.', 'error');
+    } finally {
+      setSavingAlbum(false);
+    }
+  };
+
   const handleAddDriveFolder = async () => {
     const folderId = extractGoogleDriveFolderId(driveFolderLink);
     if (!folderId) {
@@ -149,12 +209,12 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
       return;
     }
     if (driveFolders.some((f) => f.folderId === folderId)) {
-      notify('Essa pasta do Google Drive já foi adicionada.', 'info');
+      notify('Essa pasta do Google Drive já foi adicionada neste álbum.', 'info');
       return;
     }
     const name =
       driveFolderName.trim() || `Pasta ${driveFolders.length + 1}`;
-    const next: GalleryDriveFolder[] = [
+    const nextFolders: GalleryDriveFolder[] = [
       ...driveFolders,
       {
         id: `drv_${Date.now()}`,
@@ -164,23 +224,23 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
         createdAt: new Date().toISOString(),
       },
     ];
+    const nextAlbums = albums.map((a) =>
+      a.slug === activeAlbum.slug ? { ...a, driveFolders: nextFolders } : a
+    );
     setSavingDriveFolders(true);
     try {
-      const saved = await saveGalleryDriveFolders(next);
-      setDriveFolders(saved);
+      const saved = await savePublicGalleryAlbums(nextAlbums);
+      setAlbums(saved);
       setDriveFolderName('');
       setDriveFolderLink('');
       const check = await refreshDriveFolderStats(folderId, true);
       if (check.ok) {
         notify(
-          `Pasta "${name}" conectada! (${check.photos} foto(s) e ${check.videos} vídeo(s) encontrados)`,
+          `Pasta "${name}" conectada em "${activeAlbum.title}"! (${check.photos} foto(s) e ${check.videos} vídeo(s))`,
           'success'
         );
       } else {
-        notify(
-          `Pasta salva, mas atenção: ${check.error}`,
-          'info'
-        );
+        notify(`Pasta salva em "${activeAlbum.title}", mas atenção: ${check.error}`, 'info');
       }
     } catch (err: any) {
       notify(err?.message || 'Erro ao salvar pasta do Drive.', 'error');
@@ -190,12 +250,15 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
   };
 
   const handleRemoveDriveFolder = async (folder: GalleryDriveFolder) => {
-    const next = driveFolders.filter((f) => f.folderId !== folder.folderId);
+    const nextFolders = driveFolders.filter((f) => f.folderId !== folder.folderId);
+    const nextAlbums = albums.map((a) =>
+      a.slug === activeAlbum.slug ? { ...a, driveFolders: nextFolders } : a
+    );
     setSavingDriveFolders(true);
     try {
-      const saved = await saveGalleryDriveFolders(next);
-      setDriveFolders(saved);
-      notify(`Pasta "${folder.name}" removida.`, 'info');
+      const saved = await savePublicGalleryAlbums(nextAlbums);
+      setAlbums(saved);
+      notify(`Pasta "${folder.name}" removida de "${activeAlbum.title}".`, 'info');
     } catch (err: any) {
       notify(err?.message || 'Erro ao remover pasta do Drive.', 'error');
     } finally {
@@ -565,14 +628,94 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
       {/* MENU HUB: ÁLBUNS */}
       {activeSection === 'menu' && (
         <div className="space-y-4">
-          {/* Dark Highlight Card: Galeria pública */}
+          {/* Seletor de álbuns (preserva o álbum oficial e permite alternar/criar novos) */}
+          <div className="space-y-2.5">
+            <div className="flex items-center justify-between gap-2 px-0.5">
+              <span className="text-xs font-bold text-ptb-text-secondary">
+                Selecione o álbum
+              </span>
+              <button
+                type="button"
+                onClick={() => setCreatingAlbum((p) => !p)}
+                className="inline-flex items-center gap-1 text-xs font-bold text-ptb-gold-text hover:underline cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>{creatingAlbum ? 'Cancelar' : 'Novo álbum'}</span>
+              </button>
+            </div>
+
+            {creatingAlbum && (
+              <div className="ptb-card p-4 space-y-2.5">
+                <input
+                  type="text"
+                  value={newAlbumTitle}
+                  onChange={(e) => setNewAlbumTitle(e.target.value)}
+                  disabled={savingAlbum}
+                  placeholder="Nome do álbum (ex: CULTO DE JOVENS 03/01)"
+                  className="w-full min-h-[42px] px-3 bg-ptb-bg border border-ptb-border focus:border-[#f5b50a] rounded-xl text-xs text-ptb-text placeholder:text-ptb-text-muted focus:outline-none"
+                />
+                <input
+                  type="text"
+                  value={newAlbumSubtitle}
+                  onChange={(e) => setNewAlbumSubtitle(e.target.value)}
+                  disabled={savingAlbum}
+                  placeholder="Descrição curta (opcional)"
+                  className="w-full min-h-[42px] px-3 bg-ptb-bg border border-ptb-border focus:border-[#f5b50a] rounded-xl text-xs text-ptb-text placeholder:text-ptb-text-muted focus:outline-none"
+                />
+                <button
+                  type="button"
+                  disabled={savingAlbum || !newAlbumTitle.trim()}
+                  onClick={() => void handleCreateAlbum()}
+                  className="w-full min-h-[42px] rounded-xl bg-[#f5b50a] hover:bg-[#e0a500] text-[#191b20] font-bold text-xs cursor-pointer disabled:opacity-50"
+                >
+                  {savingAlbum ? 'Criando...' : 'Criar álbum'}
+                </button>
+              </div>
+            )}
+
+            <div className="flex items-stretch gap-2 overflow-x-auto pb-1">
+              {albums.map((album) => {
+                const isSelected = album.slug === activeAlbum.slug;
+                return (
+                  <button
+                    key={album.slug}
+                    type="button"
+                    onClick={() => setSelectedAlbumSlug(album.slug)}
+                    className={`shrink-0 px-3.5 py-2.5 rounded-[14px] border text-left transition-colors cursor-pointer ${
+                      isSelected
+                        ? 'bg-[#f5b50a] border-[#f5b50a] text-[#191b20]'
+                        : 'ptb-card text-ptb-text hover:bg-ptb-surface'
+                    }`}
+                  >
+                    <div className="text-xs font-bold whitespace-nowrap">{album.title}</div>
+                    <div
+                      className={`text-[10px] font-mono tabular-nums mt-0.5 ${
+                        isSelected ? 'text-[#191b20]/75' : 'text-ptb-text-secondary'
+                      }`}
+                    >
+                      {album.driveFolders.length}{' '}
+                      {album.driveFolders.length === 1 ? 'pasta' : 'pastas'}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Dark Highlight Card: Álbum selecionado */}
           <div className="ptb-highlight-card p-5 sm:p-6 space-y-4">
             <div>
               <h2 className="text-lg sm:text-xl font-bold text-white leading-snug">
-                Galeria pública
+                {activeAlbum.title}
               </h2>
               <p className="text-xs sm:text-sm ptb-highlight-muted font-mono tabular-nums mt-0.5">
-                {countLabel}
+                {isDefaultAlbumSelected
+                  ? countLabel
+                  : driveFolders.length === 0
+                  ? 'Pronto para receber pastas do Google Drive'
+                  : driveFolders.length === 1
+                  ? '1 pasta do Drive'
+                  : `${driveFolders.length} pastas do Drive`}
               </p>
             </div>
 
@@ -589,19 +732,23 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
 
           {/* Menu Rows: All Required Album Options */}
           <div className="space-y-2.5">
-            <HubMenuRow
-              icon={Upload}
-              title="Enviar fotos"
-              description="Fotos e vídeos"
-              badge={galleryPhotos.length > 0 ? galleryPhotos.length : undefined}
-              onClick={() => setActiveSection('upload')}
-            />
+            {isDefaultAlbumSelected && (
+              <HubMenuRow
+                icon={Upload}
+                title="Enviar fotos"
+                description="Fotos e vídeos"
+                badge={galleryPhotos.length > 0 ? galleryPhotos.length : undefined}
+                onClick={() => setActiveSection('upload')}
+              />
+            )}
 
             <HubMenuRow
               icon={FolderPlus}
               title="Pastas do Drive"
               description={
-                driveFolders.length === 1
+                driveFolders.length === 0
+                  ? 'Adicionar links do Drive'
+                  : driveFolders.length === 1
                   ? '1 pasta'
                   : `${driveFolders.length} pastas`
               }
@@ -622,18 +769,20 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
               onClick={() => void handleCopyLink()}
             />
 
-            <HubMenuRow
-              icon={Trash2}
-              title={clearingAll ? 'Limpando álbum...' : 'Limpar álbum'}
-              description={
-                galleryPhotos.length > 0
-                  ? `Apagar ${galleryPhotos.length} item(ns) com confirmação`
-                  : 'Álbum vazio'
-              }
-              tone="danger"
-              disabled={galleryPhotos.length === 0 || clearingAll}
-              onClick={() => void handleClearAllPhotos()}
-            />
+            {isDefaultAlbumSelected && (
+              <HubMenuRow
+                icon={Trash2}
+                title={clearingAll ? 'Limpando álbum...' : 'Limpar álbum'}
+                description={
+                  galleryPhotos.length > 0
+                    ? `Apagar ${galleryPhotos.length} item(ns) com confirmação`
+                    : 'Álbum vazio'
+                }
+                tone="danger"
+                disabled={galleryPhotos.length === 0 || clearingAll}
+                onClick={() => void handleClearAllPhotos()}
+              />
+            )}
           </div>
         </div>
       )}
@@ -643,6 +792,9 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
         <div className="ptb-card p-4 sm:p-5 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div className="space-y-0.5">
+              <div className="text-[11px] font-bold text-ptb-gold-text">
+                Álbum: {activeAlbum.title}
+              </div>
               <h3 className="text-sm sm:text-base font-bold text-ptb-text flex items-center gap-2">
                 <FolderPlus className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
                 <span>Pastas do Google Drive (Direto no site · Sem cota)</span>

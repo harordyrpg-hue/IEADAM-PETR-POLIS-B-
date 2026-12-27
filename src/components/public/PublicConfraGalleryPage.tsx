@@ -33,20 +33,38 @@ import {
   isGalleryVideoRecord,
 } from '../../utils/galleryImageUtils.js';
 import {
-  GalleryDriveFolder,
-  STATIC_GALLERY_DRIVE_FOLDERS,
+  DEFAULT_ALBUM_SLUG,
+  PublicGalleryAlbum,
+  STATIC_PUBLIC_GALLERY_ALBUMS,
+  buildAlbumPublicPath,
   buildDirectDriveDownloadUrl,
   buildDirectDriveThumbUrl,
   buildProxyDriveMediaUrl,
   extractDriveFileIdFromRecordId,
   fetchCompleteVideoBlob,
   fetchDriveFolderMedia,
-  loadGalleryDriveFolders,
+  loadPublicGalleryAlbums,
 } from '../../utils/driveFolderUtils.js';
 import { NativeDriveVideoPlayer } from './NativeDriveVideoPlayer.js';
 
+function resolveRequestedAlbumSlug(): string {
+  if (typeof window === 'undefined') return DEFAULT_ALBUM_SLUG;
+  try {
+    const sp = new URLSearchParams(window.location.search);
+    const q = (sp.get('album') || '').trim().toLowerCase();
+    if (q) return q;
+    const h = window.location.hash.toLowerCase();
+    if (h.startsWith('#galeria/')) {
+      const slug = h.replace('#galeria/', '').split('?')[0].trim();
+      if (slug) return slug;
+    }
+  } catch {}
+  return DEFAULT_ALBUM_SLUG;
+}
+
 type GalleryViewMode = 'compact' | 'grid' | 'large' | 'masonry' | 'list';
 
+const ALL_ALBUM_MEDIA_ID = '__all__';
 const VIEW_MODE_STORAGE_KEY = 'midia_fire_gallery_view_mode_v1';
 const SWIPE_HINT_DELAY_MS = 60_000;
 
@@ -207,18 +225,29 @@ const GalleryThumbImage: React.FC<{
 };
 
 export const PublicConfraGalleryPage: React.FC = () => {
-  // Only the 3 official Drive folders (old "Geral (6)" album removed)
-  const [driveFolders, setDriveFolders] = useState<GalleryDriveFolder[]>(
-    STATIC_GALLERY_DRIVE_FOLDERS
-  );
+  const [albums, setAlbums] = useState<PublicGalleryAlbum[]>(STATIC_PUBLIC_GALLERY_ALBUMS);
+  const [requestedAlbumSlug, setRequestedAlbumSlug] = useState<string>(resolveRequestedAlbumSlug);
   const [driveMediaByFolder, setDriveMediaByFolder] = useState<
     Record<string, ConfraGalleryPhoto[]>
   >({});
+
+  const activeAlbum = useMemo(
+    () => albums.find((a) => a.slug === requestedAlbumSlug) || albums[0] || STATIC_PUBLIC_GALLERY_ALBUMS[0],
+    [albums, requestedAlbumSlug]
+  );
+  const isDefaultAlbum = activeAlbum.slug === DEFAULT_ALBUM_SLUG;
+  const driveFolders = activeAlbum.driveFolders;
+  const otherAlbums = useMemo(
+    () => albums.filter((a) => a.slug !== activeAlbum.slug),
+    [albums, activeAlbum.slug]
+  );
   const [driveLoadingFolderId, setDriveLoadingFolderId] = useState<string | null>(null);
   const [driveError, setDriveError] = useState<string | null>(null);
+  const [driveErrorsByFolder, setDriveErrorsByFolder] = useState<Record<string, string>>({});
 
-  // Navigation: null = album landing screen (home), string = open folder viewer
+  // Navigation: null = album landing screen (home), string = open folder viewer (or ALL_ALBUM_MEDIA_ID)
   const [activeFolderId, setActiveFolderId] = useState<string | null>(null);
+  const [mediaTypeFilter, setMediaTypeFilter] = useState<'all' | 'photo' | 'video'>('all');
 
   // View layout & sort
   const [viewMode, setViewMode] = useState<GalleryViewMode>(loadStoredViewMode);
@@ -297,19 +326,44 @@ export const PublicConfraGalleryPage: React.FC = () => {
     } catch {}
   }, [viewMode]);
 
-  // Load any extra folders saved in server settings (keeps the 3 static folders first)
+  // Sync active album with URL query/hash changes
+  useEffect(() => {
+    const syncSlug = () => {
+      setRequestedAlbumSlug(resolveRequestedAlbumSlug());
+      setActiveFolderId(null);
+    };
+    window.addEventListener('popstate', syncSlug);
+    window.addEventListener('hashchange', syncSlug);
+    return () => {
+      window.removeEventListener('popstate', syncSlug);
+      window.removeEventListener('hashchange', syncSlug);
+    };
+  }, []);
+
+  // Load all public albums (default album with its 3 static folders + CULTO DA FAMÍLIA 27/12 + extras)
   useEffect(() => {
     let active = true;
-    loadGalleryDriveFolders()
-      .then((folders) => {
-        if (active && folders.length > 0) {
-          setDriveFolders(folders);
+    loadPublicGalleryAlbums()
+      .then((loaded) => {
+        if (active && loaded.length > 0) {
+          setAlbums(loaded);
         }
       })
       .catch(() => {});
     return () => {
       active = false;
     };
+  }, []);
+
+  const switchAlbum = useCallback((slug: string) => {
+    setRequestedAlbumSlug(slug);
+    setActiveFolderId(null);
+    setMediaTypeFilter('all');
+    try {
+      const nextPath = buildAlbumPublicPath(slug);
+      window.history.pushState({}, '', nextPath);
+    } catch {}
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
 
   // Silently load all 3 folders on mount so counts & covers are instant everywhere
@@ -330,13 +384,22 @@ export const PublicConfraGalleryPage: React.FC = () => {
           if (activeFolderId === folder.folderId) {
             setDriveError(null);
           }
+          setDriveErrorsByFolder((prev) => {
+            if (!prev[folder.folderId]) return prev;
+            const next = { ...prev };
+            delete next[folder.folderId];
+            return next;
+          });
         })
         .catch((err: any) => {
           if (cancelled) return;
+          const msg =
+            err?.message || 'Não foi possível carregar os arquivos desta pasta agora.';
+          setDriveErrorsByFolder((prev) =>
+            prev[folder.folderId] === msg ? prev : { ...prev, [folder.folderId]: msg }
+          );
           if (activeFolderId === folder.folderId) {
-            setDriveError(
-              err?.message || 'Não foi possível carregar os arquivos desta pasta agora.'
-            );
+            setDriveError(msg);
           }
         })
         .finally(() => {
@@ -379,6 +442,34 @@ export const PublicConfraGalleryPage: React.FC = () => {
     return { photos, videos, total: photos + videos };
   }, [driveFolders, driveMediaByFolder]);
 
+  const activeAlbumPhotos = useMemo(() => {
+    return driveFolders.flatMap((f) =>
+      (driveMediaByFolder[f.folderId] || []).filter((item) => !isGalleryVideoRecord(item))
+    );
+  }, [driveFolders, driveMediaByFolder]);
+
+  const activeAlbumVideos = useMemo(() => {
+    return driveFolders.flatMap((f) =>
+      (driveMediaByFolder[f.folderId] || []).filter((item) => isGalleryVideoRecord(item))
+    );
+  }, [driveFolders, driveMediaByFolder]);
+
+  const activeAlbumLoading = useMemo(() => {
+    if (driveFolders.length === 0) return false;
+    return driveFolders.some(
+      (f) => !driveMediaByFolder[f.folderId] && !driveErrorsByFolder[f.folderId]
+    );
+  }, [driveFolders, driveMediaByFolder, driveErrorsByFolder]);
+
+  const activeAlbumError = useMemo(() => {
+    if (driveFolders.length === 0) return null;
+    if (totalCounts.total > 0) return null;
+    const firstErr = driveFolders
+      .map((f) => driveErrorsByFolder[f.folderId])
+      .find((msg): msg is string => Boolean(msg));
+    return firstErr || null;
+  }, [driveFolders, driveErrorsByFolder, totalCounts.total]);
+
   const activeFolder = useMemo(
     () => driveFolders.find((f) => f.folderId === activeFolderId) || null,
     [driveFolders, activeFolderId]
@@ -386,33 +477,44 @@ export const PublicConfraGalleryPage: React.FC = () => {
 
   const activeSourcePhotos = useMemo(() => {
     if (!activeFolderId) return [];
+    if (activeFolderId === ALL_ALBUM_MEDIA_ID) {
+      return driveFolders.flatMap((f) => driveMediaByFolder[f.folderId] || []);
+    }
     return driveMediaByFolder[activeFolderId] || [];
-  }, [activeFolderId, driveMediaByFolder]);
+  }, [activeFolderId, driveFolders, driveMediaByFolder]);
 
   const displayedPhotos = useMemo(() => {
+    const byType =
+      mediaTypeFilter === 'all'
+        ? activeSourcePhotos
+        : activeSourcePhotos.filter((p) =>
+            mediaTypeFilter === 'video' ? isGalleryVideoRecord(p) : !isGalleryVideoRecord(p)
+          );
     const q = searchQuery.trim().toLowerCase();
     const filtered = q
-      ? activeSourcePhotos.filter(
+      ? byType.filter(
           (p) =>
             (p.title || '').toLowerCase().includes(q) ||
             (p.filename || '').toLowerCase().includes(q)
         )
-      : activeSourcePhotos;
+      : byType;
 
     return [...filtered].sort((a, b) => {
       const ta = new Date(a.createdAt || 0).getTime();
       const tb = new Date(b.createdAt || 0).getTime();
       return sortOrder === 'newest' ? tb - ta : ta - tb;
     });
-  }, [activeSourcePhotos, searchQuery, sortOrder]);
+  }, [activeSourcePhotos, mediaTypeFilter, searchQuery, sortOrder]);
 
-  const openFolder = useCallback((folderId: string) => {
+  const openFolder = useCallback((folderId: string, nextFilter: 'all' | 'photo' | 'video' = 'all') => {
+    setMediaTypeFilter(nextFilter);
     setActiveFolderId(folderId);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
 
   const goHome = useCallback(() => {
     setActiveFolderId(null);
+    setMediaTypeFilter('all');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
 
@@ -1156,7 +1258,224 @@ export const PublicConfraGalleryPage: React.FC = () => {
       {/* =========================================================
           MODE 1: TELA PRINCIPAL DO ÁLBUM (HOME)
          ========================================================= */}
-      {!activeFolderId ? (
+      {!activeFolderId && !isDefaultAlbum ? (
+        <>
+          <header className="sticky top-0 z-30 bg-[#070709]/85 backdrop-blur-md border-b border-zinc-800/70">
+            <div className="max-w-6xl mx-auto px-5 sm:px-8 h-14 flex items-center justify-between gap-4">
+              <button
+                type="button"
+                onClick={() => switchAlbum(DEFAULT_ALBUM_SLUG)}
+                className="inline-flex items-center gap-2 text-sm font-semibold text-zinc-300 hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <ArrowLeft className="w-4 h-4" />
+                <span>Todos os álbuns</span>
+              </button>
+              <span
+                className="text-sm font-bold tracking-tight text-amber-400 whitespace-nowrap shrink-0"
+                style={{ fontFamily: "'Outfit', sans-serif" }}
+              >
+                FIRE MIDIA
+              </span>
+            </div>
+          </header>
+
+          <main className="flex-1">
+            <section className="max-w-6xl mx-auto px-5 sm:px-8 pt-10 pb-8 sm:pt-14 sm:pb-10 space-y-4">
+              <h1
+                className="text-3xl sm:text-5xl font-extrabold tracking-tight text-white leading-[1.08]"
+                style={{ fontFamily: "'Outfit', sans-serif", textWrap: 'balance' }}
+              >
+                {activeAlbum.title}
+              </h1>
+              {activeAlbum.subtitle && (
+                <p className="text-base sm:text-lg text-zinc-300 leading-relaxed max-w-2xl">
+                  {activeAlbum.subtitle}
+                </p>
+              )}
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs sm:text-sm text-zinc-400 tabular-nums font-mono">
+                {activeAlbumLoading ? (
+                  <span>Carregando álbum...</span>
+                ) : (
+                  <>
+                    <span>{totalCounts.photos} {totalCounts.photos === 1 ? 'foto' : 'fotos'}</span>
+                    {totalCounts.videos > 0 && (
+                      <>
+                        <span aria-hidden="true" className="text-zinc-600">·</span>
+                        <span>{totalCounts.videos} {totalCounts.videos === 1 ? 'vídeo' : 'vídeos'}</span>
+                      </>
+                    )}
+                    <span aria-hidden="true" className="text-zinc-600">·</span>
+                    <span>Somente visualização</span>
+                  </>
+                )}
+              </div>
+            </section>
+
+            <section className="max-w-6xl mx-auto px-5 sm:px-8 py-8 sm:py-12 border-t border-zinc-800/70">
+              {driveFolders.length === 0 ? (
+                <div className="rounded-2xl bg-[#111114] border border-zinc-800/80 p-10 sm:p-14 text-center space-y-3">
+                  <div className="w-12 h-12 rounded-2xl bg-amber-400/15 text-amber-400 flex items-center justify-center mx-auto">
+                    <Images className="w-6 h-6" />
+                  </div>
+                  <h2 className="text-lg font-bold text-white">
+                    Álbum pronto para receber fotos
+                  </h2>
+                  <p className="text-sm text-zinc-400 max-w-md mx-auto leading-relaxed">
+                    As fotos e vídeos deste culto serão disponibilizados aqui em breve.
+                  </p>
+                </div>
+              ) : activeAlbumLoading && totalCounts.total === 0 ? (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+                  <div className="aspect-[4/3] rounded-2xl bg-[#111114] border border-zinc-800/80 animate-pulse" />
+                  <div className="aspect-[4/3] rounded-2xl bg-[#111114] border border-zinc-800/80 animate-pulse" />
+                </div>
+              ) : activeAlbumError && totalCounts.total === 0 ? (
+                <div className="rounded-2xl bg-[#111114] border border-amber-400/30 p-10 sm:p-14 text-center space-y-3">
+                  <div className="w-12 h-12 rounded-2xl bg-amber-400/15 text-amber-400 flex items-center justify-center mx-auto">
+                    <Images className="w-6 h-6" />
+                  </div>
+                  <h2 className="text-lg font-bold text-white">
+                    Aguardando liberação pública das fotos
+                  </h2>
+                  <p className="text-sm text-zinc-400 max-w-md mx-auto leading-relaxed">
+                    Este álbum já está configurado, mas a pasta ainda precisa estar compartilhada como
+                    visualização pública (&ldquo;Qualquer pessoa com o link&rdquo;).
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDriveErrorsByFolder({});
+                      setDriveMediaByFolder((prev) => {
+                        const next = { ...prev };
+                        for (const f of driveFolders) delete next[f.folderId];
+                        return next;
+                      });
+                    }}
+                    className="mt-2 h-10 px-5 rounded-xl bg-amber-400 hover:bg-amber-300 text-zinc-950 text-xs font-bold cursor-pointer transition-colors"
+                  >
+                    Tentar novamente
+                  </button>
+                </div>
+              ) : totalCounts.total === 0 ? (
+                <div className="rounded-2xl bg-[#111114] border border-zinc-800/80 p-10 sm:p-14 text-center space-y-3">
+                  <div className="w-12 h-12 rounded-2xl bg-amber-400/15 text-amber-400 flex items-center justify-center mx-auto">
+                    <Images className="w-6 h-6" />
+                  </div>
+                  <h2 className="text-lg font-bold text-white">
+                    Nenhuma foto ou vídeo ainda
+                  </h2>
+                  <p className="text-sm text-zinc-400 max-w-md mx-auto leading-relaxed">
+                    Assim que os arquivos forem enviados para a pasta do culto, eles aparecerão aqui separados em Fotos e Vídeos.
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-8">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+                    {activeAlbumPhotos.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => openFolder(ALL_ALBUM_MEDIA_ID, 'photo')}
+                        className="group text-left bg-[#111114] border border-zinc-800/80 hover:border-amber-400/50 rounded-2xl overflow-hidden transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+                      >
+                        <div className="relative aspect-[4/3] w-full bg-zinc-900 overflow-hidden">
+                          <img
+                            src={activeAlbumPhotos[0].thumbnailDataUrl}
+                            alt="Fotos"
+                            loading="lazy"
+                            referrerPolicy="no-referrer"
+                            className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+                          />
+                          <div className="absolute inset-0 bg-gradient-to-t from-black/65 via-transparent to-transparent" />
+                        </div>
+                        <div className="p-5 flex items-center justify-between gap-3">
+                          <div className="min-w-0">
+                            <h3 className="text-base font-bold text-white truncate group-hover:text-amber-300 transition-colors">
+                              Fotos
+                            </h3>
+                            <p className="text-xs text-zinc-400 mt-0.5 font-mono tabular-nums">
+                              {activeAlbumPhotos.length} {activeAlbumPhotos.length === 1 ? 'foto' : 'fotos'}
+                            </p>
+                          </div>
+                          <span className="w-9 h-9 rounded-full bg-zinc-900 border border-zinc-800 group-hover:bg-amber-400 group-hover:border-amber-400 group-hover:text-zinc-950 text-zinc-300 flex items-center justify-center transition-colors shrink-0">
+                            <ChevronRight className="w-4 h-4" />
+                          </span>
+                        </div>
+                      </button>
+                    )}
+
+                    {activeAlbumVideos.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => openFolder(ALL_ALBUM_MEDIA_ID, 'video')}
+                        className="group text-left bg-[#111114] border border-zinc-800/80 hover:border-amber-400/50 rounded-2xl overflow-hidden transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+                      >
+                        <div className="relative aspect-[4/3] w-full bg-zinc-900 overflow-hidden">
+                          <img
+                            src={activeAlbumVideos[0].thumbnailDataUrl}
+                            alt="Vídeos"
+                            loading="lazy"
+                            referrerPolicy="no-referrer"
+                            className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+                          />
+                          <div className="absolute inset-0 bg-gradient-to-t from-black/65 via-transparent to-transparent" />
+                          <span className="absolute top-3 right-3 w-9 h-9 rounded-full bg-black/65 backdrop-blur-sm border border-white/15 text-amber-400 flex items-center justify-center">
+                            <Play className="w-4 h-4 fill-current ml-0.5" />
+                          </span>
+                        </div>
+                        <div className="p-5 flex items-center justify-between gap-3">
+                          <div className="min-w-0">
+                            <h3 className="text-base font-bold text-white truncate group-hover:text-amber-300 transition-colors">
+                              Vídeos
+                            </h3>
+                            <p className="text-xs text-zinc-400 mt-0.5 font-mono tabular-nums">
+                              {activeAlbumVideos.length} {activeAlbumVideos.length === 1 ? 'vídeo' : 'vídeos'}
+                            </p>
+                          </div>
+                          <span className="w-9 h-9 rounded-full bg-zinc-900 border border-zinc-800 group-hover:bg-amber-400 group-hover:border-amber-400 group-hover:text-zinc-950 text-zinc-300 flex items-center justify-center transition-colors shrink-0">
+                            <ChevronRight className="w-4 h-4" />
+                          </span>
+                        </div>
+                      </button>
+                    )}
+                  </div>
+
+                  {driveFolders.length > 1 && (
+                    <div className="space-y-4 pt-4 border-t border-zinc-800/70">
+                      <h2 className="text-sm font-semibold text-zinc-400">Por pasta</h2>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                        {driveFolders.map((folder) => {
+                          const items = driveMediaByFolder[folder.folderId];
+                          const isVideoFolder =
+                            folder.name.toLowerCase().includes('vídeo') ||
+                            folder.name.toLowerCase().includes('video');
+                          return (
+                            <button
+                              key={folder.folderId}
+                              type="button"
+                              onClick={() => openFolder(folder.folderId)}
+                              className="group text-left bg-[#111114] border border-zinc-800/80 hover:border-amber-400/50 rounded-2xl p-4 flex items-center justify-between gap-3 transition-colors cursor-pointer"
+                            >
+                              <div className="min-w-0">
+                                <h3 className="text-sm font-bold text-white truncate group-hover:text-amber-300 transition-colors">
+                                  {folder.name}
+                                </h3>
+                                <p className="text-xs text-zinc-400 mt-0.5 font-mono tabular-nums">
+                                  {formatFolderCount(items, isVideoFolder)}
+                                </p>
+                              </div>
+                              <ChevronRight className="w-4 h-4 text-zinc-500 group-hover:text-amber-400 shrink-0" />
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+            </section>
+          </main>
+        </>
+      ) : !activeFolderId ? (
         <>
           {/* Clean 3-Zone Top Navigation Bar */}
           <header className="sticky top-0 z-30 bg-[#070709]/85 backdrop-blur-md border-b border-zinc-800/70">
@@ -1419,6 +1738,48 @@ export const PublicConfraGalleryPage: React.FC = () => {
               </div>
             </section>
 
+            {/* Outros álbuns publicados (ex: CULTO DA FAMÍLIA 27/12) */}
+            {otherAlbums.length > 0 && (
+              <section className="max-w-6xl mx-auto px-5 sm:px-8 py-12 sm:py-16 border-t border-zinc-800/70">
+                <div className="space-y-1 mb-6">
+                  <h2
+                    className="text-2xl sm:text-3xl font-bold tracking-tight text-white"
+                    style={{ fontFamily: "'Outfit', sans-serif" }}
+                  >
+                    Outros álbuns
+                  </h2>
+                  <p className="text-sm text-zinc-400">
+                    Acesse outros eventos e cultos registrados pela equipe de mídia.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+                  {otherAlbums.map((alb) => (
+                    <button
+                      key={alb.slug}
+                      type="button"
+                      onClick={() => switchAlbum(alb.slug)}
+                      className="group text-left bg-[#111114] border border-zinc-800/80 hover:border-amber-400/50 rounded-2xl p-5 flex items-center justify-between gap-4 transition-colors cursor-pointer"
+                    >
+                      <div className="min-w-0 space-y-1">
+                        <h3 className="text-base font-bold text-white truncate group-hover:text-amber-300 transition-colors">
+                          {alb.title}
+                        </h3>
+                        <p className="text-xs text-zinc-400 line-clamp-2">
+                          {alb.driveFolders.length > 0
+                            ? `${alb.driveFolders.length} ${alb.driveFolders.length === 1 ? 'pasta disponível' : 'pastas disponíveis'}`
+                            : 'Em breve · aguardando fotos'}
+                        </p>
+                      </div>
+                      <span className="w-9 h-9 rounded-full bg-zinc-900 border border-zinc-800 group-hover:bg-amber-400 group-hover:border-amber-400 group-hover:text-zinc-950 text-zinc-300 flex items-center justify-center transition-colors shrink-0">
+                        <ChevronRight className="w-4 h-4" />
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </section>
+            )}
+
             {/* YouTube Presentations Section */}
             <section
               ref={youtubeSectionRef}
@@ -1539,14 +1900,21 @@ export const PublicConfraGalleryPage: React.FC = () => {
                 </button>
                 <div className="min-w-0">
                   <h1 className="text-sm font-bold text-white truncate">
-                    {activeFolder?.name || 'Álbum'}
+                    {activeFolderId === ALL_ALBUM_MEDIA_ID
+                      ? mediaTypeFilter === 'photo'
+                        ? 'Fotos'
+                        : mediaTypeFilter === 'video'
+                        ? 'Vídeos'
+                        : activeAlbum.title
+                      : activeFolder?.name || activeAlbum.title}
                   </h1>
                   <p className="text-[11px] text-zinc-400 leading-none mt-0.5 tabular-nums font-mono">
                     {driveLoadingFolderId === activeFolderId && activeSourcePhotos.length === 0
                       ? 'Carregando...'
                       : formatFolderCount(
                           displayedPhotos,
-                          activeFolder?.name.toLowerCase().includes('vídeo')
+                          mediaTypeFilter === 'video' ||
+                            activeFolder?.name.toLowerCase().includes('vídeo')
                         )}
                   </p>
                 </div>
@@ -1618,29 +1986,102 @@ export const PublicConfraGalleryPage: React.FC = () => {
           {/* Non-sticky clean folder tabs + view mode controls (keeps mobile sticky header compact!) */}
           <div className="max-w-[1600px] w-full mx-auto px-3 sm:px-6 pt-3 pb-2 space-y-2.5 border-b border-zinc-800/50">
             <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
-              {driveFolders.map((folder) => {
-                const active = activeFolderId === folder.folderId;
-                const list = driveMediaByFolder[folder.folderId];
-                return (
-                  <button
-                    key={folder.folderId}
-                    type="button"
-                    onClick={() => openFolder(folder.folderId)}
-                    className={`h-8 px-3.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors whitespace-nowrap ${
-                      active
-                        ? 'bg-amber-400 text-zinc-950'
-                        : 'bg-zinc-900 text-zinc-300 border border-zinc-800 hover:bg-zinc-800'
-                    }`}
-                  >
-                    <span>{folder.name}</span>
-                    {list && (
-                      <span className={`font-mono tabular-nums ${active ? 'text-zinc-900/75' : 'text-zinc-500'}`}>
-                        {list.length}
+              {!isDefaultAlbum && (
+                <>
+                  {activeAlbumPhotos.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => openFolder(ALL_ALBUM_MEDIA_ID, 'photo')}
+                      className={`h-8 px-3.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors whitespace-nowrap ${
+                        activeFolderId === ALL_ALBUM_MEDIA_ID && mediaTypeFilter === 'photo'
+                          ? 'bg-amber-400 text-zinc-950'
+                          : 'bg-zinc-900 text-zinc-300 border border-zinc-800 hover:bg-zinc-800'
+                      }`}
+                    >
+                      <Images className="w-3.5 h-3.5" />
+                      <span>Fotos</span>
+                      <span
+                        className={`font-mono tabular-nums ${
+                          activeFolderId === ALL_ALBUM_MEDIA_ID && mediaTypeFilter === 'photo'
+                            ? 'text-zinc-900/75'
+                            : 'text-zinc-500'
+                        }`}
+                      >
+                        {activeAlbumPhotos.length}
                       </span>
-                    )}
-                  </button>
-                );
-              })}
+                    </button>
+                  )}
+                  {activeAlbumVideos.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => openFolder(ALL_ALBUM_MEDIA_ID, 'video')}
+                      className={`h-8 px-3.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors whitespace-nowrap ${
+                        activeFolderId === ALL_ALBUM_MEDIA_ID && mediaTypeFilter === 'video'
+                          ? 'bg-amber-400 text-zinc-950'
+                          : 'bg-zinc-900 text-zinc-300 border border-zinc-800 hover:bg-zinc-800'
+                      }`}
+                    >
+                      <Video className="w-3.5 h-3.5" />
+                      <span>Vídeos</span>
+                      <span
+                        className={`font-mono tabular-nums ${
+                          activeFolderId === ALL_ALBUM_MEDIA_ID && mediaTypeFilter === 'video'
+                            ? 'text-zinc-900/75'
+                            : 'text-zinc-500'
+                        }`}
+                      >
+                        {activeAlbumVideos.length}
+                      </span>
+                    </button>
+                  )}
+                  {activeAlbumPhotos.length > 0 && activeAlbumVideos.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => openFolder(ALL_ALBUM_MEDIA_ID, 'all')}
+                      className={`h-8 px-3.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors whitespace-nowrap ${
+                        activeFolderId === ALL_ALBUM_MEDIA_ID && mediaTypeFilter === 'all'
+                          ? 'bg-amber-400 text-zinc-950'
+                          : 'bg-zinc-900 text-zinc-300 border border-zinc-800 hover:bg-zinc-800'
+                      }`}
+                    >
+                      <span>Todos</span>
+                      <span
+                        className={`font-mono tabular-nums ${
+                          activeFolderId === ALL_ALBUM_MEDIA_ID && mediaTypeFilter === 'all'
+                            ? 'text-zinc-900/75'
+                            : 'text-zinc-500'
+                        }`}
+                      >
+                        {totalCounts.total}
+                      </span>
+                    </button>
+                  )}
+                </>
+              )}
+              {(isDefaultAlbum || driveFolders.length > 1) &&
+                driveFolders.map((folder) => {
+                  const active = activeFolderId === folder.folderId;
+                  const list = driveMediaByFolder[folder.folderId];
+                  return (
+                    <button
+                      key={folder.folderId}
+                      type="button"
+                      onClick={() => openFolder(folder.folderId)}
+                      className={`h-8 px-3.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors whitespace-nowrap ${
+                        active
+                          ? 'bg-amber-400 text-zinc-950'
+                          : 'bg-zinc-900 text-zinc-300 border border-zinc-800 hover:bg-zinc-800'
+                      }`}
+                    >
+                      <span>{folder.name}</span>
+                      {list && (
+                        <span className={`font-mono tabular-nums ${active ? 'text-zinc-900/75' : 'text-zinc-500'}`}>
+                          {list.length}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
             </div>
 
             <div className="flex items-center justify-between gap-3 overflow-x-auto pb-0.5">

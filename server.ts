@@ -3273,6 +3273,123 @@ app.get('/api/public/schedule', async (req, res) => {
   }
 });
 
+// ==========================================
+// PUBLIC MULTI-ALBUM GALLERY ENDPOINTS
+// ==========================================
+const GALLERY_SAFE_DRIVE_ID_RE = /^[a-zA-Z0-9_-]{10,120}$/;
+const GALLERY_SAFE_SLUG_RE = /^[a-z0-9][a-z0-9-]{0,79}$/;
+
+function sanitizeServerGalleryFolders(raw: unknown) {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const out: Array<{ id: string; name: string; folderId: string; url: string; createdAt: string }> = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const rawId = String((item as any).folderId || '').trim();
+    if (!GALLERY_SAFE_DRIVE_ID_RE.test(rawId) || seen.has(rawId)) continue;
+    seen.add(rawId);
+    out.push({
+      id: String((item as any).id || `drv_${rawId.slice(0, 12)}`).slice(0, 80),
+      name: String((item as any).name || 'Pasta Mídia Fire').trim().slice(0, 80) || 'Pasta Mídia Fire',
+      folderId: rawId,
+      url: `https://drive.google.com/drive/folders/${encodeURIComponent(rawId)}?usp=sharing`,
+      createdAt: String((item as any).createdAt || new Date().toISOString()),
+    });
+  }
+  return out;
+}
+
+function sanitizeServerGalleryAlbums(raw: unknown) {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const out: Array<{
+    id: string;
+    slug: string;
+    title: string;
+    subtitle: string;
+    isDefault?: boolean;
+    createdAt: string;
+    driveFolders: Array<{ id: string; name: string; folderId: string; url: string; createdAt: string }>;
+  }> = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const slug = String((item as any).slug || (item as any).id || '')
+      .trim()
+      .toLowerCase();
+    if (!GALLERY_SAFE_SLUG_RE.test(slug) || seen.has(slug)) continue;
+    seen.add(slug);
+    const title = String((item as any).title || '').trim().slice(0, 120);
+    if (!title) continue;
+    out.push({
+      id: slug,
+      slug,
+      title,
+      subtitle: String((item as any).subtitle || '').trim().slice(0, 220),
+      ...(Boolean((item as any).isDefault) ? { isDefault: true } : {}),
+      createdAt: String((item as any).createdAt || new Date().toISOString()),
+      driveFolders: sanitizeServerGalleryFolders((item as any).driveFolders),
+    });
+  }
+  return out;
+}
+
+app.get('/api/gallery/albums', async (_req, res) => {
+  try {
+    let albums: ReturnType<typeof sanitizeServerGalleryAlbums> = [];
+    try {
+      const db = getServerFirestore();
+      const docSnap = await withTimeoutPromise(
+        fbGetDoc(fbDoc(db, 'settings', 'public_gallery_albums')),
+        5000
+      );
+      if (docSnap.exists()) {
+        albums = sanitizeServerGalleryAlbums((docSnap.data() as any)?.albums);
+      }
+    } catch {
+      const snap = localStore.readSnapshot();
+      albums = sanitizeServerGalleryAlbums((snap.settings?.public_gallery_albums as any)?.albums);
+    }
+    res.setHeader('Cache-Control', 'no-store');
+    return res.json({ albums });
+  } catch {
+    return res.status(500).json({ error: 'Não foi possível carregar os álbuns.' });
+  }
+});
+
+app.put('/api/gallery/albums', requireAuth, async (req, res) => {
+  const session = (req as any).authUser as SessionPayload;
+  if (!userIsAdmin(session)) {
+    return res.status(403).json({
+      error: 'Apenas administradores podem gerenciar os álbuns públicos.',
+    });
+  }
+  const cleanAlbums = sanitizeServerGalleryAlbums(req.body?.albums);
+  if (cleanAlbums.length === 0) {
+    return res.status(400).json({ error: 'Informe ao menos um álbum válido.' });
+  }
+  const payload = {
+    id: 'public_gallery_albums',
+    albums: cleanAlbums,
+    updatedAt: new Date().toISOString(),
+  };
+  try {
+    const db = getServerFirestore();
+    await withTimeoutPromise(
+      fbSetDoc(fbDoc(db, 'settings', 'public_gallery_albums'), payload, { merge: false }),
+      6000
+    );
+  } catch {
+    // Continue and persist in localStore fallback
+  }
+  await localStore.withLock((ldb) => {
+    if (!ldb.settings) ldb.settings = {};
+    ldb.settings.public_gallery_albums = payload;
+  });
+  localStore.broadcastChange('settings');
+  res.setHeader('Cache-Control', 'no-store');
+  return res.json({ albums: cleanAlbums, updatedAt: payload.updatedAt });
+});
+
 // Basic health check endpoint
 app.get('/api/health', (_req, res) => {
   res.json({
