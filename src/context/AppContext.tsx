@@ -44,19 +44,10 @@ interface ConfirmDialogState extends ConfirmOptions {
 interface AppContextType {
   user: User | null;
   authLoading: boolean;
-  checkLoginEmail: (email: string) => Promise<{
-    status: 'first_access_pending' | 'password_required';
-    email: string;
-    name: string;
-  }>;
-  completeFirstAccess: (email: string, password: string, confirmPassword: string) => Promise<User>;
-  loginWithEmail: (
-    email: string,
-    pass: string
-  ) => Promise<{ firstAccessPending?: boolean; email?: string; name?: string; user?: User }>;
+  loginWithEmail: (email: string, pass: string) => Promise<User>;
   registerWithEmail: (name: string, email: string, pass: string) => Promise<void>;
   logout: () => Promise<void>;
-  resetPassword: (email: string, newPassword?: string) => Promise<void>;
+  resetPassword: (email: string) => Promise<void>;
   updateUserProfile: (updates: { name?: string; avatar?: string }) => Promise<void>;
   theme: 'dark' | 'light';
   toggleTheme: () => void;
@@ -605,55 +596,24 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     });
 
     const initialLocalSession = api.getCurrentSessionUser();
-    if (initialLocalSession?.email) {
-      if (initialLocalSession.status === 'blocked') {
-        api.logout();
-        setUser(null);
-        setAuthLoading(false);
-      } else {
-        setUser(initialLocalSession);
-        setAuthLoading(false);
-      }
+    if (initialLocalSession?.email && initialLocalSession.status !== 'blocked') {
+      setUser(initialLocalSession);
     }
 
-    // Verify HttpOnly session cookie with server on page load/reload
-    api.getServerSessionUser().then(async (serverUser) => {
-      if (serverUser) {
-        if (serverUser.status === 'blocked') {
+    const unsubscribe = api.onAuthStateChanged(async (sessionUser) => {
+      if (sessionUser) {
+        if (sessionUser.status === 'blocked') {
           await api.logout();
           notify('Sua conta foi suspensa temporariamente pelo Administrador.', 'error');
           setUser(null);
         } else {
-          setUser(serverUser);
-        }
-      } else if (initialLocalSession?.email) {
-        // Cookie missing/expired on server -> clear stale client session
-        await api.logout();
-        setUser(null);
-      }
-      setAuthLoading(false);
-    });
-
-    const unsubscribe = api.onAuthStateChanged(async (sessionUser) => {
-      if (sessionUser) {
-        try {
-          if (sessionUser.status === 'blocked') {
-            await api.logout();
-            notify('Sua conta foi suspensa temporariamente pelo Administrador.', 'error');
-            setUser(null);
-          } else {
-            setUser(sessionUser);
-            try {
-              localStorage.setItem('ptb_session_user', JSON.stringify(sessionUser));
-            } catch {}
-          }
-        } catch (err) {
-          console.warn('Falha ao atualizar perfil no Firebase:', err);
           setUser(sessionUser);
+          try {
+            localStorage.setItem('ptb_session_user', JSON.stringify(sessionUser));
+          } catch {}
         }
       } else {
-        const localFallback = api.getCurrentSessionUser();
-        setUser(localFallback && localFallback.status !== 'blocked' ? localFallback : null);
+        setUser(null);
       }
       setAuthLoading(false);
     });
@@ -776,31 +736,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }));
   }, [allFiles, folders, events]);
 
-  const checkLoginEmail = async (email: string) => {
-    return await api.checkLoginEmail(email);
-  };
-
-  const completeFirstAccess = async (
-    email: string,
-    password: string,
-    confirmPassword: string
-  ): Promise<User> => {
-    const profile = await api.completeFirstAccess(email, password, confirmPassword);
+  const loginWithEmail = async (email: string, pass: string): Promise<User> => {
+    const profile = await api.loginWithEmail(email, pass);
     setUser(profile);
-    notify(`Primeiro acesso concluído! Bem-vindo, ${profile.name}!`, 'success');
+    notify(`Bem-vindo, ${profile.name}!`, 'success');
     return profile;
-  };
-
-  const loginWithEmail = async (email: string, pass: string) => {
-    const result = await api.loginWithEmail(email, pass);
-    if (result.firstAccessPending) {
-      return result;
-    }
-    if (result.user) {
-      setUser(result.user);
-      notify(`Bem-vindo, ${result.user.name}!`, 'success');
-    }
-    return result;
   };
 
   const registerWithEmail = async (name: string, email: string, pass: string) => {
@@ -815,9 +755,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     notify('Sessão encerrada com sucesso.', 'info');
   };
 
-  const resetPassword = async (email: string, newPassword?: string) => {
-    await api.resetPassword(email, newPassword);
-    notify('Acesso redefinido com sucesso.', 'success');
+  const resetPassword = async (email: string) => {
+    await api.resetPassword(email);
+    notify('Link de redefinição de senha enviado para o e-mail informado.', 'success');
   };
 
   const openUpload = (folderId: string | null = null, eventId: string | null = null) => {
@@ -1180,8 +1120,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       value={{
         user,
         authLoading,
-        checkLoginEmail,
-        completeFirstAccess,
         loginWithEmail,
         registerWithEmail,
         logout,

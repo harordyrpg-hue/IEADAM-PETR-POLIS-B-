@@ -8,33 +8,13 @@ import {
   Unlock,
   Check,
   X,
-  Key,
-  RotateCcw,
+  Mail,
   RefreshCw,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext.js';
 import { User, UserRole } from '../../types.js';
-import { formatDate, getRoleBadgeStyle } from '../../utils/formatters.js';
+import { getRoleBadgeStyle } from '../../utils/formatters.js';
 import { api } from '../../services/api.js';
-
-function formatAuditDateTime(iso?: string): string {
-  if (!iso) return '—';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return formatDate(iso);
-  return d.toLocaleString('pt-BR', {
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-}
-
-function getAuditActionLabel(action: string): string {
-  if (action === 'super_admin_set_password') return 'Definida pelo Super Admin';
-  if (action === 'super_admin_reset_first_access') return '1º acesso redefinido';
-  return 'Primeiro acesso';
-}
 
 export const UsersView: React.FC = () => {
   const { user, notify, requestConfirm } = useApp();
@@ -43,15 +23,11 @@ export const UsersView: React.FC = () => {
   const [isAddUserOpen, setIsAddUserOpen] = useState(false);
   const [newUserName, setNewUserName] = useState('');
   const [newUserEmail, setNewUserEmail] = useState('');
+  const [newUserPassword, setNewUserPassword] = useState('');
   const [newUserRole, setNewUserRole] = useState<UserRole>('media_member');
+  const [creatingUser, setCreatingUser] = useState(false);
   const [editingUserId, setEditingUserId] = useState<string | null>(null);
   const [editRole, setEditRole] = useState<UserRole>('media_member');
-
-  // Super Admin "Definir nova senha" modal
-  const [setPasswordTarget, setSetPasswordTarget] = useState<User | null>(null);
-  const [adminNewPassword, setAdminNewPassword] = useState('');
-  const [adminConfirmPassword, setAdminConfirmPassword] = useState('');
-  const [savingAdminPassword, setSavingAdminPassword] = useState(false);
 
   const isSuperAdmin = user?.role === 'super_admin';
 
@@ -74,81 +50,63 @@ export const UsersView: React.FC = () => {
   const handleCreateUser = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newUserName.trim() || !newUserEmail.trim()) return;
+    if (newUserPassword.trim() && newUserPassword.trim().length < 6) {
+      notify('A senha inicial deve ter no mínimo 6 caracteres.', 'error');
+      return;
+    }
 
     try {
-      await api.createTeamUser({
+      setCreatingUser(true);
+      const result = await api.createTeamUser({
         name: newUserName.trim(),
         email: newUserEmail.trim().toLowerCase(),
         role: newUserRole,
+        password: newUserPassword.trim() || undefined,
       });
-      notify(
-        'Membro cadastrado! Ao digitar o e-mail no login, ele fará o primeiro acesso sozinho.',
-        'success'
-      );
+
+      if (result.createdInAuth) {
+        notify(
+          `Membro cadastrado no Firebase! ${result.user.name} já pode entrar com e-mail e a senha definida.`,
+          'success'
+        );
+      } else if (result.resetEmailSent) {
+        notify(
+          `Membro cadastrado! Um link para definir a senha foi enviado pelo Firebase para ${result.user.email}.`,
+          'success'
+        );
+      } else {
+        notify(
+          `Perfil salvo no Firestore! O membro pode entrar com a conta Firebase existente ou usar "Esqueci minha senha".`,
+          'success'
+        );
+      }
+
       setNewUserName('');
       setNewUserEmail('');
+      setNewUserPassword('');
       setNewUserRole('media_member');
       setIsAddUserOpen(false);
       loadUsers(true);
     } catch (err: any) {
       notify(err.message || 'Erro ao adicionar membro', 'error');
-    }
-  };
-
-  const handleOpenSetPassword = (userItem: User) => {
-    setSetPasswordTarget(userItem);
-    setAdminNewPassword('');
-    setAdminConfirmPassword('');
-  };
-
-  const handleSubmitAdminSetPassword = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!setPasswordTarget) return;
-    if (adminNewPassword.length < 8) {
-      notify('A nova senha deve ter no mínimo 8 caracteres.', 'error');
-      return;
-    }
-    if (adminNewPassword !== adminConfirmPassword) {
-      notify('A confirmação da senha não confere.', 'error');
-      return;
-    }
-    try {
-      setSavingAdminPassword(true);
-      await api.superAdminSetUserPassword(
-        setPasswordTarget.uid,
-        setPasswordTarget.email,
-        adminNewPassword,
-        adminConfirmPassword
-      );
-      notify(`Nova senha definida para ${setPasswordTarget.name}.`, 'success');
-      setSetPasswordTarget(null);
-      setAdminNewPassword('');
-      setAdminConfirmPassword('');
-      loadUsers(true);
-    } catch (err: any) {
-      notify(err?.message || 'Erro ao definir nova senha.', 'error');
     } finally {
-      setSavingAdminPassword(false);
+      setCreatingUser(false);
     }
   };
 
-  const handleResetFirstAccess = async (userItem: User) => {
+  const handleSendPasswordReset = async (userItem: User) => {
     const confirmed = await requestConfirm({
-      title: 'Redefinir primeiro acesso',
-      message: `Deseja redefinir o primeiro acesso de ${userItem.name} (${userItem.email})? A senha atual será removida e, no próximo login, a pessoa escolherá uma nova senha definitiva (mínimo 8 caracteres).`,
-      confirmLabel: 'Redefinir primeiro acesso',
+      title: 'Enviar link de senha (Firebase)',
+      message: `Enviar um e-mail do Firebase para ${userItem.name} (${userItem.email}) criar ou redefinir a senha?`,
+      confirmLabel: 'Enviar link',
       danger: false,
     });
     if (!confirmed) return;
     try {
-      await api.superAdminResetFirstAccess(userItem.uid, userItem.email);
-      notify(
-        `Primeiro acesso redefinido para ${userItem.name}. No próximo login, escolherá uma nova senha.`,
-        'success'
-      );
-      loadUsers(true);
+      await api.sendPasswordReset(userItem.email);
+      notify(`Link de redefinição enviado para ${userItem.email}.`, 'success');
     } catch (err: any) {
-      notify(err?.message || 'Erro ao redefinir primeiro acesso.', 'error');
+      notify(err?.message || 'Erro ao enviar link de redefinição.', 'error');
     }
   };
 
@@ -191,7 +149,7 @@ export const UsersView: React.FC = () => {
   const handleDeleteUser = async (userId: string) => {
     const confirmed = await requestConfirm({
       title: 'Remover membro da equipe',
-      message: 'Remover este usuário da equipe? Esta ação não pode ser desfeita.',
+      message: 'Remover este usuário da equipe? O acesso ao sistema será revogado imediatamente.',
       confirmLabel: 'Remover',
       danger: true,
     });
@@ -225,31 +183,29 @@ export const UsersView: React.FC = () => {
             Equipe e Permissões
           </h1>
           <p className="text-xs text-neutral-400 mt-0.5">
-            Contas, níveis de acesso e autorizações ({usersList.length} membros).
+            Contas, níveis de acesso e autorizações gerenciadas pelo Firebase ({usersList.length} membros).
           </p>
         </div>
 
-        {isSuperAdmin && (
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => loadUsers(true)}
-              disabled={loading}
-              className="flex items-center justify-center gap-1.5 px-3 min-h-[40px] bg-neutral-800 hover:bg-neutral-700 border border-neutral-700 text-neutral-200 rounded-xl text-xs font-medium transition-colors cursor-pointer disabled:opacity-50"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-              <span>Atualizar</span>
-            </button>
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => loadUsers(true)}
+            disabled={loading}
+            className="flex items-center justify-center gap-1.5 px-3 min-h-[40px] bg-neutral-800 hover:bg-neutral-700 border border-neutral-700 text-neutral-200 rounded-xl text-xs font-medium transition-colors cursor-pointer disabled:opacity-50"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+            <span>Atualizar</span>
+          </button>
 
-            <button
-              onClick={() => setIsAddUserOpen(true)}
-              className="flex items-center justify-center gap-2 px-4 min-h-[40px] bg-amber-400 hover:bg-amber-300 text-neutral-950 font-bold rounded-xl text-xs transition-all shrink-0 cursor-pointer"
-            >
-              <UserPlus className="w-4 h-4" />
-              <span>Adicionar membro</span>
-            </button>
-          </div>
-        )}
+          <button
+            onClick={() => setIsAddUserOpen(true)}
+            className="flex items-center justify-center gap-2 px-4 min-h-[40px] bg-amber-400 hover:bg-amber-300 text-neutral-950 font-bold rounded-xl text-xs transition-all shrink-0 cursor-pointer"
+          >
+            <UserPlus className="w-4 h-4" />
+            <span>Adicionar membro</span>
+          </button>
+        </div>
       </div>
 
       {/* Hairline Permissions Legend */}
@@ -302,11 +258,6 @@ export const UsersView: React.FC = () => {
               const roleBadge = getRoleBadgeStyle(u.role);
               const isEditingThis = editingUserId === u.uid;
               const initials = (u.name || 'M').split(' ').map((n) => n[0]).slice(0, 2).join('').toUpperCase();
-              const isPending = Boolean(u.firstAccessPending);
-              const lastAudit =
-                Array.isArray(u.passwordAuditLog) && u.passwordAuditLog.length > 0
-                  ? u.passwordAuditLog[u.passwordAuditLog.length - 1]
-                  : null;
 
               return (
                 <div key={u.uid} className="p-4 space-y-3">
@@ -333,23 +284,6 @@ export const UsersView: React.FC = () => {
                     <span className={`text-[11px] font-medium shrink-0 ${u.status === 'active' ? 'text-emerald-400' : 'text-red-400'}`}>
                       {u.status === 'active' ? 'Ativo' : 'Bloqueado'}
                     </span>
-                  </div>
-
-                  {/* First Access status + latest audit */}
-                  <div className="text-[11px] text-neutral-400 bg-neutral-950/50 border border-neutral-800 rounded-xl px-3 py-2 space-y-1">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-neutral-500">Primeiro acesso:</span>
-                      <span className={isPending ? 'text-amber-400 font-semibold' : 'text-emerald-400 font-semibold'}>
-                        {isPending
-                          ? 'Pendente'
-                          : `Concluído (${formatAuditDateTime(u.firstAccessCompletedAt || u.passwordUpdatedAt)})`}
-                      </span>
-                    </div>
-                    {lastAudit && (
-                      <div className="text-[10px] text-neutral-500 font-mono truncate">
-                        {getAuditActionLabel(lastAudit.action)} · {formatAuditDateTime(lastAudit.at)} · IP {lastAudit.ip} · {lastAudit.byEmail}
-                      </div>
-                    )}
                   </div>
 
                   {isEditingThis ? (
@@ -388,8 +322,7 @@ export const UsersView: React.FC = () => {
                             Acesso: 3 abas
                           </span>
                         ) : (
-                          u.role !== 'super_admin' &&
-                          isSuperAdmin && (
+                          u.role !== 'super_admin' && (
                             <button
                               onClick={() => handleToggleChurchPermission(u)}
                               className={`px-2 py-1 rounded-lg text-[11px] font-medium border cursor-pointer ${
@@ -404,48 +337,39 @@ export const UsersView: React.FC = () => {
                         )}
                       </div>
 
-                      {isSuperAdmin && (
-                        <div className="flex items-center gap-1 shrink-0">
-                          <button
-                            onClick={() => handleOpenSetPassword(u)}
-                            className="p-2 text-neutral-400 hover:text-amber-300 hover:bg-neutral-800 rounded-xl cursor-pointer"
-                            title="Definir nova senha"
-                          >
-                            <Key className="w-4 h-4" />
-                          </button>
-                          <button
-                            onClick={() => handleResetFirstAccess(u)}
-                            className="p-2 text-neutral-400 hover:text-cyan-300 hover:bg-neutral-800 rounded-xl cursor-pointer"
-                            title="Redefinir primeiro acesso"
-                          >
-                            <RotateCcw className="w-4 h-4" />
-                          </button>
-                          <button
-                            onClick={() => {
-                              setEditingUserId(u.uid);
-                              setEditRole(u.role);
-                            }}
-                            className="p-2 text-neutral-400 hover:text-white hover:bg-neutral-800 rounded-xl cursor-pointer"
-                            title="Alterar permissões"
-                          >
-                            <Edit2 className="w-4 h-4" />
-                          </button>
-                          <button
-                            onClick={() => handleToggleBlock(u)}
-                            className="p-2 text-neutral-400 hover:text-amber-400 hover:bg-neutral-800 rounded-xl cursor-pointer"
-                            title={u.status === 'active' ? 'Bloquear' : 'Desbloquear'}
-                          >
-                            {u.status === 'active' ? <Lock className="w-4 h-4" /> : <Unlock className="w-4 h-4" />}
-                          </button>
-                          <button
-                            onClick={() => handleDeleteUser(u.uid)}
-                            className="p-2 text-neutral-400 hover:text-red-400 hover:bg-neutral-800 rounded-xl cursor-pointer"
-                            title="Remover"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </div>
-                      )}
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          onClick={() => handleSendPasswordReset(u)}
+                          className="p-2 text-neutral-400 hover:text-amber-300 hover:bg-neutral-800 rounded-xl cursor-pointer"
+                          title="Enviar link de senha (Firebase)"
+                        >
+                          <Mail className="w-4 h-4" />
+                        </button>
+                        <button
+                          onClick={() => {
+                            setEditingUserId(u.uid);
+                            setEditRole(u.role);
+                          }}
+                          className="p-2 text-neutral-400 hover:text-white hover:bg-neutral-800 rounded-xl cursor-pointer"
+                          title="Alterar permissões"
+                        >
+                          <Edit2 className="w-4 h-4" />
+                        </button>
+                        <button
+                          onClick={() => handleToggleBlock(u)}
+                          className="p-2 text-neutral-400 hover:text-amber-400 hover:bg-neutral-800 rounded-xl cursor-pointer"
+                          title={u.status === 'active' ? 'Bloquear' : 'Desbloquear'}
+                        >
+                          {u.status === 'active' ? <Lock className="w-4 h-4" /> : <Unlock className="w-4 h-4" />}
+                        </button>
+                        <button
+                          onClick={() => handleDeleteUser(u.uid)}
+                          className="p-2 text-neutral-400 hover:text-red-400 hover:bg-neutral-800 rounded-xl cursor-pointer"
+                          title="Remover"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
                     </div>
                   )}
                 </div>
@@ -461,7 +385,6 @@ export const UsersView: React.FC = () => {
                   <th className="px-4 py-3">Membro</th>
                   <th className="px-4 py-3">E-mail</th>
                   <th className="px-4 py-3">Acesso</th>
-                  <th className="px-4 py-3">Primeiro Acesso</th>
                   <th className="px-4 py-3">Site da Igreja</th>
                   <th className="px-4 py-3">Status</th>
                   <th className="px-4 py-3 text-right">Ações</th>
@@ -472,11 +395,6 @@ export const UsersView: React.FC = () => {
                   const roleBadge = getRoleBadgeStyle(u.role);
                   const isEditingThis = editingUserId === u.uid;
                   const initials = (u.name || 'M').split(' ').map((n) => n[0]).slice(0, 2).join('').toUpperCase();
-                  const isPending = Boolean(u.firstAccessPending);
-                  const lastAudit =
-                    Array.isArray(u.passwordAuditLog) && u.passwordAuditLog.length > 0
-                      ? u.passwordAuditLog[u.passwordAuditLog.length - 1]
-                      : null;
 
                   return (
                     <tr key={u.uid} className="hover:bg-neutral-800/40 transition-colors">
@@ -533,30 +451,6 @@ export const UsersView: React.FC = () => {
                         )}
                       </td>
                       <td className="px-4 py-3">
-                        <div className="space-y-0.5">
-                          <span
-                            className={`text-[11px] font-semibold ${
-                              isPending ? 'text-amber-400' : 'text-emerald-400'
-                            }`}
-                          >
-                            {isPending ? 'Pendente' : 'Concluído'}
-                          </span>
-                          {!isPending && (u.firstAccessCompletedAt || u.passwordUpdatedAt) && (
-                            <p className="text-[10px] text-neutral-400 font-mono tabular-nums">
-                              {formatAuditDateTime(u.firstAccessCompletedAt || u.passwordUpdatedAt)}
-                            </p>
-                          )}
-                          {lastAudit && (
-                            <p
-                              className="text-[10px] text-neutral-500 font-mono truncate max-w-[220px]"
-                              title={`${getAuditActionLabel(lastAudit.action)} em ${formatAuditDateTime(lastAudit.at)} · IP ${lastAudit.ip} · Por ${lastAudit.byEmail}`}
-                            >
-                              IP {lastAudit.ip} · {lastAudit.byEmail}
-                            </p>
-                          )}
-                        </div>
-                      </td>
-                      <td className="px-4 py-3">
                         {u.role === 'super_admin' ? (
                           <span className="text-[11px] text-amber-300 font-medium">
                             Super Admin
@@ -565,7 +459,7 @@ export const UsersView: React.FC = () => {
                           <span className="text-[11px] text-cyan-300 font-medium">
                             Sem acesso (Secretaria)
                           </span>
-                        ) : isSuperAdmin ? (
+                        ) : (
                           <button
                             onClick={() => handleToggleChurchPermission(u)}
                             className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-medium border transition-colors cursor-pointer ${
@@ -576,10 +470,6 @@ export const UsersView: React.FC = () => {
                           >
                             <span>{u.canManageChurchPage ? 'Autorizado' : 'Não autorizado'}</span>
                           </button>
-                        ) : (
-                          <span className={`text-[11px] font-medium ${u.canManageChurchPage ? 'text-emerald-400' : 'text-neutral-500'}`}>
-                            {u.canManageChurchPage ? 'Autorizado' : 'Não autorizado'}
-                          </span>
                         )}
                       </td>
                       <td className="px-4 py-3">
@@ -589,52 +479,40 @@ export const UsersView: React.FC = () => {
                       </td>
                       <td className="px-4 py-3 text-right">
                         <div className="flex items-center justify-end gap-1">
-                          {isSuperAdmin && (
-                            <>
-                              <button
-                                onClick={() => handleOpenSetPassword(u)}
-                                className="p-1.5 text-neutral-400 hover:text-amber-300 hover:bg-neutral-800 rounded-lg cursor-pointer"
-                                title="Definir nova senha"
-                              >
-                                <Key className="w-3.5 h-3.5" />
-                              </button>
+                          <button
+                            onClick={() => handleSendPasswordReset(u)}
+                            className="p-1.5 text-neutral-400 hover:text-amber-300 hover:bg-neutral-800 rounded-lg cursor-pointer"
+                            title="Enviar link de senha (Firebase)"
+                          >
+                            <Mail className="w-3.5 h-3.5" />
+                          </button>
 
-                              <button
-                                onClick={() => handleResetFirstAccess(u)}
-                                className="p-1.5 text-neutral-400 hover:text-cyan-300 hover:bg-neutral-800 rounded-lg cursor-pointer"
-                                title="Redefinir primeiro acesso"
-                              >
-                                <RotateCcw className="w-3.5 h-3.5" />
-                              </button>
+                          <button
+                            onClick={() => {
+                              setEditingUserId(u.uid);
+                              setEditRole(u.role);
+                            }}
+                            className="p-1.5 text-neutral-400 hover:text-white hover:bg-neutral-800 rounded-lg cursor-pointer"
+                            title="Alterar permissões"
+                          >
+                            <Edit2 className="w-3.5 h-3.5" />
+                          </button>
 
-                              <button
-                                onClick={() => {
-                                  setEditingUserId(u.uid);
-                                  setEditRole(u.role);
-                                }}
-                                className="p-1.5 text-neutral-400 hover:text-white hover:bg-neutral-800 rounded-lg cursor-pointer"
-                                title="Alterar permissões"
-                              >
-                                <Edit2 className="w-3.5 h-3.5" />
-                              </button>
+                          <button
+                            onClick={() => handleToggleBlock(u)}
+                            className="p-1.5 text-neutral-400 hover:text-amber-400 hover:bg-neutral-800 rounded-lg cursor-pointer"
+                            title={u.status === 'active' ? 'Bloquear usuário' : 'Desbloquear usuário'}
+                          >
+                            {u.status === 'active' ? <Lock className="w-3.5 h-3.5" /> : <Unlock className="w-3.5 h-3.5" />}
+                          </button>
 
-                              <button
-                                onClick={() => handleToggleBlock(u)}
-                                className="p-1.5 text-neutral-400 hover:text-amber-400 hover:bg-neutral-800 rounded-lg cursor-pointer"
-                                title={u.status === 'active' ? 'Bloquear usuário' : 'Desbloquear usuário'}
-                              >
-                                {u.status === 'active' ? <Lock className="w-3.5 h-3.5" /> : <Unlock className="w-3.5 h-3.5" />}
-                              </button>
-
-                              <button
-                                onClick={() => handleDeleteUser(u.uid)}
-                                className="p-1.5 text-neutral-400 hover:text-red-400 hover:bg-neutral-800 rounded-lg cursor-pointer"
-                                title="Remover usuário"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            </>
-                          )}
+                          <button
+                            onClick={() => handleDeleteUser(u.uid)}
+                            className="p-1.5 text-neutral-400 hover:text-red-400 hover:bg-neutral-800 rounded-lg cursor-pointer"
+                            title="Remover usuário"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
                         </div>
                       </td>
                     </tr>
@@ -646,7 +524,7 @@ export const UsersView: React.FC = () => {
         </div>
       )}
 
-      {/* Add User Modal — NO password field; user sets password on first access */}
+      {/* Add User Modal (Firebase Authentication + Firestore) */}
       {isAddUserOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-xs select-none">
           <div className="w-full max-w-md bg-neutral-900 border border-neutral-800 rounded-2xl p-6 shadow-2xl text-neutral-100 text-xs">
@@ -675,7 +553,22 @@ export const UsersView: React.FC = () => {
                   required
                   value={newUserEmail}
                   onChange={(e) => setNewUserEmail(e.target.value)}
-                  placeholder="Ex: gabriel.midia@ptb.church"
+                  placeholder="Ex: gabriel.midia@gmail.com"
+                  className="w-full bg-neutral-800 border border-neutral-700 rounded-lg p-2.5 text-neutral-200 focus:outline-none focus:border-amber-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-neutral-300 font-medium mb-1">
+                  Senha Inicial no Firebase (opcional, mín. 6 caracteres):
+                </label>
+                <input
+                  type="password"
+                  minLength={6}
+                  autoComplete="new-password"
+                  value={newUserPassword}
+                  onChange={(e) => setNewUserPassword(e.target.value)}
+                  placeholder="Deixe em branco para enviar link por e-mail"
                   className="w-full bg-neutral-800 border border-neutral-700 rounded-lg p-2.5 text-neutral-200 focus:outline-none focus:border-amber-500"
                 />
               </div>
@@ -695,7 +588,7 @@ export const UsersView: React.FC = () => {
               </div>
 
               <p className="text-[11px] text-neutral-400 bg-neutral-950/60 border border-neutral-800 rounded-lg p-2.5 leading-relaxed">
-                Sem senha padrão: ao digitar o e-mail na tela de login, o membro fará o primeiro acesso sozinho e escolherá a senha definitiva (mínimo 8 caracteres).
+                O cadastro cria a conta diretamente no Firebase Authentication (sem encerrar sua sessão) e salva o cargo no Firestore.
               </p>
 
               <div className="flex items-center justify-end gap-2 pt-3 border-t border-neutral-800">
@@ -708,75 +601,10 @@ export const UsersView: React.FC = () => {
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 bg-amber-400 hover:bg-amber-300 text-neutral-950 font-semibold rounded-lg shadow-sm cursor-pointer"
-                >
-                  Criar Membro
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* Super Admin: Definir nova senha Modal */}
-      {setPasswordTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-xs select-none">
-          <div className="w-full max-w-md bg-neutral-900 border border-neutral-800 rounded-2xl p-6 shadow-2xl text-neutral-100 text-xs">
-            <h3 className="text-sm font-semibold mb-1 flex items-center gap-2">
-              <Key className="w-4 h-4 text-amber-400" />
-              Definir nova senha
-            </h3>
-            <p className="text-[11px] text-neutral-400 mb-4">
-              {setPasswordTarget.name} · <span className="font-mono">{setPasswordTarget.email}</span>
-            </p>
-
-            <form onSubmit={handleSubmitAdminSetPassword} className="space-y-3">
-              <div>
-                <label className="block text-neutral-300 font-medium mb-1">
-                  Nova senha (mín. 8 caracteres): *
-                </label>
-                <input
-                  type="password"
-                  required
-                  minLength={8}
-                  autoComplete="new-password"
-                  value={adminNewPassword}
-                  onChange={(e) => setAdminNewPassword(e.target.value)}
-                  placeholder="Digite a nova senha"
-                  className="w-full bg-neutral-800 border border-neutral-700 rounded-lg p-2.5 text-neutral-200 focus:outline-none focus:border-amber-500"
-                />
-              </div>
-
-              <div>
-                <label className="block text-neutral-300 font-medium mb-1">
-                  Confirmar nova senha: *
-                </label>
-                <input
-                  type="password"
-                  required
-                  minLength={8}
-                  autoComplete="new-password"
-                  value={adminConfirmPassword}
-                  onChange={(e) => setAdminConfirmPassword(e.target.value)}
-                  placeholder="Repita a nova senha"
-                  className="w-full bg-neutral-800 border border-neutral-700 rounded-lg p-2.5 text-neutral-200 focus:outline-none focus:border-amber-500"
-                />
-              </div>
-
-              <div className="flex items-center justify-end gap-2 pt-3 border-t border-neutral-800">
-                <button
-                  type="button"
-                  onClick={() => setSetPasswordTarget(null)}
-                  className="px-3 py-2 bg-neutral-800 hover:bg-neutral-700 text-neutral-300 rounded-lg cursor-pointer"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  disabled={savingAdminPassword}
+                  disabled={creatingUser}
                   className="px-4 py-2 bg-amber-400 hover:bg-amber-300 text-neutral-950 font-semibold rounded-lg shadow-sm cursor-pointer disabled:opacity-50"
                 >
-                  {savingAdminPassword ? 'Salvando...' : 'Salvar nova senha'}
+                  {creatingUser ? 'Criando...' : 'Criar Membro'}
                 </button>
               </div>
             </form>

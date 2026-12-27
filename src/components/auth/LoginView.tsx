@@ -5,68 +5,34 @@ import {
   ArrowRight,
   ArrowLeft,
   AlertCircle,
+  CheckCircle2,
   RefreshCw,
   Eye,
   EyeOff,
-  ShieldCheck,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext.js';
 
-type LoginStep = 'email' | 'password' | 'first_access';
-
 export const LoginView: React.FC = () => {
-  const { checkLoginEmail, completeFirstAccess, loginWithEmail } = useApp();
+  const { loginWithEmail, resetPassword } = useApp();
 
-  const [step, setStep] = useState<LoginStep>('email');
+  const [mode, setMode] = useState<'login' | 'reset'>('login');
   const [email, setEmail] = useState('');
-  const [accountName, setAccountName] = useState('');
   const [password, setPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
-  const resetToEmailStep = () => {
-    setStep('email');
-    setPassword('');
-    setConfirmPassword('');
-    setShowPassword(false);
-    setErrorMessage(null);
-  };
-
-  const handleCheckEmail = async (e: React.FormEvent) => {
+  const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
+    setSuccessMessage(null);
 
     const cleanEmail = email.trim().toLowerCase();
     if (!cleanEmail || !cleanEmail.includes('@')) {
       setErrorMessage('Informe um e-mail válido.');
       return;
     }
-
-    try {
-      setLoading(true);
-      const res = await checkLoginEmail(cleanEmail);
-      setEmail(res.email || cleanEmail);
-      setAccountName(res.name || cleanEmail);
-      setPassword('');
-      setConfirmPassword('');
-      setStep(res.status === 'first_access_pending' ? 'first_access' : 'password');
-    } catch (err: any) {
-      setErrorMessage(
-        err?.message ||
-          'Não foi possível verificar seu e-mail. Tente novamente ou procure o Super Administrador.'
-      );
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleLoginSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setErrorMessage(null);
-
-    const cleanEmail = email.trim().toLowerCase();
     if (!password) {
       setErrorMessage('Informe sua senha.');
       return;
@@ -74,38 +40,33 @@ export const LoginView: React.FC = () => {
 
     try {
       setLoading(true);
-      const res = await loginWithEmail(cleanEmail, password);
-      if (res?.firstAccessPending) {
-        setAccountName(res.name || cleanEmail);
-        setPassword('');
-        setConfirmPassword('');
-        setStep('first_access');
-      }
+      await loginWithEmail(cleanEmail, password);
     } catch (err: any) {
-      setErrorMessage(err?.message || 'Falha na autenticação.');
+      setErrorMessage(err?.message || 'E-mail ou senha incorretos.');
     } finally {
       setLoading(false);
     }
   };
 
-  const handleFirstAccessSubmit = async (e: React.FormEvent) => {
+  const handleResetSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
+    setSuccessMessage(null);
 
-    if (password.length < 8) {
-      setErrorMessage('A senha definitiva deve ter no mínimo 8 caracteres.');
-      return;
-    }
-    if (password !== confirmPassword) {
-      setErrorMessage('A confirmação da senha não confere.');
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail || !cleanEmail.includes('@')) {
+      setErrorMessage('Informe seu e-mail cadastrado para receber o link de redefinição.');
       return;
     }
 
     try {
       setLoading(true);
-      await completeFirstAccess(email.trim().toLowerCase(), password, confirmPassword);
+      await resetPassword(cleanEmail);
+      setSuccessMessage(
+        'Enviamos um link de redefinição/criação de senha para o seu e-mail. Verifique também a caixa de spam.'
+      );
     } catch (err: any) {
-      setErrorMessage(err?.message || 'Não foi possível concluir seu primeiro acesso.');
+      setErrorMessage(err?.message || 'Não foi possível enviar o link de redefinição agora.');
     } finally {
       setLoading(false);
     }
@@ -121,15 +82,15 @@ export const LoginView: React.FC = () => {
           </div>
           <h1 className="text-xl font-bold tracking-tight text-neutral-100">PT-B Mídia</h1>
           <p className="text-xs text-neutral-400 mt-0.5">
-            {step === 'first_access'
-              ? 'Primeiro acesso — crie sua senha definitiva'
+            {mode === 'reset'
+              ? 'Recuperar ou definir senha de acesso'
               : 'Central de Arquivos e Mídias'}
           </p>
         </div>
 
         {/* Error message */}
         {errorMessage && (
-          <div className="mb-4 p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-red-300 text-xs space-y-2">
+          <div className="mb-4 p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-red-300 text-xs">
             <div className="flex items-start gap-2">
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
               <span className="flex-1 leading-relaxed">{errorMessage}</span>
@@ -137,9 +98,19 @@ export const LoginView: React.FC = () => {
           </div>
         )}
 
-        {/* STEP 1: EMAIL */}
-        {step === 'email' && (
-          <form onSubmit={handleCheckEmail} autoComplete="off" className="space-y-4 text-xs">
+        {/* Success message */}
+        {successMessage && (
+          <div className="mb-4 p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs">
+            <div className="flex items-start gap-2">
+              <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+              <span className="flex-1 leading-relaxed">{successMessage}</span>
+            </div>
+          </div>
+        )}
+
+        {/* LOGIN FORM (Firebase Email + Password) */}
+        {mode === 'login' ? (
+          <form onSubmit={handleLoginSubmit} autoComplete="on" className="space-y-4 text-xs">
             <div>
               <label className="block text-neutral-300 font-medium mb-1.5">E-mail</label>
               <div className="relative">
@@ -156,134 +127,27 @@ export const LoginView: React.FC = () => {
               </div>
             </div>
 
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full py-2.5 bg-amber-400 hover:bg-amber-300 text-neutral-950 font-bold rounded-xl shadow-md transition-all flex items-center justify-center gap-2 active:scale-[0.98] disabled:opacity-50 cursor-pointer"
-            >
-              {loading ? (
-                <RefreshCw className="w-4 h-4 animate-spin" />
-              ) : (
-                <>
-                  <span>Continuar</span>
-                  <ArrowRight className="w-4 h-4" />
-                </>
-              )}
-            </button>
-          </form>
-        )}
-
-        {/* STEP 2A: FIRST ACCESS (SET PERMANENT PASSWORD) */}
-        {step === 'first_access' && (
-          <form onSubmit={handleFirstAccessSubmit} autoComplete="off" className="space-y-4 text-xs">
-            <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/25 text-amber-200 text-[11px] leading-relaxed flex items-start gap-2">
-              <ShieldCheck className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-              <div>
-                Olá, <strong className="text-white">{accountName}</strong>! Escolha sua senha
-                definitiva (mínimo de <strong>8 caracteres</strong>). Depois disso, esta tela não
-                aparecerá mais e você entrará normalmente com e-mail e senha.
-              </div>
-            </div>
-
-            <div className="flex items-center justify-between text-[11px] text-neutral-400 bg-neutral-800/60 border border-neutral-800 rounded-xl px-3 py-2">
-              <span className="truncate font-mono">{email}</span>
-              <button
-                type="button"
-                onClick={resetToEmailStep}
-                className="inline-flex items-center gap-1 text-amber-400 hover:text-amber-300 shrink-0 ml-2 cursor-pointer"
-              >
-                <ArrowLeft className="w-3 h-3" />
-                <span>Trocar</span>
-              </button>
-            </div>
-
             <div>
-              <label className="block text-neutral-300 font-medium mb-1.5">
-                Nova senha definitiva (mín. 8 caracteres)
-              </label>
-              <div className="relative">
-                <Key className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-neutral-500" />
-                <input
-                  type={showPassword ? 'text' : 'password'}
-                  required
-                  minLength={8}
-                  autoComplete="new-password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Digite sua senha definitiva"
-                  className="w-full pl-9 pr-10 py-2.5 bg-neutral-800 border border-neutral-700 rounded-xl text-neutral-200 placeholder-neutral-500 focus:outline-none focus:border-amber-500 transition-colors"
-                />
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="block text-neutral-300 font-medium">Senha</label>
                 <button
                   type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-neutral-500 hover:text-neutral-300 cursor-pointer"
-                  tabIndex={-1}
+                  onClick={() => {
+                    setMode('reset');
+                    setErrorMessage(null);
+                    setSuccessMessage(null);
+                  }}
+                  className="text-[11px] text-amber-400 hover:text-amber-300 transition-colors cursor-pointer"
                 >
-                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  Esqueci minha senha
                 </button>
               </div>
-            </div>
-
-            <div>
-              <label className="block text-neutral-300 font-medium mb-1.5">
-                Confirmar senha definitiva
-              </label>
-              <div className="relative">
-                <Key className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-neutral-500" />
-                <input
-                  type={showPassword ? 'text' : 'password'}
-                  required
-                  minLength={8}
-                  autoComplete="new-password"
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  placeholder="Repita a senha definitiva"
-                  className="w-full pl-9 pr-3 py-2.5 bg-neutral-800 border border-neutral-700 rounded-xl text-neutral-200 placeholder-neutral-500 focus:outline-none focus:border-amber-500 transition-colors"
-                />
-              </div>
-            </div>
-
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full py-2.5 bg-amber-400 hover:bg-amber-300 text-neutral-950 font-bold rounded-xl shadow-md transition-all flex items-center justify-center gap-2 active:scale-[0.98] disabled:opacity-50 cursor-pointer"
-            >
-              {loading ? (
-                <RefreshCw className="w-4 h-4 animate-spin" />
-              ) : (
-                <>
-                  <span>Definir Senha e Entrar</span>
-                  <ArrowRight className="w-4 h-4" />
-                </>
-              )}
-            </button>
-          </form>
-        )}
-
-        {/* STEP 2B: NORMAL PASSWORD LOGIN */}
-        {step === 'password' && (
-          <form onSubmit={handleLoginSubmit} autoComplete="off" className="space-y-4 text-xs">
-            <div className="flex items-center justify-between text-[11px] text-neutral-400 bg-neutral-800/60 border border-neutral-800 rounded-xl px-3 py-2">
-              <span className="truncate font-mono">{email}</span>
-              <button
-                type="button"
-                onClick={resetToEmailStep}
-                className="inline-flex items-center gap-1 text-amber-400 hover:text-amber-300 shrink-0 ml-2 cursor-pointer"
-              >
-                <ArrowLeft className="w-3 h-3" />
-                <span>Trocar</span>
-              </button>
-            </div>
-
-            <div>
-              <label className="block text-neutral-300 font-medium mb-1.5">Senha</label>
               <div className="relative">
                 <Key className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-neutral-500" />
                 <input
                   type={showPassword ? 'text' : 'password'}
                   required
                   autoComplete="current-password"
-                  autoFocus
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="Digite sua senha"
@@ -298,9 +162,6 @@ export const LoginView: React.FC = () => {
                   {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
               </div>
-              <p className="text-[10px] text-neutral-500 mt-1.5">
-                Esqueceu ou precisa alterar? Solicite ao Super Administrador.
-              </p>
             </div>
 
             <button
@@ -316,6 +177,57 @@ export const LoginView: React.FC = () => {
                   <ArrowRight className="w-4 h-4" />
                 </>
               )}
+            </button>
+          </form>
+        ) : (
+          <form onSubmit={handleResetSubmit} className="space-y-4 text-xs">
+            <div>
+              <label className="block text-neutral-300 font-medium mb-1.5">
+                E-mail cadastrado
+              </label>
+              <div className="relative">
+                <Mail className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-neutral-500" />
+                <input
+                  type="email"
+                  required
+                  autoComplete="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="seu.email@gmail.com"
+                  className="w-full pl-9 pr-3 py-2.5 bg-neutral-800 border border-neutral-700 rounded-xl text-neutral-200 placeholder-neutral-500 focus:outline-none focus:border-amber-500 transition-colors"
+                />
+              </div>
+              <p className="text-[10px] text-neutral-500 mt-1.5 leading-relaxed">
+                O Firebase enviará um link seguro para você criar ou redefinir sua senha.
+              </p>
+            </div>
+
+            <button
+              type="submit"
+              disabled={loading}
+              className="w-full py-2.5 bg-amber-400 hover:bg-amber-300 text-neutral-950 font-bold rounded-xl shadow-md transition-all flex items-center justify-center gap-2 active:scale-[0.98] disabled:opacity-50 cursor-pointer"
+            >
+              {loading ? (
+                <RefreshCw className="w-4 h-4 animate-spin" />
+              ) : (
+                <>
+                  <span>Enviar link por e-mail</span>
+                  <ArrowRight className="w-4 h-4" />
+                </>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setMode('login');
+                setErrorMessage(null);
+                setSuccessMessage(null);
+              }}
+              className="w-full py-2 text-neutral-400 hover:text-neutral-200 text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span>Voltar para o login</span>
             </button>
           </form>
         )}

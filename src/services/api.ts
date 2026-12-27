@@ -20,7 +20,9 @@ import {
   type QueryDocumentSnapshot,
   type DocumentData,
 } from 'firebase/firestore';
+import { deleteApp } from 'firebase/app';
 import {
+  signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
   sendPasswordResetEmail,
   signOut,
@@ -40,6 +42,7 @@ import {
   db,
   auth,
   storage,
+  createSecondaryAuthApp,
   FIREBASE_PROJECT_ID,
   FIRESTORE_DATABASE_ID,
   FIREBASE_STORAGE_BUCKET,
@@ -346,7 +349,7 @@ function translateAuthError(error: any): string {
   const code = error?.code || '';
   const msg = error?.message || '';
   if (code === 'auth/invalid-credential' || code === 'auth/wrong-password' || code === 'auth/user-not-found') {
-    return 'E-mail ou senha incorretos.';
+    return 'E-mail ou senha incorretos. Se ainda não definiu sua senha no Firebase ou esqueceu, clique em "Esqueci minha senha".';
   }
   if (code === 'auth/email-already-in-use') {
     return 'Este e-mail já está cadastrado no Firebase.';
@@ -358,23 +361,23 @@ function translateAuthError(error: any): string {
     return 'Formato de e-mail inválido.';
   }
   if (code === 'auth/too-many-requests') {
-    return 'Muitas tentativas seguidas. Aguarde alguns minutos ou redefina a senha pelo e-mail.';
+    return 'Muitas tentativas seguidas. Aguarde alguns minutos ou clique em "Esqueci minha senha".';
   }
   if (code === 'auth/unauthorized-domain') {
     const host = typeof window !== 'undefined' ? window.location.hostname : '';
-    return `Domínio não autorizado${host ? ` (${host})` : ''}. Use E-mail e Senha.`;
+    return `Domínio não autorizado no Firebase Authentication${host ? ` (${host})` : ''}. Adicione este domínio em Authentication → Configurações → Domínios autorizados.`;
   }
   if (code === 'auth/operation-not-allowed') {
-    return 'Método de login não habilitado no Firebase Authentication.';
+    return 'Login por E-mail/Senha não está ativado no Firebase Console (Authentication → Sign-in method → E-mail/senha).';
   }
   if (code === 'auth/user-disabled') {
     return 'Esta conta foi desativada no Firebase Authentication.';
   }
   if (code === 'auth/requires-recent-login') {
-    return 'Por segurança, confirme sua senha atual ou faça login novamente antes de alterar a senha.';
+    return 'Por segurança, saia e entre novamente antes de alterar sua senha.';
   }
   if (code === 'auth/account-exists-with-different-credential') {
-    return 'Este e-mail já está cadastrado. Entre com E-mail e Senha.';
+    return 'Este e-mail já está cadastrado. Entre com E-mail e Senha ou clique em "Esqueci minha senha".';
   }
   if (code === 'auth/network-request-failed') {
     return 'Falha de conexão com o Firebase. Verifique sua internet.';
@@ -2101,106 +2104,133 @@ export const api = {
     }
   },
 
-  async checkLoginEmail(email: string): Promise<{
-    status: 'first_access_pending' | 'password_required';
-    email: string;
-    name: string;
-  }> {
+  async loginWithEmail(email: string, pass: string): Promise<User> {
     const cleanEmail = email.trim().toLowerCase();
-    if (!cleanEmail || !cleanEmail.includes('@')) {
-      throw new Error('Informe um e-mail válido.');
-    }
-    return await apiFetchJson<{
-      status: 'first_access_pending' | 'password_required';
-      email: string;
-      name: string;
-    }>('/api/auth/check-email', {
-      method: 'POST',
-      body: JSON.stringify({ email: cleanEmail }),
-    });
-  },
-
-  async completeFirstAccess(
-    email: string,
-    password: string,
-    confirmPassword: string
-  ): Promise<User> {
-    const cleanEmail = email.trim().toLowerCase();
-    if (!cleanEmail || !cleanEmail.includes('@')) {
-      throw new Error('Informe um e-mail válido.');
-    }
-    if (!password || password.length < 8) {
-      throw new Error('A senha definitiva deve ter no mínimo 8 caracteres.');
-    }
-    if (password !== confirmPassword) {
-      throw new Error('A confirmação da senha não confere.');
-    }
-
-    const res = await apiFetchJson<{ user: User }>('/api/auth/first-access', {
-      method: 'POST',
-      body: JSON.stringify({
-        email: cleanEmail,
-        password,
-        confirmPassword,
-      }),
-    });
-    if (!res?.user) {
-      throw new Error('Não foi possível concluir o primeiro acesso.');
-    }
-    const sanitized = sanitizeUserRecord(res.user as StoredUserRecord);
-    persistSessionUser(sanitized);
-    return sanitized;
-  },
-
-  async loginWithEmail(
-    email: string,
-    pass: string
-  ): Promise<{ user?: User; firstAccessPending?: boolean; email?: string; name?: string }> {
-    const cleanEmail = email.trim().toLowerCase();
-    const cleanPass = pass;
-
-    if (!cleanEmail || !cleanPass) {
+    if (!cleanEmail || !pass) {
       throw new Error('Informe seu e-mail e sua senha.');
     }
 
-    const res = await apiFetchJson<{
-      user?: User;
-      firstAccessPending?: boolean;
-      email?: string;
-      name?: string;
-    }>('/api/auth/login', {
-      method: 'POST',
-      body: JSON.stringify({ email: cleanEmail, password: cleanPass }),
-    });
+    try {
+      const cred = await signInWithEmailAndPassword(auth, cleanEmail, pass);
+      const fbUser = cred.user;
+      const idToken = await fbUser.getIdToken();
 
-    if (res?.firstAccessPending) {
-      return {
-        firstAccessPending: true,
-        email: res.email || cleanEmail,
-        name: res.name || cleanEmail,
-      };
-    }
+      // Sync HttpOnly cookie with Express server (if available; gracefully skipped on static hosting like Vercel)
+      let serverUser: User | null = null;
+      try {
+        const res = await fetch('/api/auth/firebase-session', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ idToken }),
+        });
+        if (res.status === 403 || res.status === 401) {
+          const payload = await res.json().catch(() => ({}));
+          await signOut(auth).catch(() => {});
+          clearSessionUser();
+          throw new Error(
+            payload?.error || 'Conta não autorizada na equipe PT-B Mídia. Procure o Super Administrador.'
+          );
+        }
+        if (res.ok) {
+          const payload = await res.json().catch(() => ({}));
+          if (payload?.user) {
+            serverUser = sanitizeUserRecord(payload.user as StoredUserRecord);
+          }
+        }
+      } catch (serverErr: any) {
+        if (
+          serverErr?.message?.includes('não autorizada') ||
+          serverErr?.message?.includes('não cadastrada') ||
+          serverErr?.message?.includes('suspensa')
+        ) {
+          throw serverErr;
+        }
+      }
 
-    if (!res?.user) {
-      throw new Error('Não foi possível iniciar a sessão.');
+      // Resolve authoritative profile & role from Firestore (fallback to verified server session)
+      let profile: User | null = null;
+      try {
+        profile = await api.resolveOrProvisionUserProfile(
+          fbUser.uid,
+          fbUser.email || cleanEmail,
+          fbUser.displayName || undefined,
+          fbUser.photoURL || undefined
+        );
+      } catch (profileErr: any) {
+        if (serverUser) {
+          profile = serverUser;
+        } else {
+          await signOut(auth).catch(() => {});
+          clearSessionUser();
+          throw profileErr;
+        }
+      }
+
+      if (profile.status === 'blocked') {
+        await api.logout();
+        throw new Error('Sua conta foi suspensa temporariamente pelo Administrador.');
+      }
+
+      persistSessionUser(profile);
+      return profile;
+    } catch (err: any) {
+      if (err?.code?.startsWith('auth/')) {
+        throw new Error(translateAuthError(err));
+      }
+      throw new Error(err?.message || 'Falha ao entrar. Verifique seu e-mail e senha.');
     }
-    const sanitized = sanitizeUserRecord(res.user as StoredUserRecord);
-    persistSessionUser(sanitized);
-    return { user: sanitized };
+  },
+
+  async sendPasswordReset(email: string): Promise<void> {
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail || !cleanEmail.includes('@')) {
+      throw new Error('Informe um e-mail válido.');
+    }
+    try {
+      await sendPasswordResetEmail(auth, cleanEmail);
+    } catch (err: any) {
+      throw new Error(translateAuthError(err));
+    }
+  },
+
+  async updateOwnPassword(currentPassword: string, newPassword: string): Promise<void> {
+    const fbUser = auth.currentUser;
+    if (!fbUser || !fbUser.email) {
+      throw new Error('Você precisa estar conectado com sua conta do Firebase para alterar a senha.');
+    }
+    if (!currentPassword) {
+      throw new Error('Informe sua senha atual.');
+    }
+    if (!newPassword || newPassword.length < 6) {
+      throw new Error('A nova senha deve ter no mínimo 6 caracteres.');
+    }
+    try {
+      const credential = EmailAuthProvider.credential(fbUser.email, currentPassword);
+      await reauthenticateWithCredential(fbUser, credential);
+      await updatePassword(fbUser, newPassword);
+    } catch (err: any) {
+      throw new Error(translateAuthError(err));
+    }
   },
 
   async registerWithEmail(name: string, email: string, pass: string): Promise<User> {
     const cleanEmail = email.trim().toLowerCase();
-    const res = await apiFetchJson<{ user: User }>('/api/auth/register', {
-      method: 'POST',
-      body: JSON.stringify({ name: name.trim(), email: cleanEmail, password: pass }),
-    });
-    if (!res?.user) {
-      throw new Error('Não foi possível concluir o cadastro.');
+    try {
+      const cred = await createUserWithEmailAndPassword(auth, cleanEmail, pass);
+      const profile = await api.resolveOrProvisionUserProfile(
+        cred.user.uid,
+        cleanEmail,
+        name.trim()
+      );
+      persistSessionUser(profile);
+      return profile;
+    } catch (err: any) {
+      if (err?.code?.startsWith('auth/')) {
+        throw new Error(translateAuthError(err));
+      }
+      throw err;
     }
-    const sanitized = sanitizeUserRecord(res.user as StoredUserRecord);
-    persistSessionUser(sanitized);
-    return sanitized;
   },
 
   async logout(): Promise<void> {
@@ -2212,40 +2242,53 @@ export const api = {
     await signOut(auth).catch(() => {});
   },
 
-  async resetPassword(email: string, newPassword?: string): Promise<void> {
-    const cleanEmail = email.trim().toLowerCase();
-    if (!cleanEmail) {
-      throw new Error('Informe o e-mail para redefinir.');
-    }
-    await apiFetchJson('/api/auth/reset-password', {
-      method: 'POST',
-      body: JSON.stringify({ email: cleanEmail, newPassword }),
-    });
+  async resetPassword(email: string): Promise<void> {
+    await api.sendPasswordReset(email);
   },
 
   onAuthStateChanged(callback: (user: User | null) => void) {
     return firebaseOnAuthStateChanged(auth, async (fbUser) => {
       if (!fbUser) {
-        const localSession = api.getCurrentSessionUser();
-        if (localSession?.email) {
-          callback(localSession);
-          return;
-        }
+        clearSessionUser();
         callback(null);
         return;
       }
 
       try {
-        const serverUser = await api.getServerSessionUser();
-        if (serverUser) {
-          callback(serverUser);
+        // Ensure Express server cookie stays synchronized with the logged-in Firebase user
+        try {
+          const idToken = await fbUser.getIdToken();
+          const res = await fetch('/api/auth/firebase-session', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ idToken }),
+          });
+          if (res.status === 403 || res.status === 401) {
+            await signOut(auth).catch(() => {});
+            clearSessionUser();
+            callback(null);
+            return;
+          }
+        } catch {}
+
+        const profile = await api.resolveOrProvisionUserProfile(
+          fbUser.uid,
+          fbUser.email || '',
+          fbUser.displayName || undefined,
+          fbUser.photoURL || undefined
+        );
+        if (profile.status === 'blocked') {
+          await api.logout();
+          callback(null);
           return;
         }
-        callback(null);
+        persistSessionUser(profile);
+        callback(profile);
       } catch (err) {
-        console.warn('Falha ao sincronizar sessão no servidor:', err);
+        console.warn('Falha ao sincronizar perfil no Firebase:', err);
         const existing = api.getCurrentSessionUser();
-        callback(existing || null);
+        callback(existing && existing.status !== 'blocked' ? existing : null);
       }
     });
   },
@@ -2262,31 +2305,43 @@ export const api = {
   },
 
   // ==========================================
-  // 2. USER MANAGEMENT (SUPER ADMIN & TEAM)
+  // 2. USER MANAGEMENT (FIREBASE AUTH + FIRESTORE)
   // ==========================================
   async getUsers(forceRefresh = false): Promise<User[]> {
     try {
-      const serverRes = await fetch('/api/db/users', { credentials: 'same-origin' });
-      if (serverRes.ok) {
-        const payload = await serverRes.json().catch(() => ({}));
-        if (Array.isArray(payload?.items) && payload.items.length > 0) {
-          return payload.items.map((raw: StoredUserRecord) => sanitizeUserRecord(raw));
-        }
-      }
+      // Read directly from Firestore first so all team members & roles are always authoritative
       const list = await listColCached<StoredUserRecord>('users', 'users_snapshot', forceRefresh);
-      const byKey = new Map<string, User>();
-      for (const raw of list) {
-        const docId = raw.firestoreDocId || raw.uid || raw.id || '';
-        const migrated = await applyElinesSecretariaMigration(raw, [docId]);
-        const item = sanitizeUserRecord(migrated);
-        const key = (item.email || item.uid).toLowerCase();
-        const existing = byKey.get(key);
-        const isLegacy = docId.startsWith('admin_') || docId.startsWith('user_');
-        if (!existing || !isLegacy) {
-          byKey.set(key, item);
+      let sourceList = list;
+
+      if (!sourceList || sourceList.length === 0) {
+        const serverRes = await fetch('/api/db/users', { credentials: 'same-origin' }).catch(() => null);
+        if (serverRes?.ok) {
+          const payload = await serverRes.json().catch(() => ({}));
+          if (Array.isArray(payload?.items) && payload.items.length > 0) {
+            sourceList = payload.items;
+          }
         }
       }
-      return Array.from(byKey.values());
+
+      const byKey = new Map<string, { user: User; isLegacy: boolean; hasUidId: boolean }>();
+      for (const raw of sourceList) {
+        const docId = raw.firestoreDocId || raw.id || raw.uid || '';
+        const migrated = await applyElinesSecretariaMigration(raw, docId ? [docId] : []);
+        const item = sanitizeUserRecord(migrated);
+        const key = (item.email || item.uid).toLowerCase().trim();
+        if (!key) continue;
+        const isLegacy = docId.startsWith('admin_') || docId.startsWith('user_');
+        const hasUidId = Boolean(docId && item.uid && docId === item.uid && !isLegacy);
+        const existing = byKey.get(key);
+        if (
+          !existing ||
+          (existing.isLegacy && !isLegacy) ||
+          (!existing.hasUidId && hasUidId)
+        ) {
+          byKey.set(key, { user: item, isLegacy, hasUidId });
+        }
+      }
+      return Array.from(byKey.values()).map((entry) => entry.user);
     } catch (error) {
       console.warn('Could not list users:', error);
       const current = api.getCurrentSessionUser();
@@ -2298,55 +2353,108 @@ export const api = {
     name: string;
     email: string;
     role: UserRole;
+    password?: string;
     avatar?: string;
-  }): Promise<User> {
+  }): Promise<{ user: User; createdInAuth: boolean; resetEmailSent: boolean }> {
     const cleanEmail = data.email.trim().toLowerCase();
-    if (!cleanEmail) {
+    const cleanName = data.name.trim();
+    const cleanPassword = String(data.password || '').trim();
+    if (!cleanEmail || !cleanEmail.includes('@')) {
       throw new Error('Informe um e-mail válido para o novo membro.');
     }
-
-    const res = await apiFetchJson<{ user: User }>('/api/auth/users', {
-      method: 'POST',
-      body: JSON.stringify({
-        name: data.name.trim(),
-        email: cleanEmail,
-        role: data.role,
-        avatar: data.avatar,
-      }),
-    });
-    if (!res?.user) {
-      throw new Error('Não foi possível criar o novo membro.');
+    if (!cleanName) {
+      throw new Error('Informe o nome completo do novo membro.');
     }
-    const createdUser = sanitizeUserRecord(res.user as StoredUserRecord);
+    if (cleanPassword && cleanPassword.length < 6) {
+      throw new Error('A senha inicial deve ter no mínimo 6 caracteres.');
+    }
+
+    const roleLabels: Record<UserRole, string> = {
+      super_admin: 'Super Administrador',
+      media_admin: 'Administrador de Mídia',
+      media_member: 'Membro da Mídia',
+      secretaria: 'Secretaria',
+    };
+
+    const existingDocs = await findUserDocsByEmail(cleanEmail).catch(() => []);
+    const existingCanonical = pickCanonicalUserDoc(existingDocs);
+    let resolvedUid = existingCanonical?.id || `member_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    let createdInAuth = false;
+    let resetEmailSent = false;
+
+    // If admin provided an initial password, create the account directly in Firebase Auth using a secondary app so admin stays signed in
+    if (cleanPassword) {
+      const secondaryAppName = `ptb_create_user_${Date.now()}`;
+      const secondaryApp = createSecondaryAuthApp(secondaryAppName);
+      try {
+        const { getAuth } = await import('firebase/auth');
+        const secondaryAuth = getAuth(secondaryApp);
+        const cred = await createUserWithEmailAndPassword(secondaryAuth, cleanEmail, cleanPassword);
+        resolvedUid = cred.user.uid;
+        createdInAuth = true;
+        await signOut(secondaryAuth).catch(() => {});
+      } catch (err: any) {
+        if (err?.code === 'auth/email-already-in-use') {
+          // User already exists in Firebase Auth — keep existing UID if known and just register/update role in Firestore
+          createdInAuth = false;
+        } else {
+          throw new Error(translateAuthError(err));
+        }
+      } finally {
+        await deleteApp(secondaryApp).catch(() => {});
+      }
+    } else {
+      // No password entered -> send a Firebase password setup/reset link best-effort
+      try {
+        await sendPasswordResetEmail(auth, cleanEmail);
+        resetEmailSent = true;
+      } catch {
+        resetEmailSent = false;
+      }
+    }
+
+    const now = new Date().toISOString();
+    const profilePayload: Record<string, any> = {
+      uid: resolvedUid,
+      id: resolvedUid,
+      name: cleanName,
+      email: cleanEmail,
+      role: data.role,
+      roleLabel: roleLabels[data.role],
+      avatar: data.avatar || existingCanonical?.data?.avatar || '',
+      status: 'active',
+      canManageChurchPage: data.role === 'super_admin' || data.role === 'media_admin',
+      canManageFinances:
+        data.role === 'super_admin' || data.role === 'media_admin' || data.role === 'secretaria',
+      secretariaRoleAssigned: true,
+      firstAccessPending: false,
+      passwordSetOnce: true,
+      mustChangePassword: false,
+      createdAt: existingCanonical?.data?.createdAt || now,
+      updatedAt: now,
+    };
+
+    // Save strictly to Firestore (never storing passwords or password hashes!)
+    await setDocById('users', resolvedUid, profilePayload, true);
+    if (data.role === 'super_admin') {
+      await setDocById('admins', resolvedUid, { uid: resolvedUid, email: cleanEmail, updatedAt: now }, true).catch(() => {});
+    }
+    // Mirror to Express server best-effort
+    await putServerDoc('users', resolvedUid, profilePayload, true).catch(() => {});
     invalidateCachedEntry('users_snapshot');
-    return createdUser;
+
+    return {
+      user: sanitizeUserRecord(profilePayload as StoredUserRecord),
+      createdInAuth,
+      resetEmailSent,
+    };
   },
 
-  async superAdminSetUserPassword(
-    uid: string,
-    email: string,
-    newPassword: string,
-    confirmPassword: string
-  ): Promise<User> {
-    const res = await apiFetchJson<{ user: User }>('/api/auth/super-admin/set-password', {
-      method: 'POST',
-      body: JSON.stringify({ uid, email, newPassword, confirmPassword }),
-    });
-    invalidateCachedEntry('users_snapshot');
-    return sanitizeUserRecord(res.user as StoredUserRecord);
-  },
-
-  async superAdminResetFirstAccess(uid: string, email?: string): Promise<User> {
-    const res = await apiFetchJson<{ user: User }>('/api/auth/super-admin/reset-first-access', {
-      method: 'POST',
-      body: JSON.stringify({ uid, email }),
-    });
-    invalidateCachedEntry('users_snapshot');
-    return sanitizeUserRecord(res.user as StoredUserRecord);
-  },
-
-  async resetTeamUserPassword(uid: string, email?: string): Promise<void> {
-    await api.superAdminResetFirstAccess(uid, email);
+  async resetTeamUserPassword(_uid: string, email?: string): Promise<void> {
+    if (!email) {
+      throw new Error('E-mail do membro não encontrado.');
+    }
+    await api.sendPasswordReset(email);
   },
 
   async updateUserRole(uid: string, role: UserRole): Promise<void> {
@@ -2419,6 +2527,15 @@ export const api = {
 
   async deleteTeamUser(uid: string): Promise<void> {
     const docData = await getDocById<StoredUserRecord>('users', uid).catch(() => null);
+    if (docData?.role === 'super_admin' && docData?.status !== 'blocked') {
+      const allUsers = await api.getUsers(true).catch(() => []);
+      const activeSuperAdmins = allUsers.filter(
+        (u) => u.role === 'super_admin' && u.status !== 'blocked'
+      );
+      if (activeSuperAdmins.length <= 1) {
+        throw new Error('Não é possível remover o último Super Administrador ativo.');
+      }
+    }
     const matched = docData?.email
       ? await findUserDocsByEmail(docData.email.trim().toLowerCase()).catch(() => [])
       : [];
@@ -2427,17 +2544,20 @@ export const api = {
     for (const targetId of targetIds) {
       await deleteDocById('users', targetId).catch(() => {});
       await deleteDocById('admins', targetId).catch(() => {});
+      await deleteServerDoc('users', targetId).catch(() => {});
     }
     invalidateCachedEntry('users_snapshot');
   },
 
-  async createUser(data: { name: string; email: string; role: UserRole; avatar?: string; status?: 'active' | 'blocked' }): Promise<User> {
-    return api.createTeamUser({
+  async createUser(data: { name: string; email: string; role: UserRole; password?: string; avatar?: string; status?: 'active' | 'blocked' }): Promise<User> {
+    const result = await api.createTeamUser({
       name: data.name,
       email: data.email,
       role: data.role,
+      password: data.password,
       avatar: data.avatar,
     });
+    return result.user;
   },
 
   async updateUser(uid: string, updates: Partial<User>): Promise<void> {

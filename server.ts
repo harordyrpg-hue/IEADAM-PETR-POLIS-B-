@@ -1096,6 +1096,146 @@ app.get('/api/auth/session', (req, res) => {
   return res.json({ user: safeUser });
 });
 
+// Exchange a verified Firebase Auth (email/password) ID token for a server-signed HttpOnly session cookie
+app.post('/api/auth/firebase-session', async (req, res) => {
+  const idToken = String(req.body?.idToken || '').trim();
+  if (!idToken) {
+    return res.status(400).json({ error: 'Token de autenticação ausente.' });
+  }
+
+  try {
+    const cfg = getServerFirebaseConfig();
+    if (!cfg?.apiKey) {
+      return res.status(500).json({ error: 'Configuração do Firebase indisponível no servidor.' });
+    }
+
+    const verifyRes = await fetch(
+      `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(cfg.apiKey)}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ idToken }),
+        signal: AbortSignal.timeout(8000),
+      }
+    );
+    if (!verifyRes.ok) {
+      return res.status(401).json({ error: 'Sessão do Firebase inválida ou expirada.' });
+    }
+
+    const lookup = (await verifyRes.json()) as any;
+    const fbUser = lookup?.users?.[0];
+    const cleanEmail = String(fbUser?.email || '').trim().toLowerCase();
+    const fbUid = String(fbUser?.localId || '').trim();
+    if (!cleanEmail || !fbUid) {
+      return res.status(401).json({ error: 'Token do Firebase inválido.' });
+    }
+    if (fbUser?.disabled) {
+      return res.status(403).json({ error: 'Esta conta está desativada no Firebase Authentication.' });
+    }
+
+    // 1. Check Firestore users first (authoritative user control & roles)
+    let matchedUser: any = null;
+    try {
+      const fsRes = await lookupFirestoreUserByEmail(cleanEmail);
+      if (fsRes.canonical) {
+        matchedUser = {
+          ...sanitizeFirestoreUser(fsRes.canonical.data, fsRes.canonical.id),
+          uid: fsRes.canonical.id || fbUid,
+          id: fsRes.canonical.id || fbUid,
+          email: cleanEmail,
+        };
+      }
+    } catch {
+      matchedUser = null;
+    }
+
+    // 2. Fallback to localStore snapshot if Firestore was unreachable
+    if (!matchedUser) {
+      const snap = localStore.readSnapshot();
+      matchedUser =
+        snap.users?.[fbUid] ||
+        Object.values(snap.users || {}).find(
+          (u: any) => String(u?.email || '').toLowerCase().trim() === cleanEmail
+        ) ||
+        null;
+    }
+
+    // 3. Bootstrap env-configured super admin if not yet listed
+    if (!matchedUser && isSuperAdminEmail(cleanEmail)) {
+      const now = new Date().toISOString();
+      matchedUser = {
+        uid: fbUid,
+        id: fbUid,
+        name: String(fbUser.displayName || cleanEmail.split('@')[0] || cleanEmail),
+        email: cleanEmail,
+        role: 'super_admin',
+        roleLabel: 'Super Administrador',
+        avatar: String(fbUser.photoUrl || ''),
+        status: 'active',
+        canManageChurchPage: true,
+        canManageFinances: true,
+        firstAccessPending: false,
+        passwordSetOnce: true,
+        mustChangePassword: false,
+        createdAt: now,
+        updatedAt: now,
+      };
+    }
+
+    if (!matchedUser) {
+      return res.status(403).json({
+        error: 'Conta não cadastrada na equipe PT-B Mídia. Solicite acesso ao Super Administrador.',
+      });
+    }
+
+    if (matchedUser.status === 'blocked') {
+      return res.status(403).json({
+        error: 'Sua conta foi suspensa temporariamente pelo Administrador.',
+      });
+    }
+
+    const safeUser = sanitizePublicUser(
+      {
+        ...matchedUser,
+        uid: matchedUser.uid || fbUid,
+        id: matchedUser.id || matchedUser.uid || fbUid,
+        email: cleanEmail,
+        name: matchedUser.name || fbUser.displayName || cleanEmail,
+        avatar: matchedUser.avatar || fbUser.photoUrl || '',
+        firstAccessPending: false,
+        passwordSetOnce: true,
+        mustChangePassword: false,
+      },
+      matchedUser.uid || fbUid
+    );
+
+    // Mirror sanitized profile into localStore (never storing passwords/hashes)
+    await localStore.withLock((ldb) => {
+      const key = safeUser.uid || fbUid;
+      const existing = ldb.users?.[key];
+      ldb.users[key] = {
+        ...(existing || {}),
+        ...safeUser,
+        uid: key,
+        id: key,
+        email: cleanEmail,
+        firstAccessPending: false,
+        passwordSetOnce: true,
+        mustChangePassword: false,
+      };
+      delete (ldb.users[key] as any).passwordHash;
+      delete (ldb.users[key] as any).initialPasswordHash;
+    }).catch(() => {});
+
+    const token = signSessionToken(safeUser);
+    setSessionCookie(req, res, token);
+    return res.json({ user: safeUser });
+  } catch (err: any) {
+    console.error('[Firebase Session Error]', err);
+    return res.status(500).json({ error: 'Erro ao validar sessão do Firebase.' });
+  }
+});
+
 app.post('/api/auth/register', async (req, res) => {
   const cleanEmail = String(req.body?.email || '').trim().toLowerCase();
   const cleanPass = String(req.body?.password || '').trim();
