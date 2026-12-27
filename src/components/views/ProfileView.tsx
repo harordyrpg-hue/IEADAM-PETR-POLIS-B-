@@ -1,18 +1,21 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Camera,
   Check,
   ChevronDown,
   ChevronRight,
   Edit2,
+  Globe,
   Lock,
   LogOut,
   Mail,
+  Pin,
   ShieldCheck,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext.js';
 import { api } from '../../services/api.js';
 import { getDefaultTabForUser, isSecretariaRole } from '../../utils/accessControl.js';
+import { formatShortNoteDate, isNoteVisibleToUser, sortNotesPinnedFirst } from '../../utils/noteVisibility.js';
 import { HubHeader } from '../ui/HubMenuRow.js';
 
 export const ProfileView: React.FC = () => {
@@ -25,10 +28,22 @@ export const ProfileView: React.FC = () => {
     toggleTheme,
     canAccessFinances,
     notify,
+    teamNotes,
+    ensureTasksAndNotesLoaded,
   } = useApp();
+
+  useEffect(() => {
+    ensureTasksAndNotesLoaded();
+  }, [ensureTasksAndNotesLoaded]);
 
   const [subView, setSubView] = useState<'main' | 'data'>('main');
   const [permissionsExpanded, setPermissionsExpanded] = useState(false);
+  const [expandedNoteId, setExpandedNoteId] = useState<string | null>(null);
+
+  const visibleNotes = useMemo(
+    () => sortNotesPinnedFirst(teamNotes.filter((n) => isNoteVisibleToUser(n, user))),
+    [teamNotes, user]
+  );
 
   // Name editing
   const [isEditingName, setIsEditingName] = useState(false);
@@ -230,6 +245,77 @@ export const ProfileView: React.FC = () => {
               </p>
             </div>
           </section>
+
+          {/* Notas e avisos (gerais e privados marcados para você) */}
+          {visibleNotes.length > 0 && (
+            <section className="space-y-2.5">
+              <div className="flex items-center justify-between px-0.5">
+                <h3 className="text-sm font-bold text-ptb-text">Notas e avisos</h3>
+                <span className="text-[11px] font-semibold text-ptb-text-secondary tabular-nums">
+                  {visibleNotes.length}
+                </span>
+              </div>
+
+              <div className="space-y-2.5">
+                {visibleNotes.slice(0, 5).map((note) => {
+                  const isExpanded = expandedNoteId === note.id;
+                  return (
+                    <button
+                      key={note.id}
+                      type="button"
+                      onClick={() => setExpandedNoteId(isExpanded ? null : note.id)}
+                      className="w-full ptb-card border-l-[3px] border-l-[#f5b50a] px-4 py-3.5 text-left space-y-1.5 hover:bg-ptb-surface transition-colors cursor-pointer"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          {note.isPinned && (
+                            <Pin className="w-3 h-3 text-[#f5b50a] shrink-0 fill-current" />
+                          )}
+                          <span className="text-sm font-bold text-ptb-text truncate">
+                            {note.title}
+                          </span>
+                        </div>
+                        <span
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold shrink-0 ${
+                            note.isPrivate
+                              ? 'bg-ptb-surface text-ptb-text-secondary'
+                              : 'bg-ptb-gold-soft text-ptb-gold-text'
+                          }`}
+                        >
+                          {note.isPrivate ? (
+                            <>
+                              <Lock className="w-2.5 h-2.5" />
+                              <span>Privada</span>
+                            </>
+                          ) : (
+                            <>
+                              <Globe className="w-2.5 h-2.5" />
+                              <span>Geral</span>
+                            </>
+                          )}
+                        </span>
+                      </div>
+
+                      <p
+                        className={`text-xs text-ptb-text-secondary leading-relaxed whitespace-pre-wrap ${
+                          isExpanded ? '' : 'line-clamp-2'
+                        }`}
+                      >
+                        {note.content}
+                      </p>
+
+                      {isExpanded && (
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-ptb-border text-[10px] text-ptb-text-muted">
+                          <span>Por {note.authorName}</span>
+                          <span>{formatShortNoteDate(note.updatedAt || note.createdAt)}</span>
+                        </div>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          )}
 
           {/* Group: Minha conta */}
           <section className="space-y-2.5">

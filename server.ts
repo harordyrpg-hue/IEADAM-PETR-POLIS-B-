@@ -3135,19 +3135,23 @@ app.get('/api/public/schedule', async (req, res) => {
   try {
     let rawTasks: Record<string, any>[] = [];
     let rawEvents: Record<string, any>[] = [];
+    let rawNotes: Record<string, any>[] = [];
 
     try {
       const db = getServerFirestore();
-      const [tasksSnap, eventsSnap] = await Promise.all([
+      const [tasksSnap, eventsSnap, notesSnap] = await Promise.all([
         withTimeoutPromise(fbGetDocs(fbCollection(db, 'team_tasks')), 6000),
         withTimeoutPromise(fbGetDocs(fbCollection(db, 'events')), 6000),
+        withTimeoutPromise(fbGetDocs(fbCollection(db, 'team_notes')), 6000),
       ]);
       rawTasks = tasksSnap.docs.map((d) => d.data() || {});
       rawEvents = eventsSnap.docs.map((d) => d.data() || {});
+      rawNotes = notesSnap.docs.map((d) => d.data() || {});
     } catch {
       const snap = localStore.readSnapshot();
       rawTasks = Object.values(snap.team_tasks || {}) as Record<string, any>[];
       rawEvents = Object.values(snap.events || {}) as Record<string, any>[];
+      rawNotes = Object.values(snap.team_notes || {}) as Record<string, any>[];
     }
 
     const eventNameById = new Map<string, { name: string; time: string }>();
@@ -3240,10 +3244,29 @@ app.get('/api/public/schedule', async (req, res) => {
       }))
       .sort((a, b) => `${a.date} ${a.time || '99:99'}`.localeCompare(`${b.date} ${b.time || '99:99'}`));
 
+    // STRICT: expose ONLY general (non-private) notes, with zero author/target metadata
+    const notes = rawNotes
+      .filter((n) => n && typeof n === 'object' && n.isPrivate !== true && n.isPrivate !== 'true')
+      .map((n) => ({
+        title: typeof n.title === 'string' ? n.title.trim().slice(0, 120) : '',
+        content: typeof n.content === 'string' ? n.content.trim().slice(0, 1200) : '',
+        category: typeof n.category === 'string' ? n.category.trim().slice(0, 40) : 'Alinhamento',
+        isPinned: Boolean(n.isPinned),
+        updatedAt: typeof n.updatedAt === 'string' ? n.updatedAt : (typeof n.createdAt === 'string' ? n.createdAt : ''),
+      }))
+      .filter((n) => n.title && n.content)
+      .sort((a, b) => {
+        const pinDiff = Number(b.isPinned) - Number(a.isPinned);
+        if (pinDiff !== 0) return pinDiff;
+        return String(b.updatedAt).localeCompare(String(a.updatedAt));
+      })
+      .slice(0, 30);
+
     res.setHeader('Cache-Control', req.query.refresh === '1' ? 'no-store' : 'public, max-age=30');
     return res.json({
       updatedAt: new Date().toISOString(),
       services,
+      notes,
     });
   } catch {
     return res.status(500).json({ error: 'Não foi possível carregar a escala pública.' });

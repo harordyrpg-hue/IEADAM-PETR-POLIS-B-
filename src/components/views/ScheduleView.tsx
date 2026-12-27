@@ -5,12 +5,14 @@ import {
   ChevronRight,
   Edit2,
   FileDown,
+  Globe,
   Lock,
   Pin,
   Plus,
   Search,
   Trash2,
 } from 'lucide-react';
+import { isNoteVisibleToUser, sortNotesPinnedFirst } from '../../utils/noteVisibility.js';
 import { useApp } from '../../context/AppContext.js';
 import {
   ChurchEvent,
@@ -307,10 +309,15 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({ initialSubTab = 'men
     [events]
   );
 
-  const visibleNotes = useMemo(() => {
-    const base = notesTab === 'pinned' ? teamNotes.filter((n) => n.isPinned) : teamNotes;
-    return [...base].sort((a, b) => Number(Boolean(b.isPinned)) - Number(Boolean(a.isPinned)));
-  }, [teamNotes, notesTab]);
+  const allVisibleNotes = useMemo(
+    () => sortNotesPinnedFirst(teamNotes.filter((n) => isNoteVisibleToUser(n, user))),
+    [teamNotes, user]
+  );
+
+  const visibleNotes = useMemo(
+    () => (notesTab === 'pinned' ? allVisibleNotes.filter((n) => n.isPinned) : allVisibleNotes),
+    [allVisibleNotes, notesTab]
+  );
 
   const handleSharePublicSchedule = async () => {
     const url = `${window.location.origin}/?escala=1`;
@@ -428,6 +435,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({ initialSubTab = 'men
     return (
       <FullPageNoteForm
         note={editingNote}
+        teamMembers={teamMembers}
         onClose={() => {
           setEditingNote(null);
           setScreen(returnScreen);
@@ -875,6 +883,76 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({ initialSubTab = 'men
                   </div>
                 )}
               </section>
+
+              {/* Notas e avisos visíveis na Minha escala */}
+              {allVisibleNotes.length > 0 && (
+                <section className="space-y-2.5 pt-1">
+                  <div className="flex items-center justify-between px-0.5">
+                    <h3 className="text-sm font-bold text-ptb-text">Notas</h3>
+                    <button
+                      type="button"
+                      onClick={() => openFullNoteForm(null, 'my_schedule')}
+                      className="text-xs font-semibold text-ptb-gold-text hover:underline cursor-pointer"
+                    >
+                      + Nova nota
+                    </button>
+                  </div>
+                  <div className="space-y-2.5">
+                    {allVisibleNotes.slice(0, 5).map((note) => {
+                      const isExpanded = expandedNoteId === note.id;
+                      return (
+                        <div
+                          key={note.id}
+                          className="ptb-card border-l-[3px] border-l-[#f5b50a] p-4 space-y-1.5"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => setExpandedNoteId(isExpanded ? null : note.id)}
+                            className="w-full text-left cursor-pointer space-y-1"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="flex items-center gap-1.5 min-w-0">
+                                {note.isPinned && (
+                                  <Pin className="w-3 h-3 text-[#f5b50a] shrink-0 fill-current" />
+                                )}
+                                <h4 className="text-sm font-bold text-ptb-text truncate">
+                                  {note.title}
+                                </h4>
+                              </div>
+                              <span
+                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold shrink-0 ${
+                                  note.isPrivate
+                                    ? 'bg-ptb-surface text-ptb-text-secondary'
+                                    : 'bg-ptb-gold-soft text-ptb-gold-text'
+                                }`}
+                              >
+                                {note.isPrivate ? (
+                                  <>
+                                    <Lock className="w-2.5 h-2.5" />
+                                    <span>Privada</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <Globe className="w-2.5 h-2.5" />
+                                    <span>Geral</span>
+                                  </>
+                                )}
+                              </span>
+                            </div>
+                            <p
+                              className={`text-xs text-ptb-text-secondary leading-relaxed whitespace-pre-wrap ${
+                                isExpanded ? '' : 'line-clamp-2'
+                              }`}
+                            >
+                              {note.content}
+                            </p>
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </section>
+              )}
             </div>
           ) : (
             <div className="space-y-3">
@@ -1168,15 +1246,36 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({ initialSubTab = 'men
                       <button
                         type="button"
                         onClick={() => setExpandedNoteId(isExpanded ? null : note.id)}
-                        className="w-full text-left cursor-pointer space-y-1"
+                        className="w-full text-left cursor-pointer space-y-1.5"
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <h4 className="text-sm font-bold text-ptb-text leading-snug">
-                            {note.title}
-                          </h4>
-                          {note.isPinned && (
-                            <Pin className="w-3.5 h-3.5 text-[#f5b50a] shrink-0 fill-current" />
-                          )}
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            {note.isPinned && (
+                              <Pin className="w-3.5 h-3.5 text-[#f5b50a] shrink-0 fill-current" />
+                            )}
+                            <h4 className="text-sm font-bold text-ptb-text leading-snug truncate">
+                              {note.title}
+                            </h4>
+                          </div>
+                          <span
+                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold shrink-0 ${
+                              note.isPrivate
+                                ? 'bg-ptb-surface text-ptb-text-secondary'
+                                : 'bg-ptb-gold-soft text-ptb-gold-text'
+                            }`}
+                          >
+                            {note.isPrivate ? (
+                              <>
+                                <Lock className="w-2.5 h-2.5" />
+                                <span>Privada</span>
+                              </>
+                            ) : (
+                              <>
+                                <Globe className="w-2.5 h-2.5" />
+                                <span>Geral</span>
+                              </>
+                            )}
+                          </span>
                         </div>
                         <p
                           className={`text-xs text-ptb-text-secondary leading-relaxed whitespace-pre-wrap ${
@@ -1185,6 +1284,11 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({ initialSubTab = 'men
                         >
                           {note.content}
                         </p>
+                        {note.isPrivate && note.targetNames && note.targetNames.length > 0 && (
+                          <p className="text-[10px] text-ptb-text-muted pt-0.5">
+                            Visível para: {note.targetNames.join(', ')}
+                          </p>
+                        )}
                       </button>
 
                       {isExpanded && (

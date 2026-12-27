@@ -1,9 +1,11 @@
 import React, { useState } from 'react';
-import { TeamNote } from '../../types.js';
+import { Check, ChevronRight, Globe, Lock } from 'lucide-react';
+import { TeamNote, User as UserType } from '../../types.js';
 import { HubHeader } from '../ui/HubMenuRow.js';
 
 interface FullPageNoteFormProps {
   note?: TeamNote | null;
+  teamMembers?: UserType[];
   onClose: () => void;
   onSave: (data: Partial<TeamNote>) => Promise<void>;
 }
@@ -20,12 +22,18 @@ const NOTE_COLORS: { id: 'amber' | 'emerald' | 'sky' | 'rose' | 'purple' | 'ston
 
 export const FullPageNoteForm: React.FC<FullPageNoteFormProps> = ({
   note,
+  teamMembers = [],
   onClose,
   onSave,
 }) => {
   const [title, setTitle] = useState(note?.title || '');
   const [content, setContent] = useState(note?.content || '');
   const [category, setCategory] = useState(note?.category || 'Alinhamento');
+  const [isPrivate, setIsPrivate] = useState<boolean>(Boolean(note?.isPrivate));
+  const [selectedUids, setSelectedUids] = useState<string[]>(
+    Array.isArray(note?.targetUids) ? note.targetUids : []
+  );
+  const [showMemberPicker, setShowMemberPicker] = useState(false);
   const [isPinned, setIsPinned] = useState<boolean>(Boolean(note?.isPinned));
   const [showExtras, setShowExtras] = useState(false);
   const [color, setColor] = useState<'amber' | 'emerald' | 'sky' | 'rose' | 'purple' | 'stone'>(
@@ -33,6 +41,22 @@ export const FullPageNoteForm: React.FC<FullPageNoteFormProps> = ({
   );
   const [tagsInput, setTagsInput] = useState(note?.tags ? note.tags.join(', ') : '');
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const toggleMember = (uid: string) => {
+    setSelectedUids((prev) =>
+      prev.includes(uid) ? prev.filter((id) => id !== uid) : [...prev, uid]
+    );
+  };
+
+  const selectedLabel = () => {
+    if (selectedUids.length === 0) return 'Marcar usuários (opcional)';
+    const names = selectedUids
+      .map((uid) => teamMembers.find((m) => m.uid === uid || m.id === uid)?.name || '')
+      .filter(Boolean);
+    if (names.length === 0) return `${selectedUids.length} selecionado(s)`;
+    if (names.length <= 2) return names.join(', ');
+    return `${names.length} usuários marcados`;
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -43,12 +67,23 @@ export const FullPageNoteForm: React.FC<FullPageNoteFormProps> = ({
         .split(',')
         .map((t) => t.trim().replace(/^#/, ''))
         .filter(Boolean);
+
+      const targetUids = isPrivate ? selectedUids : [];
+      const targetNames = isPrivate
+        ? selectedUids
+            .map((uid) => teamMembers.find((m) => m.uid === uid || m.id === uid)?.name || '')
+            .filter(Boolean)
+        : [];
+
       await onSave({
         title: title.trim(),
         content: content.trim(),
         category,
         color,
         isPinned,
+        isPrivate,
+        targetUids,
+        targetNames,
         tags,
       });
       onClose();
@@ -113,6 +148,95 @@ export const FullPageNoteForm: React.FC<FullPageNoteFormProps> = ({
             );
           })}
         </div>
+      </div>
+
+      {/* Visibilidade: Geral vs Privada */}
+      <div className="space-y-2.5">
+        <label className="text-xs font-semibold text-ptb-text block">Quem pode ver?</label>
+        <div className="grid grid-cols-2 gap-2.5">
+          <button
+            type="button"
+            onClick={() => {
+              setIsPrivate(false);
+              setShowMemberPicker(false);
+            }}
+            className={`min-h-[44px] px-3 rounded-[12px] text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+              !isPrivate
+                ? 'bg-[#f5b50a] text-[#191b20]'
+                : 'ptb-card text-ptb-text hover:bg-ptb-surface'
+            }`}
+          >
+            <Globe className="w-3.5 h-3.5" />
+            <span>Geral</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setIsPrivate(true)}
+            className={`min-h-[44px] px-3 rounded-[12px] text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+              isPrivate
+                ? 'bg-[#f5b50a] text-[#191b20]'
+                : 'ptb-card text-ptb-text hover:bg-ptb-surface'
+            }`}
+          >
+            <Lock className="w-3.5 h-3.5" />
+            <span>Privada</span>
+          </button>
+        </div>
+
+        <p className="text-[11px] text-ptb-text-secondary px-0.5 leading-snug">
+          {isPrivate
+            ? 'Visível apenas para você e os usuários marcados abaixo. Nunca aparece no painel público.'
+            : 'Visível para todos os membros, na Minha escala, no Perfil e no painel público.'}
+        </p>
+
+        {isPrivate && (
+          <div className="ptb-card overflow-hidden">
+            <button
+              type="button"
+              onClick={() => setShowMemberPicker((p) => !p)}
+              className="w-full min-h-[48px] px-4 flex items-center justify-between gap-3 text-left hover:bg-ptb-surface transition-colors cursor-pointer"
+            >
+              <span
+                className={`text-sm truncate ${
+                  selectedUids.length > 0 ? 'text-ptb-text font-semibold' : 'text-ptb-text-muted'
+                }`}
+              >
+                {selectedLabel()}
+              </span>
+              <ChevronRight
+                className={`w-4 h-4 text-ptb-gold-text shrink-0 transition-transform ${
+                  showMemberPicker ? 'rotate-90' : ''
+                }`}
+              />
+            </button>
+
+            {showMemberPicker && (
+              <div className="border-t border-ptb-border bg-ptb-bg/60 divide-y divide-ptb-border max-h-56 overflow-y-auto">
+                {teamMembers.length === 0 ? (
+                  <p className="px-4 py-3 text-xs text-ptb-text-secondary">
+                    Nenhum usuário carregado.
+                  </p>
+                ) : (
+                  teamMembers.map((member) => {
+                    const isPicked = selectedUids.includes(member.uid);
+                    return (
+                      <button
+                        key={member.uid}
+                        type="button"
+                        onClick={() => toggleMember(member.uid)}
+                        className="w-full px-4 py-2.5 flex items-center justify-between gap-2 text-left text-xs hover:bg-ptb-surface cursor-pointer"
+                      >
+                        <span className="font-semibold text-ptb-text truncate">{member.name}</span>
+                        {isPicked && <Check className="w-4 h-4 text-[#f5b50a] shrink-0" />}
+                      </button>
+                    );
+                  })
+                )}
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       <button

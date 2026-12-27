@@ -423,6 +423,9 @@ export interface TeamNote {
   category?: string;
   color?: 'amber' | 'emerald' | 'sky' | 'rose' | 'purple' | 'stone';
   isPinned: boolean;
+  isPrivate?: boolean;
+  targetUids?: string[];
+  targetNames?: string[];
   authorUid: string;
   authorName: string;
   relatedEventId?: string | null;
