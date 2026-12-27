@@ -209,14 +209,17 @@ export type ViewTab =
   | 'history'
   | 'settings'
   | 'storage'
+  | 'transmission'
+  | 'albums'
+  | 'photo_booth'
+  | 'store'
   | 'profile'
   | 'finances'
   | 'registrations'
   | 'attendance'
   | 'secretariat'
   | 'survey'
-  | 'future_projects'
-  | 'henrique_projects';
+  | 'future_projects';
 
 export interface ChurchLeadershipMember {
   id: string;

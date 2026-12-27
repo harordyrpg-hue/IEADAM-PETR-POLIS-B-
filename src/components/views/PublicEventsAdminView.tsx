@@ -59,9 +59,6 @@ import {
 import { api } from '../../services/api.js';
 import { exportRegistrationTicketPDF, formatDateBR } from '../../utils/registrationTicketPdf.js';
 import { QrCheckInScannerModal } from '../events/QrCheckInScannerModal.js';
-import { ConfraPhotoAdminPanel } from './ConfraPhotoAdminPanel.js';
-import { NatalPhotoAdminPanel } from './NatalPhotoAdminPanel.js';
-import { MidiaFireAdminPanel } from './MidiaFireAdminPanel.js';
 import { jsPDF } from 'jspdf';
 import { buildPublicUrl, copyTextSafely } from '../../utils/publicUrl.js';
 
@@ -75,9 +72,6 @@ export const PublicEventsAdminView: React.FC = () => {
     openExternalUrl,
   } = useApp();
 
-  const [activeSection, setActiveSection] = useState<
-    'events' | 'galeria' | 'cabine-natal' | 'loja-midia-fire'
-  >('events');
   const [events, setEvents] = useState<PublicRegistrationEvent[]>([]);
   const [eventSummaries, setEventSummaries] = useState<Record<string, EventRegistrationsSummary>>({});
   const [loading, setLoading] = useState(true);
@@ -958,136 +952,68 @@ export const PublicEventsAdminView: React.FC = () => {
   return (
     <div className="space-y-6 pb-20">
       {/* 1. Header Banner */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 p-4 sm:p-5 bg-neutral-900 border border-neutral-800 rounded-2xl">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 p-4 sm:p-5 bg-ptb-card border border-ptb-border rounded-2xl">
         <div className="flex items-center gap-3 min-w-0">
-          <div className="w-10 h-10 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-400 flex items-center justify-center shrink-0">
+          <div className="w-10 h-10 rounded-xl bg-ptb-gold-soft border border-ptb-gold-border text-ptb-gold-text flex items-center justify-center shrink-0">
             <Calendar className="w-5 h-5" />
           </div>
           <div className="min-w-0">
-            <h1 className="text-lg sm:text-xl font-bold text-neutral-100 tracking-tight truncate">
+            <h1 className="text-lg sm:text-xl font-bold text-ptb-text tracking-tight truncate">
               Eventos e Inscrições
             </h1>
-            <p className="text-xs text-neutral-400 mt-0.5 truncate">
+            <p className="text-xs text-ptb-text-secondary mt-0.5 truncate">
               Formulários públicos, credenciais QR e controle de participantes.
             </p>
           </div>
         </div>
 
         <div className="flex items-center gap-2 shrink-0 flex-wrap">
-          {activeSection === 'events' && (
-            <>
-              <button
-                type="button"
-                onClick={() => handleOpenQrScanner()}
-                className="flex items-center gap-1.5 px-3.5 min-h-[40px] bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded-xl transition-colors active:scale-95 touch-manipulation cursor-pointer whitespace-nowrap shrink-0"
-              >
-                <ScanLine className="w-4 h-4" />
-                <span>Leitor QR</span>
-              </button>
+          <button
+            type="button"
+            onClick={() => handleOpenQrScanner()}
+            className="flex items-center gap-1.5 px-3.5 min-h-[40px] bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded-xl transition-colors active:scale-95 touch-manipulation cursor-pointer whitespace-nowrap shrink-0"
+          >
+            <ScanLine className="w-4 h-4" />
+            <span>Leitor QR</span>
+          </button>
 
-              <button
-                onClick={() => {
-                  resetFormBuilder();
-                  setIsEventModalOpen(true);
-                }}
-                className="flex items-center gap-1.5 px-3.5 min-h-[40px] bg-amber-400 hover:bg-amber-300 text-neutral-950 text-xs font-bold rounded-xl transition-colors active:scale-95 touch-manipulation cursor-pointer whitespace-nowrap shrink-0"
-              >
-                <Plus className="w-4 h-4 stroke-[2.5]" />
-                <span>Novo Evento</span>
-              </button>
-            </>
-          )}
+          <button
+            onClick={() => {
+              resetFormBuilder();
+              setIsEventModalOpen(true);
+            }}
+            className="flex items-center gap-1.5 px-3.5 min-h-[40px] bg-ptb-gold hover:bg-ptb-gold-hover text-ptb-on-gold text-xs font-bold rounded-xl transition-colors active:scale-95 touch-manipulation cursor-pointer whitespace-nowrap shrink-0"
+          >
+            <Plus className="w-4 h-4 stroke-[2.5]" />
+            <span>Novo Evento</span>
+          </button>
         </div>
       </div>
 
-      {/* Section Switcher: Eventos Gerais vs Álbum de Fotos */}
-      <nav
-        aria-label="Seções de Eventos e Inscrições"
-        className="inline-flex flex-wrap items-center gap-1 p-1 bg-neutral-900 border border-neutral-800 rounded-xl"
-      >
-        <button
-          type="button"
-          onClick={() => setActiveSection('events')}
-          className={`px-4 min-h-[38px] rounded-lg text-xs font-semibold flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
-            activeSection === 'events'
-              ? 'bg-amber-400 text-neutral-950 font-bold'
-              : 'text-neutral-300 hover:text-white hover:bg-neutral-800'
-          }`}
-        >
-          <Calendar className="w-3.5 h-3.5" />
-          <span>Eventos Gerais ({events.length})</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveSection('galeria')}
-          className={`px-4 min-h-[38px] rounded-lg text-xs font-semibold flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
-            activeSection === 'galeria'
-              ? 'bg-amber-400 text-neutral-950 font-bold'
-              : 'text-neutral-300 hover:text-white hover:bg-neutral-800'
-          }`}
-        >
-          <Images className="w-3.5 h-3.5" />
-          <span>Álbum de Fotos</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveSection('cabine-natal')}
-          className={`px-4 min-h-[38px] rounded-lg text-xs font-semibold flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
-            activeSection === 'cabine-natal'
-              ? 'bg-amber-400 text-neutral-950 font-bold'
-              : 'text-neutral-300 hover:text-white hover:bg-neutral-800'
-          }`}
-        >
-          <Camera className="w-3.5 h-3.5" />
-          <span>Cabine de Natal</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveSection('loja-midia-fire')}
-          className={`px-4 min-h-[38px] rounded-lg text-xs font-semibold flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
-            activeSection === 'loja-midia-fire'
-              ? 'bg-amber-400 text-neutral-950 font-bold'
-              : 'text-neutral-300 hover:text-white hover:bg-neutral-800'
-          }`}
-        >
-          <ShoppingBag className="w-3.5 h-3.5" />
-          <span>Loja MIDIA FIRE</span>
-        </button>
-      </nav>
-
-      {/* 2. Main View Mode: Photo Album, Christmas Booth, Loja MIDIA FIRE OR General Events */}
-      {activeSection === 'galeria' ? (
-        <ConfraPhotoAdminPanel />
-      ) : activeSection === 'cabine-natal' ? (
-        <NatalPhotoAdminPanel />
-      ) : activeSection === 'loja-midia-fire' ? (
-        <MidiaFireAdminPanel />
-      ) : selectedEventForAttendees ? (
+      {/* 2. Main View Mode: General Events */}
+      {selectedEventForAttendees ? (
         <div className="space-y-5">
           {/* Back button and title with event switcher */}
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3.5 p-4 bg-neutral-900 border border-neutral-800 rounded-2xl">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3.5 p-4 bg-ptb-card border border-ptb-border rounded-2xl">
             <div className="flex items-start sm:items-center gap-3 min-w-0">
               <button
                 onClick={() => {
                   setSelectedEventForAttendees(null);
                   setShowCashboxHistory(false);
                 }}
-                className="px-3 min-h-[40px] bg-neutral-800 hover:bg-neutral-700 text-neutral-200 text-xs font-semibold rounded-xl transition-colors cursor-pointer flex items-center gap-1.5 shrink-0"
+                className="px-3 min-h-[40px] bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-text-soft text-xs font-semibold rounded-xl transition-colors cursor-pointer flex items-center gap-1.5 shrink-0"
               >
                 <ArrowLeft className="w-4 h-4" />
                 <span>Voltar</span>
               </button>
               <div className="min-w-0">
-                <h2 className="text-base sm:text-lg font-bold text-neutral-100 truncate">
+                <h2 className="text-base sm:text-lg font-bold text-ptb-text truncate">
                   {selectedEventForAttendees.name}
                 </h2>
-                <div className="text-xs text-neutral-400 flex items-center gap-1.5 flex-wrap mt-0.5 font-mono tabular-nums">
+                <div className="text-xs text-ptb-text-secondary flex items-center gap-1.5 flex-wrap mt-0.5 font-mono tabular-nums">
                   <span>{formatDateBR(selectedEventForAttendees.date)} · {selectedEventForAttendees.time}</span>
                   <span>·</span>
-                  <span className={selectedEventForAttendees.isPaid ? 'text-emerald-400 font-semibold' : 'text-sky-400'}>
+                  <span className={selectedEventForAttendees.isPaid ? 'text-emerald-700 dark:text-emerald-400 font-semibold' : 'text-sky-700 dark:text-sky-400'}>
                     {selectedEventForAttendees.isPaid
                       ? `Pago (R$ ${(selectedEventForAttendees.price || 0).toFixed(2)})`
                       : 'Gratuito'}
@@ -1107,10 +1033,10 @@ export const PublicEventsAdminView: React.FC = () => {
                       setShowCashboxHistory(false);
                     }
                   }}
-                  className="px-3 min-h-[38px] bg-neutral-800 border border-neutral-700 rounded-xl text-neutral-200 text-xs font-semibold focus:outline-none focus:border-amber-400 cursor-pointer max-w-[180px] truncate"
+                  className="px-3 min-h-[38px] bg-ptb-surface border border-ptb-border-strong rounded-xl text-ptb-text-soft text-xs font-semibold focus:outline-none focus:border-ptb-gold cursor-pointer max-w-[180px] truncate"
                 >
                   {events.map((ev) => (
-                    <option key={ev.id} value={ev.id} className="bg-neutral-900 text-neutral-200">
+                    <option key={ev.id} value={ev.id} className="bg-ptb-card text-ptb-text-soft">
                       {ev.name} ({formatDateBR(ev.date)})
                     </option>
                   ))}
@@ -1128,23 +1054,23 @@ export const PublicEventsAdminView: React.FC = () => {
 
               <button
                 onClick={() => handleCopyLink(selectedEventForAttendees)}
-                className="px-3 min-h-[38px] bg-neutral-800 hover:bg-neutral-700 text-neutral-200 text-xs font-semibold rounded-xl flex items-center gap-1.5 border border-neutral-700 cursor-pointer whitespace-nowrap"
+                className="px-3 min-h-[38px] bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-text-soft text-xs font-semibold rounded-xl flex items-center gap-1.5 border border-ptb-border-strong cursor-pointer whitespace-nowrap"
               >
-                <Copy className="w-3.5 h-3.5 text-amber-400" />
+                <Copy className="w-3.5 h-3.5 text-ptb-gold-text" />
                 <span>Link</span>
               </button>
               <button
                 onClick={handleExportAttendeesPDF}
-                className="px-3 min-h-[38px] bg-neutral-800 hover:bg-neutral-700 text-neutral-200 text-xs font-semibold rounded-xl flex items-center gap-1.5 border border-neutral-700 cursor-pointer whitespace-nowrap"
+                className="px-3 min-h-[38px] bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-text-soft text-xs font-semibold rounded-xl flex items-center gap-1.5 border border-ptb-border-strong cursor-pointer whitespace-nowrap"
               >
-                <Download className="w-3.5 h-3.5 text-red-400" />
+                <Download className="w-3.5 h-3.5 text-red-700 dark:text-red-400" />
                 <span>PDF</span>
               </button>
               <button
                 onClick={handleExportAttendeesCSV}
-                className="px-3 min-h-[38px] bg-neutral-800 hover:bg-neutral-700 text-neutral-200 text-xs font-semibold rounded-xl flex items-center gap-1.5 border border-neutral-700 cursor-pointer whitespace-nowrap"
+                className="px-3 min-h-[38px] bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-text-soft text-xs font-semibold rounded-xl flex items-center gap-1.5 border border-ptb-border-strong cursor-pointer whitespace-nowrap"
               >
-                <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-400" />
+                <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
                 <span>CSV</span>
               </button>
             </div>
@@ -1152,21 +1078,21 @@ export const PublicEventsAdminView: React.FC = () => {
 
           {/* Paid Event Cashbox Dashboard Panel */}
           {liveSelectedEvent?.isPaid && (
-            <div className="bg-neutral-900 border border-neutral-800 rounded-2xl overflow-hidden">
-              <div className="p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-neutral-800">
+            <div className="bg-ptb-card border border-ptb-border rounded-2xl overflow-hidden">
+              <div className="p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-ptb-border">
                 <div className="flex items-center gap-3">
                   <div className="w-10 h-10 bg-emerald-500/10 border border-emerald-500/20 rounded-xl text-emerald-400 flex items-center justify-center shrink-0">
                     <Wallet className="w-5 h-5" />
                   </div>
                   <div>
-                    <div className="text-xs text-neutral-400">
+                    <div className="text-xs text-ptb-text-secondary">
                       Caixa do Evento · Ingresso R$ {(liveSelectedEvent.price || 0).toFixed(2)}
                     </div>
                     <div className="flex items-baseline gap-2.5 mt-0.5 flex-wrap">
-                      <span className="text-2xl sm:text-3xl font-bold font-mono tabular-nums text-emerald-400">
+                      <span className="text-2xl sm:text-3xl font-bold font-mono tabular-nums text-emerald-700 dark:text-emerald-400">
                         R$ {stats.totalRevenue.toFixed(2)}
                       </span>
-                      <span className="text-xs text-neutral-400 font-mono tabular-nums">
+                      <span className="text-xs text-ptb-text-secondary font-mono tabular-nums">
                         {stats.confirmedPaid} pago(s)
                       </span>
                     </div>
@@ -1179,20 +1105,20 @@ export const PublicEventsAdminView: React.FC = () => {
                     onClick={() => setShowCashboxHistory((prev) => !prev)}
                     className={`px-3 min-h-[38px] rounded-xl text-xs font-semibold flex items-center gap-1.5 border transition-colors cursor-pointer ${
                       showCashboxHistory
-                        ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
-                        : 'bg-neutral-800 hover:bg-neutral-700 border-neutral-700 text-neutral-200'
+                        ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
+                        : 'bg-ptb-surface hover:bg-ptb-surface-hover border-ptb-border-strong text-ptb-text-soft'
                     }`}
                   >
-                    <TrendingUp className="w-3.5 h-3.5 text-emerald-400" />
+                    <TrendingUp className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
                     <span>Extrato ({(liveSelectedEvent.cashboxMovements || []).length})</span>
                   </button>
 
                   <button
                     type="button"
                     onClick={handleExportCashboxPDF}
-                    className="px-3 min-h-[38px] bg-neutral-800 hover:bg-neutral-700 text-neutral-200 text-xs font-semibold rounded-xl flex items-center gap-1.5 border border-neutral-700 transition-colors cursor-pointer"
+                    className="px-3 min-h-[38px] bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-text-soft text-xs font-semibold rounded-xl flex items-center gap-1.5 border border-ptb-border-strong transition-colors cursor-pointer"
                   >
-                    <Download className="w-3.5 h-3.5 text-red-400" />
+                    <Download className="w-3.5 h-3.5 text-red-700 dark:text-red-400" />
                     <span>PDF Caixa</span>
                   </button>
 
@@ -1211,55 +1137,55 @@ export const PublicEventsAdminView: React.FC = () => {
               </div>
 
               {/* Hairline Cashbox Channel & Status Breakdown */}
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-px bg-neutral-800">
-                <div className="p-3.5 bg-neutral-900">
-                  <div className="text-xs text-neutral-400 flex items-center gap-1.5">
-                    <CreditCard className="w-3.5 h-3.5 text-amber-400" />
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-px bg-ptb-surface">
+                <div className="p-3.5 bg-ptb-card">
+                  <div className="text-xs text-ptb-text-secondary flex items-center gap-1.5">
+                    <CreditCard className="w-3.5 h-3.5 text-ptb-gold-text" />
                     <span>Pix</span>
                   </div>
-                  <div className="text-base font-bold font-mono tabular-nums text-neutral-100 mt-1">
+                  <div className="text-base font-bold font-mono tabular-nums text-ptb-text mt-1">
                     R$ {stats.pixCashboxTotal.toFixed(2)}
                   </div>
-                  <div className="text-[11px] text-neutral-500 font-mono tabular-nums">
+                  <div className="text-[11px] text-ptb-text-muted font-mono tabular-nums">
                     {stats.pixPaidCount} pago(s)
                   </div>
                 </div>
 
-                <div className="p-3.5 bg-neutral-900">
-                  <div className="text-xs text-neutral-400 flex items-center gap-1.5">
-                    <MessageCircle className="w-3.5 h-3.5 text-emerald-400" />
+                <div className="p-3.5 bg-ptb-card">
+                  <div className="text-xs text-ptb-text-secondary flex items-center gap-1.5">
+                    <MessageCircle className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
                     <span>WhatsApp</span>
                   </div>
-                  <div className="text-base font-bold font-mono tabular-nums text-neutral-100 mt-1">
+                  <div className="text-base font-bold font-mono tabular-nums text-ptb-text mt-1">
                     R$ {stats.whatsappCashboxTotal.toFixed(2)}
                   </div>
-                  <div className="text-[11px] text-neutral-500 font-mono tabular-nums">
+                  <div className="text-[11px] text-ptb-text-muted font-mono tabular-nums">
                     {stats.whatsappPaidCount} pago(s)
                   </div>
                 </div>
 
-                <div className="p-3.5 bg-neutral-900">
-                  <div className="text-xs text-amber-400 flex items-center gap-1.5">
+                <div className="p-3.5 bg-ptb-card">
+                  <div className="text-xs text-ptb-gold-text flex items-center gap-1.5">
                     <Hourglass className="w-3.5 h-3.5" />
                     <span>Na fila</span>
                   </div>
-                  <div className="text-base font-bold font-mono tabular-nums text-amber-400 mt-1">
+                  <div className="text-base font-bold font-mono tabular-nums text-ptb-gold-text mt-1">
                     R$ {stats.waitingBalance.toFixed(2)}
                   </div>
-                  <div className="text-[11px] text-neutral-500 font-mono tabular-nums">
+                  <div className="text-[11px] text-ptb-text-muted font-mono tabular-nums">
                     {stats.waitingPayment} pendente(s)
                   </div>
                 </div>
 
-                <div className="p-3.5 bg-neutral-900">
-                  <div className="text-xs text-red-400 flex items-center gap-1.5">
+                <div className="p-3.5 bg-ptb-card">
+                  <div className="text-xs text-red-700 dark:text-red-400 flex items-center gap-1.5">
                     <TrendingDown className="w-3.5 h-3.5" />
                     <span>Cancelados</span>
                   </div>
-                  <div className="text-base font-bold font-mono tabular-nums text-red-400 mt-1">
+                  <div className="text-base font-bold font-mono tabular-nums text-red-700 dark:text-red-400 mt-1">
                     R$ {stats.rejectedBalance.toFixed(2)}
                   </div>
-                  <div className="text-[11px] text-neutral-500 font-mono tabular-nums">
+                  <div className="text-[11px] text-ptb-text-muted font-mono tabular-nums">
                     {stats.rejectedPayment} cancelado(s)
                   </div>
                 </div>
@@ -1267,34 +1193,34 @@ export const PublicEventsAdminView: React.FC = () => {
 
               {/* Expandable Cashbox Movement Ledger */}
               {showCashboxHistory && (
-                <div className="p-4 border-t border-neutral-800 space-y-2">
+                <div className="p-4 border-t border-ptb-border space-y-2">
                   <div className="flex items-center justify-between">
-                    <h4 className="text-xs font-semibold text-neutral-200">
+                    <h4 className="text-xs font-semibold text-ptb-text-soft">
                       Movimentações do Caixa
                     </h4>
-                    <span className="text-[11px] text-neutral-500">
+                    <span className="text-[11px] text-ptb-text-muted">
                       Entradas e estornos
                     </span>
                   </div>
 
                   {(!liveSelectedEvent.cashboxMovements || liveSelectedEvent.cashboxMovements.length === 0) ? (
-                    <div className="py-4 text-center text-xs text-neutral-500">
+                    <div className="py-4 text-center text-xs text-ptb-text-muted">
                       Nenhuma movimentação registrada ainda.
                     </div>
                   ) : (
-                    <div className="max-h-60 overflow-y-auto divide-y divide-neutral-800 border border-neutral-800 rounded-xl bg-neutral-950">
+                    <div className="max-h-60 overflow-y-auto divide-y divide-ptb-border border border-ptb-border rounded-xl bg-ptb-bg">
                       {liveSelectedEvent.cashboxMovements.map((mov) => {
                         const isEntrada = mov.type === 'entrada';
                         return (
                           <div key={mov.id} className="p-3 flex items-center justify-between gap-3 text-xs">
                             <div className="min-w-0">
-                              <div className="font-semibold text-neutral-100 truncate">
+                              <div className="font-semibold text-ptb-text truncate">
                                 {mov.attendeeName}
-                                <span className="ml-1.5 text-[11px] font-normal text-neutral-400">
+                                <span className="ml-1.5 text-[11px] font-normal text-ptb-text-secondary">
                                   · {mov.paymentType === 'whatsapp' ? 'WhatsApp' : 'Pix'}
                                 </span>
                               </div>
-                              <div className="text-[11px] text-neutral-400 truncate">
+                              <div className="text-[11px] text-ptb-text-secondary truncate">
                                 {mov.reason} · {mov.adminName}
                               </div>
                             </div>
@@ -1302,12 +1228,12 @@ export const PublicEventsAdminView: React.FC = () => {
                             <div className="text-right shrink-0">
                               <div
                                 className={`font-bold font-mono tabular-nums ${
-                                  isEntrada ? 'text-emerald-400' : 'text-red-400'
+                                  isEntrada ? 'text-emerald-700 dark:text-emerald-400' : 'text-red-700 dark:text-red-400'
                                 }`}
                               >
                                 {isEntrada ? '+' : '-'} R$ {Number(mov.amount || 0).toFixed(2)}
                               </div>
-                              <div className="text-[10px] text-neutral-500 font-mono tabular-nums">
+                              <div className="text-[10px] text-ptb-text-muted font-mono tabular-nums">
                                 {new Date(mov.timestamp).toLocaleString('pt-BR')}
                               </div>
                             </div>
@@ -1322,65 +1248,65 @@ export const PublicEventsAdminView: React.FC = () => {
           )}
 
           {/* Hairline Telemetry Stats Grid */}
-          <div className={`grid grid-cols-2 ${selectedEventForAttendees.isPaid ? 'lg:grid-cols-5' : 'lg:grid-cols-4'} gap-px bg-neutral-800 border border-neutral-800 rounded-2xl overflow-hidden`}>
-            <div className="p-4 bg-neutral-900">
-              <div className="text-xs text-neutral-400">Total de Inscritos</div>
-              <div className="text-2xl font-bold font-mono tabular-nums text-neutral-100 mt-1">{stats.total}</div>
+          <div className={`grid grid-cols-2 ${selectedEventForAttendees.isPaid ? 'lg:grid-cols-5' : 'lg:grid-cols-4'} gap-px bg-ptb-surface border border-ptb-border rounded-2xl overflow-hidden`}>
+            <div className="p-4 bg-ptb-card">
+              <div className="text-xs text-ptb-text-secondary">Total de Inscritos</div>
+              <div className="text-2xl font-bold font-mono tabular-nums text-ptb-text mt-1">{stats.total}</div>
             </div>
 
-            <div className="p-4 bg-neutral-900">
-              <div className="text-xs text-emerald-400">Presentes (Check-in)</div>
-              <div className="text-2xl font-bold font-mono tabular-nums text-emerald-400 mt-1">{stats.checkedIn}</div>
-              <div className="text-[11px] text-neutral-500 font-mono tabular-nums">
+            <div className="p-4 bg-ptb-card">
+              <div className="text-xs text-emerald-700 dark:text-emerald-400">Presentes (Check-in)</div>
+              <div className="text-2xl font-bold font-mono tabular-nums text-emerald-700 dark:text-emerald-400 mt-1">{stats.checkedIn}</div>
+              <div className="text-[11px] text-ptb-text-muted font-mono tabular-nums">
                 {stats.total > 0 ? ((stats.checkedIn / stats.total) * 100).toFixed(0) : 0}% do total
               </div>
             </div>
 
             {selectedEventForAttendees.isPaid ? (
               <>
-                <div className="p-4 bg-neutral-900">
-                  <div className="text-xs text-amber-400">Aguardando</div>
-                  <div className="text-2xl font-bold font-mono tabular-nums text-amber-400 mt-1">{stats.waitingPayment}</div>
+                <div className="p-4 bg-ptb-card">
+                  <div className="text-xs text-ptb-gold-text">Aguardando</div>
+                  <div className="text-2xl font-bold font-mono tabular-nums text-ptb-gold-text mt-1">{stats.waitingPayment}</div>
                 </div>
 
-                <div className="p-4 bg-neutral-900">
-                  <div className="text-xs text-emerald-400">Pagos</div>
-                  <div className="text-2xl font-bold font-mono tabular-nums text-emerald-400 mt-1">{stats.confirmedPaid}</div>
+                <div className="p-4 bg-ptb-card">
+                  <div className="text-xs text-emerald-700 dark:text-emerald-400">Pagos</div>
+                  <div className="text-2xl font-bold font-mono tabular-nums text-emerald-700 dark:text-emerald-400 mt-1">{stats.confirmedPaid}</div>
                 </div>
 
-                <div className="p-4 bg-neutral-900 col-span-2 lg:col-span-1">
-                  <div className="text-xs text-red-400">Expirados</div>
-                  <div className="text-2xl font-bold font-mono tabular-nums text-red-400 mt-1">{stats.expiredPayment}</div>
+                <div className="p-4 bg-ptb-card col-span-2 lg:col-span-1">
+                  <div className="text-xs text-red-700 dark:text-red-400">Expirados</div>
+                  <div className="text-2xl font-bold font-mono tabular-nums text-red-700 dark:text-red-400 mt-1">{stats.expiredPayment}</div>
                 </div>
               </>
             ) : (
               <>
-                <div className="p-4 bg-neutral-900">
-                  <div className="text-xs text-neutral-400 mb-1">Congregações</div>
+                <div className="p-4 bg-ptb-card">
+                  <div className="text-xs text-ptb-text-secondary mb-1">Congregações</div>
                   <div className="space-y-0.5">
                     {stats.topChurches.length === 0 ? (
-                      <span className="text-xs text-neutral-500">—</span>
+                      <span className="text-xs text-ptb-text-muted">—</span>
                     ) : (
                       stats.topChurches.slice(0, 2).map(([ch, cnt]) => (
-                        <div key={ch} className="text-xs text-neutral-300 flex items-center justify-between gap-2">
+                        <div key={ch} className="text-xs text-ptb-text-mid flex items-center justify-between gap-2">
                           <span className="truncate">{ch}</span>
-                          <span className="font-mono tabular-nums text-amber-400">{cnt}</span>
+                          <span className="font-mono tabular-nums text-ptb-gold-text">{cnt}</span>
                         </div>
                       ))
                     )}
                   </div>
                 </div>
 
-                <div className="p-4 bg-neutral-900">
-                  <div className="text-xs text-neutral-400 mb-1">Áreas</div>
+                <div className="p-4 bg-ptb-card">
+                  <div className="text-xs text-ptb-text-secondary mb-1">Áreas</div>
                   <div className="space-y-0.5">
                     {stats.topAreas.length === 0 ? (
-                      <span className="text-xs text-neutral-500">—</span>
+                      <span className="text-xs text-ptb-text-muted">—</span>
                     ) : (
                       stats.topAreas.slice(0, 2).map(([ar, cnt]) => (
-                        <div key={ar} className="text-xs text-neutral-300 flex items-center justify-between gap-2">
+                        <div key={ar} className="text-xs text-ptb-text-mid flex items-center justify-between gap-2">
                           <span className="truncate">{ar}</span>
-                          <span className="font-mono tabular-nums text-purple-400">{cnt}</span>
+                          <span className="font-mono tabular-nums text-purple-700 dark:text-purple-400">{cnt}</span>
                         </div>
                       ))
                     )}
@@ -1391,15 +1317,15 @@ export const PublicEventsAdminView: React.FC = () => {
           </div>
 
           {/* Attendees Filter Controls */}
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 p-3 bg-neutral-900 border border-neutral-800 rounded-xl">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 p-3 bg-ptb-card border border-ptb-border rounded-xl">
             <div className="relative w-full sm:w-80">
-              <Search className="w-4 h-4 text-neutral-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <Search className="w-4 h-4 text-ptb-text-secondary absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 placeholder="Buscar nome, telefone, igreja..."
                 value={attendeeSearch}
                 onChange={(e) => setAttendeeSearch(e.target.value)}
-                className="w-full pl-9 pr-3 min-h-[40px] bg-neutral-950 border border-neutral-800 rounded-xl text-xs text-neutral-100 placeholder-neutral-500 focus:outline-none focus:border-amber-400"
+                className="w-full pl-9 pr-3 min-h-[40px] bg-ptb-bg border border-ptb-border rounded-xl text-xs text-ptb-text placeholder:text-ptb-text-muted focus:outline-none focus:border-ptb-gold"
               />
             </div>
 
@@ -1409,8 +1335,8 @@ export const PublicEventsAdminView: React.FC = () => {
                   onClick={() => setAttendeeStatusFilter('waiting')}
                   className={`px-3 min-h-[36px] rounded-lg text-xs font-semibold whitespace-nowrap transition-colors flex items-center gap-1 cursor-pointer shrink-0 ${
                     attendeeStatusFilter === 'waiting'
-                      ? 'bg-amber-400 text-neutral-950 font-bold'
-                      : 'text-amber-400 bg-neutral-950 border border-neutral-800'
+                      ? 'bg-ptb-gold text-ptb-on-gold font-bold'
+                      : 'text-ptb-gold-text bg-ptb-bg border border-ptb-border'
                   }`}
                 >
                   <span>Fila ({stats.waitingPayment})</span>
@@ -1422,8 +1348,8 @@ export const PublicEventsAdminView: React.FC = () => {
                   onClick={() => setAttendeeStatusFilter('paid')}
                   className={`px-3 min-h-[36px] rounded-lg text-xs font-semibold whitespace-nowrap transition-colors flex items-center gap-1 cursor-pointer shrink-0 ${
                     attendeeStatusFilter === 'paid'
-                      ? 'bg-emerald-500 text-neutral-950 font-bold'
-                      : 'text-neutral-400 hover:text-neutral-200'
+                      ? 'bg-emerald-500 text-ptb-on-gold font-bold'
+                      : 'text-ptb-text-secondary hover:text-ptb-text-soft'
                   }`}
                 >
                   <span>Pagos ({stats.confirmedPaid})</span>
@@ -1436,7 +1362,7 @@ export const PublicEventsAdminView: React.FC = () => {
                   className={`px-3 min-h-[36px] rounded-lg text-xs font-semibold whitespace-nowrap transition-colors flex items-center gap-1 cursor-pointer shrink-0 ${
                     attendeeStatusFilter === 'expired'
                       ? 'bg-red-500 text-white font-bold'
-                      : 'text-red-400 bg-neutral-950 border border-neutral-800'
+                      : 'text-red-700 dark:text-red-400 bg-ptb-bg border border-ptb-border'
                   }`}
                 >
                   <span>Expirados ({stats.expiredPayment})</span>
@@ -1448,8 +1374,8 @@ export const PublicEventsAdminView: React.FC = () => {
                   onClick={() => setAttendeeStatusFilter('rejected')}
                   className={`px-3 min-h-[36px] rounded-lg text-xs font-semibold whitespace-nowrap transition-colors flex items-center gap-1 cursor-pointer shrink-0 ${
                     attendeeStatusFilter === 'rejected'
-                      ? 'bg-red-500/20 text-red-300 border border-red-500/40'
-                      : 'text-neutral-400 hover:text-red-300'
+                      ? 'bg-red-500/20 text-red-700 dark:text-red-300 border border-red-500/40'
+                      : 'text-ptb-text-secondary hover:text-red-800 dark:hover:text-red-300'
                   }`}
                 >
                   <span>Não Pagos ({stats.rejectedPayment})</span>
@@ -1460,8 +1386,8 @@ export const PublicEventsAdminView: React.FC = () => {
                 onClick={() => setAttendeeStatusFilter('all')}
                 className={`px-3 min-h-[36px] rounded-lg text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer shrink-0 ${
                   attendeeStatusFilter === 'all'
-                    ? 'bg-neutral-800 text-neutral-100'
-                    : 'text-neutral-400 hover:text-neutral-200'
+                    ? 'bg-ptb-surface text-ptb-text'
+                    : 'text-ptb-text-secondary hover:text-ptb-text-soft'
                 }`}
               >
                 Todos ({attendees.length})
@@ -1472,7 +1398,7 @@ export const PublicEventsAdminView: React.FC = () => {
                 className={`px-3 min-h-[36px] rounded-lg text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer shrink-0 ${
                   attendeeStatusFilter === 'presente'
                     ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
-                    : 'text-neutral-400 hover:text-neutral-200'
+                    : 'text-ptb-text-secondary hover:text-ptb-text-soft'
                 }`}
               >
                 Presentes ({stats.checkedIn})
@@ -1482,13 +1408,13 @@ export const PublicEventsAdminView: React.FC = () => {
 
           {/* Attendees Responsive Cards (Mobile) & Table (Desktop) */}
           {filteredAttendees.length === 0 ? (
-            <div className="p-10 text-center bg-neutral-900 border border-neutral-800 rounded-2xl text-neutral-400 text-xs">
+            <div className="p-10 text-center bg-ptb-card border border-ptb-border rounded-2xl text-ptb-text-secondary text-xs">
               Nenhum participante encontrado com os filtros atuais.
             </div>
           ) : (
             <>
               {/* Mobile Hairline Cards */}
-              <div className="md:hidden bg-neutral-900 border border-neutral-800 rounded-2xl overflow-hidden divide-y divide-neutral-800">
+              <div className="md:hidden bg-ptb-card border border-ptb-border rounded-2xl overflow-hidden divide-y divide-ptb-border">
                 {filteredAttendees.map((a) => {
                   const isPresent = a.status === 'presente';
                   const isWaiting = a.paymentStatus === 'waiting_confirmation';
@@ -1506,11 +1432,11 @@ export const PublicEventsAdminView: React.FC = () => {
                     <div key={a.id} className="p-4 space-y-3">
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
-                          <div className="font-bold text-sm text-neutral-100 truncate">{a.fullName}</div>
-                          <div className="text-[11px] text-neutral-400 mt-0.5 font-mono tabular-nums">
+                          <div className="font-bold text-sm text-ptb-text truncate">{a.fullName}</div>
+                          <div className="text-[11px] text-ptb-text-secondary mt-0.5 font-mono tabular-nums">
                             {a.id} · {a.phone || 'Sem telefone'}
                           </div>
-                          <div className="text-[11px] text-neutral-500 truncate mt-0.5">
+                          <div className="text-[11px] text-ptb-text-muted truncate mt-0.5">
                             {a.church || 'IEADAM Petrópolis B'} · Área: {a.area || 'Geral'}
                           </div>
                         </div>
@@ -1520,7 +1446,7 @@ export const PublicEventsAdminView: React.FC = () => {
                           className={`px-3 min-h-[36px] rounded-xl text-xs font-semibold flex items-center gap-1.5 shrink-0 cursor-pointer ${
                             isPresent
                               ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
-                              : 'bg-neutral-800 text-neutral-300'
+                              : 'bg-ptb-surface text-ptb-text-mid'
                           }`}
                         >
                           <CheckCircle2 className="w-3.5 h-3.5" />
@@ -1531,14 +1457,14 @@ export const PublicEventsAdminView: React.FC = () => {
                       {selectedEventForAttendees.isPaid && (
                         <div className="text-xs">
                           {isWaiting && (
-                            <span className={isTimedOut ? 'text-red-400 font-semibold' : 'text-amber-400 font-semibold'}>
+                            <span className={isTimedOut ? 'text-red-700 dark:text-red-400 font-semibold' : 'text-ptb-gold-text font-semibold'}>
                               {isTimedOut ? 'Tempo esgotado' : `Aguardando pagamento (${timerText})`}
                               {' · '}
                               R$ {(a.ticketPrice || 0).toFixed(2)}
                             </span>
                           )}
-                          {isPaidConfirmed && <span className="text-emerald-400 font-semibold">Pagamento confirmado</span>}
-                          {isRejected && <span className="text-red-400 font-semibold">Não pago / Cancelado</span>}
+                          {isPaidConfirmed && <span className="text-emerald-700 dark:text-emerald-400 font-semibold">Pagamento confirmado</span>}
+                          {isRejected && <span className="text-red-700 dark:text-red-400 font-semibold">Não pago / Cancelado</span>}
                         </div>
                       )}
 
@@ -1558,14 +1484,14 @@ export const PublicEventsAdminView: React.FC = () => {
                                   <button
                                     type="button"
                                     onClick={() => handleRejectPayment(a)}
-                                    className="px-3 min-h-[36px] bg-neutral-800 text-red-300 border border-neutral-700 rounded-xl text-xs font-medium cursor-pointer"
+                                    className="px-3 min-h-[36px] bg-ptb-surface text-red-700 dark:text-red-300 border border-ptb-border-strong rounded-xl text-xs font-medium cursor-pointer"
                                   >
                                     Não Pagou
                                   </button>
                                   <button
                                     type="button"
                                     onClick={() => handleExtendWaitTime(a)}
-                                    className="px-2.5 min-h-[36px] bg-neutral-800 text-amber-300 rounded-xl text-xs font-semibold cursor-pointer"
+                                    className="px-2.5 min-h-[36px] bg-ptb-surface text-ptb-gold-text rounded-xl text-xs font-semibold cursor-pointer"
                                   >
                                     +5m
                                   </button>
@@ -1576,14 +1502,14 @@ export const PublicEventsAdminView: React.FC = () => {
                                   <button
                                     type="button"
                                     onClick={() => handleResetToWaiting(a)}
-                                    className="px-3 min-h-[36px] bg-neutral-800 text-neutral-200 rounded-xl text-xs font-medium cursor-pointer"
+                                    className="px-3 min-h-[36px] bg-ptb-surface text-ptb-text-soft rounded-xl text-xs font-medium cursor-pointer"
                                   >
                                     Reverter p/ Fila
                                   </button>
                                   <button
                                     type="button"
                                     onClick={() => handleRejectPayment(a)}
-                                    className="px-3 min-h-[36px] bg-neutral-800 text-red-300 rounded-xl text-xs font-medium cursor-pointer"
+                                    className="px-3 min-h-[36px] bg-ptb-surface text-red-700 dark:text-red-300 rounded-xl text-xs font-medium cursor-pointer"
                                   >
                                     Não Pagou
                                   </button>
@@ -1601,7 +1527,7 @@ export const PublicEventsAdminView: React.FC = () => {
                                   <button
                                     type="button"
                                     onClick={() => handleResetToWaiting(a)}
-                                    className="px-3 min-h-[36px] bg-neutral-800 text-neutral-200 rounded-xl text-xs font-medium cursor-pointer"
+                                    className="px-3 min-h-[36px] bg-ptb-surface text-ptb-text-soft rounded-xl text-xs font-medium cursor-pointer"
                                   >
                                     Mover p/ Fila
                                   </button>
@@ -1626,7 +1552,7 @@ export const PublicEventsAdminView: React.FC = () => {
                               href={`https://wa.me/55${a.phone.replace(/\D/g, '')}`}
                               target="_blank"
                               rel="noreferrer"
-                              className="p-2 min-h-[36px] min-w-[36px] flex items-center justify-center text-emerald-400 hover:bg-neutral-800 rounded-lg"
+                              className="p-2 min-h-[36px] min-w-[36px] flex items-center justify-center text-emerald-700 dark:text-emerald-400 hover:bg-ptb-surface rounded-lg"
                               title="WhatsApp"
                             >
                               <Phone className="w-4 h-4" />
@@ -1634,14 +1560,14 @@ export const PublicEventsAdminView: React.FC = () => {
                           )}
                           <button
                             onClick={() => exportRegistrationTicketPDF(a, selectedEventForAttendees)}
-                            className="p-2 min-h-[36px] min-w-[36px] flex items-center justify-center text-neutral-400 hover:text-amber-400 rounded-lg cursor-pointer"
+                            className="p-2 min-h-[36px] min-w-[36px] flex items-center justify-center text-ptb-text-secondary hover:text-ptb-gold-text rounded-lg cursor-pointer"
                             title="Baixar Credencial"
                           >
                             <Download className="w-4 h-4" />
                           </button>
                           <button
                             onClick={() => handleDeleteAttendee(a)}
-                            className="p-2 min-h-[36px] min-w-[36px] flex items-center justify-center text-neutral-400 hover:text-red-400 rounded-lg cursor-pointer"
+                            className="p-2 min-h-[36px] min-w-[36px] flex items-center justify-center text-ptb-text-secondary hover:text-red-800 dark:hover:text-red-400 rounded-lg cursor-pointer"
                             title="Excluir"
                           >
                             <Trash2 className="w-4 h-4" />
@@ -1654,9 +1580,9 @@ export const PublicEventsAdminView: React.FC = () => {
               </div>
 
               {/* Desktop Table */}
-              <div className="hidden md:block overflow-x-auto bg-neutral-900 border border-neutral-800 rounded-2xl">
+              <div className="hidden md:block overflow-x-auto bg-ptb-card border border-ptb-border rounded-2xl">
                 <table className="w-full text-left text-xs">
-                  <thead className="bg-neutral-950/80 border-b border-neutral-800 text-xs font-semibold text-neutral-400">
+                  <thead className="bg-ptb-bg/80 border-b border-ptb-border text-xs font-semibold text-ptb-text-secondary">
                     <tr>
                       <th className="p-3.5">Check-In</th>
                       <th className="p-3.5">Participante</th>
@@ -1666,7 +1592,7 @@ export const PublicEventsAdminView: React.FC = () => {
                       <th className="p-3.5 text-right">Ações</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-neutral-800">
+                  <tbody className="divide-y divide-ptb-border">
                     {filteredAttendees.map((a) => {
                       const isPresent = a.status === 'presente';
                       const isWaiting = a.paymentStatus === 'waiting_confirmation';
@@ -1682,14 +1608,14 @@ export const PublicEventsAdminView: React.FC = () => {
                       const timerText = `${remMin.toString().padStart(2, '0')}:${remSec.toString().padStart(2, '0')}`;
 
                       return (
-                        <tr key={a.id} className="hover:bg-neutral-800/30 transition-colors">
+                        <tr key={a.id} className="hover:bg-ptb-surface/30 transition-colors">
                           <td className="p-3.5">
                             <button
                               onClick={() => handleToggleCheckIn(a)}
                               className={`px-2.5 min-h-[34px] rounded-lg transition-colors flex items-center gap-1.5 text-xs font-semibold cursor-pointer ${
                                 isPresent
                                   ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
-                                  : 'bg-neutral-800 hover:bg-neutral-700 text-neutral-400'
+                                  : 'bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-text-secondary'
                               }`}
                             >
                               <CheckCircle2 className="w-3.5 h-3.5" />
@@ -1698,38 +1624,38 @@ export const PublicEventsAdminView: React.FC = () => {
                           </td>
 
                           <td className="p-3.5">
-                            <div className="font-semibold text-neutral-100">{a.fullName}</div>
-                            <div className="text-[11px] font-mono tabular-nums text-amber-400">{a.id}</div>
-                            {a.email && <div className="text-[11px] text-neutral-500">{a.email}</div>}
+                            <div className="font-semibold text-ptb-text">{a.fullName}</div>
+                            <div className="text-[11px] font-mono tabular-nums text-ptb-gold-text">{a.id}</div>
+                            {a.email && <div className="text-[11px] text-ptb-text-muted">{a.email}</div>}
                           </td>
 
                           {selectedEventForAttendees.isPaid && (
                             <td className="p-3.5">
                               {isWaiting && (
                                 <div className="space-y-0.5">
-                                  <div className={`font-semibold text-xs ${isTimedOut ? 'text-red-400' : 'text-amber-400 font-mono tabular-nums'}`}>
+                                  <div className={`font-semibold text-xs ${isTimedOut ? 'text-red-700 dark:text-red-400' : 'text-ptb-gold-text font-mono tabular-nums'}`}>
                                     {isTimedOut ? 'Tempo esgotado' : `Aguardando (${timerText})`}
                                   </div>
-                                  <div className="text-[11px] text-neutral-400 font-mono tabular-nums">
+                                  <div className="text-[11px] text-ptb-text-secondary font-mono tabular-nums">
                                     {a.paymentType === 'whatsapp' ? 'WhatsApp' : 'Pix'} · R$ {(a.ticketPrice || 0).toFixed(2)}
                                   </div>
                                 </div>
                               )}
 
                               {isPaidConfirmed && (
-                                <span className="text-emerald-400 font-semibold text-xs">
+                                <span className="text-emerald-700 dark:text-emerald-400 font-semibold text-xs">
                                   Confirmado
                                 </span>
                               )}
 
                               {isRejected && (
-                                <span className="text-red-400 font-semibold text-xs">
+                                <span className="text-red-700 dark:text-red-400 font-semibold text-xs">
                                   Não Pago
                                 </span>
                               )}
 
                               {!isWaiting && !isPaidConfirmed && !isRejected && (
-                                <span className="text-neutral-400 text-xs">
+                                <span className="text-ptb-text-secondary text-xs">
                                   {a.paymentStatus || 'Gratuito'}
                                 </span>
                               )}
@@ -1737,13 +1663,13 @@ export const PublicEventsAdminView: React.FC = () => {
                           )}
 
                           <td className="p-3.5">
-                            <div className="font-mono tabular-nums text-neutral-200">{a.phone}</div>
+                            <div className="font-mono tabular-nums text-ptb-text-soft">{a.phone}</div>
                             {a.phone && (
                               <a
                                 href={`https://wa.me/55${a.phone.replace(/\D/g, '')}`}
                                 target="_blank"
                                 rel="noreferrer"
-                                className="text-[11px] text-emerald-400 hover:underline inline-flex items-center gap-1 mt-0.5"
+                                className="text-[11px] text-emerald-700 dark:text-emerald-400 hover:underline inline-flex items-center gap-1 mt-0.5"
                               >
                                 <Phone className="w-3 h-3" />
                                 WhatsApp
@@ -1752,8 +1678,8 @@ export const PublicEventsAdminView: React.FC = () => {
                           </td>
 
                           <td className="p-3.5">
-                            <div className="text-neutral-200">{a.church || 'IEADAM Petrópolis B'}</div>
-                            <div className="text-[11px] text-neutral-500">Área: {a.area || 'Geral'}</div>
+                            <div className="text-ptb-text-soft">{a.church || 'IEADAM Petrópolis B'}</div>
+                            <div className="text-[11px] text-ptb-text-muted">Área: {a.area || 'Geral'}</div>
                           </td>
 
                           <td className="p-3.5 text-right">
@@ -1774,7 +1700,7 @@ export const PublicEventsAdminView: React.FC = () => {
                                       <button
                                         type="button"
                                         onClick={() => handleRejectPayment(a)}
-                                        className="px-2 py-1.5 bg-neutral-800 hover:bg-neutral-700 text-red-300 rounded-lg text-xs font-medium flex items-center gap-1 cursor-pointer"
+                                        className="px-2 py-1.5 bg-ptb-surface hover:bg-ptb-surface-hover text-red-700 dark:text-red-300 rounded-lg text-xs font-medium flex items-center gap-1 cursor-pointer"
                                       >
                                         <X className="w-3.5 h-3.5" />
                                         <span>Não Pagou</span>
@@ -1783,7 +1709,7 @@ export const PublicEventsAdminView: React.FC = () => {
                                       <button
                                         type="button"
                                         onClick={() => handleExtendWaitTime(a)}
-                                        className="px-2 py-1.5 bg-neutral-800 hover:bg-neutral-700 text-amber-300 rounded-lg text-xs font-semibold cursor-pointer"
+                                        className="px-2 py-1.5 bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-gold-text rounded-lg text-xs font-semibold cursor-pointer"
                                         title="Adicionar +5 minutos"
                                       >
                                         +5m
@@ -1796,16 +1722,16 @@ export const PublicEventsAdminView: React.FC = () => {
                                       <button
                                         type="button"
                                         onClick={() => handleResetToWaiting(a)}
-                                        className="px-2 py-1.5 bg-neutral-800 hover:bg-neutral-700 text-neutral-300 rounded-lg text-xs font-medium flex items-center gap-1 cursor-pointer"
+                                        className="px-2 py-1.5 bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-text-mid rounded-lg text-xs font-medium flex items-center gap-1 cursor-pointer"
                                       >
-                                        <RotateCcw className="w-3.5 h-3.5 text-amber-400" />
+                                        <RotateCcw className="w-3.5 h-3.5 text-ptb-gold-text" />
                                         <span>Fila</span>
                                       </button>
 
                                       <button
                                         type="button"
                                         onClick={() => handleRejectPayment(a)}
-                                        className="px-2 py-1.5 bg-neutral-800 hover:bg-neutral-700 text-red-300 rounded-lg text-xs font-medium flex items-center gap-1 cursor-pointer"
+                                        className="px-2 py-1.5 bg-ptb-surface hover:bg-ptb-surface-hover text-red-700 dark:text-red-300 rounded-lg text-xs font-medium flex items-center gap-1 cursor-pointer"
                                       >
                                         <X className="w-3.5 h-3.5" />
                                         <span>Não Pagou</span>
@@ -1827,9 +1753,9 @@ export const PublicEventsAdminView: React.FC = () => {
                                       <button
                                         type="button"
                                         onClick={() => handleResetToWaiting(a)}
-                                        className="px-2 py-1.5 bg-neutral-800 hover:bg-neutral-700 text-neutral-300 rounded-lg text-xs font-medium flex items-center gap-1 cursor-pointer"
+                                        className="px-2 py-1.5 bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-text-mid rounded-lg text-xs font-medium flex items-center gap-1 cursor-pointer"
                                       >
-                                        <RotateCcw className="w-3.5 h-3.5 text-amber-400" />
+                                        <RotateCcw className="w-3.5 h-3.5 text-ptb-gold-text" />
                                         <span>Fila</span>
                                       </button>
                                     </>
@@ -1850,7 +1776,7 @@ export const PublicEventsAdminView: React.FC = () => {
 
                               <button
                                 onClick={() => exportRegistrationTicketPDF(a, selectedEventForAttendees)}
-                                className="p-1.5 hover:bg-neutral-800 text-neutral-400 hover:text-amber-400 rounded-lg transition-colors cursor-pointer"
+                                className="p-1.5 hover:bg-ptb-surface text-ptb-text-secondary hover:text-ptb-gold-text rounded-lg transition-colors cursor-pointer"
                                 title="Baixar Credencial PDF"
                               >
                                 <Download className="w-4 h-4" />
@@ -1858,7 +1784,7 @@ export const PublicEventsAdminView: React.FC = () => {
 
                               <button
                                 onClick={() => handleDeleteAttendee(a)}
-                                className="p-1.5 hover:bg-neutral-800 text-neutral-400 hover:text-red-400 rounded-lg transition-colors cursor-pointer"
+                                className="p-1.5 hover:bg-ptb-surface text-ptb-text-secondary hover:text-red-800 dark:hover:text-red-400 rounded-lg transition-colors cursor-pointer"
                                 title="Excluir inscrição"
                               >
                                 <Trash2 className="w-4 h-4" />
@@ -1880,12 +1806,12 @@ export const PublicEventsAdminView: React.FC = () => {
         /* ======================================================== */
         <div className="space-y-4">
           {events.length === 0 ? (
-            <div className="p-12 text-center bg-neutral-900/40 border border-neutral-800 rounded-2xl">
-              <Calendar className="w-12 h-12 text-neutral-600 mx-auto mb-3" />
-              <h3 className="text-sm font-semibold text-neutral-300 mb-1">
+            <div className="p-12 text-center bg-ptb-card/40 border border-ptb-border rounded-2xl">
+              <Calendar className="w-12 h-12 text-ptb-text-muted mx-auto mb-3" />
+              <h3 className="text-sm font-semibold text-ptb-text-mid mb-1">
                 Nenhum evento com inscrição cadastrado
               </h3>
-              <p className="text-xs text-neutral-400 max-w-sm mx-auto mb-4">
+              <p className="text-xs text-ptb-text-secondary max-w-sm mx-auto mb-4">
                 Crie um evento público, personalize o formulário com dados e regras, e gere o link para compartilhar no WhatsApp da igreja.
               </p>
               <button
@@ -1893,7 +1819,7 @@ export const PublicEventsAdminView: React.FC = () => {
                   resetFormBuilder();
                   setIsEventModalOpen(true);
                 }}
-                className="px-4 py-2 bg-amber-400 hover:bg-amber-300 text-neutral-950 font-bold rounded-xl text-xs transition-colors"
+                className="px-4 py-2 bg-ptb-gold hover:bg-ptb-gold-hover text-ptb-on-gold font-bold rounded-xl text-xs transition-colors"
               >
                 + Criar Primeiro Evento
               </button>
@@ -1906,12 +1832,12 @@ export const PublicEventsAdminView: React.FC = () => {
                 return (
                   <div
                     key={ev.id}
-                    className="p-5 bg-neutral-900 border border-neutral-800 hover:border-neutral-700 rounded-2xl transition-colors space-y-4 flex flex-col justify-between"
+                    className="p-5 bg-ptb-card border border-ptb-border hover:border-ptb-border-strong rounded-2xl transition-colors space-y-4 flex flex-col justify-between"
                   >
                     <div>
                       {/* Banner thumbnail if exists */}
                       {ev.bannerUrl && (
-                        <div className="w-full h-32 rounded-xl overflow-hidden mb-3 bg-neutral-950">
+                        <div className="w-full h-32 rounded-xl overflow-hidden mb-3 bg-ptb-bg">
                           <img
                             src={ev.bannerUrl}
                             alt={ev.name}
@@ -1923,61 +1849,61 @@ export const PublicEventsAdminView: React.FC = () => {
                       {/* Header metadata */}
                       <div className="flex items-center justify-between gap-2 mb-2 flex-wrap text-xs">
                         <div className="flex items-center gap-1.5 font-medium">
-                          <span className={isOpen ? 'text-emerald-400' : 'text-neutral-400'}>
+                          <span className={isOpen ? 'text-emerald-700 dark:text-emerald-400' : 'text-ptb-text-secondary'}>
                             {ev.status === 'aberto' ? 'Aberto' : ev.status === 'em_breve' ? 'Em breve' : 'Encerrado'}
                           </span>
-                          <span className="text-neutral-600">·</span>
+                          <span className="text-ptb-text-muted">·</span>
                           {ev.isPaid ? (
-                            <span className="text-amber-400 font-mono tabular-nums">
+                            <span className="text-ptb-gold-text font-mono tabular-nums">
                               R$ {(ev.price || 0).toFixed(2)}
                             </span>
                           ) : (
-                            <span className="text-neutral-400 font-mono tabular-nums">
+                            <span className="text-ptb-text-secondary font-mono tabular-nums">
                               {summary?.total || 0} inscrito(s)
                             </span>
                           )}
                         </div>
 
-                        <span className="text-neutral-400 font-mono tabular-nums">
+                        <span className="text-ptb-text-secondary font-mono tabular-nums">
                           {formatDateBR(ev.date)} · {ev.time}
                         </span>
                       </div>
 
                       {/* Title & Logistics */}
-                      <h3 className="font-bold text-base text-neutral-100 mb-1">{ev.name}</h3>
-                      <div className="text-xs text-neutral-400 flex items-center gap-1.5 mb-2">
-                        <MapPin className="w-3.5 h-3.5 text-neutral-500 shrink-0" />
+                      <h3 className="font-bold text-base text-ptb-text mb-1">{ev.name}</h3>
+                      <div className="text-xs text-ptb-text-secondary flex items-center gap-1.5 mb-2">
+                        <MapPin className="w-3.5 h-3.5 text-ptb-text-muted shrink-0" />
                         <span className="truncate">{ev.location}</span>
                       </div>
 
                       {ev.description && (
-                        <p className="text-xs text-neutral-300 line-clamp-2 leading-relaxed mb-3">
+                        <p className="text-xs text-ptb-text-mid line-clamp-2 leading-relaxed mb-3">
                           {ev.description}
                         </p>
                       )}
 
                       {/* Live Cashbox Strip for Paid Events */}
                       {ev.isPaid && (
-                        <div className="mt-2 py-2.5 px-3 bg-neutral-950 border border-neutral-800 rounded-xl flex items-center justify-between gap-3">
+                        <div className="mt-2 py-2.5 px-3 bg-ptb-bg border border-ptb-border rounded-xl flex items-center justify-between gap-3">
                           <div>
-                            <div className="text-[11px] text-neutral-400">Caixa</div>
-                            <div className="text-sm font-bold font-mono tabular-nums text-emerald-400">
+                            <div className="text-[11px] text-ptb-text-secondary">Caixa</div>
+                            <div className="text-sm font-bold font-mono tabular-nums text-emerald-700 dark:text-emerald-400">
                               R$ {(summary?.cashboxBalance || 0).toFixed(2)}
                             </div>
                           </div>
 
                           <div className="flex items-center gap-3 text-xs font-mono tabular-nums">
                             <div className="text-right">
-                              <div className="font-bold text-emerald-400">{summary?.paid || 0}</div>
-                              <div className="text-[10px] text-neutral-500">Pagos</div>
+                              <div className="font-bold text-emerald-700 dark:text-emerald-400">{summary?.paid || 0}</div>
+                              <div className="text-[10px] text-ptb-text-muted">Pagos</div>
                             </div>
                             <div className="text-right">
-                              <div className="font-bold text-amber-400">{summary?.waiting || 0}</div>
-                              <div className="text-[10px] text-neutral-500">Fila</div>
+                              <div className="font-bold text-ptb-gold-text">{summary?.waiting || 0}</div>
+                              <div className="text-[10px] text-ptb-text-muted">Fila</div>
                             </div>
                             <div className="text-right">
-                              <div className="font-bold text-neutral-200">{summary?.total || 0}</div>
-                              <div className="text-[10px] text-neutral-500">Total</div>
+                              <div className="font-bold text-ptb-text-soft">{summary?.total || 0}</div>
+                              <div className="text-[10px] text-ptb-text-muted">Total</div>
                             </div>
                           </div>
                         </div>
@@ -1985,11 +1911,11 @@ export const PublicEventsAdminView: React.FC = () => {
                     </div>
 
                     {/* Bottom Actions */}
-                    <div className="pt-3 border-t border-neutral-800 flex flex-wrap items-center justify-between gap-2">
+                    <div className="pt-3 border-t border-ptb-border flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-1.5">
                         <button
                           onClick={() => handleCopyLink(ev)}
-                          className="px-3 min-h-[38px] bg-amber-400 hover:bg-amber-300 text-neutral-950 text-xs font-bold rounded-xl flex items-center gap-1.5 transition-colors active:scale-95 touch-manipulation cursor-pointer whitespace-nowrap"
+                          className="px-3 min-h-[38px] bg-ptb-gold hover:bg-ptb-gold-hover text-ptb-on-gold text-xs font-bold rounded-xl flex items-center gap-1.5 transition-colors active:scale-95 touch-manipulation cursor-pointer whitespace-nowrap"
                         >
                           <Copy className="w-3.5 h-3.5" />
                           <span>Copiar Link</span>
@@ -1997,7 +1923,7 @@ export const PublicEventsAdminView: React.FC = () => {
 
                         <button
                           onClick={() => handleOpenPreview(ev)}
-                          className="min-w-[38px] min-h-[38px] bg-neutral-800 hover:bg-neutral-700 text-neutral-300 rounded-xl flex items-center justify-center transition-colors cursor-pointer"
+                          className="min-w-[38px] min-h-[38px] bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-text-mid rounded-xl flex items-center justify-center transition-colors cursor-pointer"
                           title="Abrir página dentro da plataforma"
                         >
                           <Eye className="w-3.5 h-3.5" />
@@ -2008,7 +1934,7 @@ export const PublicEventsAdminView: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => handleOpenQrScanner(ev)}
-                          className="px-3 min-h-[38px] bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 text-xs font-semibold rounded-xl flex items-center gap-1.5 border border-emerald-500/30 transition-colors cursor-pointer whitespace-nowrap"
+                          className="px-3 min-h-[38px] bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-700 dark:text-emerald-300 text-xs font-semibold rounded-xl flex items-center gap-1.5 border border-emerald-500/30 transition-colors cursor-pointer whitespace-nowrap"
                         >
                           <ScanLine className="w-3.5 h-3.5" />
                           <span>Ler QR</span>
@@ -2016,15 +1942,15 @@ export const PublicEventsAdminView: React.FC = () => {
 
                         <button
                           onClick={() => setSelectedEventForAttendees(ev)}
-                          className="px-3 min-h-[38px] bg-neutral-800 hover:bg-neutral-700 text-neutral-200 text-xs font-semibold rounded-xl flex items-center gap-1.5 border border-neutral-700 transition-colors cursor-pointer whitespace-nowrap"
+                          className="px-3 min-h-[38px] bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-text-soft text-xs font-semibold rounded-xl flex items-center gap-1.5 border border-ptb-border-strong transition-colors cursor-pointer whitespace-nowrap"
                         >
-                          <Users className="w-3.5 h-3.5 text-emerald-400" />
+                          <Users className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
                           <span>Inscritos</span>
                         </button>
 
                         <button
                           onClick={() => handleOpenEdit(ev)}
-                          className="min-w-[38px] min-h-[38px] hover:bg-neutral-800 text-neutral-400 hover:text-amber-400 rounded-xl flex items-center justify-center transition-colors cursor-pointer"
+                          className="min-w-[38px] min-h-[38px] hover:bg-ptb-surface text-ptb-text-secondary hover:text-ptb-gold-text rounded-xl flex items-center justify-center transition-colors cursor-pointer"
                           title="Editar"
                         >
                           <Edit2 className="w-3.5 h-3.5" />
@@ -2047,7 +1973,7 @@ export const PublicEventsAdminView: React.FC = () => {
                               }
                             }
                           }}
-                          className="min-w-[38px] min-h-[38px] hover:bg-neutral-800 text-neutral-400 hover:text-red-400 rounded-xl flex items-center justify-center transition-colors cursor-pointer"
+                          className="min-w-[38px] min-h-[38px] hover:bg-ptb-surface text-ptb-text-secondary hover:text-red-800 dark:hover:text-red-400 rounded-xl flex items-center justify-center transition-colors cursor-pointer"
                           title="Excluir"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -2067,15 +1993,15 @@ export const PublicEventsAdminView: React.FC = () => {
       {/* ======================================================== */}
       {isEventModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm overflow-y-auto">
-          <div className="bg-neutral-900 border border-neutral-700 rounded-2xl w-full max-w-2xl max-h-[92vh] flex flex-col overflow-hidden shadow-2xl my-6">
-            <div className="flex items-center justify-between p-4 border-b border-neutral-800 shrink-0">
-              <h3 className="font-bold text-neutral-100 text-base flex items-center gap-2">
-                <SlidersHorizontal className="w-5 h-5 text-amber-400" />
+          <div className="bg-ptb-card border border-ptb-border-strong rounded-2xl w-full max-w-2xl max-h-[92vh] flex flex-col overflow-hidden shadow-2xl my-6">
+            <div className="flex items-center justify-between p-4 border-b border-ptb-border shrink-0">
+              <h3 className="font-bold text-ptb-text text-base flex items-center gap-2">
+                <SlidersHorizontal className="w-5 h-5 text-ptb-gold-text" />
                 {editingEventId ? 'Editar Evento & Formulário Montável' : 'Criar Evento Público com Formulário'}
               </h3>
               <button
                 onClick={() => setIsEventModalOpen(false)}
-                className="text-neutral-400 hover:text-neutral-200 p-1"
+                className="text-ptb-text-secondary hover:text-ptb-text-soft p-1"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -2084,13 +2010,13 @@ export const PublicEventsAdminView: React.FC = () => {
             <form onSubmit={handleSaveEvent} className="p-6 space-y-5 overflow-y-auto flex-1">
               {/* SECTION 1: INFORMAÇÕES BÁSICAS DO EVENTO */}
               <div>
-                <h4 className="text-xs font-bold uppercase tracking-wider text-amber-400 mb-3 flex items-center gap-1.5">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-ptb-gold-text mb-3 flex items-center gap-1.5">
                   <Calendar className="w-4 h-4" />
                   1. Informações Básicas do Evento
                 </h4>
                 <div className="space-y-3">
                   <div>
-                    <label className="block text-[11px] font-semibold text-neutral-300 uppercase tracking-wider mb-1">
+                    <label className="block text-[11px] font-semibold text-ptb-text-mid uppercase tracking-wider mb-1">
                       Nome do Evento *
                     </label>
                     <input
@@ -2099,13 +2025,13 @@ export const PublicEventsAdminView: React.FC = () => {
                       value={name}
                       onChange={(e) => setName(e.target.value)}
                       placeholder="Ex: Conferência de Jovens 2026, Congresso de Mulheres, Vigília Geral"
-                      className="w-full px-3 py-2 bg-neutral-950 border border-neutral-700 rounded-xl text-neutral-100 text-xs focus:outline-none focus:border-amber-400"
+                      className="w-full px-3 py-2 bg-ptb-bg border border-ptb-border-strong rounded-xl text-ptb-text text-xs focus:outline-none focus:border-ptb-gold"
                     />
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                      <label className="block text-[11px] font-semibold text-neutral-300 uppercase tracking-wider mb-1">
+                      <label className="block text-[11px] font-semibold text-ptb-text-mid uppercase tracking-wider mb-1">
                         Data do Evento *
                       </label>
                       <input
@@ -2113,12 +2039,12 @@ export const PublicEventsAdminView: React.FC = () => {
                         required
                         value={date}
                         onChange={(e) => setDate(e.target.value)}
-                        className="w-full px-3 py-2 bg-neutral-950 border border-neutral-700 rounded-xl text-neutral-100 text-xs font-mono-numbers focus:outline-none focus:border-amber-400"
+                        className="w-full px-3 py-2 bg-ptb-bg border border-ptb-border-strong rounded-xl text-ptb-text text-xs font-mono-numbers focus:outline-none focus:border-ptb-gold"
                       />
                     </div>
 
                     <div>
-                      <label className="block text-[11px] font-semibold text-neutral-300 uppercase tracking-wider mb-1">
+                      <label className="block text-[11px] font-semibold text-ptb-text-mid uppercase tracking-wider mb-1">
                         Horário de Início *
                       </label>
                       <input
@@ -2127,13 +2053,13 @@ export const PublicEventsAdminView: React.FC = () => {
                         value={time}
                         onChange={(e) => setTime(e.target.value)}
                         placeholder="Ex: 19:30 ou 18:00 às 21:30"
-                        className="w-full px-3 py-2 bg-neutral-950 border border-neutral-700 rounded-xl text-neutral-100 text-xs focus:outline-none focus:border-amber-400"
+                        className="w-full px-3 py-2 bg-ptb-bg border border-ptb-border-strong rounded-xl text-ptb-text text-xs focus:outline-none focus:border-ptb-gold"
                       />
                     </div>
                   </div>
 
                   <div>
-                    <label className="block text-[11px] font-semibold text-neutral-300 uppercase tracking-wider mb-1">
+                    <label className="block text-[11px] font-semibold text-ptb-text-mid uppercase tracking-wider mb-1">
                       Local do Evento *
                     </label>
                     <input
@@ -2142,12 +2068,12 @@ export const PublicEventsAdminView: React.FC = () => {
                       value={location}
                       onChange={(e) => setLocation(e.target.value)}
                       placeholder="Ex: IEADAM Petrópolis B - Templo Central, Rua..."
-                      className="w-full px-3 py-2 bg-neutral-950 border border-neutral-700 rounded-xl text-neutral-100 text-xs focus:outline-none focus:border-amber-400"
+                      className="w-full px-3 py-2 bg-ptb-bg border border-ptb-border-strong rounded-xl text-ptb-text text-xs focus:outline-none focus:border-ptb-gold"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-[11px] font-semibold text-neutral-300 uppercase tracking-wider mb-1">
+                    <label className="block text-[11px] font-semibold text-ptb-text-mid uppercase tracking-wider mb-1">
                       Descrição & Detalhes do Evento
                     </label>
                     <textarea
@@ -2155,20 +2081,20 @@ export const PublicEventsAdminView: React.FC = () => {
                       value={description}
                       onChange={(e) => setDescription(e.target.value)}
                       placeholder="Descreva a temática, preletores, tema bíblico ou detalhes do evento..."
-                      className="w-full px-3 py-2 bg-neutral-950 border border-neutral-700 rounded-xl text-neutral-100 text-xs focus:outline-none focus:border-amber-400"
+                      className="w-full px-3 py-2 bg-ptb-bg border border-ptb-border-strong rounded-xl text-ptb-text text-xs focus:outline-none focus:border-ptb-gold"
                     />
                   </div>
                 </div>
               </div>
 
               {/* SECTION 2: CONFIGURAÇÃO DE PAGAMENTO & INGRESSOS */}
-              <div className="pt-2 border-t border-neutral-800">
-                <h4 className="text-xs font-bold uppercase tracking-wider text-amber-400 mb-3 flex items-center gap-1.5">
-                  <DollarSign className="w-4 h-4 text-emerald-400" />
+              <div className="pt-2 border-t border-ptb-border">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-ptb-gold-text mb-3 flex items-center gap-1.5">
+                  <DollarSign className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
                   2. Modalidade do Evento: Gratuito ou Pago
                 </h4>
 
-                <div className="space-y-4 bg-neutral-950/70 p-4 rounded-2xl border border-neutral-800">
+                <div className="space-y-4 bg-ptb-bg/70 p-4 rounded-2xl border border-ptb-border">
                   {/* Free vs Paid Toggle */}
                   <div className="grid grid-cols-2 gap-3">
                     <button
@@ -2176,15 +2102,15 @@ export const PublicEventsAdminView: React.FC = () => {
                       onClick={() => setIsPaid(false)}
                       className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
                         !isPaid
-                          ? 'bg-amber-500/10 border-amber-500/40 text-amber-300'
-                          : 'bg-neutral-900 border-neutral-800 text-neutral-400 hover:text-neutral-200'
+                          ? 'bg-ptb-gold-soft border-ptb-gold-border text-ptb-gold-text'
+                          : 'bg-ptb-card border-ptb-border text-ptb-text-secondary hover:text-ptb-text-soft'
                       }`}
                     >
                       <div className="font-semibold text-xs flex items-center gap-1.5">
-                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
                         <span>Evento Gratuito</span>
                       </div>
-                      <p className="text-[10px] text-neutral-400 mt-0.5">
+                      <p className="text-[10px] text-ptb-text-secondary mt-0.5">
                         Inscrição direta com emissão imediata da credencial e QR Code.
                       </p>
                     </button>
@@ -2194,30 +2120,30 @@ export const PublicEventsAdminView: React.FC = () => {
                       onClick={() => setIsPaid(true)}
                       className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
                         isPaid
-                          ? 'bg-emerald-500/10 border-emerald-500/40 text-emerald-300'
-                          : 'bg-neutral-900 border-neutral-800 text-neutral-400 hover:text-neutral-200'
+                          ? 'bg-emerald-500/10 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
+                          : 'bg-ptb-card border-ptb-border text-ptb-text-secondary hover:text-ptb-text-soft'
                       }`}
                     >
                       <div className="font-semibold text-xs flex items-center gap-1.5">
-                        <CreditCard className="w-3.5 h-3.5 text-emerald-400" />
+                        <CreditCard className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
                         <span>Evento Pago</span>
                       </div>
-                      <p className="text-[10px] text-neutral-400 mt-0.5">
+                      <p className="text-[10px] text-ptb-text-secondary mt-0.5">
                         Fila de pagamento, confirmação manual e liberação do ingresso pago.
                       </p>
                     </button>
                   </div>
 
                   {isPaid && (
-                    <div className="space-y-4 pt-3 border-t border-neutral-800/80 animate-in fade-in duration-200">
+                    <div className="space-y-4 pt-3 border-t border-ptb-border/80 animate-in fade-in duration-200">
                       {/* Ticket Price */}
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div>
-                          <label className="block text-[11px] font-semibold text-neutral-300 uppercase tracking-wider mb-1">
+                          <label className="block text-[11px] font-semibold text-ptb-text-mid uppercase tracking-wider mb-1">
                             Valor do Ingresso (R$) *
                           </label>
                           <div className="relative">
-                            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400 text-xs font-mono font-bold">
+                            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-ptb-text-secondary text-xs font-mono font-bold">
                               R$
                             </span>
                             <input
@@ -2228,14 +2154,14 @@ export const PublicEventsAdminView: React.FC = () => {
                               value={price}
                               onChange={(e) => setPrice(e.target.value)}
                               placeholder="35.00"
-                              className="w-full pl-9 pr-3 py-2 bg-neutral-900 border border-neutral-700 rounded-xl text-neutral-100 text-xs font-mono font-bold focus:outline-none focus:border-amber-400"
+                              className="w-full pl-9 pr-3 py-2 bg-ptb-card border border-ptb-border-strong rounded-xl text-ptb-text text-xs font-mono font-bold focus:outline-none focus:border-ptb-gold"
                             />
                           </div>
                         </div>
 
                         {/* Payment Type Selection */}
                         <div>
-                          <label className="block text-[11px] font-semibold text-neutral-300 uppercase tracking-wider mb-1">
+                          <label className="block text-[11px] font-semibold text-ptb-text-mid uppercase tracking-wider mb-1">
                             Tipo de Pagamento para o Participante *
                           </label>
                           <div className="grid grid-cols-2 gap-2">
@@ -2244,8 +2170,8 @@ export const PublicEventsAdminView: React.FC = () => {
                               onClick={() => setPaymentType('pix')}
                               className={`py-2 px-2.5 rounded-xl text-xs font-semibold border flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
                                 paymentType === 'pix'
-                                  ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-300'
-                                  : 'bg-neutral-900 border-neutral-800 text-neutral-400 hover:text-white'
+                                  ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-700 dark:text-emerald-300'
+                                  : 'bg-ptb-card border-ptb-border text-ptb-text-secondary hover:text-ptb-text'
                               }`}
                             >
                               <span>1. Chave Pix</span>
@@ -2256,8 +2182,8 @@ export const PublicEventsAdminView: React.FC = () => {
                               onClick={() => setPaymentType('whatsapp')}
                               className={`py-2 px-2.5 rounded-xl text-xs font-semibold border flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
                                 paymentType === 'whatsapp'
-                                  ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-300'
-                                  : 'bg-neutral-900 border-neutral-800 text-neutral-400 hover:text-white'
+                                  ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-700 dark:text-emerald-300'
+                                  : 'bg-ptb-card border-ptb-border text-ptb-text-secondary hover:text-ptb-text'
                               }`}
                             >
                               <MessageCircle className="w-3.5 h-3.5" />
@@ -2269,14 +2195,14 @@ export const PublicEventsAdminView: React.FC = () => {
 
                       {/* Details for Tipo 1: PIX Copie e Cole */}
                       {paymentType === 'pix' && (
-                        <div className="p-3.5 bg-neutral-900/90 border border-neutral-800 rounded-xl space-y-3">
-                          <span className="text-xs font-bold text-amber-400 block">
+                        <div className="p-3.5 bg-ptb-card/90 border border-ptb-border rounded-xl space-y-3">
+                          <span className="text-xs font-bold text-ptb-gold-text block">
                             Configuração do Pix Copie e Cole
                           </span>
 
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                             <div>
-                              <label className="block text-[10px] text-neutral-400 font-semibold uppercase mb-1">
+                              <label className="block text-[10px] text-ptb-text-secondary font-semibold uppercase mb-1">
                                 Chave Pix (E-mail, Celular, CPF, CNPJ ou Aleatória) *
                               </label>
                               <input
@@ -2285,12 +2211,12 @@ export const PublicEventsAdminView: React.FC = () => {
                                 value={pixKey}
                                 onChange={(e) => setPixKey(e.target.value)}
                                 placeholder="ex: midia.petropolisb@gmail.com ou 92999999999"
-                                className="w-full px-3 py-1.5 bg-neutral-950 border border-neutral-700 rounded-lg text-xs text-neutral-200"
+                                className="w-full px-3 py-1.5 bg-ptb-bg border border-ptb-border-strong rounded-lg text-xs text-ptb-text-soft"
                               />
                             </div>
 
                             <div>
-                              <label className="block text-[10px] text-neutral-400 font-semibold uppercase mb-1">
+                              <label className="block text-[10px] text-ptb-text-secondary font-semibold uppercase mb-1">
                                 Nome do Favorecido / Titular da Conta *
                               </label>
                               <input
@@ -2299,13 +2225,13 @@ export const PublicEventsAdminView: React.FC = () => {
                                 value={pixBeneficiary}
                                 onChange={(e) => setPixBeneficiary(e.target.value)}
                                 placeholder="ex: IEADAM Petrópolis B"
-                                className="w-full px-3 py-1.5 bg-neutral-950 border border-neutral-700 rounded-lg text-xs text-neutral-200"
+                                className="w-full px-3 py-1.5 bg-ptb-bg border border-ptb-border-strong rounded-lg text-xs text-ptb-text-soft"
                               />
                             </div>
                           </div>
 
                           <div>
-                            <label className="block text-[10px] text-neutral-400 font-semibold uppercase mb-1">
+                            <label className="block text-[10px] text-ptb-text-secondary font-semibold uppercase mb-1">
                               Código Pix Copia e Cole Completo (Opcional, para pagamento instantâneo)
                             </label>
                             <textarea
@@ -2313,9 +2239,9 @@ export const PublicEventsAdminView: React.FC = () => {
                               value={pixCode}
                               onChange={(e) => setPixCode(e.target.value)}
                               placeholder="00020126580014br.gov.bcb.pix0136..."
-                              className="w-full px-3 py-1.5 bg-neutral-950 border border-neutral-700 rounded-lg text-[11px] font-mono text-neutral-200"
+                              className="w-full px-3 py-1.5 bg-ptb-bg border border-ptb-border-strong rounded-lg text-[11px] font-mono text-ptb-text-soft"
                             />
-                            <p className="text-[10px] text-neutral-500 mt-1">
+                            <p className="text-[10px] text-ptb-text-muted mt-1">
                               Quando o usuário copiar o Pix no formulário, a tela entrará automaticamente em "Aguardando confirmação do pagamento" para você aprovar na fila.
                             </p>
                           </div>
@@ -2324,13 +2250,13 @@ export const PublicEventsAdminView: React.FC = () => {
 
                       {/* Details for Tipo 2: WhatsApp Link */}
                       {paymentType === 'whatsapp' && (
-                        <div className="p-3.5 bg-neutral-900/90 border border-neutral-800 rounded-xl space-y-3">
-                          <span className="text-xs font-bold text-emerald-400 flex items-center gap-1.5">
+                        <div className="p-3.5 bg-ptb-card/90 border border-ptb-border rounded-xl space-y-3">
+                          <span className="text-xs font-bold text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5">
                             <MessageCircle className="w-4 h-4" />
                             Contato Direto via WhatsApp (wa.me)
                           </span>
                           <div>
-                            <label className="block text-[10px] text-neutral-400 font-semibold uppercase mb-1">
+                            <label className="block text-[10px] text-ptb-text-secondary font-semibold uppercase mb-1">
                               Número do WhatsApp do Vendedor / Administrador (com DDD) *
                             </label>
                             <input
@@ -2339,9 +2265,9 @@ export const PublicEventsAdminView: React.FC = () => {
                               value={whatsappPaymentNumber}
                               onChange={(e) => setWhatsappPaymentNumber(e.target.value)}
                               placeholder="Ex: 92984000000 (apenas números)"
-                              className="w-full px-3 py-1.5 bg-neutral-950 border border-neutral-700 rounded-lg text-xs text-neutral-200"
+                              className="w-full px-3 py-1.5 bg-ptb-bg border border-ptb-border-strong rounded-lg text-xs text-ptb-text-soft"
                             />
-                            <p className="text-[10px] text-neutral-500 mt-1">
+                            <p className="text-[10px] text-ptb-text-muted mt-1">
                               O participante clica no botão e vai direto para a conversa no WhatsApp para tratar com você. A página do participante entra na fila aguardando sua confirmação.
                             </p>
                           </div>
@@ -2349,9 +2275,9 @@ export const PublicEventsAdminView: React.FC = () => {
                       )}
 
                       {/* Timeout & Support Configuration */}
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 p-3.5 bg-neutral-900/90 border border-neutral-800 rounded-xl">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 p-3.5 bg-ptb-card/90 border border-ptb-border rounded-xl">
                         <div>
-                          <label className="block text-[10px] text-neutral-300 font-semibold uppercase mb-1.5">
+                          <label className="block text-[10px] text-ptb-text-mid font-semibold uppercase mb-1.5">
                             Tempo Limite de Espera para Confirmar Pagamento *
                           </label>
                           <div className="flex items-center gap-1.5 mb-2">
@@ -2362,8 +2288,8 @@ export const PublicEventsAdminView: React.FC = () => {
                                 onClick={() => setPaymentTimeoutMinutes(mins)}
                                 className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
                                   paymentTimeoutMinutes === mins
-                                    ? 'bg-amber-500 text-neutral-950'
-                                    : 'bg-neutral-800 text-neutral-300 hover:text-white'
+                                    ? 'bg-ptb-gold text-ptb-on-gold'
+                                    : 'bg-ptb-surface text-ptb-text-mid hover:text-ptb-text'
                                 }`}
                               >
                                 {mins}m
@@ -2377,14 +2303,14 @@ export const PublicEventsAdminView: React.FC = () => {
                               max="120"
                               value={paymentTimeoutMinutes}
                               onChange={(e) => setPaymentTimeoutMinutes(parseInt(e.target.value, 10) || 10)}
-                              className="w-20 px-2.5 py-1.5 bg-neutral-950 border border-neutral-700 rounded-lg text-xs text-neutral-100 font-mono"
+                              className="w-20 px-2.5 py-1.5 bg-ptb-bg border border-ptb-border-strong rounded-lg text-xs text-ptb-text font-mono"
                             />
-                            <span className="text-xs text-neutral-400">minutos de espera</span>
+                            <span className="text-xs text-ptb-text-secondary">minutos de espera</span>
                           </div>
                         </div>
 
                         <div>
-                          <label className="block text-[10px] text-neutral-300 font-semibold uppercase mb-1.5">
+                          <label className="block text-[10px] text-ptb-text-mid font-semibold uppercase mb-1.5">
                             WhatsApp de Suporte (Aparece após expirar tempo) *
                           </label>
                           <input
@@ -2392,9 +2318,9 @@ export const PublicEventsAdminView: React.FC = () => {
                             value={supportWhatsappNumber}
                             onChange={(e) => setSupportWhatsappNumber(e.target.value)}
                             placeholder="Ex: 92984000000"
-                            className="w-full px-3 py-1.5 bg-neutral-950 border border-neutral-700 rounded-lg text-xs text-neutral-200"
+                            className="w-full px-3 py-1.5 bg-ptb-bg border border-ptb-border-strong rounded-lg text-xs text-ptb-text-soft"
                           />
-                          <p className="text-[10px] text-neutral-500 mt-1">
+                          <p className="text-[10px] text-ptb-text-muted mt-1">
                             Se o tempo limite esgotar, o usuário verá o aviso: <em>"Parece que seu pagamento ainda não foi confirmado, fique à vontade para entrar em contato conosco"</em> com este botão de suporte.
                           </p>
                         </div>
@@ -2405,12 +2331,12 @@ export const PublicEventsAdminView: React.FC = () => {
               </div>
 
               {/* SECTION 3: ANOTAÇÕES & REGRAS DO EVENTO */}
-              <div className="pt-2 border-t border-neutral-800">
-                <h4 className="text-xs font-bold uppercase tracking-wider text-amber-400 mb-2 flex items-center gap-1.5">
+              <div className="pt-2 border-t border-ptb-border">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-ptb-gold-text mb-2 flex items-center gap-1.5">
                   <AlertCircle className="w-4 h-4" />
                   3. Regras e Orientações do Evento (Ficam Gravadas no QR Code & PDF)
                 </h4>
-                <p className="text-[11px] text-neutral-400 mb-2">
+                <p className="text-[11px] text-ptb-text-secondary mb-2">
                   O participante precisará declarar ciência destas regras ao se inscrever.
                 </p>
                 <textarea
@@ -2418,13 +2344,13 @@ export const PublicEventsAdminView: React.FC = () => {
                   value={rulesAndNotes}
                   onChange={(e) => setRulesAndNotes(e.target.value)}
                   placeholder="Ex: Chegada com antecedência, vestimenta, orientações de estacionamento, regras de credenciamento..."
-                  className="w-full px-3 py-2 bg-neutral-950 border border-neutral-700 rounded-xl text-neutral-100 text-xs focus:outline-none focus:border-amber-400"
+                  className="w-full px-3 py-2 bg-ptb-bg border border-ptb-border-strong rounded-xl text-ptb-text text-xs focus:outline-none focus:border-ptb-gold"
                 />
               </div>
 
               {/* SECTION 3: PERSONALIZAÇÃO VISUAL (BANNER & COR DO FORMULÁRIO) */}
-              <div className="pt-2 border-t border-neutral-800">
-                <h4 className="text-xs font-bold uppercase tracking-wider text-amber-400 mb-3 flex items-center gap-1.5">
+              <div className="pt-2 border-t border-ptb-border">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-ptb-gold-text mb-3 flex items-center gap-1.5">
                   <Palette className="w-4 h-4" />
                   3. Personalização Visual do Formulário
                 </h4>
@@ -2432,12 +2358,12 @@ export const PublicEventsAdminView: React.FC = () => {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   {/* Theme Color Picker */}
                   <div>
-                    <label className="block text-[11px] font-semibold text-neutral-300 uppercase tracking-wider mb-1.5">
+                    <label className="block text-[11px] font-semibold text-ptb-text-mid uppercase tracking-wider mb-1.5">
                       Cor Tema do Formulário
                     </label>
                     <div className="flex items-center gap-2">
                       {[
-                        { id: 'amber', bg: 'bg-amber-500' },
+                        { id: 'amber', bg: 'bg-ptb-gold' },
                         { id: 'emerald', bg: 'bg-emerald-500' },
                         { id: 'blue', bg: 'bg-blue-500' },
                         { id: 'indigo', bg: 'bg-indigo-500' },
@@ -2458,7 +2384,7 @@ export const PublicEventsAdminView: React.FC = () => {
 
                   {/* Banner image */}
                   <div>
-                    <label className="block text-[11px] font-semibold text-neutral-300 uppercase tracking-wider mb-1">
+                    <label className="block text-[11px] font-semibold text-ptb-text-mid uppercase tracking-wider mb-1">
                       Banner do Evento (Opcional)
                     </label>
                     <input
@@ -2474,13 +2400,13 @@ export const PublicEventsAdminView: React.FC = () => {
                         value={bannerUrl}
                         onChange={(e) => setBannerUrl(e.target.value)}
                         placeholder="URL da imagem ou clique em Enviar"
-                        className="flex-1 px-3 py-1.5 bg-neutral-950 border border-neutral-700 rounded-xl text-neutral-100 text-xs focus:outline-none focus:border-amber-400"
+                        className="flex-1 px-3 py-1.5 bg-ptb-bg border border-ptb-border-strong rounded-xl text-ptb-text text-xs focus:outline-none focus:border-ptb-gold"
                       />
                       <button
                         type="button"
                         disabled={isUploadingBanner}
                         onClick={() => bannerInputRef.current?.click()}
-                        className="px-3 py-1.5 bg-neutral-800 hover:bg-neutral-700 text-neutral-200 text-xs font-semibold rounded-xl border border-neutral-700"
+                        className="px-3 py-1.5 bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-text-soft text-xs font-semibold rounded-xl border border-ptb-border-strong"
                       >
                         {isUploadingBanner ? 'Enviando...' : 'Enviar Foto'}
                       </button>
@@ -2490,18 +2416,18 @@ export const PublicEventsAdminView: React.FC = () => {
               </div>
 
               {/* SECTION 4: FORMULÁRIO MONTÁVEL (CAMPOS PADRÃO & PERSONALIZADOS) */}
-              <div className="pt-2 border-t border-neutral-800 space-y-3">
-                <h4 className="text-xs font-bold uppercase tracking-wider text-amber-400 mb-1 flex items-center gap-1.5">
+              <div className="pt-2 border-t border-ptb-border space-y-3">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-ptb-gold-text mb-1 flex items-center gap-1.5">
                   <SlidersHorizontal className="w-4 h-4" />
                   4. Estrutura do Formulário (Campos Editáveis)
                 </h4>
-                <p className="text-[11px] text-neutral-400 mb-3">
+                <p className="text-[11px] text-ptb-text-secondary mb-3">
                   Ative ou desative campos padrão, personalize o rótulo de cada pergunta ou adicione novos campos conforme necessário.
                 </p>
 
                 {/* Standard Fields Toggle List */}
-                <div className="space-y-2 p-3 bg-neutral-950 rounded-xl border border-neutral-800">
-                  <div className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider">
+                <div className="space-y-2 p-3 bg-ptb-bg rounded-xl border border-ptb-border">
+                  <div className="text-[10px] font-bold text-ptb-text-secondary uppercase tracking-wider">
                     Campos Padrão do Participante
                   </div>
 
@@ -2517,13 +2443,13 @@ export const PublicEventsAdminView: React.FC = () => {
                               [key]: { ...config, enabled: e.target.checked },
                             }))
                           }
-                          className="w-4 h-4 rounded text-amber-500 focus:ring-0 bg-neutral-900 border-neutral-700"
+                          className="w-4 h-4 rounded text-ptb-gold-text focus:ring-0 bg-ptb-card border-ptb-border-strong"
                         />
-                        <span className="text-neutral-200 font-medium">{config.label}</span>
+                        <span className="text-ptb-text-soft font-medium">{config.label}</span>
                       </label>
 
                       <div className="flex items-center gap-2">
-                        <label className="flex items-center gap-1 text-[11px] text-neutral-400">
+                        <label className="flex items-center gap-1 text-[11px] text-ptb-text-secondary">
                           <input
                             type="checkbox"
                             checked={config.required}
@@ -2533,7 +2459,7 @@ export const PublicEventsAdminView: React.FC = () => {
                                 [key]: { ...config, required: e.target.checked },
                               }))
                             }
-                            className="w-3.5 h-3.5 rounded text-amber-500 focus:ring-0 bg-neutral-900 border-neutral-700"
+                            className="w-3.5 h-3.5 rounded text-ptb-gold-text focus:ring-0 bg-ptb-card border-ptb-border-strong"
                           />
                           <span>Obrigatório</span>
                         </label>
@@ -2545,24 +2471,24 @@ export const PublicEventsAdminView: React.FC = () => {
                 {/* Custom Fields List */}
                 {customFields.length > 0 && (
                   <div className="space-y-2 pt-2">
-                    <div className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider">
+                    <div className="text-[10px] font-bold text-ptb-text-secondary uppercase tracking-wider">
                       Campos Adicionados Personalizados ({customFields.length})
                     </div>
                     {customFields.map((f, idx) => (
                       <div
                         key={f.id}
-                        className="flex items-center justify-between p-2.5 bg-neutral-950 border border-neutral-800 rounded-xl text-xs"
+                        className="flex items-center justify-between p-2.5 bg-ptb-bg border border-ptb-border rounded-xl text-xs"
                       >
                         <div>
-                          <span className="font-semibold text-neutral-200">{f.label}</span>
-                          <span className="text-[10px] text-neutral-400 ml-2">
+                          <span className="font-semibold text-ptb-text-soft">{f.label}</span>
+                          <span className="text-[10px] text-ptb-text-secondary ml-2">
                             [{f.type}] {f.required && '· Obrigatório'}
                           </span>
                         </div>
                         <button
                           type="button"
                           onClick={() => setCustomFields((prev) => prev.filter((_, i) => i !== idx))}
-                          className="p-1 text-neutral-400 hover:text-red-400"
+                          className="p-1 text-ptb-text-secondary hover:text-red-800 dark:hover:text-red-400"
                         >
                           <X className="w-3.5 h-3.5" />
                         </button>
@@ -2572,8 +2498,8 @@ export const PublicEventsAdminView: React.FC = () => {
                 )}
 
                 {/* Add Custom Field Form */}
-                <div className="p-3 bg-neutral-950/60 border border-dashed border-neutral-800 rounded-xl space-y-2.5">
-                  <div className="text-[11px] font-semibold text-neutral-300">
+                <div className="p-3 bg-ptb-bg/60 border border-dashed border-ptb-border rounded-xl space-y-2.5">
+                  <div className="text-[11px] font-semibold text-ptb-text-mid">
                     + Adicionar Campo Personalizado ao Formulário
                   </div>
 
@@ -2584,7 +2510,7 @@ export const PublicEventsAdminView: React.FC = () => {
                         value={newCustomLabel}
                         onChange={(e) => setNewCustomLabel(e.target.value)}
                         placeholder="Nome da pergunta (ex: Tamanho da Camisa, Observação Alimentar)"
-                        className="w-full px-3 py-1.5 bg-neutral-900 border border-neutral-700 rounded-lg text-xs text-neutral-100 placeholder-neutral-500 focus:outline-none focus:border-amber-400"
+                        className="w-full px-3 py-1.5 bg-ptb-card border border-ptb-border-strong rounded-lg text-xs text-ptb-text placeholder:text-ptb-text-muted focus:outline-none focus:border-ptb-gold"
                       />
                     </div>
 
@@ -2592,7 +2518,7 @@ export const PublicEventsAdminView: React.FC = () => {
                       <select
                         value={newCustomType}
                         onChange={(e) => setNewCustomType(e.target.value as any)}
-                        className="w-full px-3 py-1.5 bg-neutral-900 border border-neutral-700 rounded-lg text-xs text-neutral-100 focus:outline-none focus:border-amber-400"
+                        className="w-full px-3 py-1.5 bg-ptb-card border border-ptb-border-strong rounded-lg text-xs text-ptb-text focus:outline-none focus:border-ptb-gold"
                       >
                         <option value="text">Texto Curto</option>
                         <option value="textarea">Texto Longo</option>
@@ -2609,17 +2535,17 @@ export const PublicEventsAdminView: React.FC = () => {
                       value={newCustomOptions}
                       onChange={(e) => setNewCustomOptions(e.target.value)}
                       placeholder="Opções separadas por vírgula (ex: P, M, G, GG)"
-                      className="w-full px-3 py-1.5 bg-neutral-900 border border-neutral-700 rounded-lg text-xs text-neutral-100 placeholder-neutral-500 focus:outline-none focus:border-amber-400"
+                      className="w-full px-3 py-1.5 bg-ptb-card border border-ptb-border-strong rounded-lg text-xs text-ptb-text placeholder:text-ptb-text-muted focus:outline-none focus:border-ptb-gold"
                     />
                   )}
 
                   <div className="flex items-center justify-between pt-1">
-                    <label className="flex items-center gap-2 text-xs text-neutral-300 cursor-pointer">
+                    <label className="flex items-center gap-2 text-xs text-ptb-text-mid cursor-pointer">
                       <input
                         type="checkbox"
                         checked={newCustomRequired}
                         onChange={(e) => setNewCustomRequired(e.target.checked)}
-                        className="w-4 h-4 rounded text-amber-500 focus:ring-0 bg-neutral-900 border-neutral-700"
+                        className="w-4 h-4 rounded text-ptb-gold-text focus:ring-0 bg-ptb-card border-ptb-border-strong"
                       />
                       <span>Resposta obrigatória</span>
                     </label>
@@ -2627,7 +2553,7 @@ export const PublicEventsAdminView: React.FC = () => {
                     <button
                       type="button"
                       onClick={handleAddCustomField}
-                      className="px-3 py-1.5 bg-neutral-800 hover:bg-neutral-700 text-neutral-200 text-xs font-semibold rounded-lg"
+                      className="px-3 py-1.5 bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-text-soft text-xs font-semibold rounded-lg"
                     >
                       Inserir Campo
                     </button>
@@ -2636,17 +2562,17 @@ export const PublicEventsAdminView: React.FC = () => {
               </div>
 
               {/* Status */}
-              <div className="pt-2 border-t border-neutral-800 flex items-center justify-between">
+              <div className="pt-2 border-t border-ptb-border flex items-center justify-between">
                 <div>
-                  <div className="text-xs font-semibold text-neutral-200">Status das Inscrições</div>
-                  <div className="text-[11px] text-neutral-400">
+                  <div className="text-xs font-semibold text-ptb-text-soft">Status das Inscrições</div>
+                  <div className="text-[11px] text-ptb-text-secondary">
                     Controle se o link público aceita novas inscrições no momento.
                   </div>
                 </div>
                 <select
                   value={status}
                   onChange={(e) => setStatus(e.target.value as any)}
-                  className="px-3 py-1.5 bg-neutral-950 border border-neutral-700 rounded-xl text-neutral-100 text-xs focus:outline-none focus:border-amber-400"
+                  className="px-3 py-1.5 bg-ptb-bg border border-ptb-border-strong rounded-xl text-ptb-text text-xs focus:outline-none focus:border-ptb-gold"
                 >
                   <option value="aberto">Inscrições Abertas</option>
                   <option value="em_breve">Em Breve</option>
@@ -2655,18 +2581,18 @@ export const PublicEventsAdminView: React.FC = () => {
               </div>
 
               {/* Action Buttons */}
-              <div className="flex items-center justify-end gap-2 pt-3 border-t border-neutral-800 shrink-0">
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-ptb-border shrink-0">
                 <button
                   type="button"
                   onClick={() => setIsEventModalOpen(false)}
-                  className="px-4 py-2 bg-neutral-800 hover:bg-neutral-700 text-neutral-300 rounded-xl text-xs font-semibold"
+                  className="px-4 py-2 bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-text-mid rounded-xl text-xs font-semibold"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
                   disabled={isSaving}
-                  className="px-5 py-2 bg-amber-400 hover:bg-amber-300 text-neutral-950 font-bold rounded-xl text-xs shadow-md transition-all active:scale-95 disabled:opacity-50"
+                  className="px-5 py-2 bg-ptb-gold hover:bg-ptb-gold-hover text-ptb-on-gold font-bold rounded-xl text-xs shadow-md transition-all active:scale-95 disabled:opacity-50"
                 >
                   {isSaving ? 'Salvando...' : editingEventId ? 'Atualizar Evento & Formulário' : 'Salvar & Gerar Link'}
                 </button>

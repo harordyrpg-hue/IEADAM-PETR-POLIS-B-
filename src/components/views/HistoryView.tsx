@@ -75,23 +75,23 @@ export const HistoryView: React.FC = () => {
   const getActionIcon = (action: string) => {
     switch (action) {
       case 'upload':
-        return <Upload className="w-3.5 h-3.5 text-amber-400" />;
+        return <Upload className="w-3.5 h-3.5 text-ptb-gold-text" />;
       case 'download':
-        return <Download className="w-3.5 h-3.5 text-blue-400" />;
+        return <Download className="w-3.5 h-3.5 text-blue-700 dark:text-blue-400" />;
       case 'delete':
-        return <Trash2 className="w-3.5 h-3.5 text-red-400" />;
+        return <Trash2 className="w-3.5 h-3.5 text-red-700 dark:text-red-400" />;
       case 'restore':
-        return <RotateCcw className="w-3.5 h-3.5 text-emerald-400" />;
+        return <RotateCcw className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />;
       case 'create_folder':
-        return <FolderPlus className="w-3.5 h-3.5 text-amber-400" />;
+        return <FolderPlus className="w-3.5 h-3.5 text-ptb-gold-text" />;
       case 'share':
-        return <Share2 className="w-3.5 h-3.5 text-purple-400" />;
+        return <Share2 className="w-3.5 h-3.5 text-purple-700 dark:text-purple-400" />;
       case 'create_event':
-        return <CalendarPlus className="w-3.5 h-3.5 text-emerald-400" />;
+        return <CalendarPlus className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />;
       case 'role_change':
-        return <Shield className="w-3.5 h-3.5 text-blue-400" />;
+        return <Shield className="w-3.5 h-3.5 text-blue-700 dark:text-blue-400" />;
       default:
-        return <History className="w-3.5 h-3.5 text-neutral-400" />;
+        return <History className="w-3.5 h-3.5 text-ptb-text-secondary" />;
     }
   };
 
@@ -111,12 +111,12 @@ export const HistoryView: React.FC = () => {
 
   return (
     <div className="space-y-5 animate-in fade-in duration-200">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-neutral-800">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-ptb-border">
         <div>
-          <h1 className="text-xl font-bold text-neutral-100">
+          <h1 className="text-xl font-bold text-ptb-text">
             Histórico e Auditoria
           </h1>
-          <p className="text-xs text-neutral-400 mt-0.5">
+          <p className="text-xs text-ptb-text-secondary mt-0.5">
             Registro de envios, exclusões, movimentações e compartilhamentos ({filtered.length}).
           </p>
         </div>
@@ -128,13 +128,13 @@ export const HistoryView: React.FC = () => {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Filtrar por nome ou arquivo..."
-            className="bg-neutral-900 border border-neutral-800 rounded-xl px-3 min-h-[38px] text-xs text-neutral-200 focus:outline-none focus:border-amber-500 flex-1 sm:w-56"
+            className="bg-ptb-card border border-ptb-border rounded-xl px-3 min-h-[38px] text-xs text-ptb-text-soft focus:outline-none focus:border-ptb-gold flex-1 sm:w-56"
           />
 
           <select
             value={filterAction}
             onChange={(e) => setFilterAction(e.target.value)}
-            className="bg-neutral-900 border border-neutral-800 rounded-xl px-3 min-h-[38px] text-xs text-neutral-200 focus:outline-none focus:border-amber-500 cursor-pointer"
+            className="bg-ptb-card border border-ptb-border rounded-xl px-3 min-h-[38px] text-xs text-ptb-text-soft focus:outline-none focus:border-ptb-gold cursor-pointer"
           >
             <option value="all">Todas as ações</option>
             <option value="upload">Uploads</option>
@@ -147,7 +147,7 @@ export const HistoryView: React.FC = () => {
             type="button"
             onClick={() => loadHistory(true)}
             disabled={loading}
-            className="inline-flex items-center justify-center gap-1.5 px-3 min-h-[38px] rounded-xl bg-neutral-800 hover:bg-neutral-700 border border-neutral-700 text-neutral-200 text-xs font-medium cursor-pointer disabled:opacity-50"
+            className="inline-flex items-center justify-center gap-1.5 px-3 min-h-[38px] rounded-xl bg-ptb-surface hover:bg-ptb-surface-hover border border-ptb-border-strong text-ptb-text-soft text-xs font-medium cursor-pointer disabled:opacity-50"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
             <span>Atualizar</span>
@@ -156,35 +156,35 @@ export const HistoryView: React.FC = () => {
       </div>
 
       {loading ? (
-        <div className="py-16 text-center text-neutral-500 text-xs">Carregando histórico...</div>
+        <div className="py-16 text-center text-ptb-text-muted text-xs">Carregando histórico...</div>
       ) : filtered.length === 0 ? (
-        <div className="p-12 text-center rounded-2xl bg-neutral-900 border border-neutral-800 text-neutral-400 text-xs">
+        <div className="p-12 text-center rounded-2xl bg-ptb-card border border-ptb-border text-ptb-text-secondary text-xs">
           Nenhum registro encontrado para os filtros selecionados.
         </div>
       ) : (
         <div className="space-y-4">
-          <div className="rounded-2xl border border-neutral-800 bg-neutral-900 overflow-hidden">
+          <div className="rounded-2xl border border-ptb-border bg-ptb-card overflow-hidden">
             {/* Mobile Cards */}
-            <div className="md:hidden divide-y divide-neutral-800">
+            <div className="md:hidden divide-y divide-ptb-border">
               {filtered.map((act) => (
                 <div key={act.id} className="p-4 space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2 min-w-0">
-                      <div className="p-1.5 rounded-lg bg-neutral-800 shrink-0">
+                      <div className="p-1.5 rounded-lg bg-ptb-surface shrink-0">
                         {getActionIcon(act.action)}
                       </div>
-                      <span className="text-xs font-semibold text-neutral-100 truncate">
+                      <span className="text-xs font-semibold text-ptb-text truncate">
                         {act.actionLabel}
                       </span>
                     </div>
-                    <span className="text-[11px] text-neutral-400 font-mono tabular-nums shrink-0">
+                    <span className="text-[11px] text-ptb-text-secondary font-mono tabular-nums shrink-0">
                       {formatDateTime(act.createdAt)}
                     </span>
                   </div>
-                  <p className="text-xs text-neutral-300 font-medium truncate">
+                  <p className="text-xs text-ptb-text-mid font-medium truncate">
                     {act.targetName}
                   </p>
-                  <p className="text-[11px] text-neutral-400 truncate">
+                  <p className="text-[11px] text-ptb-text-secondary truncate">
                     {act.userName}{act.details ? ` · ${act.details}` : ''}
                   </p>
                 </div>
@@ -195,7 +195,7 @@ export const HistoryView: React.FC = () => {
             <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
-                  <tr className="border-b border-neutral-800 text-[11px] font-medium text-neutral-400 bg-neutral-950/50">
+                  <tr className="border-b border-ptb-border text-[11px] font-medium text-ptb-text-secondary bg-ptb-bg/50">
                     <th className="px-4 py-3">Data e Horário</th>
                     <th className="px-4 py-3">Membro</th>
                     <th className="px-4 py-3">Ação</th>
@@ -203,27 +203,27 @@ export const HistoryView: React.FC = () => {
                     <th className="px-4 py-3">Detalhes</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-neutral-800/70">
+                <tbody className="divide-y divide-ptb-border/70">
                   {filtered.map((act) => (
-                    <tr key={act.id} className="hover:bg-neutral-800/40 transition-colors">
-                      <td className="px-4 py-3 text-neutral-400 font-mono tabular-nums whitespace-nowrap">
+                    <tr key={act.id} className="hover:bg-ptb-surface/40 transition-colors">
+                      <td className="px-4 py-3 text-ptb-text-secondary font-mono tabular-nums whitespace-nowrap">
                         {formatDateTime(act.createdAt)}
                       </td>
-                      <td className="px-4 py-3 font-semibold text-neutral-200 whitespace-nowrap">
+                      <td className="px-4 py-3 font-semibold text-ptb-text-soft whitespace-nowrap">
                         {act.userName}
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap">
                         <div className="flex items-center gap-2">
-                          <div className="p-1 rounded bg-neutral-800 shrink-0">
+                          <div className="p-1 rounded bg-ptb-surface shrink-0">
                             {getActionIcon(act.action)}
                           </div>
-                          <span className="text-neutral-200">{act.actionLabel}</span>
+                          <span className="text-ptb-text-soft">{act.actionLabel}</span>
                         </div>
                       </td>
-                      <td className="px-4 py-3 font-medium text-neutral-300 truncate max-w-xs">
+                      <td className="px-4 py-3 font-medium text-ptb-text-mid truncate max-w-xs">
                         {act.targetName}
                       </td>
-                      <td className="px-4 py-3 text-neutral-400 text-[11px] truncate max-w-xs">
+                      <td className="px-4 py-3 text-ptb-text-secondary text-[11px] truncate max-w-xs">
                         {act.details || '—'}
                       </td>
                     </tr>
@@ -239,7 +239,7 @@ export const HistoryView: React.FC = () => {
                 type="button"
                 onClick={loadMoreHistory}
                 disabled={loadingMore}
-                className="px-5 min-h-[38px] rounded-xl bg-neutral-900 hover:bg-neutral-800 border border-neutral-700 text-neutral-200 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                className="px-5 min-h-[38px] rounded-xl bg-ptb-card hover:bg-ptb-surface border border-ptb-border-strong text-ptb-text-soft text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
               >
                 {loadingMore ? 'Carregando...' : 'Carregar mais'}
               </button>

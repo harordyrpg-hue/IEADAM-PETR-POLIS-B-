@@ -1,96 +1,127 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
-  CalendarDays,
+  Check,
   CheckCircle2,
-  Clock,
-  AlertCircle,
+  ChevronRight,
+  Edit2,
+  FileDown,
+  Lock,
+  Pin,
   Plus,
   Search,
-  Filter,
-  User,
-  Radio,
-  Volume2,
-  Tv,
-  Camera,
-  Film,
-  Palette,
-  Lightbulb,
-  CheckSquare,
-  Square,
   Trash2,
-  Edit2,
-  Pin,
-  Tag,
-  StickyNote,
-  ChevronDown,
-  Calendar,
-  X,
-  ListTodo,
-  Sparkles,
-  ArrowRight,
-  UserCheck,
-  FileDown,
-  FileText,
-  Lock,
-  Globe,
-  ShieldCheck,
-  Check,
-  Zap,
-  Users,
-  CheckCheck,
-  Play,
-  RefreshCw,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext.js';
 import {
-  TeamTask,
-  TeamNote,
-  TeamTaskCategory,
-  TeamTaskPriority,
-  TeamTaskStatus,
   ChurchEvent,
+  TeamNote,
+  TeamTask,
+  TeamTaskCategory,
   User as UserType,
 } from '../../types.js';
 import { api } from '../../services/api.js';
-import { formatDate } from '../../utils/formatters.js';
 import {
+  exportEventSchedulePDF,
   exportIndividualTaskPDF,
   exportUserSchedulePDF,
-  exportEventSchedulePDF,
 } from '../../utils/pdfGenerator.js';
-import { FastScheduleModal } from '../events/FastScheduleModal.js';
-import { ChurchCalendarView } from '../events/ChurchCalendarView.js';
+import { getDefaultTabForUser } from '../../utils/accessControl.js';
+import { GoldDateSquare, HubHeader } from '../ui/HubMenuRow.js';
+import { CompactCalendarView } from '../schedule/CompactCalendarView.js';
+import { MontarEscalaWizard } from '../schedule/MontarEscalaWizard.js';
+import { FullPageTaskForm } from '../schedule/FullPageTaskForm.js';
+import { FullPageNoteForm } from '../schedule/FullPageNoteForm.js';
+import { EventModal } from '../events/EventModal.js';
 
-const CATEGORY_CONFIG: Record<
-  TeamTaskCategory,
-  { label: string; icon: React.ComponentType<{ className?: string }>; color: string; border: string; bg: string }
-> = {
-  transmissao: { label: 'Transmissão', icon: Radio, color: 'text-rose-400', border: 'border-rose-500/30', bg: 'bg-rose-500/10' },
-  som: { label: 'Áudio & Som', icon: Volume2, color: 'text-amber-400', border: 'border-amber-500/30', bg: 'bg-amber-500/10' },
-  projecao: { label: 'Projeção & LED', icon: Tv, color: 'text-sky-400', border: 'border-sky-500/30', bg: 'bg-sky-500/10' },
-  fotografia: { label: 'Fotografia', icon: Camera, color: 'text-emerald-400', border: 'border-emerald-500/30', bg: 'bg-emerald-500/10' },
-  video: { label: 'Vídeo & Reels', icon: Film, color: 'text-indigo-400', border: 'border-indigo-500/30', bg: 'bg-indigo-500/10' },
-  design_redes: { label: 'Design & Redes', icon: Palette, color: 'text-purple-400', border: 'border-purple-500/30', bg: 'bg-purple-500/10' },
-  iluminacao: { label: 'Iluminação', icon: Lightbulb, color: 'text-yellow-400', border: 'border-yellow-500/30', bg: 'bg-yellow-500/10' },
-  outro: { label: 'Outro', icon: CheckSquare, color: 'text-neutral-400', border: 'border-neutral-500/30', bg: 'bg-neutral-500/10' },
+type ScheduleScreen =
+  | 'menu'
+  | 'my_schedule'
+  | 'calendar'
+  | 'tasks'
+  | 'events'
+  | 'notes'
+  | 'build_schedule'
+  | 'new_task'
+  | 'new_note';
+
+const CATEGORY_LABELS: Record<TeamTaskCategory, string> = {
+  transmissao: 'Transmissão',
+  som: 'Som',
+  projecao: 'Projeção',
+  fotografia: 'Fotografia',
+  video: 'Vídeo',
+  design_redes: 'Design',
+  iluminacao: 'Iluminação',
+  outro: 'Apoio',
 };
 
-const NOTE_COLORS: Record<string, { bg: string; border: string; text: string; badge: string }> = {
-  amber: { bg: 'bg-amber-950/30', border: 'border-amber-500/30', text: 'text-amber-200', badge: 'bg-amber-500/20 text-amber-300' },
-  emerald: { bg: 'bg-emerald-950/30', border: 'border-emerald-500/30', text: 'text-emerald-200', badge: 'bg-emerald-500/20 text-emerald-300' },
-  sky: { bg: 'bg-sky-950/30', border: 'border-sky-500/30', text: 'text-sky-200', badge: 'bg-sky-500/20 text-sky-300' },
-  rose: { bg: 'bg-rose-950/30', border: 'border-rose-500/30', text: 'text-rose-200', badge: 'bg-rose-500/20 text-rose-300' },
-  purple: { bg: 'bg-purple-950/30', border: 'border-purple-500/30', text: 'text-purple-200', badge: 'bg-purple-500/20 text-purple-300' },
-  stone: { bg: 'bg-neutral-900', border: 'border-neutral-800', text: 'text-neutral-200', badge: 'bg-neutral-800 text-neutral-300' },
-};
+const WEEKDAY_SHORT = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+const MONTH_SHORT = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
 
-export const ScheduleView: React.FC = () => {
+function isTaskOverdue(dueDate?: string, dueTime?: string): boolean {
+  if (!dueDate || !/^\d{4}-\d{2}-\d{2}/.test(dueDate)) return false;
+  const now = new Date();
+  const [y, m, d] = dueDate.slice(0, 10).split('-').map(Number);
+  const timeMatch = (dueTime || '').trim().match(/^(\d{1,2}):(\d{2})/);
+  const target = new Date(
+    y,
+    (m || 1) - 1,
+    d || 1,
+    timeMatch ? Number(timeMatch[1]) : 23,
+    timeMatch ? Number(timeMatch[2]) : 59,
+    59
+  );
+  return target.getTime() < now.getTime();
+}
+
+function formatCompactDate(dueDate?: string, dueTime?: string): string {
+  if (!dueDate || !/^\d{4}-\d{2}-\d{2}/.test(dueDate)) return dueTime || '';
+  const [y, m, d] = dueDate.slice(0, 10).split('-').map(Number);
+  const obj = new Date(y, (m || 1) - 1, d || 1);
+  const label = `${WEEKDAY_SHORT[obj.getDay()]}, ${d} ${MONTH_SHORT[obj.getMonth()]}`;
+  return dueTime ? `${label} · ${dueTime}` : label;
+}
+
+function formatGroupDateHeading(dueDate?: string): string {
+  if (!dueDate || !/^\d{4}-\d{2}-\d{2}/.test(dueDate)) return 'Sem data';
+  const [y, m, d] = dueDate.slice(0, 10).split('-').map(Number);
+  const obj = new Date(y, (m || 1) - 1, d || 1);
+  return `${WEEKDAY_SHORT[obj.getDay()]}, ${d} ${MONTH_SHORT[obj.getMonth()]}`;
+}
+
+async function copyTextSafely(text: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {}
+  try {
+    const el = document.createElement('textarea');
+    el.value = text;
+    el.style.position = 'fixed';
+    el.style.opacity = '0';
+    document.body.appendChild(el);
+    el.focus();
+    el.select();
+    const ok = document.execCommand('copy');
+    document.body.removeChild(el);
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
+interface ScheduleViewProps {
+  initialSubTab?: 'menu' | 'my_schedule';
+}
+
+export const ScheduleView: React.FC<ScheduleViewProps> = ({ initialSubTab = 'menu' }) => {
   const {
     user,
     events,
     teamTasks,
     teamNotes,
-    tasksLoading,
     ensureTasksAndNotesLoaded,
     ensureMediaLoaded,
     createTeamTask,
@@ -98,8 +129,6 @@ export const ScheduleView: React.FC = () => {
     toggleTaskComplete,
     deleteTeamTask,
     createBatchTeamTasks,
-    batchUpdateTaskStatus,
-    batchDeleteTeamTasks,
     createTeamNote,
     updateTeamNote,
     deleteTeamNote,
@@ -107,2342 +136,1111 @@ export const ScheduleView: React.FC = () => {
     requestConfirm,
     isTransmitting,
     toggleTransmission,
+    setActiveTab,
   } = useApp();
 
-  const [activeSubTab, setActiveSubTab] = useState<'my_schedule' | 'calendar' | 'tasks' | 'events' | 'notes'>('calendar');
+  const [screen, setScreen] = useState<ScheduleScreen>(initialSubTab);
+  const [returnScreen, setReturnScreen] = useState<ScheduleScreen>('menu');
   const [teamMembers, setTeamMembers] = useState<UserType[]>([]);
 
-  // Batch Selection State (Agile management for Super Admins)
-  const [selectedTaskIds, setSelectedTaskIds] = useState<string[]>([]);
-
-  // Filters for General Tasks tab
-  const [searchQuery, setSearchQuery] = useState('');
-  const [memberFilter, setMemberFilter] = useState<string>('all');
-  const [categoryFilter, setCategoryFilter] = useState<string>('all');
-  const [statusFilter, setStatusFilter] = useState<string>('all');
-  const [priorityFilter, setPriorityFilter] = useState<string>('all');
-
-  // Filters for Personal Tab
-  const [personalStatusFilter, setPersonalStatusFilter] = useState<'all' | 'pendente' | 'em_andamento' | 'concluido'>('all');
-  const [personalSearchQuery, setPersonalSearchQuery] = useState('');
-
-  // Modals
-  const [isFastScheduleModalOpen, setIsFastScheduleModalOpen] = useState(false);
-  const [isTaskModalOpen, setIsTaskModalOpen] = useState(false);
+  // Form targets
   const [editingTask, setEditingTask] = useState<TeamTask | null>(null);
-  const [initialEventForTask, setInitialEventForTask] = useState<ChurchEvent | null>(null);
-
-  const [isNoteModalOpen, setIsNoteModalOpen] = useState(false);
+  const [newTaskSelfPrivate, setNewTaskSelfPrivate] = useState(false);
   const [editingNote, setEditingNote] = useState<TeamNote | null>(null);
 
-  // Lazy-load tasks, notes, events, and team users when Agenda & Escalas is opened
+  // Minha escala state
+  const [myTab, setMyTab] = useState<'todo' | 'done'>('todo');
+  const [onlyPrivateFilter, setOnlyPrivateFilter] = useState(false);
+  const [mySearch, setMySearch] = useState('');
+  const [showMySearch, setShowMySearch] = useState(false);
+  const [expandedTaskId, setExpandedTaskId] = useState<string | null>(null);
+
+  // Escala da equipe state
+  const [teamAreaFilter, setTeamAreaFilter] = useState<string>('all');
+  const [expandedTeamTaskId, setExpandedTeamTaskId] = useState<string | null>(null);
+
+  // Cultos state
+  const [isEventModalOpen, setIsEventModalOpen] = useState(false);
+  const [editingEvent, setEditingEvent] = useState<ChurchEvent | null>(null);
+  const [expandedEventId, setExpandedEventId] = useState<string | null>(null);
+
+  // Notas state
+  const [notesTab, setNotesTab] = useState<'all' | 'pinned'>('all');
+  const [expandedNoteId, setExpandedNoteId] = useState<string | null>(null);
+
+  useEffect(() => {
+    setScreen(initialSubTab);
+  }, [initialSubTab]);
+
   useEffect(() => {
     ensureTasksAndNotesLoaded();
     ensureMediaLoaded();
-    const loadMembers = async () => {
-      try {
-        const users = await api.getUsers();
-        setTeamMembers(users);
-      } catch (err) {
-        console.warn('Could not load team members:', err);
-      }
-    };
-    loadMembers();
+    api
+      .getUsers()
+      .then((users) => setTeamMembers(users))
+      .catch(() => {});
   }, [ensureTasksAndNotesLoaded, ensureMediaLoaded]);
 
-  // 1. Tasks strictly assigned to the current user (Personal Schedule)
-  const myTasks = teamTasks.filter((t) => {
-    if (!user) return false;
-    const uidMatch = Boolean(t.assignedToUid && (t.assignedToUid === user.uid || t.assignedToUid === user.id));
-    const emailMatch = Boolean(user.email && t.assignedToEmail && t.assignedToEmail.trim().toLowerCase() === user.email.trim().toLowerCase());
-    const nameMatch = Boolean(user.name && t.assignedToName && t.assignedToName.trim().toLowerCase() === user.name.trim().toLowerCase());
-    return uidMatch || emailMatch || nameMatch;
-  });
-
-  const myPendingTasks = myTasks.filter((t) => t.status === 'pendente').length;
-  const myInProgressTasks = myTasks.filter((t) => t.status === 'em_andamento').length;
-  const myCompletedTasks = myTasks.filter((t) => t.status === 'concluido').length;
-
-  // Filtered personal tasks
-  const filteredMyTasks = myTasks.filter((task) => {
-    if (personalStatusFilter !== 'all' && task.status !== personalStatusFilter) return false;
-    if (personalSearchQuery.trim()) {
-      const q = personalSearchQuery.toLowerCase();
-      const matchTitle = task.title.toLowerCase().includes(q);
-      const matchDesc = task.description?.toLowerCase().includes(q);
-      const matchCreator = task.createdByName?.toLowerCase().includes(q);
-      const matchEvent = task.eventName?.toLowerCase().includes(q);
-      if (!matchTitle && !matchDesc && !matchCreator && !matchEvent) return false;
-    }
-    return true;
-  });
-
-  // Events where user is in responsibles or has tasks
-  const myEvents = events.filter((ev) => {
-    if (!user) return false;
-    const userNameClean = user.name?.trim().toLowerCase();
-    const userEmailClean = user.email?.trim().toLowerCase();
-    const inResp = ev.responsibles && ev.responsibles.some((r) => {
-      const rClean = r.trim().toLowerCase();
-      return rClean === userNameClean || (userEmailClean && rClean === userEmailClean) || (userNameClean && rClean.includes(userNameClean));
-    });
-    const hasEventTask = myTasks.some((t) => (t.eventId && t.eventId === ev.id) || (t.eventName && ev.name && t.eventName.trim().toLowerCase() === ev.name.trim().toLowerCase()));
-    return Boolean(inResp || hasEventTask);
-  });
-
-  // 2. Visible tasks in General List respecting privacy rules
-  // Private tasks are only visible to super_admin, the assignee, or the creator
-  const visibleTasks = teamTasks.filter((task) => {
-    if (task.isPrivate) {
-      const isSuper = user?.role === 'super_admin';
-      const isAssignee =
-        Boolean(task.assignedToUid && (task.assignedToUid === user?.uid || task.assignedToUid === user?.id)) ||
-        Boolean(user?.email && task.assignedToEmail?.trim().toLowerCase() === user.email.trim().toLowerCase()) ||
-        Boolean(user?.name && task.assignedToName?.trim().toLowerCase() === user.name.trim().toLowerCase());
-      const isCreator =
-        Boolean(task.createdByUid && (task.createdByUid === user?.uid || task.createdByUid === user?.id)) ||
-        Boolean(user?.name && task.createdByName?.trim().toLowerCase() === user.name.trim().toLowerCase());
-      if (!isSuper && !isAssignee && !isCreator) return false;
-    }
-    return true;
-  });
-
-  // Filtered tasks in general tab
-  const filteredTasks = visibleTasks.filter((task) => {
-    if (memberFilter !== 'all') {
-      if (memberFilter === 'my_tasks' && task.assignedToUid !== user?.uid) return false;
-      if (memberFilter !== 'my_tasks' && task.assignedToUid !== memberFilter) return false;
-    }
-    if (categoryFilter !== 'all' && task.category !== categoryFilter) return false;
-    if (statusFilter !== 'all' && task.status !== statusFilter) return false;
-    if (priorityFilter !== 'all' && task.priority !== priorityFilter) return false;
-
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase();
-      const matchTitle = task.title.toLowerCase().includes(q);
-      const matchDesc = task.description?.toLowerCase().includes(q);
-      const matchMember = task.assignedToName?.toLowerCase().includes(q);
-      const matchCreator = task.createdByName?.toLowerCase().includes(q);
-      const matchEvent = task.eventName?.toLowerCase().includes(q);
-      if (!matchTitle && !matchDesc && !matchMember && !matchCreator && !matchEvent) return false;
-    }
-
-    return true;
-  });
-
-  // Filtered notes
-  const filteredNotes = teamNotes.filter((note) => {
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase();
-      const matchTitle = note.title.toLowerCase().includes(q);
-      const matchContent = note.content.toLowerCase().includes(q);
-      const matchCategory = note.category?.toLowerCase().includes(q);
-      const matchTag = note.tags?.some((t) => t.toLowerCase().includes(q));
-      if (!matchTitle && !matchContent && !matchCategory && !matchTag) return false;
-    }
-    return true;
-  });
-
-  const totalTasks = teamTasks.length;
-  const pendingTasks = teamTasks.filter((t) => t.status === 'pendente').length;
-  const inProgressTasks = teamTasks.filter((t) => t.status === 'em_andamento').length;
-  const completedTasks = teamTasks.filter((t) => t.status === 'concluido').length;
-
+  // Leadership check strictly matching app's existing leadership roles
   const isSuperAdmin = user?.role === 'super_admin';
+  const canLeadSchedule = user?.role === 'super_admin' || user?.role === 'media_admin';
+  const canManageCultos =
+    user?.role === 'super_admin' ||
+    user?.role === 'media_admin' ||
+    user?.role === 'secretaria';
 
-  const toggleTaskSelection = (taskId: string) => {
-    setSelectedTaskIds((prev) =>
-      prev.includes(taskId) ? prev.filter((id) => id !== taskId) : [...prev, taskId]
-    );
-  };
+  // Tasks belonging to logged-in user
+  const myTasks = useMemo(() => {
+    if (!user) return [];
+    const uid = user.uid;
+    const id = user.id;
+    const emailLower = user.email?.trim().toLowerCase();
+    const nameLower = user.name?.trim().toLowerCase();
 
-  const selectAllFilteredTasks = () => {
-    const targetList = activeSubTab === 'my_schedule' ? filteredMyTasks : filteredTasks;
-    const targetIds = targetList.map((t) => t.id);
-    const allSelected = targetIds.length > 0 && targetIds.every((id) => selectedTaskIds.includes(id));
-    if (allSelected) {
-      setSelectedTaskIds((prev) => prev.filter((id) => !targetIds.includes(id)));
+    return teamTasks
+      .filter((t) => {
+        const uidMatch = Boolean(t.assignedToUid && (t.assignedToUid === uid || t.assignedToUid === id));
+        const emailMatch = Boolean(
+          emailLower && t.assignedToEmail && t.assignedToEmail.trim().toLowerCase() === emailLower
+        );
+        const nameMatch = Boolean(
+          nameLower && t.assignedToName && t.assignedToName.trim().toLowerCase() === nameLower
+        );
+        return uidMatch || emailMatch || nameMatch;
+      })
+      .sort((a, b) =>
+        `${a.dueDate || '9999-99-99'} ${a.dueTime || '99:99'}`.localeCompare(
+          `${b.dueDate || '9999-99-99'} ${b.dueTime || '99:99'}`
+        )
+      );
+  }, [teamTasks, user]);
+
+  const myPendingTasks = useMemo(
+    () => myTasks.filter((t) => t.status !== 'concluido'),
+    [myTasks]
+  );
+
+  const myNextTask = myPendingTasks[0] || null;
+  const myNextTaskOverdue = myNextTask ? isTaskOverdue(myNextTask.dueDate, myNextTask.dueTime) : false;
+
+  const filteredMyTasks = useMemo(() => {
+    return myTasks.filter((t) => {
+      if (myTab === 'todo' && t.status === 'concluido') return false;
+      if (myTab === 'done' && t.status !== 'concluido') return false;
+      if (onlyPrivateFilter && !t.isPrivate) return false;
+      if (mySearch.trim()) {
+        const q = mySearch.trim().toLowerCase();
+        const hay = `${t.title} ${t.description || ''} ${t.eventName || ''} ${CATEGORY_LABELS[t.category] || ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [myTasks, myTab, onlyPrivateFilter, mySearch]);
+
+  const overdueMyTasks = useMemo(
+    () =>
+      myTab === 'todo'
+        ? filteredMyTasks.filter((t) => isTaskOverdue(t.dueDate, t.dueTime))
+        : [],
+    [filteredMyTasks, myTab]
+  );
+
+  const upcomingMyTasks = useMemo(
+    () =>
+      myTab === 'todo'
+        ? filteredMyTasks.filter((t) => !isTaskOverdue(t.dueDate, t.dueTime))
+        : [],
+    [filteredMyTasks, myTab]
+  );
+
+  const myPrivateCount = useMemo(
+    () => myTasks.filter((t) => t.isPrivate === true).length,
+    [myTasks]
+  );
+
+  // Team tasks respecting strict privacy rules
+  const visibleTeamTasks = useMemo(() => {
+    return teamTasks
+      .filter((task) => {
+        if (task.isPrivate) {
+          const isAssignee =
+            Boolean(task.assignedToUid && (task.assignedToUid === user?.uid || task.assignedToUid === user?.id)) ||
+            Boolean(user?.email && task.assignedToEmail?.trim().toLowerCase() === user.email.trim().toLowerCase()) ||
+            Boolean(user?.name && task.assignedToName?.trim().toLowerCase() === user.name.trim().toLowerCase());
+          const isCreator =
+            Boolean(task.createdByUid && (task.createdByUid === user?.uid || task.createdByUid === user?.id)) ||
+            Boolean(user?.name && task.createdByName?.trim().toLowerCase() === user.name.trim().toLowerCase());
+          if (!isSuperAdmin && !isAssignee && !isCreator) return false;
+        }
+        return true;
+      })
+      .sort((a, b) =>
+        `${a.dueDate || '9999-99-99'} ${a.dueTime || '99:99'}`.localeCompare(
+          `${b.dueDate || '9999-99-99'} ${b.dueTime || '99:99'}`
+        )
+      );
+  }, [teamTasks, user, isSuperAdmin]);
+
+  const filteredTeamTasks = useMemo(() => {
+    if (teamAreaFilter === 'all') return visibleTeamTasks;
+    return visibleTeamTasks.filter((t) => t.category === teamAreaFilter);
+  }, [visibleTeamTasks, teamAreaFilter]);
+
+  const groupedTeamTasks = useMemo(() => {
+    const map = new Map<string, TeamTask[]>();
+    for (const t of filteredTeamTasks) {
+      const key = (t.dueDate || 'sem-data').slice(0, 10);
+      const list = map.get(key) || [];
+      list.push(t);
+      map.set(key, list);
+    }
+    return Array.from(map.entries());
+  }, [filteredTeamTasks]);
+
+  const sortedEvents = useMemo(
+    () =>
+      [...events].sort((a, b) =>
+        `${a.date || '9999-99-99'} ${a.time || '99:99'}`.localeCompare(
+          `${b.date || '9999-99-99'} ${b.time || '99:99'}`
+        )
+      ),
+    [events]
+  );
+
+  const visibleNotes = useMemo(() => {
+    const base = notesTab === 'pinned' ? teamNotes.filter((n) => n.isPinned) : teamNotes;
+    return [...base].sort((a, b) => Number(Boolean(b.isPinned)) - Number(Boolean(a.isPinned)));
+  }, [teamNotes, notesTab]);
+
+  const handleSharePublicSchedule = async () => {
+    const url = `${window.location.origin}/?escala=1`;
+    const copied = await copyTextSafely(url);
+    if (copied) {
+      notify('Link público da escala copiado!', 'success');
     } else {
-      setSelectedTaskIds((prev) => Array.from(new Set([...prev, ...targetIds])));
+      notify(`Link da escala: ${url}`, 'info');
     }
   };
 
-  return (
-    <div className="space-y-6 animate-in fade-in duration-200">
-      {/* 1. Page Header */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 p-4 sm:p-5 bg-neutral-900 border border-neutral-800 rounded-2xl">
-        <div className="flex items-center gap-3 min-w-0">
-          <div className="w-10 h-10 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-400 flex items-center justify-center shrink-0">
-            <CalendarDays className="w-5 h-5" />
-          </div>
-          <div className="min-w-0">
-            <h1 className="text-lg sm:text-xl font-bold text-neutral-100 tracking-tight truncate">
-              Agenda & Escalas
-            </h1>
-            <p className="text-xs text-neutral-400 mt-0.5 truncate">
-              Calendário de cultos, tarefas da equipe e anotações.
+  const handleToggleChecklistItem = async (task: TeamTask, itemId: string) => {
+    const nextChecklist = (task.checklist || []).map((c) =>
+      c.id === itemId ? { ...c, completed: !c.completed } : c
+    );
+    await updateTeamTask(task.id, { checklist: nextChecklist });
+  };
+
+  const handleDeleteTask = async (task: TeamTask) => {
+    const ok = await requestConfirm({
+      title: 'Excluir tarefa',
+      message: `Deseja excluir "${task.title}"?`,
+      confirmLabel: 'Excluir',
+      danger: true,
+    });
+    if (ok) {
+      await deleteTeamTask(task.id);
+    }
+  };
+
+  const handleDeleteNote = async (note: TeamNote) => {
+    const ok = await requestConfirm({
+      title: 'Excluir nota',
+      message: `Deseja excluir "${note.title}"?`,
+      confirmLabel: 'Excluir',
+      danger: true,
+    });
+    if (ok) {
+      await deleteTeamNote(note.id);
+    }
+  };
+
+  const handleExportMySchedulePDF = () => {
+    if (!user) return;
+    if (myTasks.length === 0) {
+      notify('Você não possui tarefas na sua escala no momento.', 'info');
+      return;
+    }
+    exportUserSchedulePDF(
+      { name: user.name, email: user.email, roleLabel: user.roleLabel },
+      myTasks,
+      events
+    );
+    notify('PDF da sua escala gerado!', 'success');
+  };
+
+  const openFullTaskForm = (opts: {
+    task?: TeamTask | null;
+    selfPrivate?: boolean;
+    from: ScheduleScreen;
+  }) => {
+    setEditingTask(opts.task || null);
+    setNewTaskSelfPrivate(Boolean(opts.selfPrivate));
+    setReturnScreen(opts.from);
+    setScreen('new_task');
+  };
+
+  const openFullNoteForm = (note: TeamNote | null, from: ScheduleScreen) => {
+    setEditingNote(note);
+    setReturnScreen(from);
+    setScreen('new_note');
+  };
+
+  // ==========================================
+  // FULL-PAGE CREATION FLOWS (NO DOUBLE SCROLL)
+  // ==========================================
+  if (screen === 'build_schedule') {
+    return (
+      <MontarEscalaWizard
+        teamMembers={teamMembers}
+        existingEvents={events}
+        onClose={() => setScreen('menu')}
+        onSuccess={() => setScreen('tasks')}
+      />
+    );
+  }
+
+  if (screen === 'new_task') {
+    return (
+      <FullPageTaskForm
+        task={editingTask}
+        teamMembers={teamMembers}
+        events={events}
+        defaultSelfPrivate={newTaskSelfPrivate}
+        canAssignOthers={canLeadSchedule || Boolean(editingTask)}
+        onClose={() => {
+          setEditingTask(null);
+          setScreen(returnScreen);
+        }}
+        onSaveSingle={async (data) => {
+          if (editingTask) {
+            await updateTeamTask(editingTask.id, data);
+          } else {
+            await createTeamTask(data);
+          }
+        }}
+        onSaveBatch={async (batch) => {
+          await createBatchTeamTasks(batch);
+        }}
+      />
+    );
+  }
+
+  if (screen === 'new_note') {
+    return (
+      <FullPageNoteForm
+        note={editingNote}
+        onClose={() => {
+          setEditingNote(null);
+          setScreen(returnScreen);
+        }}
+        onSave={async (data) => {
+          if (editingNote) {
+            await updateTeamNote(editingNote.id, data);
+          } else {
+            await createTeamNote(data);
+          }
+        }}
+      />
+    );
+  }
+
+  // Helper to render compact task card in Minha escala
+  const renderMyTaskCard = (task: TeamTask) => {
+    const isExpanded = expandedTaskId === task.id;
+    const isDone = task.status === 'concluido';
+    const relatedEvent = task.eventId
+      ? events.find((e) => e.id === task.eventId)
+      : null;
+
+    return (
+      <div key={task.id} className="ptb-card p-4 space-y-3.5">
+        <div className="flex items-start gap-3.5">
+          <GoldDateSquare date={task.dueDate} size="md" />
+          <div className="min-w-0 flex-1 space-y-1">
+            <div className="flex items-start justify-between gap-2">
+              <h3 className="text-sm font-bold text-ptb-text leading-snug break-words">
+                {task.title}
+              </h3>
+              {task.isPrivate && (
+                <span
+                  title="Afazer privado (só os envolvidos veem)"
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-ptb-surface text-ptb-text-secondary text-[10px] font-semibold shrink-0"
+                >
+                  <Lock className="w-3 h-3" />
+                  <span>Privado</span>
+                </span>
+              )}
+            </div>
+            <p className="text-xs text-ptb-text-secondary">
+              {[task.dueTime || null, CATEGORY_LABELS[task.category] || 'Apoio']
+                .filter(Boolean)
+                .join(' · ')}
             </p>
           </div>
         </div>
 
-        {/* Quick Actions */}
-        <div className="flex items-center gap-2 flex-wrap">
+        <button
+          type="button"
+          onClick={() => void toggleTaskComplete(task.id, task.status)}
+          className={`w-full min-h-[44px] rounded-[12px] font-bold text-sm transition-colors cursor-pointer ${
+            isDone
+              ? 'bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-text border border-ptb-border-strong'
+              : 'bg-[#f5b50a] hover:bg-[#ffc31f] text-[#191b20]'
+          }`}
+        >
+          {isDone ? 'Reabrir tarefa' : 'Concluir'}
+        </button>
+
+        <div className="text-center">
           <button
             type="button"
-            onClick={async () => {
-              await Promise.all([ensureTasksAndNotesLoaded(true), ensureMediaLoaded(true)]);
-              try {
-                const users = await api.getUsers(true);
-                setTeamMembers(users);
-              } catch {}
-            }}
-            disabled={tasksLoading}
-            className="flex items-center gap-1.5 px-3 min-h-[40px] bg-neutral-800 hover:bg-neutral-700 border border-neutral-700 text-neutral-200 font-medium rounded-xl transition-colors text-xs whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
+            onClick={() => setExpandedTaskId(isExpanded ? null : task.id)}
+            className="text-xs font-semibold text-ptb-gold-text hover:underline cursor-pointer"
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${tasksLoading ? 'animate-spin' : ''}`} />
-            <span>Atualizar</span>
-          </button>
-
-          <button
-            onClick={() => setIsFastScheduleModalOpen(true)}
-            className="flex items-center gap-1.5 px-3.5 min-h-[40px] bg-amber-400 hover:bg-amber-300 text-neutral-950 font-bold rounded-xl transition-colors active:scale-95 text-xs whitespace-nowrap shrink-0 cursor-pointer"
-            title="Montar escala completa do culto"
-          >
-            <Zap className="w-4 h-4" />
-            <span>Escala Rápida</span>
-          </button>
-
-          <button
-            onClick={() => toggleTransmission()}
-            className={`flex items-center gap-1.5 px-3 min-h-[40px] rounded-xl text-xs font-semibold transition-colors active:scale-95 cursor-pointer border whitespace-nowrap shrink-0 ${
-              isTransmitting
-                ? 'bg-rose-600/20 hover:bg-rose-600/30 text-rose-300 border-rose-500/50'
-                : 'bg-neutral-800 hover:bg-neutral-700 text-neutral-200 border-neutral-700'
-            }`}
-            title={isTransmitting ? 'Parar transmissão' : 'Transmitir tela para o telão'}
-          >
-            <Tv className={`w-4 h-4 ${isTransmitting ? 'text-rose-400' : 'text-amber-400'}`} />
-            <span>{isTransmitting ? 'Parar Telão' : 'Transmitir'}</span>
-          </button>
-
-          <button
-            onClick={() => {
-              setEditingTask(null);
-              setInitialEventForTask(null);
-              setIsTaskModalOpen(true);
-            }}
-            className="flex items-center gap-1.5 px-3 min-h-[40px] bg-neutral-800 hover:bg-neutral-700 border border-neutral-700 text-neutral-200 font-semibold rounded-xl transition-colors active:scale-95 text-xs whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            <Plus className="w-4 h-4 text-amber-400" />
-            <span>Nova Tarefa</span>
-          </button>
-
-          <button
-            onClick={() => {
-              setEditingNote(null);
-              setIsNoteModalOpen(true);
-            }}
-            className="flex items-center gap-1.5 px-3 min-h-[40px] bg-neutral-800 hover:bg-neutral-700 border border-neutral-700 text-neutral-200 font-semibold rounded-xl transition-colors active:scale-95 text-xs whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            <StickyNote className="w-4 h-4 text-amber-400" />
-            <span>Nova Nota</span>
+            {isExpanded ? 'Ocultar detalhes' : 'Ver detalhes'}
           </button>
         </div>
-      </div>
 
-      {/* 2. Stats Hairline Grid */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-px bg-neutral-800 border border-neutral-800 rounded-2xl overflow-hidden">
-        <div className="p-3.5 sm:p-4 bg-neutral-900 flex items-center justify-between gap-2">
-          <div className="min-w-0">
-            <span className="text-xs text-neutral-400 block truncate">Minhas tarefas</span>
-            <span className="text-xl font-bold font-mono tabular-nums text-amber-400 mt-0.5 block">
-              {myTasks.length}
-            </span>
-          </div>
-          <UserCheck className="w-4 h-4 text-amber-400 shrink-0" />
-        </div>
-
-        <div className="p-3.5 sm:p-4 bg-neutral-900 flex items-center justify-between gap-2">
-          <div className="min-w-0">
-            <span className="text-xs text-neutral-400 block truncate">Pendentes</span>
-            <span className="text-xl font-bold font-mono tabular-nums text-neutral-100 mt-0.5 block">
-              {myPendingTasks}
-            </span>
-          </div>
-          <Clock className="w-4 h-4 text-neutral-400 shrink-0" />
-        </div>
-
-        <div className="p-3.5 sm:p-4 bg-neutral-900 flex items-center justify-between gap-2">
-          <div className="min-w-0">
-            <span className="text-xs text-neutral-400 block truncate">Total da equipe</span>
-            <span className="text-xl font-bold font-mono tabular-nums text-neutral-200 mt-0.5 block">
-              {totalTasks}
-            </span>
-          </div>
-          <ListTodo className="w-4 h-4 text-neutral-400 shrink-0" />
-        </div>
-
-        <div className="p-3.5 sm:p-4 bg-neutral-900 flex items-center justify-between gap-2">
-          <div className="min-w-0">
-            <span className="text-xs text-neutral-400 block truncate">Cultos</span>
-            <span className="text-xl font-bold font-mono tabular-nums text-sky-400 mt-0.5 block">
-              {events.length}
-            </span>
-          </div>
-          <Calendar className="w-4 h-4 text-sky-400 shrink-0" />
-        </div>
-      </div>
-
-      {/* 3. Sub-Navigation Tabs */}
-      <div className="flex items-center gap-1 p-1 bg-neutral-900 border border-neutral-800 rounded-xl w-full sm:w-fit overflow-x-auto no-scrollbar">
-        <button
-          onClick={() => setActiveSubTab('calendar')}
-          className={`flex items-center gap-1.5 px-3 min-h-[38px] rounded-lg text-xs font-semibold transition-colors cursor-pointer shrink-0 whitespace-nowrap ${
-            activeSubTab === 'calendar'
-              ? 'bg-amber-400 text-neutral-950 font-bold'
-              : 'text-neutral-400 hover:text-neutral-200'
-          }`}
-        >
-          <CalendarDays className="w-4 h-4 shrink-0" />
-          <span>Calendário</span>
-        </button>
-
-        <button
-          onClick={() => setActiveSubTab('my_schedule')}
-          className={`flex items-center gap-1.5 px-3 min-h-[38px] rounded-lg text-xs font-semibold transition-colors cursor-pointer shrink-0 whitespace-nowrap ${
-            activeSubTab === 'my_schedule'
-              ? 'bg-amber-400 text-neutral-950 font-bold'
-              : 'text-neutral-400 hover:text-neutral-200'
-          }`}
-        >
-          <UserCheck className="w-4 h-4 shrink-0" />
-          <span>Minha Escala ({myTasks.length})</span>
-        </button>
-
-        <button
-          onClick={() => setActiveSubTab('tasks')}
-          className={`flex items-center gap-1.5 px-3 min-h-[38px] rounded-lg text-xs font-semibold transition-colors cursor-pointer shrink-0 whitespace-nowrap ${
-            activeSubTab === 'tasks'
-              ? 'bg-amber-400 text-neutral-950 font-bold'
-              : 'text-neutral-400 hover:text-neutral-200'
-          }`}
-        >
-          <ListTodo className="w-4 h-4 shrink-0" />
-          <span>Escala Geral ({visibleTasks.length})</span>
-        </button>
-
-        <button
-          onClick={() => setActiveSubTab('events')}
-          className={`flex items-center gap-1.5 px-3 min-h-[38px] rounded-lg text-xs font-semibold transition-colors cursor-pointer shrink-0 whitespace-nowrap ${
-            activeSubTab === 'events'
-              ? 'bg-amber-400 text-neutral-950 font-bold'
-              : 'text-neutral-400 hover:text-neutral-200'
-          }`}
-        >
-          <Calendar className="w-4 h-4 shrink-0" />
-          <span>Cultos ({events.length})</span>
-        </button>
-
-        <button
-          onClick={() => setActiveSubTab('notes')}
-          className={`flex items-center gap-1.5 px-3 min-h-[38px] rounded-lg text-xs font-semibold transition-colors cursor-pointer shrink-0 whitespace-nowrap ${
-            activeSubTab === 'notes'
-              ? 'bg-amber-400 text-neutral-950 font-bold'
-              : 'text-neutral-400 hover:text-neutral-200'
-          }`}
-        >
-          <StickyNote className="w-4 h-4 shrink-0" />
-          <span>Notas ({teamNotes.length})</span>
-        </button>
-      </div>
-
-      {/* TAB: CALENDÁRIO DA IGREJA */}
-      {activeSubTab === 'calendar' && (
-        <ChurchCalendarView teamMembers={teamMembers} />
-      )}
-
-      {/* TAB: MINHA ESCALA PESSOAL */}
-      {activeSubTab === 'my_schedule' && (
-        <div className="space-y-4">
-          <div className="p-4 sm:p-5 bg-neutral-900 border border-neutral-800 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="flex items-center gap-3 min-w-0">
-              {user?.avatar ? (
-                <img
-                  src={user.avatar}
-                  alt={user.name}
-                  className="w-11 h-11 rounded-full object-cover border border-amber-400/60 shrink-0"
-                />
-              ) : (
-                <div className="w-11 h-11 rounded-full bg-amber-500/15 text-amber-400 border border-amber-500/30 flex items-center justify-center font-bold text-sm shrink-0">
-                  {user?.name?.charAt(0) || 'U'}
-                </div>
-              )}
-              <div className="min-w-0">
-                <h2 className="text-sm sm:text-base font-bold text-neutral-100 truncate">{user?.name}</h2>
-                <p className="text-xs text-neutral-400 truncate mt-0.5">
-                  {user?.roleLabel || 'Membro da Mídia'} · Suas tarefas e escalas
-                </p>
-              </div>
-            </div>
-
-            <button
-              onClick={() => {
-                if (user) {
-                  exportUserSchedulePDF(user, myTasks, myEvents);
-                  notify('Baixando PDF da sua escala...', 'success');
-                }
-              }}
-              className="flex items-center justify-center gap-1.5 px-4 min-h-[40px] bg-amber-400 hover:bg-amber-300 text-neutral-950 font-bold rounded-xl text-xs transition-colors active:scale-95 cursor-pointer whitespace-nowrap shrink-0"
-            >
-              <FileDown className="w-4 h-4" />
-              <span>Baixar Minha Escala (PDF)</span>
-            </button>
-          </div>
-
-          {/* Personal Filter Bar */}
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 p-3 bg-neutral-900 border border-neutral-800 rounded-xl">
-            {/* Status Pills */}
-            <div className="flex items-center gap-1 overflow-x-auto pb-1 sm:pb-0">
-              <button
-                onClick={() => setPersonalStatusFilter('all')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
-                  personalStatusFilter === 'all'
-                    ? 'bg-neutral-800 text-neutral-100'
-                    : 'text-neutral-400 hover:text-neutral-200'
-                }`}
-              >
-                Todos ({myTasks.length})
-              </button>
-              <button
-                onClick={() => setPersonalStatusFilter('pendente')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
-                  personalStatusFilter === 'pendente'
-                    ? 'bg-amber-500/20 text-amber-400 border border-amber-500/30'
-                    : 'text-neutral-400 hover:text-amber-300'
-                }`}
-              >
-                Pendentes ({myPendingTasks})
-              </button>
-              <button
-                onClick={() => setPersonalStatusFilter('em_andamento')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
-                  personalStatusFilter === 'em_andamento'
-                    ? 'bg-sky-500/20 text-sky-400 border border-sky-500/30'
-                    : 'text-neutral-400 hover:text-sky-300'
-                }`}
-              >
-                Em Andamento ({myInProgressTasks})
-              </button>
-              <button
-                onClick={() => setPersonalStatusFilter('concluido')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
-                  personalStatusFilter === 'concluido'
-                    ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
-                    : 'text-neutral-400 hover:text-emerald-300'
-                }`}
-              >
-                Concluídos ({myCompletedTasks})
-              </button>
-            </div>
-
-            {/* Search */}
-            <div className="relative w-full sm:w-64">
-              <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-neutral-500" />
-              <input
-                type="text"
-                placeholder="Buscar nas minhas tarefas..."
-                value={personalSearchQuery}
-                onChange={(e) => setPersonalSearchQuery(e.target.value)}
-                className="w-full pl-8 pr-3 py-1.5 bg-neutral-800 border border-neutral-700 rounded-lg text-neutral-200 text-xs placeholder-neutral-500 focus:outline-none focus:border-amber-500"
-              />
-            </div>
-          </div>
-
-          {/* Quick Select Bar for Personal Tasks */}
-          {filteredMyTasks.length > 0 && (
-            <div className="flex items-center justify-between gap-2 px-1 text-xs text-neutral-400">
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={selectAllFilteredTasks}
-                  className="flex items-center gap-1.5 px-2.5 py-1 bg-neutral-800 hover:bg-neutral-700 text-neutral-200 border border-neutral-700 rounded-lg text-xs font-medium transition-colors cursor-pointer"
-                >
-                  <CheckCheck className="w-3.5 h-3.5 text-amber-400" />
-                  <span>
-                    {filteredMyTasks.length > 0 && filteredMyTasks.every((t) => selectedTaskIds.includes(t.id))
-                      ? 'Desmarcar Todas'
-                      : `Selecionar Todas (${filteredMyTasks.length})`}
-                  </span>
-                </button>
-                {selectedTaskIds.length > 0 && (
-                  <span className="text-amber-300 text-xs font-semibold">
-                    {selectedTaskIds.length} selecionadas
-                  </span>
-                )}
-              </div>
-              <span className="text-[11px] text-neutral-500 hidden sm:inline">
-                Ações em lote ativas no rodapé ao selecionar
-              </span>
-            </div>
-          )}
-
-          {/* Personal Tasks Grid */}
-          {filteredMyTasks.length === 0 ? (
-            <div className="p-10 text-center bg-neutral-900 border border-neutral-800 rounded-2xl">
-              <UserCheck className="w-10 h-10 text-neutral-600 mx-auto mb-3" />
-              <h3 className="text-sm font-semibold text-neutral-300">Nenhum afazer atribuído a você</h3>
-              <p className="text-xs text-neutral-500 mt-1 max-w-sm mx-auto">
-                Você não possui tarefas pendentes nesta categoria. Todas as tarefas e escalas solicitadas para você aparecerão aqui de forma privada.
+        {isExpanded && (
+          <div className="pt-3 border-t border-ptb-border space-y-3 text-xs">
+            {task.eventName && (
+              <p className="text-ptb-text-secondary">
+                Culto: <span className="font-semibold text-ptb-text">{task.eventName}</span>
               </p>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {filteredMyTasks.map((task) => {
-                const cat = CATEGORY_CONFIG[task.category] || CATEGORY_CONFIG.outro;
-                const CatIcon = cat.icon;
-                const isDone = task.status === 'concluido';
-                const isUrgent = task.priority === 'urgente';
-                const isSelected = selectedTaskIds.includes(task.id);
+            )}
+            {task.createdByName && (
+              <p className="text-ptb-text-secondary">
+                Solicitado por:{' '}
+                <span className="font-semibold text-ptb-text">{task.createdByName}</span>
+              </p>
+            )}
+            {task.description && (
+              <p className="text-ptb-text-mid leading-relaxed whitespace-pre-wrap">
+                {task.description}
+              </p>
+            )}
 
-                return (
-                  <div
-                    key={task.id}
-                    className={`p-4 rounded-xl border transition-all flex flex-col justify-between group ${
-                      isSelected
-                        ? 'bg-amber-950/20 border-amber-500/50 shadow-md ring-1 ring-amber-500/30'
-                        : isDone
-                        ? 'bg-neutral-900/40 border-neutral-800/60 opacity-80'
-                        : isUrgent
-                        ? 'bg-neutral-900 border-red-500/40 hover:border-red-500/60 shadow-xs'
-                        : 'bg-neutral-900 border-neutral-800 hover:border-neutral-700 shadow-xs'
-                    }`}
+            {task.checklist && task.checklist.length > 0 && (
+              <div className="space-y-1.5">
+                <p className="font-semibold text-ptb-text">Checklist</p>
+                {task.checklist.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => void handleToggleChecklistItem(task, item.id)}
+                    className="w-full flex items-center gap-2.5 py-1.5 text-left cursor-pointer"
                   >
-                    <div>
-                      {/* Top Badges: Checkbox, Category, Privacy & PDF Download Button */}
-                      <div className="flex items-center justify-between gap-2 mb-2.5">
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          <input
-                            type="checkbox"
-                            checked={isSelected}
-                            onChange={(e) => {
-                              e.stopPropagation();
-                              toggleTaskSelection(task.id);
-                            }}
-                            className="w-4 h-4 rounded border-neutral-700 text-amber-500 focus:ring-0 focus:ring-offset-0 bg-neutral-800 cursor-pointer shrink-0"
-                            title="Selecionar para ações em lote"
-                          />
-
-                          <span
-                            className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-semibold border ${cat.bg} ${cat.color} ${cat.border}`}
-                          >
-                            <CatIcon className="w-3 h-3" />
-                            <span>{cat.label}</span>
-                          </span>
-
-                          {task.isPrivate && (
-                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-red-500/10 text-red-400 border border-red-500/20">
-                              <Lock className="w-2.5 h-2.5" />
-                              <span>Privada</span>
-                            </span>
-                          )}
-                        </div>
-
-                        {/* Direct PDF Download Action Button on Task */}
-                        <div className="flex items-center gap-1">
-                          <button
-                            onClick={() => {
-                              const relatedEvent = events.find((e) => e.id === task.eventId || e.name === task.eventName);
-                              exportIndividualTaskPDF(task, relatedEvent);
-                              notify(`Baixando PDF da tarefa "${task.title}"...`, 'info');
-                            }}
-                            className="flex items-center gap-1 px-2 py-1 bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 border border-amber-500/30 rounded-md text-[11px] font-semibold transition-colors cursor-pointer"
-                            title="Baixar Ordem de Serviço em PDF desta tarefa"
-                          >
-                            <FileDown className="w-3 h-3" />
-                            <span>PDF</span>
-                          </button>
-
-                          <button
-                            onClick={() => {
-                              setEditingTask(task);
-                              setIsTaskModalOpen(true);
-                            }}
-                            className="p-1 text-neutral-400 hover:text-neutral-200 rounded hover:bg-neutral-800"
-                            title="Editar"
-                          >
-                            <Edit2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      </div>
-
-                      {/* Title & Checkbox */}
-                      <div className="flex items-start gap-2.5">
-                        <button
-                          onClick={() => toggleTaskComplete(task.id, task.status)}
-                          className={`mt-0.5 shrink-0 transition-colors cursor-pointer ${
-                            isDone ? 'text-emerald-400 hover:text-emerald-300' : 'text-neutral-500 hover:text-amber-400'
-                          }`}
-                        >
-                          {isDone ? <CheckSquare className="w-4 h-4" /> : <Square className="w-4 h-4" />}
-                        </button>
-
-                        <div className="flex-1 min-w-0">
-                          <h4
-                            className={`text-sm font-semibold text-neutral-100 leading-snug ${
-                              isDone ? 'line-through text-neutral-400' : ''
-                            }`}
-                          >
-                            {task.title}
-                          </h4>
-                          {task.description && (
-                            <p className="text-xs text-neutral-400 mt-1 line-clamp-2">
-                              {task.description}
-                            </p>
-                          )}
-                        </div>
-                      </div>
-
-                      {/* Event link if any */}
-                      {task.eventName && (
-                        <div className="mt-2.5 inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-neutral-800/80 border border-neutral-700/60 text-[11px] text-neutral-300">
-                          <Calendar className="w-3 h-3 text-amber-400" />
-                          <span className="truncate max-w-[200px]">{task.eventName}</span>
-                        </div>
-                      )}
-
-                      {/* Checklist */}
-                      {task.checklist && task.checklist.length > 0 && (
-                        <div className="mt-3 pt-2.5 border-t border-neutral-800 space-y-1.5">
-                          <span className="text-[10px] uppercase font-bold tracking-wider text-neutral-500">
-                            Afazeres da Etapa ({task.checklist.filter((c) => c.completed).length}/{task.checklist.length})
-                          </span>
-                          {task.checklist.map((item) => (
-                            <div
-                              key={item.id}
-                              onClick={() => {
-                                const updated = task.checklist!.map((c) =>
-                                  c.id === item.id ? { ...c, completed: !c.completed } : c
-                                );
-                                updateTeamTask(task.id, { checklist: updated });
-                              }}
-                              className="flex items-center gap-2 text-xs text-neutral-300 hover:text-white cursor-pointer select-none"
-                            >
-                              <div
-                                className={`w-3 h-3 rounded-xs border flex items-center justify-center shrink-0 ${
-                                  item.completed
-                                    ? 'bg-emerald-500 border-emerald-500 text-neutral-950'
-                                    : 'border-neutral-600 hover:border-amber-400'
-                                }`}
-                              >
-                                {item.completed && <CheckCircle2 className="w-2.5 h-2.5 stroke-[3]" />}
-                              </div>
-                              <span className={item.completed ? 'line-through text-neutral-500 text-[11px]' : 'text-[11px]'}>
-                                {item.text}
-                              </span>
-                            </div>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Quick Inline Actions & Super Admin Execution */}
-                    <div className="mt-3.5 pt-2.5 border-t border-neutral-800/70 flex items-center justify-between gap-1.5 flex-wrap">
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        {task.status !== 'concluido' ? (
-                          <>
-                            <button
-                              onClick={async (e) => {
-                                e.stopPropagation();
-                                await updateTeamTask(task.id, { status: 'concluido' });
-                                notify(`Afazer "${task.title}" concluído!`, 'success');
-                              }}
-                              className="px-2 py-1 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-400 border border-emerald-500/30 rounded text-[11px] font-semibold flex items-center gap-1 transition-colors cursor-pointer"
-                              title="Marcar como concluído agora"
-                            >
-                              <Check className="w-3 h-3 stroke-[3]" />
-                              <span>Concluir</span>
-                            </button>
-
-                            {task.status === 'pendente' && (
-                              <button
-                                onClick={async (e) => {
-                                  e.stopPropagation();
-                                  await updateTeamTask(task.id, { status: 'em_andamento' });
-                                  notify(`Afazer iniciado!`, 'info');
-                                }}
-                                className="px-2 py-1 bg-blue-500/15 hover:bg-blue-500/25 text-blue-400 border border-blue-500/30 rounded text-[11px] font-semibold flex items-center gap-1 transition-colors cursor-pointer"
-                                title="Iniciar tarefa"
-                              >
-                                <Play className="w-3 h-3" />
-                                <span>Iniciar</span>
-                              </button>
-                            )}
-
-                            {isSuperAdmin && (
-                              <button
-                                onClick={async (e) => {
-                                  e.stopPropagation();
-                                  const adminName = user?.name || user?.email || 'Super Admin';
-                                  const note = `\n[⚡ Concluído pela Liderança: ${adminName} em ${new Date().toLocaleDateString('pt-BR')} às ${new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}]`;
-                                  await updateTeamTask(task.id, {
-                                    status: 'concluido',
-                                    description: (task.description || '') + note,
-                                  });
-                                  notify(`Tarefa concluída com autoridade de liderança!`, 'success');
-                                }}
-                                className="px-2 py-1 bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/40 rounded text-[11px] font-bold flex items-center gap-1 transition-colors cursor-pointer"
-                                title="Concluir com poder de Super Administrador em nome da equipe"
-                              >
-                                <Zap className="w-3 h-3 text-amber-400" />
-                                <span>Fazer p/ Liderança</span>
-                              </button>
-                            )}
-                          </>
-                        ) : (
-                          <button
-                            onClick={async (e) => {
-                              e.stopPropagation();
-                              await updateTeamTask(task.id, { status: 'pendente' });
-                              notify(`Afazer reaberto como pendente.`, 'info');
-                            }}
-                            className="px-2 py-1 bg-neutral-800 hover:bg-neutral-700 text-neutral-300 border border-neutral-700 rounded text-[11px] font-medium flex items-center gap-1 transition-colors cursor-pointer"
-                            title="Reabrir afazer"
-                          >
-                            <span>Reabrir</span>
-                          </button>
-                        )}
-                      </div>
-
-                      <span
-                        className={`px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider ${
-                          task.status === 'concluido'
-                            ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
-                            : task.status === 'em_andamento'
-                            ? 'bg-blue-500/10 text-blue-400 border border-blue-500/20'
-                            : 'bg-neutral-800 text-neutral-400 border border-neutral-700'
-                        }`}
-                      >
-                        {task.status === 'concluido' ? 'Concluído' : task.status === 'em_andamento' ? 'Em Andamento' : 'Pendente'}
-                      </span>
-                    </div>
-
-                    {/* Bottom Metadata: Quem Solicitou & Prazo */}
-                    <div className="mt-3 pt-2.5 border-t border-neutral-800/80 flex items-center justify-between gap-2 text-xs text-neutral-400">
-                      {/* Solicitante (Quem destinou a tarefa) */}
-                      <div className="flex items-center gap-1.5 min-w-0" title={`Solicitado por: ${task.createdByName}`}>
-                        <span className="text-[10px] text-neutral-500">Por:</span>
-                        <span className="truncate text-[11px] font-medium text-amber-300/90">
-                          {task.createdByName || 'Liderança'}
-                        </span>
-                      </div>
-
-                      {/* Due date */}
-                      <div className="flex items-center gap-1 text-[11px] font-mono tabular-nums shrink-0">
-                        <Clock className="w-3 h-3 text-neutral-500" />
-                        <span>{formatDate(task.dueDate)}</span>
-                        {task.dueTime && <span className="text-neutral-500">às {task.dueTime}</span>}
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-
-          {/* Associated Events for Current User */}
-          {myEvents.length > 0 && (
-            <div className="mt-6 pt-5 border-t border-neutral-800 space-y-3">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h3 className="text-sm font-bold text-neutral-200">
-                    Cultos & Eventos Escalados para Você
-                  </h3>
-                  <p className="text-xs text-neutral-400">
-                    Eventos onde você está nominalmente escalado na equipe técnica de mídia.
-                  </p>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                {myEvents.map((evt) => {
-                  const eventTasks = myTasks.filter((t) => t.eventId === evt.id || t.eventName === evt.name);
-                  return (
-                    <div
-                      key={evt.id}
-                      className="p-3.5 bg-neutral-900 border border-neutral-800 rounded-xl flex items-center justify-between gap-3 shadow-xs"
+                    <span
+                      className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 ${
+                        item.completed
+                          ? 'bg-[#f5b50a] border-[#f5b50a] text-[#191b20]'
+                          : 'border-ptb-border-strong'
+                      }`}
                     >
-                      <div className="min-w-0">
-                        <span className="text-[10px] font-semibold text-amber-400 uppercase tracking-wider block">
-                          {evt.category}
-                        </span>
-                        <h4 className="text-xs font-bold text-neutral-100 truncate mt-0.5">{evt.name}</h4>
-                        <span className="text-[11px] text-neutral-400 font-mono tabular-nums">
-                          {formatDate(evt.date)}
-                        </span>
-                      </div>
-
-                      <button
-                        onClick={() => {
-                          exportEventSchedulePDF(evt, eventTasks);
-                          notify(`Baixando escala do evento "${evt.name}"...`, 'info');
-                        }}
-                        className="px-2.5 py-1.5 bg-neutral-800 hover:bg-neutral-700 text-neutral-200 rounded-lg text-[11px] font-semibold flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer border border-neutral-700"
-                        title="Baixar PDF da escala deste culto"
-                      >
-                        <FileDown className="w-3.5 h-3.5 text-amber-400" />
-                        <span>PDF</span>
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* ========================================================================= */}
-      {/* 5. TAB 2 CONTENT: ESCALA GERAL DA EQUIPE (COM FILTRO DE PRIVACIDADE)       */}
-      {/* ========================================================================= */}
-      {activeSubTab === 'tasks' && (
-        <div className="space-y-4 animate-in fade-in duration-200">
-          {/* Top Info & PDF Export of General Schedule */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 bg-neutral-900 border border-neutral-800 rounded-xl">
-            <div>
-              <h3 className="text-xs sm:text-sm font-semibold text-neutral-200">
-                Escala Geral de Tarefas da Equipe de Mídia
-              </h3>
-              <p className="text-[11px] text-neutral-400">
-                Tarefas privadas são exibidas somente aos seus respectivos responsáveis e solicitantes.
-              </p>
-            </div>
-
-            <button
-              onClick={() => {
-                exportUserSchedulePDF(
-                  { name: 'Equipe de Mídia - Geral', email: 'contato@pibt.org.br', roleLabel: 'Escala Consolidada' },
-                  filteredTasks,
-                  events
-                );
-                notify('Exportando relatório consolidado da equipe em PDF...', 'info');
-              }}
-              className="flex items-center gap-1.5 px-3 py-1.5 bg-neutral-800 hover:bg-neutral-700 text-neutral-200 border border-neutral-700 rounded-lg text-xs font-semibold self-start sm:self-auto transition-colors cursor-pointer"
-            >
-              <FileDown className="w-3.5 h-3.5 text-amber-400" />
-              <span>Exportar Lista em PDF</span>
-            </button>
-          </div>
-
-          {/* Filters Bar */}
-          <div className="flex flex-col md:flex-row gap-3 p-3.5 bg-neutral-900 border border-neutral-800 rounded-xl">
-            {/* Search */}
-            <div className="relative flex-1">
-              <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-neutral-500" />
-              <input
-                type="text"
-                placeholder="Buscar por afazer, membro, quem solicitou ou culto..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full pl-9 pr-3 py-2 bg-neutral-800 border border-neutral-700 rounded-lg text-neutral-200 text-xs placeholder-neutral-500 focus:outline-none focus:border-amber-500 transition-colors"
-              />
-            </div>
-
-            {/* Dropdown Filters */}
-            <div className="flex items-center gap-2 flex-wrap">
-              {/* Member filter */}
-              <select
-                value={memberFilter}
-                onChange={(e) => setMemberFilter(e.target.value)}
-                className="px-3 min-h-[40px] bg-neutral-800 border border-neutral-700 rounded-lg text-neutral-200 text-xs focus:outline-none focus:border-amber-500 cursor-pointer"
-              >
-                <option value="all">Todos os Membros</option>
-                <option value="my_tasks">Minhas Tarefas</option>
-                {teamMembers.map((m) => (
-                  <option key={m.uid} value={m.uid}>
-                    {m.name}
-                  </option>
+                      {item.completed && <Check className="w-3 h-3" />}
+                    </span>
+                    <span
+                      className={
+                        item.completed
+                          ? 'line-through text-ptb-text-muted'
+                          : 'text-ptb-text-mid'
+                      }
+                    >
+                      {item.text}
+                    </span>
+                  </button>
                 ))}
-              </select>
+              </div>
+            )}
 
-              {/* Category filter */}
-              <select
-                value={categoryFilter}
-                onChange={(e) => setCategoryFilter(e.target.value)}
-                className="px-3 py-2 bg-neutral-800 border border-neutral-700 rounded-lg text-neutral-200 text-xs focus:outline-none focus:border-amber-500 cursor-pointer"
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  exportIndividualTaskPDF(task, relatedEvent || null);
+                  notify('PDF da tarefa gerado!', 'success');
+                }}
+                className="px-3 py-1.5 rounded-lg bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-text font-semibold flex items-center gap-1.5 cursor-pointer"
               >
-                <option value="all">Todas as Funções</option>
-                <option value="transmissao">Transmissão</option>
-                <option value="som">Áudio & Som</option>
-                <option value="projecao">Projeção & LED</option>
-                <option value="fotografia">Fotografia</option>
-                <option value="video">Vídeo & Reels</option>
-                <option value="design_redes">Design & Redes</option>
-                <option value="iluminacao">Iluminação</option>
-                <option value="outro">Outro</option>
-              </select>
+                <FileDown className="w-3.5 h-3.5 text-ptb-gold-text" />
+                <span>PDF</span>
+              </button>
 
-              {/* Status filter */}
-              <select
-                value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value)}
-                className="px-3 py-2 bg-neutral-800 border border-neutral-700 rounded-lg text-neutral-200 text-xs focus:outline-none focus:border-amber-500 cursor-pointer"
-              >
-                <option value="all">Todos os Status</option>
-                <option value="pendente">Pendente</option>
-                <option value="em_andamento">Em Andamento</option>
-                <option value="concluido">Concluído</option>
-              </select>
+              {(canLeadSchedule || task.isPrivate || task.createdByUid === user?.uid) && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => openFullTaskForm({ task, from: 'my_schedule' })}
+                    className="px-3 py-1.5 rounded-lg bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-text font-semibold flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Edit2 className="w-3.5 h-3.5 text-ptb-gold-text" />
+                    <span>Editar</span>
+                  </button>
 
-              {(memberFilter !== 'all' || categoryFilter !== 'all' || statusFilter !== 'all' || searchQuery) && (
-                <button
-                  onClick={() => {
-                    setMemberFilter('all');
-                    setCategoryFilter('all');
-                    setStatusFilter('all');
-                    setSearchQuery('');
-                  }}
-                  className="px-2.5 py-2 text-xs text-neutral-400 hover:text-white rounded-lg hover:bg-neutral-800 transition-colors"
-                >
-                  Limpar
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleDeleteTask(task)}
+                    className="px-3 py-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-500 dark:text-rose-400 font-semibold flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Excluir</span>
+                  </button>
+                </>
               )}
             </div>
           </div>
+        )}
+      </div>
+    );
+  };
 
-          {/* Quick Select Bar for General Tasks */}
-          {filteredTasks.length > 0 && (
-            <div className="flex items-center justify-between gap-2 px-1 text-xs text-neutral-400">
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={selectAllFilteredTasks}
-                  className="flex items-center gap-1.5 px-2.5 py-1 bg-neutral-800 hover:bg-neutral-700 text-neutral-200 border border-neutral-700 rounded-lg text-xs font-medium transition-colors cursor-pointer"
-                >
-                  <CheckCheck className="w-3.5 h-3.5 text-amber-400" />
-                  <span>
-                    {filteredTasks.length > 0 && filteredTasks.every((t) => selectedTaskIds.includes(t.id))
-                      ? 'Desmarcar Todas'
-                      : `Selecionar Todas (${filteredTasks.length})`}
-                  </span>
-                </button>
-                {selectedTaskIds.length > 0 && (
-                  <span className="text-amber-300 text-xs font-semibold">
-                    {selectedTaskIds.length} selecionadas
-                  </span>
-                )}
-              </div>
-              <span className="text-[11px] text-neutral-500 hidden sm:inline">
-                Super Administradores podem selecionar em lote e concluir ou assumir qualquer escala imediatamente.
-              </span>
-            </div>
-          )}
-
-          {/* Tasks Grid */}
-          {filteredTasks.length === 0 ? (
-            <div className="p-12 text-center bg-neutral-900 border border-neutral-800 rounded-2xl">
-              <ListTodo className="w-10 h-10 text-neutral-600 mx-auto mb-3" />
-              <h3 className="text-sm font-semibold text-neutral-300">Nenhum afazer encontrado</h3>
-              <p className="text-xs text-neutral-500 mt-1 max-w-sm mx-auto">
-                Não há trabalhos ou escalas correspondentes aos filtros. Clique em "+ Novo Afazer / Escala" para agendar.
-              </p>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
-              {filteredTasks.map((task) => {
-                const cat = CATEGORY_CONFIG[task.category] || CATEGORY_CONFIG.outro;
-                const CatIcon = cat.icon;
-                const isDone = task.status === 'concluido';
-                const isUrgent = task.priority === 'urgente';
-                const isSelected = selectedTaskIds.includes(task.id);
-
-                return (
-                  <div
-                    key={task.id}
-                    className={`p-4 rounded-xl border transition-all flex flex-col justify-between group ${
-                      isSelected
-                        ? 'bg-amber-950/20 border-amber-500/50 shadow-md ring-1 ring-amber-500/30'
-                        : isDone
-                        ? 'bg-neutral-900/40 border-neutral-800/60 opacity-75'
-                        : isUrgent
-                        ? 'bg-neutral-900 border-red-500/40 hover:border-red-500/60 shadow-xs'
-                        : 'bg-neutral-900 border-neutral-800 hover:border-neutral-700 shadow-xs'
-                    }`}
-                  >
-                    <div>
-                      {/* Top Badges: Checkbox, Category & Privacy & Actions */}
-                      <div className="flex items-center justify-between gap-2 mb-2.5">
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          <input
-                            type="checkbox"
-                            checked={isSelected}
-                            onChange={(e) => {
-                              e.stopPropagation();
-                              toggleTaskSelection(task.id);
-                            }}
-                            className="w-4 h-4 rounded border-neutral-700 text-amber-500 focus:ring-0 focus:ring-offset-0 bg-neutral-800 cursor-pointer shrink-0"
-                            title="Selecionar para ações em lote"
-                          />
-
-                          <span
-                            className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-semibold border ${cat.bg} ${cat.color} ${cat.border}`}
-                          >
-                            <CatIcon className="w-3 h-3" />
-                            <span>{cat.label}</span>
-                          </span>
-
-                          {task.isPrivate ? (
-                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-red-500/10 text-red-400 border border-red-500/20">
-                              <Lock className="w-2.5 h-2.5" />
-                              <span>Privada</span>
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium bg-neutral-800 text-neutral-400">
-                              <Globe className="w-2.5 h-2.5" />
-                              <span>Pública</span>
-                            </span>
-                          )}
-                        </div>
-
-                        <div className="flex items-center gap-1">
-                          {/* Direct PDF Download Action */}
-                          <button
-                            onClick={() => {
-                              const relatedEvent = events.find((e) => e.id === task.eventId || e.name === task.eventName);
-                              exportIndividualTaskPDF(task, relatedEvent);
-                              notify(`Baixando PDF da tarefa "${task.title}"...`, 'info');
-                            }}
-                            className="flex items-center gap-1 px-2 py-1 bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 border border-amber-500/30 rounded-md text-[11px] font-semibold transition-colors cursor-pointer"
-                            title="Baixar Ordem de Serviço em PDF desta tarefa"
-                          >
-                            <FileDown className="w-3 h-3" />
-                            <span>PDF</span>
-                          </button>
-
-                          <button
-                            onClick={() => {
-                              setEditingTask(task);
-                              setIsTaskModalOpen(true);
-                            }}
-                            className="p-1 text-neutral-400 hover:text-neutral-200 rounded hover:bg-neutral-800"
-                            title="Editar afazer"
-                          >
-                            <Edit2 className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            onClick={async () => {
-                              const confirmed = await requestConfirm({
-                                title: 'Excluir afazer',
-                                message: `Deseja remover "${task.title}"?`,
-                                confirmLabel: 'Excluir',
-                                danger: true,
-                              });
-                              if (confirmed) {
-                                await deleteTeamTask(task.id);
-                              }
-                            }}
-                            className="p-1 text-neutral-400 hover:text-red-400 rounded hover:bg-neutral-800 cursor-pointer"
-                            title="Excluir afazer"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      </div>
-
-                      {/* Title & Checkbox */}
-                      <div className="flex items-start gap-2.5">
-                        <button
-                          onClick={() => toggleTaskComplete(task.id, task.status)}
-                          className={`mt-0.5 shrink-0 transition-colors cursor-pointer ${
-                            isDone ? 'text-emerald-400 hover:text-emerald-300' : 'text-neutral-500 hover:text-amber-400'
-                          }`}
-                        >
-                          {isDone ? <CheckSquare className="w-4 h-4" /> : <Square className="w-4 h-4" />}
-                        </button>
-
-                        <div className="flex-1 min-w-0">
-                          <h4
-                            className={`text-sm font-semibold text-neutral-100 leading-snug ${
-                              isDone ? 'line-through text-neutral-400' : ''
-                            }`}
-                          >
-                            {task.title}
-                          </h4>
-                          {task.description && (
-                            <p className="text-xs text-neutral-400 mt-1 line-clamp-2">
-                              {task.description}
-                            </p>
-                          )}
-                        </div>
-                      </div>
-
-                      {/* Event link */}
-                      {task.eventName && (
-                        <div className="mt-2.5 inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-neutral-800/80 border border-neutral-700/60 text-[11px] text-neutral-300">
-                          <Calendar className="w-3 h-3 text-amber-400" />
-                          <span className="truncate max-w-[200px]">{task.eventName}</span>
-                        </div>
-                      )}
-
-                      {/* Checklist */}
-                      {task.checklist && task.checklist.length > 0 && (
-                        <div className="mt-3 pt-2.5 border-t border-neutral-800 space-y-1.5">
-                          <span className="text-[10px] uppercase font-bold tracking-wider text-neutral-500">
-                            Etapas ({task.checklist.filter((c) => c.completed).length}/{task.checklist.length})
-                          </span>
-                          {task.checklist.map((item) => (
-                            <div
-                              key={item.id}
-                              onClick={() => {
-                                const updated = task.checklist!.map((c) =>
-                                  c.id === item.id ? { ...c, completed: !c.completed } : c
-                                );
-                                updateTeamTask(task.id, { checklist: updated });
-                              }}
-                              className="flex items-center gap-2 text-xs text-neutral-300 hover:text-white cursor-pointer select-none"
-                            >
-                              <div
-                                className={`w-3 h-3 rounded-xs border flex items-center justify-center shrink-0 ${
-                                  item.completed
-                                    ? 'bg-emerald-500 border-emerald-500 text-neutral-950'
-                                    : 'border-neutral-600 hover:border-amber-400'
-                                }`}
-                              >
-                                {item.completed && <CheckCircle2 className="w-2.5 h-2.5 stroke-[3]" />}
-                              </div>
-                              <span className={item.completed ? 'line-through text-neutral-500 text-[11px]' : 'text-[11px]'}>
-                                {item.text}
-                              </span>
-                            </div>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Quick Inline Actions & Super Admin Execution Power */}
-                    <div className="mt-3.5 pt-2.5 border-t border-neutral-800/70 flex items-center justify-between gap-1.5 flex-wrap">
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        {task.status !== 'concluido' ? (
-                          <>
-                            {/* Direct One-Click Finish */}
-                            <button
-                              onClick={async (e) => {
-                                e.stopPropagation();
-                                await updateTeamTask(task.id, { status: 'concluido' });
-                                notify(`Afazer "${task.title}" concluído!`, 'success');
-                              }}
-                              className="px-2 py-1 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-400 border border-emerald-500/30 rounded text-[11px] font-semibold flex items-center gap-1 transition-colors cursor-pointer"
-                              title="Marcar como concluído agora"
-                            >
-                              <Check className="w-3 h-3 stroke-[3]" />
-                              <span>Concluir</span>
-                            </button>
-
-                            {task.status === 'pendente' && (
-                              <button
-                                onClick={async (e) => {
-                                  e.stopPropagation();
-                                  await updateTeamTask(task.id, { status: 'em_andamento' });
-                                  notify(`Afazer em andamento!`, 'info');
-                                }}
-                                className="px-2 py-1 bg-blue-500/15 hover:bg-blue-500/25 text-blue-400 border border-blue-500/30 rounded text-[11px] font-semibold flex items-center gap-1 transition-colors cursor-pointer"
-                                title="Iniciar tarefa"
-                              >
-                                <Play className="w-3 h-3" />
-                                <span>Iniciar</span>
-                              </button>
-                            )}
-
-                            {/* SUPER ADMIN POWER: "Fazer p/ Liderança" & "Assumir" */}
-                            {isSuperAdmin && (
-                              <>
-                                <button
-                                  onClick={async (e) => {
-                                    e.stopPropagation();
-                                    const adminName = user?.name || user?.email || 'Super Admin';
-                                    const note = `\n[⚡ Concluído pela Liderança: ${adminName} em ${new Date().toLocaleDateString('pt-BR')} às ${new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}]`;
-                                    await updateTeamTask(task.id, {
-                                      status: 'concluido',
-                                      description: (task.description || '') + note,
-                                    });
-                                    notify(`Tarefa concluída com autoridade de liderança!`, 'success');
-                                  }}
-                                  className="px-2 py-1 bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/40 rounded text-[11px] font-bold flex items-center gap-1 transition-colors cursor-pointer shadow-2xs"
-                                  title="Fazer/Concluir imediatamente pela Liderança em nome de qualquer membro"
-                                >
-                                  <Zap className="w-3 h-3 text-amber-400" />
-                                  <span>Fazer p/ Liderança</span>
-                                </button>
-
-                                {task.assignedToUid !== user?.uid && (
-                                  <button
-                                    onClick={async (e) => {
-                                      e.stopPropagation();
-                                      const adminName = user?.name || user?.email || 'Super Admin';
-                                      await updateTeamTask(task.id, {
-                                        assignedToUid: user?.uid || user?.id || '',
-                                        assignedToName: adminName,
-                                        assignedToEmail: user?.email || '',
-                                        assignedToAvatar: user?.avatar || '',
-                                        status: 'em_andamento',
-                                      });
-                                      notify(`Você assumiu esta tarefa!`, 'success');
-                                    }}
-                                    className="px-2 py-1 bg-neutral-800 hover:bg-neutral-700 text-neutral-300 border border-neutral-700 rounded text-[10px] font-medium flex items-center gap-1 transition-colors cursor-pointer"
-                                    title="Transferir e assumir esta tarefa para você"
-                                  >
-                                    <span>Assumir</span>
-                                  </button>
-                                )}
-                              </>
-                            )}
-                          </>
-                        ) : (
-                          <button
-                            onClick={async (e) => {
-                              e.stopPropagation();
-                              await updateTeamTask(task.id, { status: 'pendente' });
-                              notify(`Afazer reaberto.`, 'info');
-                            }}
-                            className="px-2 py-1 bg-neutral-800 hover:bg-neutral-700 text-neutral-300 border border-neutral-700 rounded text-[11px] font-medium flex items-center gap-1 transition-colors cursor-pointer"
-                            title="Reabrir afazer"
-                          >
-                            <span>Reabrir</span>
-                          </button>
-                        )}
-                      </div>
-
-                      <span
-                        className={`px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider ${
-                          task.status === 'concluido'
-                            ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
-                            : task.status === 'em_andamento'
-                            ? 'bg-blue-500/10 text-blue-400 border border-blue-500/20'
-                            : 'bg-neutral-800 text-neutral-400 border border-neutral-700'
-                        }`}
-                      >
-                        {task.status === 'concluido' ? 'Concluído' : task.status === 'em_andamento' ? 'Em Andamento' : 'Pendente'}
-                      </span>
-                    </div>
-
-                    {/* Bottom Info: Destinatário & Solicitante (Quem destinou) */}
-                    <div className="mt-3 pt-2.5 border-t border-neutral-800/80 space-y-1.5 text-xs text-neutral-400">
-                      <div className="flex items-center justify-between gap-2">
-                        {/* Destinatário */}
-                        <div className="flex items-center gap-1.5 min-w-0">
-                          {task.assignedToAvatar ? (
-                            <img
-                              src={task.assignedToAvatar}
-                              alt={task.assignedToName}
-                              className="w-5 h-5 rounded-full object-cover border border-neutral-700"
-                            />
-                          ) : (
-                            <div className="w-5 h-5 rounded-full bg-amber-500/20 text-amber-400 flex items-center justify-center text-[10px] font-bold">
-                              {task.assignedToName?.charAt(0) || 'M'}
-                            </div>
-                          )}
-                          <span className="truncate text-[11px] font-medium text-neutral-200">
-                            {task.assignedToName}
-                          </span>
-                        </div>
-
-                        {/* Due date */}
-                        <div className="flex items-center gap-1 text-[11px] font-mono tabular-nums shrink-0">
-                          <Clock className="w-3 h-3 text-neutral-500" />
-                          <span>{formatDate(task.dueDate)}</span>
-                          {task.dueTime && <span className="text-neutral-500">às {task.dueTime}</span>}
-                        </div>
-                      </div>
-
-                      {/* Quem destinou a tarefa */}
-                      <div className="flex items-center gap-1 text-[10px] text-neutral-500 truncate">
-                        <span>Destinado por:</span>
-                        <span className="text-amber-400 font-medium">{task.createdByName || 'Liderança de Mídia'}</span>
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
+  // Menu row helper matching exact agenda-nova_30651fd2.png style
+  const renderMenuRow = (opts: {
+    title: string;
+    description: string;
+    badge?: number;
+    onClick: () => void;
+    tone?: 'default' | 'live';
+  }) => (
+    <button
+      type="button"
+      onClick={opts.onClick}
+      className={`w-full ptb-card px-4 py-3.5 flex items-center justify-between gap-3 text-left transition-colors cursor-pointer ${
+        opts.tone === 'live'
+          ? 'border-rose-500/50 bg-rose-500/10 hover:bg-rose-500/15'
+          : 'hover:bg-ptb-surface hover:border-ptb-gold-border'
+      }`}
+    >
+      <div className="min-w-0">
+        <div className="text-[15px] font-bold text-ptb-text leading-snug">
+          {opts.title}
         </div>
-      )}
-
-      {/* ========================================================================= */}
-      {/* 6. TAB 3 CONTENT: CULTOS & EVENTOS COM BOTÃO DE DOWNLOAD PDF              */}
-      {/* ========================================================================= */}
-      {activeSubTab === 'events' && (
-        <div className="space-y-4 animate-in fade-in duration-200">
-          <div className="p-4 bg-neutral-900 border border-neutral-800 rounded-xl flex items-center justify-between">
-            <div>
-              <h3 className="text-sm font-semibold text-neutral-200">
-                Escala Operacional por Culto / Evento
-              </h3>
-              <p className="text-xs text-neutral-400 mt-0.5">
-                Veja as atribuições da equipe diretamente vinculadas a cada culto agendado e baixe a ficha completa em PDF.
-              </p>
-            </div>
-          </div>
-
-          {events.length === 0 ? (
-            <div className="p-8 text-center bg-neutral-900 border border-neutral-800 rounded-2xl">
-              <Calendar className="w-8 h-8 text-neutral-500 mx-auto mb-2" />
-              <p className="text-sm text-neutral-300">Nenhum evento da igreja agendado no momento.</p>
-            </div>
-          ) : (
-            <div className="space-y-4">
-              {events.map((evt) => {
-                const eventTasks = teamTasks.filter((t) => t.eventId === evt.id || t.eventName === evt.name);
-                const completedCount = eventTasks.filter((t) => t.status === 'concluido').length;
-
-                return (
-                  <div
-                    key={evt.id}
-                    className="p-5 bg-neutral-900 border border-neutral-800 rounded-2xl shadow-sm space-y-4"
-                  >
-                    {/* Event Header with PDF Export */}
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-neutral-800">
-                      <div className="flex items-center gap-3">
-                        <div className="p-2.5 bg-amber-500/10 border border-amber-500/20 text-amber-400 rounded-xl shrink-0">
-                          <Calendar className="w-5 h-5" />
-                        </div>
-                        <div>
-                          <div className="flex items-center gap-2">
-                            <h3 className="text-base font-bold text-neutral-100">{evt.name}</h3>
-                            <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-neutral-800 text-neutral-300">
-                              {evt.category}
-                            </span>
-                          </div>
-                          <p className="text-xs text-neutral-400 mt-0.5">
-                            Data: <span className="text-neutral-200 font-mono tabular-nums">{formatDate(evt.date)}</span>
-                            {evt.responsibles?.length > 0 && ` · Responsáveis: ${evt.responsibles.join(', ')}`}
-                          </p>
-                        </div>
-                      </div>
-
-                      {/* Actions: Download Event PDF & Escalar Membro */}
-                      <div className="flex items-center gap-2 self-start sm:self-auto flex-wrap">
-                        <button
-                          onClick={() => {
-                            exportEventSchedulePDF(evt, eventTasks);
-                            notify(`Baixando PDF oficial da escala do evento "${evt.name}"...`, 'info');
-                          }}
-                          className="flex items-center gap-1.5 px-3 py-1.5 bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 border border-amber-500/30 text-xs font-semibold rounded-lg transition-colors cursor-pointer"
-                          title="Baixar escala oficial deste culto em PDF"
-                        >
-                          <FileDown className="w-3.5 h-3.5" />
-                          <span>Baixar Escala em PDF</span>
-                        </button>
-
-                        <button
-                          onClick={() => {
-                            setEditingTask(null);
-                            setInitialEventForTask(evt);
-                            setIsTaskModalOpen(true);
-                          }}
-                          className="flex items-center gap-1.5 px-3 py-1.5 bg-neutral-800 hover:bg-neutral-700 text-neutral-200 text-xs font-semibold rounded-lg border border-neutral-700 transition-colors cursor-pointer"
-                        >
-                          <Plus className="w-3.5 h-3.5 text-amber-400" />
-                          <span>Escalar Membro</span>
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* Event Tasks List */}
-                    {eventTasks.length === 0 ? (
-                      <div className="py-4 text-center border border-dashed border-neutral-800 rounded-xl text-neutral-500 text-xs">
-                        Nenhum afazer escalado para este evento ainda. Clique em "Escalar Membro" acima.
-                      </div>
-                    ) : (
-                      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                        {eventTasks.map((task) => {
-                          const cat = CATEGORY_CONFIG[task.category] || CATEGORY_CONFIG.outro;
-                          const isDone = task.status === 'concluido';
-                          return (
-                            <div
-                              key={task.id}
-                              className={`p-3 rounded-xl border flex items-start justify-between gap-2.5 transition-all ${
-                                isDone
-                                  ? 'bg-neutral-950/40 border-neutral-800/60 opacity-75'
-                                  : 'bg-neutral-950/70 border-neutral-800 hover:border-neutral-700'
-                              }`}
-                            >
-                              <div className="flex items-start gap-2.5 min-w-0">
-                                <button
-                                  onClick={() => toggleTaskComplete(task.id, task.status)}
-                                  className={`mt-0.5 shrink-0 ${
-                                    isDone ? 'text-emerald-400' : 'text-neutral-500 hover:text-amber-400'
-                                  }`}
-                                >
-                                  {isDone ? <CheckSquare className="w-4 h-4" /> : <Square className="w-4 h-4" />}
-                                </button>
-
-                                <div className="min-w-0">
-                                  <span className={`text-xs font-medium block truncate ${isDone ? 'line-through text-neutral-400' : 'text-neutral-200'}`}>
-                                    {task.title}
-                                  </span>
-                                  <div className="flex items-center gap-1.5 mt-1 text-[11px] text-neutral-400 flex-wrap">
-                                    <span className={cat.color}>{cat.label}</span>
-                                    <span>·</span>
-                                    <span className="text-neutral-300">{task.assignedToName}</span>
-                                    {task.isPrivate && (
-                                      <span className="text-[10px] text-red-400 flex items-center gap-0.5">
-                                        <Lock className="w-2.5 h-2.5" />
-                                      </span>
-                                    )}
-                                  </div>
-                                </div>
-                              </div>
-
-                              <button
-                                onClick={() => {
-                                  exportIndividualTaskPDF(task, evt);
-                                  notify(`Baixando PDF da tarefa "${task.title}"...`, 'info');
-                                }}
-                                className="p-1 text-neutral-400 hover:text-amber-400 rounded shrink-0"
-                                title="Baixar Ordem de Serviço em PDF"
-                              >
-                                <FileDown className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
-
-                    {/* Progress Bar */}
-                    {eventTasks.length > 0 && (
-                      <div className="pt-2 flex items-center justify-between text-xs text-neutral-400">
-                        <span>
-                          Progresso da Equipe: <strong className="text-neutral-200">{completedCount} de {eventTasks.length} tarefas</strong> concluídas
-                        </span>
-                        <div className="w-32 bg-neutral-800 rounded-full h-2 overflow-hidden">
-                          <div
-                            className="bg-amber-400 h-full rounded-full transition-all"
-                            style={{ width: `${(completedCount / eventTasks.length) * 100}%` }}
-                          />
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          )}
+        <div className="text-xs text-ptb-text-secondary mt-0.5 leading-snug">
+          {opts.description}
         </div>
-      )}
+      </div>
 
-      {/* ========================================================================= */}
-      {/* 7. TAB 4 CONTENT: MURAL DE ANOTAÇÕES COLABORATIVAS                        */}
-      {/* ========================================================================= */}
-      {activeSubTab === 'notes' && (
-        <div className="space-y-4 animate-in fade-in duration-200">
-          <div className="p-4 bg-neutral-900 border border-neutral-800 rounded-xl flex items-center justify-between">
-            <div>
-              <h3 className="text-sm font-semibold text-neutral-200">
-                Mural de Anotações & Alinhamentos em Tempo Real
-              </h3>
-              <p className="text-xs text-neutral-400 mt-0.5">
-                Bloco de notas coletivo da mídia: atas rápidas, avisos de culto, protocolos de emergência e ideias.
-              </p>
-            </div>
-            <button
-              onClick={() => {
-                setEditingNote(null);
-                setIsNoteModalOpen(true);
-              }}
-              className="flex items-center gap-1.5 px-3 py-1.5 bg-amber-400 hover:bg-amber-300 text-neutral-950 font-bold rounded-lg text-xs transition-colors cursor-pointer"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Nova Nota</span>
-            </button>
-          </div>
-
-          {filteredNotes.length === 0 ? (
-            <div className="p-12 text-center bg-neutral-900 border border-neutral-800 rounded-2xl">
-              <StickyNote className="w-10 h-10 text-neutral-600 mx-auto mb-3" />
-              <h3 className="text-sm font-semibold text-neutral-300">Nenhuma anotação no mural</h3>
-              <p className="text-xs text-neutral-500 mt-1 max-w-sm mx-auto">
-                Crie a primeira anotação para compartilhar lembretes, padrões de gravação ou atas de reunião com a equipe.
-              </p>
-              <button
-                onClick={() => {
-                  setEditingNote(null);
-                  setIsNoteModalOpen(true);
-                }}
-                className="mt-4 inline-flex items-center gap-1.5 px-3 py-2 bg-amber-400 text-neutral-950 font-bold rounded-xl text-xs hover:bg-amber-300 transition-colors"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>Criar Anotação</span>
-              </button>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {filteredNotes.map((note) => {
-                const colorScheme = NOTE_COLORS[note.color || 'amber'] || NOTE_COLORS.amber;
-
-                return (
-                  <div
-                    key={note.id}
-                    className={`p-5 rounded-2xl border transition-all flex flex-col justify-between ${colorScheme.bg} ${colorScheme.border} shadow-sm group hover:scale-[1.01]`}
-                  >
-                    <div>
-                      {/* Note Header: Category, Pin & Actions */}
-                      <div className="flex items-center justify-between gap-2 mb-3">
-                        <div className="flex items-center gap-1.5">
-                          {note.category && (
-                            <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider ${colorScheme.badge}`}>
-                              {note.category}
-                            </span>
-                          )}
-                          {note.isPinned && (
-                            <span className="p-1 text-amber-400" title="Anotação Fixada no Topo">
-                              <Pin className="w-3.5 h-3.5 fill-amber-400 rotate-45" />
-                            </span>
-                          )}
-                        </div>
-
-                        <div className="flex items-center gap-1">
-                          <button
-                            onClick={() => {
-                              setEditingNote(note);
-                              setIsNoteModalOpen(true);
-                            }}
-                            className="p-1 text-neutral-400 hover:text-white rounded hover:bg-neutral-800/60 transition-colors"
-                            title="Editar"
-                          >
-                            <Edit2 className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            onClick={async () => {
-                              const confirmed = await requestConfirm({
-                                title: 'Excluir anotação',
-                                message: 'Deseja excluir esta anotação?',
-                                confirmLabel: 'Excluir',
-                                danger: true,
-                              });
-                              if (confirmed) {
-                                await deleteTeamNote(note.id);
-                              }
-                            }}
-                            className="p-1 text-neutral-400 hover:text-red-400 rounded hover:bg-neutral-800/60 transition-colors cursor-pointer"
-                            title="Excluir"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      </div>
-
-                      {/* Note Title */}
-                      <h4 className="text-base font-bold text-neutral-100 mb-2 leading-snug">
-                        {note.title}
-                      </h4>
-
-                      {/* Note Body */}
-                      <p className="text-xs text-neutral-300 leading-relaxed whitespace-pre-wrap">
-                        {note.content}
-                      </p>
-
-                      {/* Tags */}
-                      {note.tags && note.tags.length > 0 && (
-                        <div className="mt-3 flex items-center gap-1.5 flex-wrap">
-                          {note.tags.map((t, idx) => (
-                            <span
-                              key={idx}
-                              className="px-2 py-0.5 rounded bg-black/30 text-[10px] text-neutral-400 border border-white/5"
-                            >
-                              #{t}
-                            </span>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Note Footer */}
-                    <div className="mt-4 pt-3 border-t border-white/10 flex items-center justify-between text-[11px] text-neutral-400">
-                      <span>Por {note.authorName}</span>
-                      <span className="font-mono tabular-nums">{formatDate(note.updatedAt || note.createdAt)}</span>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* 8. Modal: Task Create / Edit */}
-      {isTaskModalOpen && (
-        <TaskModal
-          task={editingTask}
-          initialEvent={initialEventForTask}
-          teamMembers={teamMembers}
-          events={events}
-          isOpen={isTaskModalOpen}
-          onClose={() => setIsTaskModalOpen(false)}
-          onSave={async (data) => {
-            if (editingTask) {
-              await updateTeamTask(editingTask.id, data);
-            } else {
-              await createTeamTask(data);
-            }
-            setIsTaskModalOpen(false);
-          }}
-          onSaveBatch={async (batchData) => {
-            await createBatchTeamTasks(batchData);
-            setIsTaskModalOpen(false);
-          }}
-        />
-      )}
-
-      {/* Modal: Fast Church Service Schedule (⚡ Escala Rápida do Culto) */}
-      {isFastScheduleModalOpen && (
-        <FastScheduleModal
-          isOpen={isFastScheduleModalOpen}
-          onClose={() => setIsFastScheduleModalOpen(false)}
-          teamMembers={teamMembers}
-          existingEvents={events}
-          onSuccess={() => {
-            setIsFastScheduleModalOpen(false);
-          }}
-        />
-      )}
-
-      {/* Floating Agile Batch Action Bar for Super Admins */}
-      {selectedTaskIds.length > 0 && (
-        <div className="fixed bottom-22 md:bottom-6 left-1/2 -translate-x-1/2 z-40 bg-neutral-900 border border-amber-500/40 rounded-2xl shadow-2xl p-3 px-5 flex items-center gap-3 backdrop-blur-md animate-in slide-in-from-bottom-4 duration-200 flex-wrap max-w-[95vw]">
-          <span className="font-bold text-xs text-amber-300 whitespace-nowrap">
-            {selectedTaskIds.length} {selectedTaskIds.length === 1 ? 'tarefa selecionada' : 'tarefas selecionadas'}
+      <div className="flex items-center gap-1.5 shrink-0">
+        {typeof opts.badge === 'number' && opts.badge > 0 && (
+          <span className="text-xs font-bold text-ptb-gold-text tabular-nums">
+            {opts.badge}
           </span>
-          <div className="h-4 w-px bg-neutral-700 hidden sm:block" />
-          <div className="flex items-center gap-1.5 flex-wrap">
-            <button
-              onClick={async () => {
-                await batchUpdateTaskStatus(selectedTaskIds, 'concluido');
-                setSelectedTaskIds([]);
-              }}
-              className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg font-bold text-xs transition-colors flex items-center gap-1.5 cursor-pointer shadow-xs"
-            >
-              <Check className="w-3.5 h-3.5" />
-              <span>Concluir Todas</span>
-            </button>
-
-            <button
-              onClick={async () => {
-                await batchUpdateTaskStatus(selectedTaskIds, 'em_andamento');
-                setSelectedTaskIds([]);
-              }}
-              className="px-3 py-1.5 bg-blue-600 hover:bg-blue-500 text-white rounded-lg font-bold text-xs transition-colors flex items-center gap-1.5 cursor-pointer shadow-xs"
-            >
-              <Clock className="w-3.5 h-3.5" />
-              <span>Em Andamento</span>
-            </button>
-
-            <button
-              onClick={async () => {
-                await batchUpdateTaskStatus(selectedTaskIds, 'pendente');
-                setSelectedTaskIds([]);
-              }}
-              className="px-3 py-1.5 bg-neutral-800 hover:bg-neutral-700 text-neutral-300 border border-neutral-700 rounded-lg font-medium text-xs transition-colors cursor-pointer"
-            >
-              <span>Pendente</span>
-            </button>
-
-            {user?.role === 'super_admin' && (
-              <button
-                onClick={async () => {
-                  try {
-                    const adminName = user?.name || user?.email || 'Super Admin';
-                    for (const id of selectedTaskIds) {
-                      await updateTeamTask(id, {
-                        assignedToUid: user?.uid || user?.id || '',
-                        assignedToName: adminName,
-                        assignedToEmail: user?.email || '',
-                        assignedToAvatar: user?.avatar || '',
-                        status: 'em_andamento',
-                      });
-                    }
-                    notify(`${selectedTaskIds.length} tarefas assumidas por você!`, 'success');
-                    setSelectedTaskIds([]);
-                  } catch (err) {
-                    notify('Erro ao assumir tarefas selecionadas.', 'error');
-                  }
-                }}
-                className="px-3 py-1.5 bg-amber-600 hover:bg-amber-500 text-white rounded-lg font-bold text-xs transition-colors flex items-center gap-1.5 cursor-pointer shadow-xs"
-                title="Transferir e assumir todas as tarefas selecionadas para você"
-              >
-                <Zap className="w-3.5 h-3.5" />
-                <span>Assumir Todas</span>
-              </button>
-            )}
-
-            {user?.role === 'super_admin' && (
-              <button
-                onClick={async () => {
-                  const confirmed = await requestConfirm({
-                    title: 'Excluir tarefas em lote',
-                    message: `Deseja excluir as ${selectedTaskIds.length} tarefas selecionadas?`,
-                    confirmLabel: 'Excluir todas',
-                    danger: true,
-                  });
-                  if (confirmed) {
-                    await batchDeleteTeamTasks(selectedTaskIds);
-                    setSelectedTaskIds([]);
-                  }
-                }}
-                className="px-3 py-1.5 bg-red-600/80 hover:bg-red-600 text-white rounded-lg font-semibold text-xs transition-colors flex items-center gap-1.5 cursor-pointer"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-                <span>Excluir</span>
-              </button>
-            )}
-
-            <button
-              onClick={() => setSelectedTaskIds([])}
-              className="text-xs text-neutral-400 hover:text-white underline ml-1 cursor-pointer"
-            >
-              Desmarcar
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* 9. Modal: Note Create / Edit */}
-      {isNoteModalOpen && (
-        <NoteModal
-          note={editingNote}
-          events={events}
-          isOpen={isNoteModalOpen}
-          onClose={() => setIsNoteModalOpen(false)}
-          onSave={async (data) => {
-            if (editingNote) {
-              await updateTeamNote(editingNote.id, data);
-            } else {
-              await createTeamNote(data);
-            }
-            setIsNoteModalOpen(false);
-          }}
-        />
-      )}
-    </div>
-  );
-};
-
-// ==========================================
-// TASK MODAL COMPONENT (WITH PRIVACY TOGGLE & SOLICITANTE)
-// ==========================================
-interface TaskModalProps {
-  task: TeamTask | null;
-  initialEvent: ChurchEvent | null;
-  teamMembers: UserType[];
-  events: ChurchEvent[];
-  isOpen: boolean;
-  onClose: () => void;
-  onSave: (data: Partial<TeamTask>) => Promise<void>;
-  onSaveBatch?: (data: Partial<TeamTask>[]) => Promise<void>;
-}
-
-const TaskModal: React.FC<TaskModalProps> = ({
-  task,
-  initialEvent,
-  teamMembers,
-  events,
-  isOpen,
-  onClose,
-  onSave,
-  onSaveBatch,
-}) => {
-  const { user } = useApp();
-
-  const [title, setTitle] = useState(task?.title || '');
-  const [description, setDescription] = useState(task?.description || '');
-  const [category, setCategory] = useState<TeamTaskCategory>(task?.category || 'transmissao');
-  const [selectedEventId, setSelectedEventId] = useState<string>(task?.eventId || initialEvent?.id || '');
-  const [assignedToUid, setAssignedToUid] = useState<string>(task?.assignedToUid || user?.uid || '');
-  const [dueDate, setDueDate] = useState<string>(
-    task?.dueDate || initialEvent?.date || new Date().toISOString().split('T')[0]
-  );
-  const [dueTime, setDueTime] = useState<string>(task?.dueTime || '18:00');
-  const [priority, setPriority] = useState<TeamTaskPriority>(task?.priority || 'media');
-  const [status, setStatus] = useState<TeamTaskStatus>(task?.status || 'pendente');
-  const [isPrivate, setIsPrivate] = useState<boolean>(task?.isPrivate !== undefined ? task.isPrivate : true);
-
-  // Multi-member batch assignment
-  const [isMultiMember, setIsMultiMember] = useState(false);
-  const [selectedMemberUids, setSelectedMemberUids] = useState<string[]>(() =>
-    teamMembers.map((m) => m.uid)
+        )}
+        <ChevronRight className="w-4 h-4 text-ptb-gold-text" />
+      </div>
+    </button>
   );
 
-  // Checklist items
-  const [checklist, setChecklist] = useState<{ id: string; text: string; completed: boolean }[]>(
-    task?.checklist || []
-  );
-  const [newChecklistText, setNewChecklistText] = useState('');
-  const [isSubmitting, setIsSubmitting] = useState(false);
-
-  if (!isOpen) return null;
-
-  const chosenMember = teamMembers.find((m) => m.uid === assignedToUid) || {
-    uid: user?.uid || 'admin',
-    name: user?.name || 'Membro da Mídia',
-    email: user?.email || '',
-    avatar: user?.avatar || '',
-  };
-
-  const handleAddChecklist = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newChecklistText.trim()) return;
-    setChecklist([
-      ...checklist,
-      { id: `c_${Date.now()}_${Math.random()}`, text: newChecklistText.trim(), completed: false },
-    ]);
-    setNewChecklistText('');
-  };
-
-  const handleRemoveChecklist = (id: string) => {
-    setChecklist(checklist.filter((item) => item.id !== id));
-  };
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!title.trim() || !dueDate) return;
-
-    try {
-      setIsSubmitting(true);
-      const chosenEvent = events.find((ev) => ev.id === selectedEventId);
-
-      // Multi-member assignment branch
-      if (!task && isMultiMember && onSaveBatch && selectedMemberUids.length > 0) {
-        const batchPayload = selectedMemberUids.map((uid) => {
-          const mem = teamMembers.find((m) => m.uid === uid) || chosenMember;
-          return {
-            title: title.trim(),
-            description: description.trim(),
-            category,
-            eventId: chosenEvent ? chosenEvent.id : null,
-            eventName: chosenEvent ? chosenEvent.name : null,
-            assignedToUid: mem.uid,
-            assignedToName: mem.name,
-            assignedToEmail: mem.email,
-            assignedToAvatar: mem.avatar,
-            dueDate,
-            dueTime,
-            priority,
-            status,
-            isPrivate: Boolean(isPrivate),
-            checklist,
-          };
-        });
-        await onSaveBatch(batchPayload);
-        return;
-      }
-
-      await onSave({
-        title: title.trim(),
-        description: description.trim(),
-        category,
-        eventId: chosenEvent ? chosenEvent.id : null,
-        eventName: chosenEvent ? chosenEvent.name : null,
-        assignedToUid: chosenMember.uid,
-        assignedToName: chosenMember.name,
-        assignedToEmail: chosenMember.email,
-        assignedToAvatar: chosenMember.avatar,
-        dueDate,
-        dueTime,
-        priority,
-        status,
-        isPrivate: Boolean(isPrivate),
-        checklist,
-      });
-    } finally {
-      setIsSubmitting(false);
-    }
+  const screenTitles: Record<Exclude<ScheduleScreen, 'build_schedule' | 'new_task' | 'new_note'>, string> = {
+    menu: 'Agenda',
+    my_schedule: 'Minha escala',
+    calendar: 'Calendário',
+    tasks: 'Escala da equipe',
+    events: 'Cultos',
+    notes: 'Notas',
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-xs select-none">
-      <div className="relative w-full max-w-lg bg-neutral-900 border border-neutral-800 rounded-2xl shadow-2xl p-6 text-neutral-100 text-xs animate-in zoom-in-95 duration-200 max-h-[90vh] overflow-y-auto">
-        <div className="flex items-center justify-between pb-4 border-b border-neutral-800">
-          <div className="flex items-center gap-2">
-            <CalendarDays className="w-4 h-4 text-amber-400" />
-            <span className="font-semibold text-sm">
-              {task ? 'Editar Afazer / Escala' : 'Novo Afazer na Agenda'}
-            </span>
-          </div>
-          <button onClick={onClose} className="p-1.5 text-neutral-400 hover:text-white rounded-lg hover:bg-neutral-800 cursor-pointer">
-            <X className="w-4 h-4" />
-          </button>
-        </div>
+    <div className="space-y-5 max-w-md mx-auto pb-4 animate-in fade-in duration-200">
+      <HubHeader
+        title={screenTitles[screen]}
+        backLabel={screen === 'menu' ? 'Voltar para o início' : 'Voltar para Agenda'}
+        onBack={() => {
+          if (screen === 'menu') {
+            setActiveTab(getDefaultTabForUser(user));
+          } else {
+            setScreen('menu');
+          }
+        }}
+      />
 
-        <form onSubmit={handleSubmit} className="space-y-4 mt-4">
-          <div>
-            <label className="block text-neutral-300 font-medium mb-1">Título do Trabalho / Escala *</label>
+      {/* ==========================================
+          1. MENU DA AGENDA
+         ========================================== */}
+      {screen === 'menu' && (
+        <div className="space-y-5">
+          {/* Top highlight card: Próxima escala */}
+          <button
+            type="button"
+            onClick={() => {
+              setMyTab('todo');
+              setScreen('my_schedule');
+            }}
+            className="w-full ptb-highlight-card p-5 text-left cursor-pointer hover:opacity-95 transition-opacity block space-y-1"
+          >
+            <p className="text-xs font-semibold text-[#f5b50a]">Próxima escala</p>
+            {myNextTask ? (
+              <>
+                <h2 className="text-lg font-bold text-white leading-snug break-words">
+                  {myNextTask.title}
+                </h2>
+                <p className="text-xs ptb-highlight-muted">
+                  {formatCompactDate(myNextTask.dueDate, myNextTask.dueTime)}
+                  {myNextTaskOverdue ? ' · atrasada' : ''}
+                </p>
+              </>
+            ) : (
+              <>
+                <h2 className="text-base font-bold text-white">Nenhuma escala marcada</h2>
+                <p className="text-xs ptb-highlight-muted">Toque para abrir sua escala</p>
+              </>
+            )}
+          </button>
+
+          {/* Group: Minha agenda */}
+          <section className="space-y-2.5">
+            <h3 className="text-sm font-bold text-ptb-text px-0.5">Minha agenda</h3>
+            <div className="space-y-2.5">
+              {renderMenuRow({
+                title: 'Minha escala',
+                description: 'Suas tarefas',
+                badge: myPendingTasks.length,
+                onClick: () => {
+                  setMyTab('todo');
+                  setScreen('my_schedule');
+                },
+              })}
+              {renderMenuRow({
+                title: 'Calendário',
+                description: 'Mês e dia',
+                onClick: () => setScreen('calendar'),
+              })}
+            </div>
+          </section>
+
+          {/* Group: Equipe */}
+          <section className="space-y-2.5">
+            <h3 className="text-sm font-bold text-ptb-text px-0.5">Equipe</h3>
+            <div className="space-y-2.5">
+              {renderMenuRow({
+                title: 'Escala da equipe',
+                description: 'Tarefas de todos',
+                badge: visibleTeamTasks.length,
+                onClick: () => setScreen('tasks'),
+              })}
+              {renderMenuRow({
+                title: 'Cultos',
+                description: 'Programação',
+                onClick: () => setScreen('events'),
+              })}
+              {renderMenuRow({
+                title: 'Notas',
+                description: 'Mural de avisos',
+                onClick: () => setScreen('notes'),
+              })}
+              {renderMenuRow({
+                title: 'Compartilhar escala',
+                description: 'Copiar link público',
+                onClick: () => void handleSharePublicSchedule(),
+              })}
+              {renderMenuRow({
+                title: isTransmitting ? 'Parar transmissão' : 'Transmitir',
+                description: isTransmitting ? 'Telão no ar agora' : 'Enviar para o telão',
+                tone: isTransmitting ? 'live' : 'default',
+                onClick: () => toggleTransmission(),
+              })}
+            </div>
+          </section>
+
+          {/* Group: Liderança (ONLY for leaders) */}
+          {canLeadSchedule && (
+            <section className="space-y-2.5">
+              <h3 className="text-sm font-bold text-ptb-text px-0.5">Liderança</h3>
+              <div className="space-y-2.5">
+                {renderMenuRow({
+                  title: 'Montar escala',
+                  description: 'Culto completo em 3 passos',
+                  onClick: () => setScreen('build_schedule'),
+                })}
+                {renderMenuRow({
+                  title: 'Nova tarefa',
+                  description: 'Para uma ou mais pessoas',
+                  onClick: () =>
+                    openFullTaskForm({ task: null, selfPrivate: false, from: 'menu' }),
+                })}
+              </div>
+            </section>
+          )}
+        </div>
+      )}
+
+      {/* ==========================================
+          2. MINHA ESCALA (com afazeres privados movidos do Perfil)
+         ========================================== */}
+      {screen === 'my_schedule' && (
+        <div className="space-y-4">
+          {/* Tabs: A fazer (X) | Concluídas */}
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setMyTab('todo')}
+              className={`px-4 min-h-[38px] rounded-[12px] text-xs font-bold transition-colors cursor-pointer ${
+                myTab === 'todo'
+                  ? 'bg-[#f5b50a] text-[#191b20]'
+                  : 'ptb-card text-ptb-text hover:bg-ptb-surface'
+              }`}
+            >
+              A fazer ({myPendingTasks.length})
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setMyTab('done')}
+              className={`px-4 min-h-[38px] rounded-[12px] text-xs font-bold transition-colors cursor-pointer ${
+                myTab === 'done'
+                  ? 'bg-[#f5b50a] text-[#191b20]'
+                  : 'ptb-card text-ptb-text hover:bg-ptb-surface'
+              }`}
+            >
+              Concluídas
+            </button>
+          </div>
+
+          {/* Secondary compact controls for moved private tasks & PDF */}
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() =>
+                openFullTaskForm({ task: null, selfPrivate: true, from: 'my_schedule' })
+              }
+              className="px-3 min-h-[34px] rounded-[10px] ptb-card hover:border-ptb-gold-border text-xs font-semibold text-ptb-text flex items-center gap-1.5 cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5 text-ptb-gold-text" />
+              <span>Novo afazer</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setOnlyPrivateFilter((p) => !p)}
+              className={`px-3 min-h-[34px] rounded-[10px] text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors ${
+                onlyPrivateFilter
+                  ? 'bg-ptb-gold-soft border border-ptb-gold-border text-ptb-gold-text'
+                  : 'ptb-card text-ptb-text-secondary hover:text-ptb-text'
+              }`}
+            >
+              <Lock className="w-3 h-3" />
+              <span>Privados{myPrivateCount > 0 ? ` (${myPrivateCount})` : ''}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowMySearch((p) => !p)}
+              className={`px-3 min-h-[34px] rounded-[10px] text-xs font-semibold flex items-center gap-1.5 cursor-pointer ${
+                showMySearch
+                  ? 'bg-ptb-gold-soft border border-ptb-gold-border text-ptb-gold-text'
+                  : 'ptb-card text-ptb-text-secondary hover:text-ptb-text'
+              }`}
+            >
+              <Search className="w-3 h-3" />
+              <span>Buscar</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleExportMySchedulePDF}
+              className="px-3 min-h-[34px] rounded-[10px] ptb-card hover:border-ptb-gold-border text-xs font-semibold text-ptb-text-secondary hover:text-ptb-text flex items-center gap-1.5 cursor-pointer"
+            >
+              <FileDown className="w-3.5 h-3.5 text-ptb-gold-text" />
+              <span>PDF</span>
+            </button>
+          </div>
+
+          {showMySearch && (
             <input
               type="text"
-              required
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="Ex: Operação do mixer de áudio no culto de celebração"
-              className="w-full px-3 py-2 bg-neutral-800 border border-neutral-700 rounded-xl text-neutral-200 placeholder-neutral-500 focus:outline-none focus:border-amber-500"
+              value={mySearch}
+              onChange={(e) => setMySearch(e.target.value)}
+              placeholder="Buscar tarefa ou culto..."
+              className="w-full min-h-[42px] px-4 ptb-card text-xs text-ptb-text placeholder:text-ptb-text-muted focus:outline-none focus:border-[#f5b50a]"
             />
-          </div>
+          )}
 
-          <div>
-            <label className="block text-neutral-300 font-medium mb-1">Descrição / Instruções</label>
-            <textarea
-              rows={2}
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="Orientações detalhadas para a execução do trabalho..."
-              className="w-full px-3 py-2 bg-neutral-800 border border-neutral-700 rounded-xl text-neutral-200 placeholder-neutral-500 focus:outline-none focus:border-amber-500"
-            />
-          </div>
+          {myTab === 'todo' ? (
+            <div className="space-y-5">
+              {/* Atrasadas */}
+              {overdueMyTasks.length > 0 && (
+                <section className="space-y-2.5">
+                  <h3 className="text-sm font-bold text-ptb-text px-0.5">Atrasadas</h3>
+                  <div className="space-y-3">{overdueMyTasks.map(renderMyTaskCard)}</div>
+                </section>
+              )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-neutral-300 font-medium mb-1">Função / Área Técnica</label>
-              <select
-                value={category}
-                onChange={(e) => setCategory(e.target.value as TeamTaskCategory)}
-                className="w-full px-3 py-2 bg-neutral-800 border border-neutral-700 rounded-xl text-neutral-200 focus:outline-none focus:border-amber-500 cursor-pointer"
-              >
-                <option value="transmissao">Transmissão</option>
-                <option value="som">Áudio & Som</option>
-                <option value="projecao">Projeção & LED</option>
-                <option value="fotografia">Fotografia</option>
-                <option value="video">Vídeo & Reels</option>
-                <option value="design_redes">Design & Redes</option>
-                <option value="iluminacao">Iluminação</option>
-                <option value="outro">Outro</option>
-              </select>
+              {/* Próximas */}
+              <section className="space-y-2.5">
+                <h3 className="text-sm font-bold text-ptb-text px-0.5">Próximas</h3>
+                {upcomingMyTasks.length > 0 ? (
+                  <div className="space-y-3">{upcomingMyTasks.map(renderMyTaskCard)}</div>
+                ) : (
+                  <div className="ptb-card px-4 py-3.5 text-xs text-ptb-text-secondary">
+                    Nenhuma outra escala marcada.
+                  </div>
+                )}
+              </section>
             </div>
-
-            {!isMultiMember && (
-              <div>
-                <label className="block text-neutral-300 font-medium mb-1">Membro Responsável (Destinatário)</label>
-                <select
-                  value={assignedToUid}
-                  onChange={(e) => setAssignedToUid(e.target.value)}
-                  className="w-full px-3 py-2 bg-neutral-800 border border-neutral-700 rounded-xl text-neutral-200 focus:outline-none focus:border-amber-500 cursor-pointer"
-                >
-                  {teamMembers.map((m) => (
-                    <option key={m.uid} value={m.uid}>
-                      {m.name} ({m.roleLabel || m.role})
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-          </div>
-
-          {/* Multi-member toggle (Only when creating a new task) */}
-          {!task && teamMembers.length > 1 && (
-            <div className="space-y-2">
-              <div className="flex items-center justify-between p-2 rounded-xl bg-neutral-800/60 border border-neutral-700/60">
-                <div className="flex items-center gap-1.5 font-medium text-xs text-neutral-300">
-                  <Users className="w-4 h-4 text-amber-400" />
-                  <span>Atribuir para múltiplos membros da equipe</span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setIsMultiMember(!isMultiMember)}
-                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
-                    isMultiMember ? 'bg-amber-500 text-neutral-950 shadow-xs' : 'bg-neutral-700 text-neutral-300 hover:bg-neutral-600'
-                  }`}
-                >
-                  {isMultiMember ? '⚡ Modo em Lote Ativo' : 'Ativar Lote'}
-                </button>
-              </div>
-
-              {isMultiMember && (
-                <div className="p-3 bg-neutral-800/80 border border-amber-500/40 rounded-xl space-y-2.5">
-                  <div className="flex items-center justify-between text-[11px]">
-                    <span className="font-semibold text-amber-300">
-                      Membros selecionados ({selectedMemberUids.length}/{teamMembers.length}):
-                    </span>
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setSelectedMemberUids(teamMembers.map((m) => m.uid))}
-                        className="text-amber-400 hover:underline cursor-pointer"
-                      >
-                        Todos
-                      </button>
-                      <span className="text-neutral-600">|</span>
-                      <button
-                        type="button"
-                        onClick={() => setSelectedMemberUids([])}
-                        className="text-neutral-400 hover:underline cursor-pointer"
-                      >
-                        Nenhum
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-36 overflow-y-auto pr-1">
-                    {teamMembers.map((m) => {
-                      const isChecked = selectedMemberUids.includes(m.uid);
-                      return (
-                        <label
-                          key={m.uid}
-                          className={`flex items-center gap-2 p-1.5 rounded-lg border cursor-pointer transition-colors ${
-                            isChecked
-                              ? 'bg-amber-500/10 border-amber-500/50 text-neutral-100'
-                              : 'bg-neutral-800/40 border-neutral-700/60 text-neutral-400'
-                          }`}
-                        >
-                          <input
-                            type="checkbox"
-                            checked={isChecked}
-                            onChange={() => {
-                              setSelectedMemberUids((prev) =>
-                                isChecked ? prev.filter((id) => id !== m.uid) : [...prev, m.uid]
-                              );
-                            }}
-                            className="w-3.5 h-3.5 rounded text-amber-500 bg-neutral-900 border-neutral-700 focus:ring-0"
-                          />
-                          <span className="truncate text-xs font-medium">{m.name}</span>
-                        </label>
-                      );
-                    })}
-                  </div>
-                  <p className="text-[10px] text-neutral-400 leading-tight">
-                    * Será gerada uma tarefa individual e privada para cada membro selecionado em lote com 1 clique.
-                  </p>
+          ) : (
+            <div className="space-y-3">
+              {filteredMyTasks.length > 0 ? (
+                filteredMyTasks.map(renderMyTaskCard)
+              ) : (
+                <div className="ptb-card p-6 text-center space-y-1.5">
+                  <CheckCircle2 className="w-8 h-8 text-ptb-text-muted mx-auto" />
+                  <p className="text-sm font-semibold text-ptb-text">Nenhuma tarefa concluída</p>
                 </div>
               )}
             </div>
           )}
+        </div>
+      )}
 
-          {/* Privacy Toggle (Lock) - Explicit User Requirement */}
-          <div className="p-3 bg-neutral-800/60 border border-neutral-700 rounded-xl flex items-start gap-3">
-            <input
-              type="checkbox"
-              id="isPrivateCheck"
-              checked={isPrivate}
-              onChange={(e) => setIsPrivate(e.target.checked)}
-              className="w-4 h-4 mt-0.5 rounded text-amber-500 bg-neutral-900 border-neutral-700 focus:ring-0 cursor-pointer"
-            />
-            <label htmlFor="isPrivateCheck" className="cursor-pointer select-none">
-              <div className="flex items-center gap-1.5 font-bold text-xs text-neutral-200">
-                <Lock className="w-3.5 h-3.5 text-red-400" />
-                <span>Tarefa Privada da Equipe</span>
-              </div>
-              <p className="text-[11px] text-neutral-400 mt-0.5 leading-snug">
-                Quando ativado, este afazer só aparecerá para o usuário solicitado (<span className="text-amber-300 font-medium">{chosenMember.name}</span>) e para quem destinou / liderança.
-              </p>
-            </label>
-          </div>
+      {/* ==========================================
+          3. CALENDÁRIO
+         ========================================== */}
+      {screen === 'calendar' && (
+        <CompactCalendarView
+          events={events}
+          tasks={visibleTeamTasks}
+          onExportSuccess={(msg) => notify(msg, 'success')}
+        />
+      )}
 
-          {/* Transparency: Quem destinou */}
-          <div className="px-3 py-2 bg-neutral-800/40 rounded-lg border border-neutral-700/50 flex items-center justify-between text-xs text-neutral-400">
-            <span>Quem está destinando esta tarefa:</span>
-            <span className="font-semibold text-neutral-200">{task?.createdByName || user?.name || user?.email || 'Você'}</span>
-          </div>
-
-          <div>
-            <label className="block text-neutral-300 font-medium mb-1">Vincular a um Culto / Evento</label>
+      {/* ==========================================
+          4. ESCALA DA EQUIPE
+         ========================================== */}
+      {screen === 'tasks' && (
+        <div className="space-y-4">
+          <div className="space-y-1.5">
+            <label className="text-xs font-semibold text-ptb-text block">Mostrar</label>
             <select
-              value={selectedEventId}
-              onChange={(e) => setSelectedEventId(e.target.value)}
-              className="w-full px-3 py-2 bg-neutral-800 border border-neutral-700 rounded-xl text-neutral-200 focus:outline-none focus:border-amber-500 cursor-pointer"
+              value={teamAreaFilter}
+              onChange={(e) => setTeamAreaFilter(e.target.value)}
+              className="w-full min-h-[46px] px-4 ptb-card text-sm text-ptb-text focus:outline-none focus:border-[#f5b50a] cursor-pointer"
             >
-              <option value="">Nenhum (Tarefa de rotina independente)</option>
-              {events.map((ev) => (
-                <option key={ev.id} value={ev.id}>
-                  {ev.name} ({formatDate(ev.date)})
+              <option value="all">Todas as áreas</option>
+              {Object.entries(CATEGORY_LABELS).map(([key, label]) => (
+                <option key={key} value={key}>
+                  {label}
                 </option>
               ))}
             </select>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-neutral-300 font-medium mb-1">Data Prevista *</label>
-              <input
-                type="date"
-                required
-                value={dueDate}
-                onChange={(e) => setDueDate(e.target.value)}
-                className="w-full px-3 py-2 bg-neutral-800 border border-neutral-700 rounded-xl text-neutral-200 focus:outline-none focus:border-amber-500"
-              />
+          {groupedTeamTasks.length === 0 ? (
+            <div className="ptb-card p-6 text-center text-xs text-ptb-text-secondary">
+              Nenhuma tarefa encontrada.
             </div>
-            <div>
-              <label className="block text-neutral-300 font-medium mb-1">Horário</label>
-              <input
-                type="time"
-                value={dueTime}
-                onChange={(e) => setDueTime(e.target.value)}
-                className="w-full px-3 py-2 bg-neutral-800 border border-neutral-700 rounded-xl text-neutral-200 focus:outline-none focus:border-amber-500"
-              />
-            </div>
-          </div>
+          ) : (
+            <div className="space-y-4">
+              {groupedTeamTasks.map(([dateKey, items]) => (
+                <section key={dateKey} className="space-y-2">
+                  <h3 className="text-sm font-bold text-ptb-text px-0.5">
+                    {dateKey === 'sem-data' ? 'Sem data' : formatGroupDateHeading(dateKey)}
+                  </h3>
+                  <div className="ptb-card divide-y divide-ptb-border overflow-hidden">
+                    {items.map((task) => {
+                      const overdue =
+                        task.status !== 'concluido' && isTaskOverdue(task.dueDate, task.dueTime);
+                      const isExpanded = expandedTeamTaskId === task.id;
+                      return (
+                        <div key={task.id} className="px-4 py-3.5 space-y-2.5">
+                          <button
+                            type="button"
+                            onClick={() => setExpandedTeamTaskId(isExpanded ? null : task.id)}
+                            className="w-full flex items-center justify-between gap-3 text-left cursor-pointer"
+                          >
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5">
+                                <span className="text-sm font-bold text-ptb-text truncate">
+                                  {task.title}
+                                </span>
+                                {task.isPrivate && (
+                                  <Lock className="w-3 h-3 text-ptb-text-muted shrink-0" />
+                                )}
+                              </div>
+                              <p className="text-xs text-ptb-text-secondary mt-0.5 truncate">
+                                {[task.assignedToName, task.dueTime].filter(Boolean).join(' · ')}
+                              </p>
+                            </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-neutral-300 font-medium mb-1">Prioridade</label>
-              <select
-                value={priority}
-                onChange={(e) => setPriority(e.target.value as TeamTaskPriority)}
-                className="w-full px-3 py-2 bg-neutral-800 border border-neutral-700 rounded-xl text-neutral-200 focus:outline-none focus:border-amber-500 cursor-pointer"
-              >
-                <option value="baixa">Baixa</option>
-                <option value="media">Média</option>
-                <option value="alta">Alta</option>
-                <option value="urgente">🚨 Urgente</option>
-              </select>
-            </div>
-            <div>
-              <label className="block text-neutral-300 font-medium mb-1">Status</label>
-              <select
-                value={status}
-                onChange={(e) => setStatus(e.target.value as TeamTaskStatus)}
-                className="w-full px-3 py-2 bg-neutral-800 border border-neutral-700 rounded-xl text-neutral-200 focus:outline-none focus:border-amber-500 cursor-pointer"
-              >
-                <option value="pendente">Pendente</option>
-                <option value="em_andamento">Em Andamento</option>
-                <option value="concluido">Concluído</option>
-              </select>
-            </div>
-          </div>
+                            <span
+                              className={`text-xs font-bold shrink-0 ${
+                                task.status === 'concluido'
+                                  ? 'text-emerald-600 dark:text-emerald-400'
+                                  : overdue
+                                  ? 'text-ptb-gold-text'
+                                  : 'text-ptb-gold-text/80'
+                              }`}
+                            >
+                              {task.status === 'concluido'
+                                ? 'Concluída'
+                                : overdue
+                                ? 'Atrasada'
+                                : 'Pendente'}
+                            </span>
+                          </button>
 
-          {/* Checklist */}
-          <div>
-            <label className="block text-neutral-300 font-medium mb-1">Checklist de Afazeres / Verificação</label>
-            <div className="space-y-1.5 mb-2">
-              {checklist.map((item) => (
-                <div key={item.id} className="flex items-center justify-between p-2 rounded bg-neutral-800/60 border border-neutral-700/50">
-                  <span className="text-xs text-neutral-300">{item.text}</span>
-                  <button
-                    type="button"
-                    onClick={() => handleRemoveChecklist(item.id)}
-                    className="p-1 text-neutral-500 hover:text-red-400 cursor-pointer"
-                  >
-                    <X className="w-3 h-3" />
-                  </button>
-                </div>
+                          {isExpanded && (
+                            <div className="pt-2 border-t border-ptb-border flex flex-wrap items-center gap-2 text-xs">
+                              <button
+                                type="button"
+                                onClick={() => void toggleTaskComplete(task.id, task.status)}
+                                className="px-3 py-1.5 rounded-lg bg-[#f5b50a] text-[#191b20] font-bold cursor-pointer"
+                              >
+                                {task.status === 'concluido' ? 'Reabrir' : 'Concluir'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => exportIndividualTaskPDF(task, null)}
+                                className="px-3 py-1.5 rounded-lg bg-ptb-surface text-ptb-text font-semibold flex items-center gap-1 cursor-pointer"
+                              >
+                                <FileDown className="w-3.5 h-3.5 text-ptb-gold-text" />
+                                <span>PDF</span>
+                              </button>
+                              {(canLeadSchedule || task.createdByUid === user?.uid) && (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => openFullTaskForm({ task, from: 'tasks' })}
+                                    className="px-3 py-1.5 rounded-lg bg-ptb-surface text-ptb-text font-semibold cursor-pointer"
+                                  >
+                                    Editar
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleDeleteTask(task)}
+                                    className="px-3 py-1.5 rounded-lg bg-rose-500/10 text-rose-500 dark:text-rose-400 font-semibold cursor-pointer"
+                                  >
+                                    Excluir
+                                  </button>
+                                </>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </section>
               ))}
             </div>
+          )}
 
-            <div className="flex gap-2">
-              <input
-                type="text"
-                placeholder="Ex: Ligar mesa de som e conferir canais..."
-                value={newChecklistText}
-                onChange={(e) => setNewChecklistText(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault();
-                    handleAddChecklist(e);
-                  }
-                }}
-                className="flex-1 px-3 py-1.5 bg-neutral-800 border border-neutral-700 rounded-lg text-neutral-200 text-xs placeholder-neutral-500 focus:outline-none focus:border-amber-500"
-              />
-              <button
-                type="button"
-                onClick={handleAddChecklist}
-                className="px-3 py-1.5 bg-neutral-800 hover:bg-neutral-700 text-neutral-300 font-medium rounded-lg text-xs cursor-pointer"
-              >
-                + Adicionar
-              </button>
-            </div>
-          </div>
-
-          <div className="flex justify-end gap-2 pt-3 border-t border-neutral-800">
+          {canLeadSchedule && (
             <button
               type="button"
-              onClick={onClose}
-              className="px-4 py-2 bg-neutral-800 hover:bg-neutral-700 text-neutral-300 font-medium rounded-xl text-xs cursor-pointer"
+              onClick={() =>
+                openFullTaskForm({ task: null, selfPrivate: false, from: 'tasks' })
+              }
+              className="w-full min-h-[48px] rounded-[14px] ptb-card hover:border-ptb-gold-border text-ptb-text font-bold text-sm cursor-pointer"
             >
-              Cancelar
+              Nova tarefa
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* ==========================================
+          5. CULTOS
+         ========================================== */}
+      {screen === 'events' && (
+        <div className="space-y-4">
+          <h3 className="text-sm font-bold text-ptb-text px-0.5">Próximos cultos</h3>
+
+          {sortedEvents.length === 0 ? (
+            <div className="ptb-card p-6 text-center text-xs text-ptb-text-secondary">
+              Nenhum culto cadastrado ainda.
+            </div>
+          ) : (
+            <div className="space-y-2.5">
+              {sortedEvents.map((ev) => {
+                const isExpanded = expandedEventId === ev.id;
+                const related = visibleTeamTasks.filter(
+                  (t) => t.eventId === ev.id || (t.eventName && t.eventName === ev.name)
+                );
+                return (
+                  <div key={ev.id} className="ptb-card overflow-hidden">
+                    <button
+                      type="button"
+                      onClick={() => setExpandedEventId(isExpanded ? null : ev.id)}
+                      className="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-ptb-surface transition-colors cursor-pointer"
+                    >
+                      <div className="min-w-0">
+                        <div className="text-sm font-bold text-ptb-text truncate">{ev.name}</div>
+                        <div className="text-xs text-ptb-text-secondary mt-0.5">
+                          {formatCompactDate(ev.date, ev.time)}
+                        </div>
+                      </div>
+                      <ChevronRight className="w-4 h-4 text-ptb-gold-text shrink-0" />
+                    </button>
+
+                    {isExpanded && (
+                      <div className="px-4 pb-3.5 pt-2.5 border-t border-ptb-border flex flex-wrap items-center gap-2 text-xs">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            exportEventSchedulePDF(ev, related);
+                            notify('PDF do culto gerado!', 'success');
+                          }}
+                          className="px-3 py-1.5 rounded-lg bg-ptb-surface text-ptb-text font-semibold flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <FileDown className="w-3.5 h-3.5 text-ptb-gold-text" />
+                          <span>PDF da escala</span>
+                        </button>
+                        {canManageCultos && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingEvent(ev);
+                              setIsEventModalOpen(true);
+                            }}
+                            className="px-3 py-1.5 rounded-lg bg-ptb-surface text-ptb-text font-semibold cursor-pointer"
+                          >
+                            Editar culto
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {canManageCultos && (
+            <button
+              type="button"
+              onClick={() => {
+                setEditingEvent(null);
+                setIsEventModalOpen(true);
+              }}
+              className="w-full min-h-[48px] ptb-card hover:bg-ptb-surface hover:border-ptb-gold-border text-ptb-text font-bold text-sm transition-colors cursor-pointer"
+            >
+              Cadastrar culto
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* ==========================================
+          6. NOTAS
+         ========================================== */}
+      {screen === 'notes' && (
+        <div className="space-y-4">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setNotesTab('all')}
+              className={`px-4 min-h-[38px] rounded-[12px] text-xs font-bold transition-colors cursor-pointer ${
+                notesTab === 'all'
+                  ? 'bg-[#f5b50a] text-[#191b20]'
+                  : 'ptb-card text-ptb-text hover:bg-ptb-surface'
+              }`}
+            >
+              Todas
             </button>
             <button
-              type="submit"
-              disabled={isSubmitting}
-              className="px-4 py-2 bg-amber-400 hover:bg-amber-300 text-neutral-950 font-bold rounded-xl text-xs shadow-md transition-all disabled:opacity-50 cursor-pointer"
+              type="button"
+              onClick={() => setNotesTab('pinned')}
+              className={`px-4 min-h-[38px] rounded-[12px] text-xs font-bold transition-colors cursor-pointer ${
+                notesTab === 'pinned'
+                  ? 'bg-[#f5b50a] text-[#191b20]'
+                  : 'ptb-card text-ptb-text hover:bg-ptb-surface'
+              }`}
             >
-              {isSubmitting ? 'Salvando...' : task ? 'Salvar Alterações' : 'Criar na Escala'}
+              Fixadas
             </button>
           </div>
-        </form>
-      </div>
-    </div>
-  );
-};
 
-// ==========================================
-// NOTE MODAL COMPONENT
-// ==========================================
-interface NoteModalProps {
-  note: TeamNote | null;
-  events: ChurchEvent[];
-  isOpen: boolean;
-  onClose: () => void;
-  onSave: (data: Partial<TeamNote>) => Promise<void>;
-}
+          <section className="space-y-2.5">
+            <h3 className="text-sm font-bold text-ptb-text px-0.5">Mural</h3>
 
-const NoteModal: React.FC<NoteModalProps> = ({
-  note,
-  events,
-  isOpen,
-  onClose,
-  onSave,
-}) => {
-  const [title, setTitle] = useState(note?.title || '');
-  const [content, setContent] = useState(note?.content || '');
-  const [category, setCategory] = useState(note?.category || 'Alinhamento');
-  const [color, setColor] = useState<'amber' | 'emerald' | 'sky' | 'rose' | 'purple' | 'stone'>(
-    note?.color || 'amber'
-  );
-  const [isPinned, setIsPinned] = useState(note ? !!note.isPinned : false);
-  const [tagsInput, setTagsInput] = useState(note?.tags ? note.tags.join(', ') : 'Equipe, Mídia');
-  const [isSubmitting, setIsSubmitting] = useState(false);
+            {visibleNotes.length === 0 ? (
+              <div className="ptb-card p-6 text-center text-xs text-ptb-text-secondary">
+                {notesTab === 'pinned' ? 'Nenhuma nota fixada.' : 'Nenhum aviso publicado ainda.'}
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {visibleNotes.map((note) => {
+                  const isExpanded = expandedNoteId === note.id;
+                  return (
+                    <div
+                      key={note.id}
+                      className="ptb-card border-l-[3px] border-l-[#f5b50a] p-4 space-y-2"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setExpandedNoteId(isExpanded ? null : note.id)}
+                        className="w-full text-left cursor-pointer space-y-1"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <h4 className="text-sm font-bold text-ptb-text leading-snug">
+                            {note.title}
+                          </h4>
+                          {note.isPinned && (
+                            <Pin className="w-3.5 h-3.5 text-[#f5b50a] shrink-0 fill-current" />
+                          )}
+                        </div>
+                        <p
+                          className={`text-xs text-ptb-text-secondary leading-relaxed whitespace-pre-wrap ${
+                            isExpanded ? '' : 'line-clamp-2'
+                          }`}
+                        >
+                          {note.content}
+                        </p>
+                      </button>
 
-  if (!isOpen) return null;
+                      {isExpanded && (
+                        <div className="pt-2.5 border-t border-ptb-border flex flex-wrap items-center gap-2 text-xs">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void updateTeamNote(note.id, { isPinned: !note.isPinned })
+                            }
+                            className="px-3 py-1.5 rounded-lg bg-ptb-surface text-ptb-text font-semibold cursor-pointer"
+                          >
+                            {note.isPinned ? 'Desafixar' : 'Fixar'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => openFullNoteForm(note, 'notes')}
+                            className="px-3 py-1.5 rounded-lg bg-ptb-surface text-ptb-text font-semibold cursor-pointer"
+                          >
+                            Editar
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void handleDeleteNote(note)}
+                            className="px-3 py-1.5 rounded-lg bg-rose-500/10 text-rose-500 dark:text-rose-400 font-semibold cursor-pointer"
+                          >
+                            Excluir
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!title.trim() || !content.trim()) return;
-
-    try {
-      setIsSubmitting(true);
-      const tags = tagsInput
-        .split(',')
-        .map((t) => t.trim().replace(/^#/, ''))
-        .filter((t) => t.length > 0);
-
-      await onSave({
-        title: title.trim(),
-        content: content.trim(),
-        category,
-        color,
-        isPinned,
-        tags,
-      });
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-xs select-none">
-      <div className="relative w-full max-w-lg bg-neutral-900 border border-neutral-800 rounded-2xl shadow-2xl p-6 text-neutral-100 text-xs animate-in zoom-in-95 duration-200">
-        <div className="flex items-center justify-between pb-4 border-b border-neutral-800">
-          <div className="flex items-center gap-2">
-            <StickyNote className="w-4 h-4 text-amber-400" />
-            <span className="font-semibold text-sm">
-              {note ? 'Editar Anotação' : 'Nova Anotação no Mural'}
-            </span>
-          </div>
-          <button onClick={onClose} className="p-1.5 text-neutral-400 hover:text-white rounded-lg hover:bg-neutral-800 cursor-pointer">
-            <X className="w-4 h-4" />
+          <button
+            type="button"
+            onClick={() => openFullNoteForm(null, 'notes')}
+            className="w-full min-h-[48px] mt-2 rounded-[14px] bg-[#f5b50a] hover:bg-[#ffc31f] text-[#191b20] font-bold text-sm transition-colors cursor-pointer"
+          >
+            Nova nota
           </button>
         </div>
+      )}
 
-        <form onSubmit={handleSubmit} className="space-y-4 mt-4">
-          <div>
-            <label className="block text-neutral-300 font-medium mb-1">Título da Nota *</label>
-            <input
-              type="text"
-              required
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="Ex: Padrão de Enquadramento no Culto de Domingo"
-              className="w-full px-3 py-2 bg-neutral-800 border border-neutral-700 rounded-xl text-neutral-200 placeholder-neutral-500 focus:outline-none focus:border-amber-500"
-            />
-          </div>
-
-          <div>
-            <label className="block text-neutral-300 font-medium mb-1">Conteúdo da Anotação *</label>
-            <textarea
-              rows={4}
-              required
-              value={content}
-              onChange={(e) => setContent(e.target.value)}
-              placeholder="Escreva os detalhes, ata, lembrete ou checklist..."
-              className="w-full px-3 py-2 bg-neutral-800 border border-neutral-700 rounded-xl text-neutral-200 placeholder-neutral-500 focus:outline-none focus:border-amber-500"
-            />
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-neutral-300 font-medium mb-1">Categoria</label>
-              <select
-                value={category}
-                onChange={(e) => setCategory(e.target.value)}
-                className="w-full px-3 py-2 bg-neutral-800 border border-neutral-700 rounded-xl text-neutral-200 focus:outline-none focus:border-amber-500 cursor-pointer"
-              >
-                <option value="Alinhamento">Alinhamento</option>
-                <option value="Aviso Importante">Aviso Importante</option>
-                <option value="Ideias de Mídia">Ideias de Mídia</option>
-                <option value="Ata de Reunião">Ata de Reunião</option>
-                <option value="Checklist de Culto">Checklist de Culto</option>
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-neutral-300 font-medium mb-1">Cor do Cartão</label>
-              <div className="flex items-center gap-2 mt-1.5">
-                {(['amber', 'emerald', 'sky', 'rose', 'purple', 'stone'] as const).map((c) => (
-                  <button
-                    key={c}
-                    type="button"
-                    onClick={() => setColor(c)}
-                    className={`w-6 h-6 rounded-full border-2 transition-transform cursor-pointer ${
-                      c === 'amber'
-                        ? 'bg-amber-500'
-                        : c === 'emerald'
-                        ? 'bg-emerald-500'
-                        : c === 'sky'
-                        ? 'bg-sky-500'
-                        : c === 'rose'
-                        ? 'bg-rose-500'
-                        : c === 'purple'
-                        ? 'bg-purple-500'
-                        : 'bg-neutral-600'
-                    } ${color === c ? 'scale-125 border-white shadow-md' : 'border-transparent opacity-70 hover:opacity-100'}`}
-                  />
-                ))}
-              </div>
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-neutral-300 font-medium mb-1">Tags (separadas por vírgula)</label>
-            <input
-              type="text"
-              value={tagsInput}
-              onChange={(e) => setTagsInput(e.target.value)}
-              placeholder="Equipe, Som, Live, Alinhamento"
-              className="w-full px-3 py-2 bg-neutral-800 border border-neutral-700 rounded-xl text-neutral-200 placeholder-neutral-500 focus:outline-none focus:border-amber-500"
-            />
-          </div>
-
-          <label className="flex items-center gap-2 cursor-pointer select-none text-neutral-300">
-            <input
-              type="checkbox"
-              checked={isPinned}
-              onChange={(e) => setIsPinned(e.target.checked)}
-              className="w-4 h-4 rounded text-amber-500 bg-neutral-800 border-neutral-700 focus:ring-0 cursor-pointer"
-            />
-            <span>Fixar no topo do mural</span>
-          </label>
-
-          <div className="flex justify-end gap-2 pt-3 border-t border-neutral-800">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-4 py-2 bg-neutral-800 hover:bg-neutral-700 text-neutral-300 font-medium rounded-xl text-xs cursor-pointer"
-            >
-              Cancelar
-            </button>
-            <button
-              type="submit"
-              disabled={isSubmitting}
-              className="px-4 py-2 bg-amber-400 hover:bg-amber-300 text-neutral-950 font-bold rounded-xl text-xs shadow-md transition-all disabled:opacity-50 cursor-pointer"
-            >
-              {isSubmitting ? 'Salvando...' : note ? 'Salvar Alterações' : 'Publicar Anotação'}
-            </button>
-          </div>
-        </form>
-      </div>
+      {/* Existing EventModal for Cultos create/edit */}
+      <EventModal
+        isOpen={isEventModalOpen}
+        event={editingEvent}
+        onClose={() => {
+          setIsEventModalOpen(false);
+          setEditingEvent(null);
+        }}
+        onSuccess={() => {}}
+      />
     </div>
   );
 };

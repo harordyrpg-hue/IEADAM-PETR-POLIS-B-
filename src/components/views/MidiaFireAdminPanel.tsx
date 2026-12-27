@@ -308,30 +308,30 @@ export const MidiaFireAdminPanel: React.FC = () => {
   return (
     <div className="space-y-5">
       {/* Header & Public Store Link */}
-      <div className="bg-neutral-900 border border-neutral-800 rounded-2xl p-4 sm:p-5 space-y-4">
+      <div className="bg-ptb-card border border-ptb-border rounded-2xl p-4 sm:p-5 space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div className="space-y-0.5">
-            <h2 className="text-base sm:text-lg font-bold text-neutral-100 flex items-center gap-2">
-              <ShoppingBag className="w-5 h-5 text-amber-400" />
+            <h2 className="text-base sm:text-lg font-bold text-ptb-text flex items-center gap-2">
+              <ShoppingBag className="w-5 h-5 text-ptb-gold-text" />
               <span>Loja MIDIA FIRE · Natal 2026</span>
             </h2>
-            <p className="text-xs text-neutral-400">
+            <p className="text-xs text-ptb-text-secondary">
               Caixa, pedidos de Caixinha Polaroid (R$ 10 + R$ 2/extra) e Quadro decorativo A4 (R$ 10 cada). Pix: {MIDIA_FIRE_PIX_KEY}.
             </p>
           </div>
-          <span className="text-xs text-emerald-400 font-medium whitespace-nowrap">
+          <span className="text-xs text-emerald-700 dark:text-emerald-400 font-medium whitespace-nowrap">
             {orders.length} pedido(s)
           </span>
         </div>
 
-        <div className="flex flex-col sm:flex-row sm:items-center gap-2 p-3 bg-neutral-950 border border-neutral-800 rounded-xl">
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2 p-3 bg-ptb-bg border border-ptb-border rounded-xl">
           <div className="flex-1 min-w-0">
-            <div className="text-[11px] font-medium text-neutral-500">
+            <div className="text-[11px] font-medium text-ptb-text-muted">
               Link público da loja
             </div>
-            <div className="text-xs font-mono text-neutral-200 truncate">{publicLink}</div>
+            <div className="text-xs font-mono text-ptb-text-soft truncate">{publicLink}</div>
             {onDevOrigin && (
-              <div className="text-[11px] text-amber-300/80 mt-0.5">
+              <div className="text-[11px] text-ptb-gold-text/80 mt-0.5">
                 O link copiado usa o endereço público compartilhado do aplicativo.
               </div>
             )}
@@ -341,10 +341,10 @@ export const MidiaFireAdminPanel: React.FC = () => {
             <button
               type="button"
               onClick={() => void handleCopyLink()}
-              className="px-3 min-h-[38px] bg-neutral-800 hover:bg-neutral-700 text-neutral-100 border border-neutral-700 text-xs font-semibold rounded-xl flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              className="px-3 min-h-[38px] bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-text border border-ptb-border-strong text-xs font-semibold rounded-xl flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
             >
               {copiedLink ? (
-                <Check className="w-3.5 h-3.5 text-emerald-400" />
+                <Check className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
               ) : (
                 <Copy className="w-3.5 h-3.5" />
               )}
@@ -356,7 +356,7 @@ export const MidiaFireAdminPanel: React.FC = () => {
               onClick={() => {
                 navigateToPublicRoute('loja-midia-fire');
               }}
-              className="px-3 min-h-[38px] bg-amber-400 hover:bg-amber-300 text-neutral-950 text-xs font-bold rounded-xl flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              className="px-3 min-h-[38px] bg-ptb-gold hover:bg-ptb-gold-hover text-ptb-on-gold text-xs font-bold rounded-xl flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
             >
               <ExternalLink className="w-3.5 h-3.5" />
               <span>Abrir Loja</span>
@@ -365,9 +365,9 @@ export const MidiaFireAdminPanel: React.FC = () => {
             <button
               type="button"
               onClick={() => void handleOpenQr()}
-              className="px-3 min-h-[38px] bg-neutral-800 hover:bg-neutral-700 text-neutral-100 border border-neutral-700 text-xs font-semibold rounded-xl flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              className="px-3 min-h-[38px] bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-text border border-ptb-border-strong text-xs font-semibold rounded-xl flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
             >
-              <QrCode className="w-3.5 h-3.5 text-amber-400" />
+              <QrCode className="w-3.5 h-3.5 text-ptb-gold-text" />
               <span>QR Code</span>
             </button>
           </div>
@@ -376,51 +376,51 @@ export const MidiaFireAdminPanel: React.FC = () => {
 
       {/* Cashbox KPI Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-        <div className="bg-neutral-900 border border-neutral-800 rounded-2xl p-4 space-y-1">
-          <div className="text-xs text-neutral-400">Caixa confirmado</div>
-          <div className="text-xl sm:text-2xl font-bold font-mono tabular-nums text-emerald-400">
+        <div className="bg-ptb-card border border-ptb-border rounded-2xl p-4 space-y-1">
+          <div className="text-xs text-ptb-text-secondary">Caixa confirmado</div>
+          <div className="text-xl sm:text-2xl font-bold font-mono tabular-nums text-emerald-700 dark:text-emerald-400">
             {formatBRL(stats.confirmedCashbox)}
           </div>
-          <div className="text-[11px] text-neutral-500 tabular-nums">
+          <div className="text-[11px] text-ptb-text-muted tabular-nums">
             {stats.paidCount} pago(s)
           </div>
         </div>
 
-        <div className="bg-neutral-900 border border-neutral-800 rounded-2xl p-4 space-y-1">
-          <div className="text-xs text-neutral-400">Aguardando pagamento</div>
-          <div className="text-xl sm:text-2xl font-bold font-mono tabular-nums text-amber-300">
+        <div className="bg-ptb-card border border-ptb-border rounded-2xl p-4 space-y-1">
+          <div className="text-xs text-ptb-text-secondary">Aguardando pagamento</div>
+          <div className="text-xl sm:text-2xl font-bold font-mono tabular-nums text-ptb-gold-text">
             {formatBRL(stats.pendingAmount)}
           </div>
-          <div className="text-[11px] text-neutral-500 tabular-nums">
+          <div className="text-[11px] text-ptb-text-muted tabular-nums">
             {stats.pendingCount} pendente(s)
           </div>
         </div>
 
-        <div className="bg-neutral-900 border border-neutral-800 rounded-2xl p-4 space-y-1">
-          <div className="text-xs text-neutral-400">Caixinhas Polaroid</div>
-          <div className="text-xl sm:text-2xl font-bold font-mono tabular-nums text-neutral-100">
+        <div className="bg-ptb-card border border-ptb-border rounded-2xl p-4 space-y-1">
+          <div className="text-xs text-ptb-text-secondary">Caixinhas Polaroid</div>
+          <div className="text-xl sm:text-2xl font-bold font-mono tabular-nums text-ptb-text">
             {stats.polaroidBoxes}
           </div>
-          <div className="text-[11px] text-neutral-500 tabular-nums">
+          <div className="text-[11px] text-ptb-text-muted tabular-nums">
             {stats.polaroidExtrasTotal > 0
               ? `${stats.polaroidExtrasTotal} foto(s) extra`
               : '5 fotos inclusas/caixa'}
           </div>
         </div>
 
-        <div className="bg-neutral-900 border border-neutral-800 rounded-2xl p-4 space-y-1">
-          <div className="text-xs text-neutral-400">Quadros A4</div>
-          <div className="text-xl sm:text-2xl font-bold font-mono tabular-nums text-neutral-100">
+        <div className="bg-ptb-card border border-ptb-border rounded-2xl p-4 space-y-1">
+          <div className="text-xs text-ptb-text-secondary">Quadros A4</div>
+          <div className="text-xl sm:text-2xl font-bold font-mono tabular-nums text-ptb-text">
             {stats.totalFrames}
           </div>
-          <div className="text-[11px] text-neutral-500">21 × 29,7 cm</div>
+          <div className="text-[11px] text-ptb-text-muted">21 × 29,7 cm</div>
         </div>
       </div>
 
       {/* Filters & Orders List */}
-      <div className="bg-neutral-900 border border-neutral-800 rounded-2xl p-4 sm:p-5 space-y-4">
+      <div className="bg-ptb-card border border-ptb-border rounded-2xl p-4 sm:p-5 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-neutral-950 border border-neutral-800 w-fit overflow-x-auto max-w-full">
+          <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-ptb-bg border border-ptb-border w-fit overflow-x-auto max-w-full">
             {(
               [
                 ['all', `Todos (${orders.length})`],
@@ -435,8 +435,8 @@ export const MidiaFireAdminPanel: React.FC = () => {
                 onClick={() => setFilter(key)}
                 className={`px-3 min-h-[34px] rounded-lg text-xs font-semibold cursor-pointer whitespace-nowrap transition-colors ${
                   filter === key
-                    ? 'bg-amber-400 text-neutral-950 font-bold'
-                    : 'text-neutral-400 hover:text-neutral-100'
+                    ? 'bg-ptb-gold text-ptb-on-gold font-bold'
+                    : 'text-ptb-text-secondary hover:text-ptb-text'
                 }`}
               >
                 {label}
@@ -445,28 +445,28 @@ export const MidiaFireAdminPanel: React.FC = () => {
           </div>
 
           <div className="relative w-full sm:w-64">
-            <Search className="w-4 h-4 text-neutral-500 absolute left-3 top-1/2 -translate-y-1/2" />
+            <Search className="w-4 h-4 text-ptb-text-muted absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Buscar nome, código ou telefone"
-              className="w-full min-h-[38px] pl-9 pr-3 rounded-xl bg-neutral-950 border border-neutral-800 focus:border-amber-400 focus:outline-none text-xs text-neutral-100 placeholder:text-neutral-500"
+              className="w-full min-h-[38px] pl-9 pr-3 rounded-xl bg-ptb-bg border border-ptb-border focus:border-ptb-gold focus:outline-none text-xs text-ptb-text placeholder:text-ptb-text-muted"
             />
           </div>
         </div>
 
         {loading ? (
-          <div className="py-12 text-center text-xs text-neutral-400 flex items-center justify-center gap-2">
-            <Loader2 className="w-4 h-4 animate-spin text-amber-400" />
+          <div className="py-12 text-center text-xs text-ptb-text-secondary flex items-center justify-center gap-2">
+            <Loader2 className="w-4 h-4 animate-spin text-ptb-gold-text" />
             <span>Carregando pedidos...</span>
           </div>
         ) : filteredOrders.length === 0 ? (
           <div className="py-12 text-center space-y-1">
-            <div className="text-sm font-semibold text-neutral-300">
+            <div className="text-sm font-semibold text-ptb-text-mid">
               Nenhum pedido encontrado
             </div>
-            <p className="text-xs text-neutral-500">
+            <p className="text-xs text-ptb-text-muted">
               Compartilhe o link da Loja MIDIA FIRE para receber pedidos de Polaroid e Quadro A4.
             </p>
           </div>
@@ -479,69 +479,69 @@ export const MidiaFireAdminPanel: React.FC = () => {
               return (
                 <article
                   key={order.id}
-                  className="p-4 rounded-xl bg-neutral-950 border border-neutral-800 space-y-3.5"
+                  className="p-4 rounded-xl bg-ptb-bg border border-ptb-border space-y-3.5"
                 >
                   <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
                     <div className="space-y-0.5 min-w-0">
                       <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
-                        <span className="font-mono font-bold text-amber-300">
+                        <span className="font-mono font-bold text-ptb-gold-text">
                           {order.orderCode}
                         </span>
-                        <span className="text-neutral-600" aria-hidden="true">·</span>
-                        <span className="text-neutral-400 tabular-nums">
+                        <span className="text-ptb-text-muted" aria-hidden="true">·</span>
+                        <span className="text-ptb-text-secondary tabular-nums">
                           {formatOrderDate(order.createdAt)}
                         </span>
                         {order.isRecommendedCombo && (
                           <>
-                            <span className="text-neutral-600" aria-hidden="true">·</span>
-                            <span className="text-amber-200 font-semibold">Combo Recomendado</span>
+                            <span className="text-ptb-text-muted" aria-hidden="true">·</span>
+                            <span className="text-ptb-gold-text font-semibold">Combo Recomendado</span>
                           </>
                         )}
-                        <span className="text-neutral-600" aria-hidden="true">·</span>
+                        <span className="text-ptb-text-muted" aria-hidden="true">·</span>
                         <span
                           className={`font-semibold ${
-                            isPaid ? 'text-emerald-400' : 'text-amber-300'
+                            isPaid ? 'text-emerald-700 dark:text-emerald-400' : 'text-ptb-gold-text'
                           }`}
                         >
                           {isPaid ? 'Pago' : 'Aguardando pagamento'}
                         </span>
                       </div>
-                      <h3 className="text-sm sm:text-base font-bold text-neutral-100 truncate">
+                      <h3 className="text-sm sm:text-base font-bold text-ptb-text truncate">
                         {order.customerName}
                       </h3>
-                      <div className="text-xs text-neutral-400">
+                      <div className="text-xs text-ptb-text-secondary">
                         <span className="font-mono tabular-nums">{order.customerPhone}</span>
-                        <span className="mx-1.5 text-neutral-600" aria-hidden="true">·</span>
+                        <span className="mx-1.5 text-ptb-text-muted" aria-hidden="true">·</span>
                         <span>{summarizeOrderItems(order)}</span>
                       </div>
                     </div>
 
                     <div className="sm:text-right shrink-0">
-                      <div className="text-lg font-bold font-mono tabular-nums text-neutral-100">
+                      <div className="text-lg font-bold font-mono tabular-nums text-ptb-text">
                         {formatBRL(order.totalAmount)}
                       </div>
                       {isPaid && order.confirmedByAdminName && (
-                        <div className="text-[11px] text-emerald-400/80">
+                        <div className="text-[11px] text-emerald-700 dark:text-emerald-400/80">
                           Confirmado por {order.confirmedByAdminName}
                         </div>
                       )}
                     </div>
                   </div>
 
-                  <div className="pt-3 border-t border-neutral-800 flex flex-wrap items-center gap-2">
+                  <div className="pt-3 border-t border-ptb-border flex flex-wrap items-center gap-2">
                     <button
                       type="button"
                       onClick={() => void handleOpenOrderPhotos(order)}
-                      className="px-3 min-h-[36px] rounded-lg bg-neutral-800 hover:bg-neutral-700 text-neutral-100 text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                      className="px-3 min-h-[36px] rounded-lg bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-text text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                     >
-                      <Eye className="w-3.5 h-3.5 text-amber-300" />
+                      <Eye className="w-3.5 h-3.5 text-ptb-gold-text" />
                       <span>Ver Fotos ({totalPhotos})</span>
                     </button>
 
                     <button
                       type="button"
                       onClick={() => handleOpenWhatsApp(order)}
-                      className="px-3 min-h-[36px] rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/30 text-emerald-300 text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                      className="px-3 min-h-[36px] rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                     >
                       <MessageCircle className="w-3.5 h-3.5" />
                       <span>WhatsApp</span>
@@ -552,7 +552,7 @@ export const MidiaFireAdminPanel: React.FC = () => {
                         type="button"
                         disabled={isBusy}
                         onClick={() => void handleConfirmPayment(order)}
-                        className="px-3 min-h-[36px] rounded-lg bg-amber-400 hover:bg-amber-300 disabled:opacity-50 text-neutral-950 text-xs font-bold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                        className="px-3 min-h-[36px] rounded-lg bg-ptb-gold hover:bg-ptb-gold-hover disabled:opacity-50 text-ptb-on-gold text-xs font-bold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                       >
                         <CheckCircle2 className="w-3.5 h-3.5 stroke-[2.3]" />
                         <span>Confirmar Pagamento</span>
@@ -562,7 +562,7 @@ export const MidiaFireAdminPanel: React.FC = () => {
                         type="button"
                         disabled={isBusy}
                         onClick={() => void handleRevertPayment(order)}
-                        className="px-3 min-h-[36px] rounded-lg bg-neutral-800 hover:bg-neutral-700 disabled:opacity-50 text-neutral-300 text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                        className="px-3 min-h-[36px] rounded-lg bg-ptb-surface hover:bg-ptb-surface-hover disabled:opacity-50 text-ptb-text-mid text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                       >
                         <RotateCcw className="w-3.5 h-3.5" />
                         <span>Desfazer Pago</span>
@@ -576,7 +576,7 @@ export const MidiaFireAdminPanel: React.FC = () => {
                       onChange={(e) =>
                         void handleStatusChange(order, e.target.value as LojaFireOrderStatus)
                       }
-                      className="min-h-[36px] px-2.5 rounded-lg bg-neutral-900 border border-neutral-700 text-xs font-medium text-neutral-200 focus:outline-none focus:border-amber-400 cursor-pointer"
+                      className="min-h-[36px] px-2.5 rounded-lg bg-ptb-card border border-ptb-border-strong text-xs font-medium text-ptb-text-soft focus:outline-none focus:border-ptb-gold cursor-pointer"
                     >
                       <option value="anotado">Recebido</option>
                       <option value="encomendado">Em produção</option>
@@ -588,7 +588,7 @@ export const MidiaFireAdminPanel: React.FC = () => {
                       disabled={isBusy}
                       onClick={() => void handleDeleteOrder(order)}
                       aria-label={`Excluir pedido ${order.orderCode}`}
-                      className="ml-auto min-h-[36px] min-w-[36px] rounded-lg bg-neutral-900 hover:bg-rose-500/20 text-neutral-400 hover:text-rose-300 flex items-center justify-center cursor-pointer"
+                      className="ml-auto min-h-[36px] min-w-[36px] rounded-lg bg-ptb-card hover:bg-rose-500/20 text-ptb-text-secondary hover:text-rose-800 dark:hover:text-rose-300 flex items-center justify-center cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -607,15 +607,15 @@ export const MidiaFireAdminPanel: React.FC = () => {
           onClick={() => setActiveOrder(null)}
         >
           <div
-            className="w-full max-w-4xl max-h-[88dvh] bg-neutral-900 border border-neutral-700 rounded-2xl flex flex-col overflow-hidden shadow-2xl"
+            className="w-full max-w-4xl max-h-[88dvh] bg-ptb-card border border-ptb-border-strong rounded-2xl flex flex-col overflow-hidden shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="p-4 border-b border-neutral-800 flex items-center justify-between gap-3 shrink-0">
+            <div className="p-4 border-b border-ptb-border flex items-center justify-between gap-3 shrink-0">
               <div className="min-w-0">
-                <h3 className="text-sm sm:text-base font-bold text-neutral-100 truncate">
+                <h3 className="text-sm sm:text-base font-bold text-ptb-text truncate">
                   Fotos do Pedido {activeOrder.orderCode} — {activeOrder.customerName}
                 </h3>
-                <p className="text-xs text-neutral-400 truncate">
+                <p className="text-xs text-ptb-text-secondary truncate">
                   {summarizeOrderItems(activeOrder)} · Total {formatBRL(activeOrder.totalAmount)}
                 </p>
               </div>
@@ -623,7 +623,7 @@ export const MidiaFireAdminPanel: React.FC = () => {
                 type="button"
                 onClick={() => setActiveOrder(null)}
                 aria-label="Fechar fotos"
-                className="min-h-[38px] min-w-[38px] rounded-lg bg-neutral-800 hover:bg-neutral-700 text-neutral-200 flex items-center justify-center cursor-pointer shrink-0"
+                className="min-h-[38px] min-w-[38px] rounded-lg bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-text-soft flex items-center justify-center cursor-pointer shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -631,19 +631,19 @@ export const MidiaFireAdminPanel: React.FC = () => {
 
             <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-6">
               {loadingPhotos ? (
-                <div className="py-12 text-center text-xs text-neutral-400 flex items-center justify-center gap-2">
-                  <Loader2 className="w-4 h-4 animate-spin text-amber-400" />
+                <div className="py-12 text-center text-xs text-ptb-text-secondary flex items-center justify-center gap-2">
+                  <Loader2 className="w-4 h-4 animate-spin text-ptb-gold-text" />
                   <span>Carregando fotos em alta qualidade...</span>
                 </div>
               ) : orderPhotos.length === 0 ? (
-                <div className="py-10 text-center text-xs text-neutral-400">
+                <div className="py-10 text-center text-xs text-ptb-text-secondary">
                   Nenhuma foto encontrada para este pedido.
                 </div>
               ) : (
                 <>
                   {polaroidModalPhotos.length > 0 && (
                     <section className="space-y-3">
-                      <h4 className="text-xs sm:text-sm font-bold text-amber-300">
+                      <h4 className="text-xs sm:text-sm font-bold text-ptb-gold-text">
                         Caixinha de fotos Polaroid ({polaroidModalPhotos.length} foto(s))
                       </h4>
                       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -654,7 +654,7 @@ export const MidiaFireAdminPanel: React.FC = () => {
                           return (
                             <div
                               key={photo.id}
-                              className="bg-neutral-950 border border-neutral-800 rounded-xl overflow-hidden flex flex-col"
+                              className="bg-ptb-bg border border-ptb-border rounded-xl overflow-hidden flex flex-col"
                             >
                               <div className="aspect-[4/5] bg-black flex items-center justify-center overflow-hidden">
                                 <img
@@ -666,18 +666,18 @@ export const MidiaFireAdminPanel: React.FC = () => {
                               </div>
                               <div className="p-3 space-y-2">
                                 <div className="space-y-0.5">
-                                  <div className="text-xs font-bold text-neutral-100">
+                                  <div className="text-xs font-bold text-ptb-text">
                                     Polaroid {idx + 1}
                                     {isExtra ? ' · Extra (+R$ 2,00)' : ' · Inclusa na caixa'}
                                   </div>
-                                  <div className="text-[11px] text-neutral-400">
+                                  <div className="text-[11px] text-ptb-text-secondary">
                                     {meta.originLabel}
                                   </div>
                                 </div>
                                 <button
                                   type="button"
                                   onClick={() => void handleDownloadPhoto(photo)}
-                                  className="w-full min-h-[36px] rounded-lg bg-amber-400 hover:bg-amber-300 text-neutral-950 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                                  className="w-full min-h-[36px] rounded-lg bg-ptb-gold hover:bg-ptb-gold-hover text-ptb-on-gold text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
                                 >
                                   <Download className="w-3.5 h-3.5 stroke-[2.3]" />
                                   <span>Baixar Imagem</span>
@@ -692,7 +692,7 @@ export const MidiaFireAdminPanel: React.FC = () => {
 
                   {quadroModalPhotos.length > 0 && (
                     <section className="space-y-3">
-                      <h4 className="text-xs sm:text-sm font-bold text-amber-300">
+                      <h4 className="text-xs sm:text-sm font-bold text-ptb-gold-text">
                         Quadros decorativos de Natal — Tamanho A4 (21 × 29,7 cm)
                       </h4>
                       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -701,7 +701,7 @@ export const MidiaFireAdminPanel: React.FC = () => {
                           return (
                             <div
                               key={photo.id}
-                              className="bg-neutral-950 border border-neutral-800 rounded-xl overflow-hidden flex flex-col"
+                              className="bg-ptb-bg border border-ptb-border rounded-xl overflow-hidden flex flex-col"
                             >
                               <div className="aspect-[4/5] bg-black flex items-center justify-center overflow-hidden">
                                 <img
@@ -713,17 +713,17 @@ export const MidiaFireAdminPanel: React.FC = () => {
                               </div>
                               <div className="p-3 space-y-2">
                                 <div className="space-y-0.5">
-                                  <div className="text-xs font-bold text-neutral-100">
+                                  <div className="text-xs font-bold text-ptb-text">
                                     Quadro {idx + 1} · {meta.sizeLabel}
                                   </div>
-                                  <div className="text-[11px] text-neutral-400">
+                                  <div className="text-[11px] text-ptb-text-secondary">
                                     {meta.originLabel}
                                   </div>
                                 </div>
                                 <button
                                   type="button"
                                   onClick={() => void handleDownloadPhoto(photo)}
-                                  className="w-full min-h-[36px] rounded-lg bg-amber-400 hover:bg-amber-300 text-neutral-950 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                                  className="w-full min-h-[36px] rounded-lg bg-ptb-gold hover:bg-ptb-gold-hover text-ptb-on-gold text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
                                 >
                                   <Download className="w-3.5 h-3.5 stroke-[2.3]" />
                                   <span>Baixar Imagem</span>
@@ -749,19 +749,19 @@ export const MidiaFireAdminPanel: React.FC = () => {
           onClick={() => setQrOpen(false)}
         >
           <div
-            className="w-full max-w-sm bg-neutral-900 border border-neutral-700 rounded-2xl overflow-hidden shadow-2xl"
+            className="w-full max-w-sm bg-ptb-card border border-ptb-border-strong rounded-2xl overflow-hidden shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between p-4 border-b border-neutral-800">
-              <h3 className="font-bold text-neutral-100 text-sm flex items-center gap-2">
-                <QrCode className="w-4 h-4 text-amber-400" />
+            <div className="flex items-center justify-between p-4 border-b border-ptb-border">
+              <h3 className="font-bold text-ptb-text text-sm flex items-center gap-2">
+                <QrCode className="w-4 h-4 text-ptb-gold-text" />
                 <span>QR Code — Loja MIDIA FIRE</span>
               </h3>
               <button
                 type="button"
                 onClick={() => setQrOpen(false)}
                 aria-label="Fechar"
-                className="text-neutral-400 hover:text-neutral-200 p-1 cursor-pointer"
+                className="text-ptb-text-secondary hover:text-ptb-text-soft p-1 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -774,13 +774,13 @@ export const MidiaFireAdminPanel: React.FC = () => {
                   className="w-56 h-56 object-contain"
                 />
               </div>
-              <p className="text-xs text-neutral-400">
+              <p className="text-xs text-ptb-text-secondary">
                 Aponte a câmera para abrir a Loja MIDIA FIRE (Caixinha Polaroid e Quadro decorativo A4).
               </p>
               <button
                 type="button"
                 onClick={() => void handleCopyLink()}
-                className="w-full min-h-[42px] bg-amber-400 hover:bg-amber-300 text-neutral-950 font-bold text-xs rounded-xl cursor-pointer"
+                className="w-full min-h-[42px] bg-ptb-gold hover:bg-ptb-gold-hover text-ptb-on-gold font-bold text-xs rounded-xl cursor-pointer"
               >
                 Copiar Link da Loja
               </button>

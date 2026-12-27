@@ -100,17 +100,17 @@ export const BatchActionBar: React.FC<BatchActionBarProps> = ({ onSuccess }) => 
 
   return (
     <>
-      <div className="fixed bottom-22 md:bottom-6 left-1/2 -translate-x-1/2 z-40 bg-neutral-900/95 dark:bg-neutral-950/95 border border-neutral-700/80 shadow-2xl rounded-2xl px-4 py-2.5 flex items-center gap-3 backdrop-blur-md text-neutral-100 text-xs animate-in slide-in-from-bottom-3 duration-200 max-w-[95vw]">
-        <div className="flex items-center gap-2 pr-3 border-r border-neutral-700/80">
-          <span className="font-semibold text-amber-400 font-mono-numbers">{count}</span>
-          <span className="text-neutral-300">selecionado{count > 1 ? 's' : ''}</span>
+      <div className="fixed bottom-22 md:bottom-6 left-1/2 -translate-x-1/2 z-40 bg-ptb-card/95 border border-ptb-border-strong/80 shadow-2xl rounded-2xl px-4 py-2.5 flex items-center gap-3 backdrop-blur-md text-ptb-text text-xs animate-in slide-in-from-bottom-3 duration-200 max-w-[95vw]">
+        <div className="flex items-center gap-2 pr-3 border-r border-ptb-border-strong/80">
+          <span className="font-semibold text-ptb-gold-text font-mono-numbers">{count}</span>
+          <span className="text-ptb-text-mid">selecionado{count > 1 ? 's' : ''}</span>
         </div>
 
         <div className="flex items-center gap-1.5">
           <button
             onClick={handleDownloadZip}
             disabled={isProcessing}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-neutral-950 font-medium transition-colors disabled:opacity-50"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-ptb-gold hover:bg-ptb-gold text-ptb-on-gold font-medium transition-colors disabled:opacity-50"
           >
             <Archive className="w-3.5 h-3.5" />
             <span>Baixar em ZIP</span>
@@ -119,7 +119,7 @@ export const BatchActionBar: React.FC<BatchActionBarProps> = ({ onSuccess }) => 
           <button
             onClick={() => setShowMoveModal(true)}
             disabled={isProcessing}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-neutral-200 font-medium transition-colors"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-text-soft font-medium transition-colors"
           >
             <FolderInput className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">Mover</span>
@@ -128,7 +128,7 @@ export const BatchActionBar: React.FC<BatchActionBarProps> = ({ onSuccess }) => 
           <button
             onClick={handleBatchFavorite}
             disabled={isProcessing}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-neutral-200 font-medium transition-colors"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-text-soft font-medium transition-colors"
           >
             <Star className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">Favoritar</span>
@@ -137,7 +137,7 @@ export const BatchActionBar: React.FC<BatchActionBarProps> = ({ onSuccess }) => 
           <button
             onClick={handleBatchTrash}
             disabled={isProcessing}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-neutral-800 hover:bg-red-500/20 text-neutral-200 hover:text-red-400 font-medium transition-colors"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-ptb-surface hover:bg-red-500/20 text-ptb-text-soft hover:text-red-400 font-medium transition-colors"
           >
             <Trash2 className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">Excluir</span>
@@ -146,7 +146,7 @@ export const BatchActionBar: React.FC<BatchActionBarProps> = ({ onSuccess }) => 
 
         <button
           onClick={clearFileSelection}
-          className="p-1 text-neutral-400 hover:text-neutral-100 rounded-lg hover:bg-neutral-800 transition-colors ml-1"
+          className="p-1 text-ptb-text-secondary hover:text-ptb-text rounded-lg hover:bg-ptb-surface transition-colors ml-1"
           title="Cancelar seleção"
         >
           <X className="w-4 h-4" />
@@ -156,13 +156,13 @@ export const BatchActionBar: React.FC<BatchActionBarProps> = ({ onSuccess }) => 
       {/* Move Destination Modal */}
       {showMoveModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-xs">
-          <div className="w-full max-w-sm bg-neutral-900 border border-neutral-700 rounded-2xl p-5 shadow-2xl text-neutral-100 text-xs">
+          <div className="w-full max-w-sm bg-ptb-card border border-ptb-border-strong rounded-2xl p-5 shadow-2xl text-ptb-text text-xs">
             <h3 className="text-sm font-semibold mb-3">Mover {count} arquivos para:</h3>
 
             <select
               value={targetFolderId}
               onChange={(e) => setTargetFolderId(e.target.value)}
-              className="w-full bg-neutral-800 border border-neutral-700 rounded-lg p-2.5 mb-4 text-neutral-200 focus:outline-none focus:border-amber-500"
+              className="w-full bg-ptb-surface border border-ptb-border-strong rounded-lg p-2.5 mb-4 text-ptb-text-soft focus:outline-none focus:border-ptb-gold"
             >
               <option value="">Raiz (Sem pasta)</option>
               {folders.filter((f) => !f.inTrash).map((f) => (
@@ -175,14 +175,14 @@ export const BatchActionBar: React.FC<BatchActionBarProps> = ({ onSuccess }) => 
             <div className="flex items-center justify-end gap-2">
               <button
                 onClick={() => setShowMoveModal(false)}
-                className="px-3 py-2 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-neutral-300 font-medium"
+                className="px-3 py-2 rounded-lg bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-text-mid font-medium"
               >
                 Cancelar
               </button>
               <button
                 onClick={handleBatchMove}
                 disabled={isProcessing}
-                className="px-4 py-2 rounded-lg bg-amber-400 hover:bg-amber-300 text-neutral-950 font-semibold"
+                className="px-4 py-2 rounded-lg bg-ptb-gold hover:bg-ptb-gold-hover text-ptb-on-gold font-semibold"
               >
                 Mover agora
               </button>

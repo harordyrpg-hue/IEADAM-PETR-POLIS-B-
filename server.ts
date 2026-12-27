@@ -3094,6 +3094,162 @@ app.get('/api/gallery/drive/media/:fileId', async (req, res) => {
   }
 });
 
+// ==========================================
+// PUBLIC READ-ONLY MEDIA SCHEDULE ENDPOINT
+// Exposes ONLY { date, eventName, time, arriveTime, items: [{ role, name }] }.
+// Strictly excludes private tasks (isPrivate), notes, emails, phones, UIDs, descriptions, checklists, and internal metadata.
+// ==========================================
+const PUBLIC_ROLE_LABELS: Record<string, string> = {
+  transmissao: 'Transmissão',
+  som: 'Som',
+  projecao: 'Projeção',
+  fotografia: 'Fotografia',
+  video: 'Vídeo',
+  design_redes: 'Design & Redes',
+  iluminacao: 'Iluminação',
+  outro: 'Apoio',
+};
+
+function computeArriveTime(timeStr: string): string {
+  const m = String(timeStr || '').trim().match(/^(\d{1,2}):(\d{2})$/);
+  if (!m) return '';
+  const hours = Number(m[1]);
+  const mins = Number(m[2]);
+  if (!Number.isFinite(hours) || !Number.isFinite(mins) || hours > 23 || mins > 59) return '';
+  const total = (hours * 60 + mins - 45 + 1440) % 1440;
+  return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
+}
+
+function defaultServiceNameForDate(dateStr: string): string {
+  const m = dateStr.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return 'Escala de Mídia';
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  const dow = d.getDay();
+  if (dow === 0) return 'Culto de Celebração';
+  if (dow === 3) return 'Culto de Ensino';
+  if (dow === 6) return 'Culto de Jovens';
+  return 'Escala de Mídia';
+}
+
+app.get('/api/public/schedule', async (req, res) => {
+  try {
+    let rawTasks: Record<string, any>[] = [];
+    let rawEvents: Record<string, any>[] = [];
+
+    try {
+      const db = getServerFirestore();
+      const [tasksSnap, eventsSnap] = await Promise.all([
+        withTimeoutPromise(fbGetDocs(fbCollection(db, 'team_tasks')), 6000),
+        withTimeoutPromise(fbGetDocs(fbCollection(db, 'events')), 6000),
+      ]);
+      rawTasks = tasksSnap.docs.map((d) => d.data() || {});
+      rawEvents = eventsSnap.docs.map((d) => d.data() || {});
+    } catch {
+      const snap = localStore.readSnapshot();
+      rawTasks = Object.values(snap.team_tasks || {}) as Record<string, any>[];
+      rawEvents = Object.values(snap.events || {}) as Record<string, any>[];
+    }
+
+    const eventNameById = new Map<string, { name: string; time: string }>();
+    for (const ev of rawEvents) {
+      if (!ev || typeof ev !== 'object') continue;
+      const evId = typeof ev.id === 'string' ? ev.id : '';
+      const evName = typeof ev.name === 'string' ? ev.name.trim() : '';
+      const evTime = typeof ev.time === 'string' ? ev.time.trim() : '';
+      if (evId && evName) {
+        eventNameById.set(evId, { name: evName, time: evTime });
+      }
+    }
+
+    const grouped = new Map<
+      string,
+      {
+        date: string;
+        eventName: string;
+        time: string;
+        arriveTime: string;
+        items: { role: string; name: string }[];
+      }
+    >();
+
+    for (const task of rawTasks) {
+      if (!task || typeof task !== 'object') continue;
+      // STRICT: never expose private tasks publicly
+      if (task.isPrivate === true || task.isPrivate === 'true') continue;
+
+      const date = typeof task.dueDate === 'string' ? task.dueDate.trim().slice(0, 10) : '';
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) continue;
+
+      const personName =
+        typeof task.assignedToName === 'string' ? task.assignedToName.trim().slice(0, 80) : '';
+      if (!personName) continue;
+
+      const linkedEvent =
+        typeof task.eventId === 'string' ? eventNameById.get(task.eventId) : undefined;
+      const eventNameRaw =
+        (typeof task.eventName === 'string' ? task.eventName.trim() : '') ||
+        linkedEvent?.name ||
+        defaultServiceNameForDate(date);
+      const eventName = eventNameRaw.slice(0, 120);
+
+      const timeRaw =
+        (typeof task.dueTime === 'string' ? task.dueTime.trim() : '') ||
+        linkedEvent?.time ||
+        '';
+      const time = /^\d{1,2}:\d{2}$/.test(timeRaw)
+        ? timeRaw.padStart(5, '0')
+        : '';
+
+      const catKey = typeof task.category === 'string' ? task.category.trim().toLowerCase() : 'outro';
+      const role = PUBLIC_ROLE_LABELS[catKey] || (typeof task.title === 'string' && task.title.trim() ? task.title.trim().slice(0, 50) : 'Apoio');
+
+      const key = `${date}|${eventName.toLowerCase()}|${time}`;
+      if (!grouped.has(key)) {
+        grouped.set(key, {
+          date,
+          eventName,
+          time,
+          arriveTime: time ? computeArriveTime(time) : '',
+          items: [],
+        });
+      }
+
+      const bucket = grouped.get(key)!;
+      const alreadyExists = bucket.items.some(
+        (it) => it.role.toLowerCase() === role.toLowerCase() && it.name.toLowerCase() === personName.toLowerCase()
+      );
+      if (!alreadyExists) {
+        bucket.items.push({ role, name: personName });
+      }
+    }
+
+    const roleOrder = Object.values(PUBLIC_ROLE_LABELS);
+    const services = Array.from(grouped.values())
+      .map((s) => ({
+        date: s.date,
+        eventName: s.eventName,
+        time: s.time,
+        arriveTime: s.arriveTime,
+        items: s.items.sort((a, b) => {
+          const ia = roleOrder.indexOf(a.role);
+          const ib = roleOrder.indexOf(b.role);
+          const oa = ia === -1 ? 99 : ia;
+          const ob = ib === -1 ? 99 : ib;
+          return oa !== ob ? oa - ob : a.role.localeCompare(b.role, 'pt-BR');
+        }),
+      }))
+      .sort((a, b) => `${a.date} ${a.time || '99:99'}`.localeCompare(`${b.date} ${b.time || '99:99'}`));
+
+    res.setHeader('Cache-Control', req.query.refresh === '1' ? 'no-store' : 'public, max-age=30');
+    return res.json({
+      updatedAt: new Date().toISOString(),
+      services,
+    });
+  } catch {
+    return res.status(500).json({ error: 'Não foi possível carregar a escala pública.' });
+  }
+});
+
 // Basic health check endpoint
 app.get('/api/health', (_req, res) => {
   res.json({

@@ -249,29 +249,29 @@ export const TrashView: React.FC = () => {
   const getFileIcon = (type: string) => {
     switch (type) {
       case 'photo':
-        return <ImageIcon className="w-4 h-4 text-emerald-400 shrink-0" />;
+        return <ImageIcon className="w-4 h-4 text-emerald-700 dark:text-emerald-400 shrink-0" />;
       case 'video':
-        return <Film className="w-4 h-4 text-blue-400 shrink-0" />;
+        return <Film className="w-4 h-4 text-blue-700 dark:text-blue-400 shrink-0" />;
       case 'art':
-        return <Palette className="w-4 h-4 text-amber-400 shrink-0" />;
+        return <Palette className="w-4 h-4 text-ptb-gold-text shrink-0" />;
       case 'audio':
-        return <Music className="w-4 h-4 text-purple-400 shrink-0" />;
+        return <Music className="w-4 h-4 text-purple-700 dark:text-purple-400 shrink-0" />;
       case 'document':
-        return <FileText className="w-4 h-4 text-rose-400 shrink-0" />;
+        return <FileText className="w-4 h-4 text-rose-700 dark:text-rose-400 shrink-0" />;
       default:
-        return <Archive className="w-4 h-4 text-neutral-400 shrink-0" />;
+        return <Archive className="w-4 h-4 text-ptb-text-secondary shrink-0" />;
     }
   };
 
   return (
     <div className="space-y-6 animate-in fade-in duration-200">
       {/* 1. Header & Summary Bar */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-neutral-800">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-ptb-border">
         <div>
-          <h1 className="text-xl font-bold text-neutral-100">
+          <h1 className="text-xl font-bold text-ptb-text">
             Lixeira
           </h1>
-          <p className="text-xs text-neutral-400 mt-0.5 font-mono tabular-nums">
+          <p className="text-xs text-ptb-text-secondary mt-0.5 font-mono tabular-nums">
             {trashedFolders.length} pastas · {trashedFiles.length} arquivos · {formatBytes(totalTrashBytes)}
           </p>
         </div>
@@ -282,7 +282,7 @@ export const TrashView: React.FC = () => {
             type="button"
             onClick={() => ensureMediaLoaded(true)}
             disabled={filesLoading}
-            className="px-3 min-h-[38px] bg-neutral-800 hover:bg-neutral-700 border border-neutral-700 text-neutral-200 rounded-xl text-xs font-medium transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+            className="px-3 min-h-[38px] bg-ptb-surface hover:bg-ptb-surface-hover border border-ptb-border-strong text-ptb-text-soft rounded-xl text-xs font-medium transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${filesLoading ? 'animate-spin' : ''}`} />
             <span>Atualizar</span>
@@ -317,13 +317,13 @@ export const TrashView: React.FC = () => {
       {/* 2. Filter Tabs & Search Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         {/* Tabs */}
-        <div className="flex items-center gap-1 p-1 bg-neutral-900 border border-neutral-800 rounded-xl w-full sm:w-fit overflow-x-auto no-scrollbar">
+        <div className="flex items-center gap-1 p-1 bg-ptb-card border border-ptb-border rounded-xl w-full sm:w-fit overflow-x-auto no-scrollbar">
           <button
             onClick={() => setFilterType('all')}
             className={`px-3 min-h-[34px] rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
               filterType === 'all'
-                ? 'bg-amber-400 text-neutral-950'
-                : 'text-neutral-400 hover:text-neutral-200'
+                ? 'bg-ptb-gold text-ptb-on-gold'
+                : 'text-ptb-text-secondary hover:text-ptb-text-soft'
             }`}
           >
             Todos ({totalItemCount})
@@ -332,8 +332,8 @@ export const TrashView: React.FC = () => {
             onClick={() => setFilterType('folders')}
             className={`px-3 min-h-[34px] rounded-lg text-xs font-semibold transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
               filterType === 'folders'
-                ? 'bg-amber-400 text-neutral-950'
-                : 'text-neutral-400 hover:text-neutral-200'
+                ? 'bg-ptb-gold text-ptb-on-gold'
+                : 'text-ptb-text-secondary hover:text-ptb-text-soft'
             }`}
           >
             <FolderIcon className="w-3.5 h-3.5" />
@@ -343,8 +343,8 @@ export const TrashView: React.FC = () => {
             onClick={() => setFilterType('files')}
             className={`px-3 min-h-[34px] rounded-lg text-xs font-semibold transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
               filterType === 'files'
-                ? 'bg-amber-400 text-neutral-950'
-                : 'text-neutral-400 hover:text-neutral-200'
+                ? 'bg-ptb-gold text-ptb-on-gold'
+                : 'text-ptb-text-secondary hover:text-ptb-text-soft'
             }`}
           >
             <FileText className="w-3.5 h-3.5" />
@@ -354,18 +354,18 @@ export const TrashView: React.FC = () => {
 
         {/* Search inside trash */}
         <div className="relative w-full sm:w-72">
-          <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400" />
+          <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-ptb-text-secondary" />
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Pesquisar na lixeira..."
-            className="w-full pl-9 pr-7 py-1.5 text-xs bg-neutral-900 border border-neutral-800 rounded-xl text-neutral-200 placeholder-neutral-500 focus:outline-none focus:border-amber-500/80 focus:ring-1 focus:ring-amber-500/40"
+            className="w-full pl-9 pr-7 py-1.5 text-xs bg-ptb-card border border-ptb-border rounded-xl text-ptb-text-soft placeholder:text-ptb-text-muted focus:outline-none focus:border-ptb-gold-border focus:ring-1 focus:ring-ptb-gold/40"
           />
           {searchQuery && (
             <button
               onClick={() => setSearchQuery('')}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-neutral-200 text-xs px-1"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-ptb-text-secondary hover:text-ptb-text-soft text-xs px-1"
             >
               ✕
             </button>
@@ -375,16 +375,16 @@ export const TrashView: React.FC = () => {
 
       {/* 3. Content Area */}
       {filesLoading ? (
-        <div className="py-16 text-center text-neutral-500 text-xs">
+        <div className="py-16 text-center text-ptb-text-muted text-xs">
           Carregando itens da lixeira...
         </div>
       ) : totalItemCount === 0 ? (
-        <div className="p-12 text-center rounded-2xl bg-neutral-900 border border-neutral-800 text-neutral-400 text-xs space-y-2">
-          <div className="w-12 h-12 rounded-2xl bg-neutral-800/80 border border-neutral-700/60 flex items-center justify-center mx-auto text-neutral-400">
+        <div className="p-12 text-center rounded-2xl bg-ptb-card border border-ptb-border text-ptb-text-secondary text-xs space-y-2">
+          <div className="w-12 h-12 rounded-2xl bg-ptb-surface/80 border border-ptb-border-strong/60 flex items-center justify-center mx-auto text-ptb-text-secondary">
             <Trash2 className="w-6 h-6" />
           </div>
-          <p className="font-semibold text-neutral-300 text-sm">A Lixeira está vazia</p>
-          <p className="text-neutral-400 max-w-sm mx-auto">
+          <p className="font-semibold text-ptb-text-mid text-sm">A Lixeira está vazia</p>
+          <p className="text-ptb-text-secondary max-w-sm mx-auto">
             Nenhum arquivo ou pasta foi excluído. Se você apagar algum item acidentalmente, ele ficará disponível aqui para restauração imediata.
           </p>
         </div>
@@ -394,11 +394,11 @@ export const TrashView: React.FC = () => {
           {(filterType === 'all' || filterType === 'folders') && filteredFolders.length > 0 && (
             <div className="space-y-3">
               <div className="flex items-center justify-between">
-                <h2 className="text-sm font-bold text-neutral-200 uppercase tracking-wider flex items-center gap-2">
-                  <FolderIcon className="w-4 h-4 text-amber-400" />
+                <h2 className="text-sm font-bold text-ptb-text-soft uppercase tracking-wider flex items-center gap-2">
+                  <FolderIcon className="w-4 h-4 text-ptb-gold-text" />
                   <span>Pastas Excluídas ({filteredFolders.length})</span>
                 </h2>
-                <span className="text-xs text-neutral-400">
+                <span className="text-xs text-ptb-text-secondary">
                   Ao restaurar uma pasta, todos os seus arquivos retornam juntos
                 </span>
               </div>
@@ -412,7 +412,7 @@ export const TrashView: React.FC = () => {
                   return (
                     <div
                       key={folder.id}
-                      className="p-4 rounded-xl bg-neutral-900 border border-neutral-800 hover:border-neutral-700/80 transition-all flex flex-col justify-between space-y-3 shadow-xs"
+                      className="p-4 rounded-xl bg-ptb-card border border-ptb-border hover:border-ptb-border-strong/80 transition-all flex flex-col justify-between space-y-3 shadow-xs"
                     >
                       <div className="flex items-start justify-between gap-3">
                         <div className="flex items-start gap-3 min-w-0">
@@ -427,15 +427,15 @@ export const TrashView: React.FC = () => {
                             <FolderIcon className="w-5 h-5 fill-current" />
                           </div>
                           <div className="min-w-0">
-                            <h3 className="text-sm font-semibold text-neutral-100 truncate">
+                            <h3 className="text-sm font-semibold text-ptb-text truncate">
                               {folder.name}
                             </h3>
-                            <div className="flex items-center gap-2 mt-1 text-[11px] text-neutral-400 font-mono tabular-nums flex-wrap">
+                            <div className="flex items-center gap-2 mt-1 text-[11px] text-ptb-text-secondary font-mono tabular-nums flex-wrap">
                               <span>{folderFiles.length} {folderFiles.length === 1 ? 'arquivo' : 'arquivos'}</span>
                               <span>·</span>
                               <span>{formatBytes(folderSize)}</span>
                               <span>·</span>
-                              <span className="text-neutral-400">
+                              <span className="text-ptb-text-secondary">
                                 {folder.trashedAt ? `Excluída em ${formatDate(folder.trashedAt)}` : 'Excluída recentemente'}
                               </span>
                             </div>
@@ -446,7 +446,7 @@ export const TrashView: React.FC = () => {
                         {folderFiles.length > 0 && (
                           <button
                             onClick={() => setExpandedFolderId(isExpanded ? null : folder.id)}
-                            className="p-1.5 text-neutral-400 hover:text-neutral-200 hover:bg-neutral-800 rounded-lg text-xs flex items-center gap-1 transition-colors cursor-pointer shrink-0"
+                            className="p-1.5 text-ptb-text-secondary hover:text-ptb-text-soft hover:bg-ptb-surface rounded-lg text-xs flex items-center gap-1 transition-colors cursor-pointer shrink-0"
                             title={isExpanded ? 'Ocultar arquivos' : 'Ver arquivos desta pasta'}
                           >
                             {isExpanded ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
@@ -456,21 +456,21 @@ export const TrashView: React.FC = () => {
 
                       {/* Expanded list of files inside this trashed folder */}
                       {isExpanded && folderFiles.length > 0 && (
-                        <div className="p-3 bg-neutral-950/70 border border-neutral-800 rounded-xl space-y-2 text-xs">
-                          <p className="text-[11px] font-semibold text-neutral-400 uppercase tracking-wider">
+                        <div className="p-3 bg-ptb-bg/70 border border-ptb-border rounded-xl space-y-2 text-xs">
+                          <p className="text-[11px] font-semibold text-ptb-text-secondary uppercase tracking-wider">
                             Arquivos contidos nesta pasta ({folderFiles.length}):
                           </p>
                           <div className="max-h-40 overflow-y-auto space-y-1.5 pr-1">
                             {folderFiles.map((file) => (
                               <div
                                 key={file.id}
-                                className="flex items-center justify-between p-1.5 bg-neutral-900/80 rounded-lg border border-neutral-800/60"
+                                className="flex items-center justify-between p-1.5 bg-ptb-card/80 rounded-lg border border-ptb-border/60"
                               >
                                 <div className="flex items-center gap-2 min-w-0">
                                   {getFileIcon(file.type)}
-                                  <span className="text-neutral-300 truncate">{file.name}</span>
+                                  <span className="text-ptb-text-mid truncate">{file.name}</span>
                                 </div>
-                                <span className="text-neutral-400 font-mono tabular-nums text-[10px] shrink-0 ml-2">
+                                <span className="text-ptb-text-secondary font-mono tabular-nums text-[10px] shrink-0 ml-2">
                                   {formatBytes(file.size)}
                                 </span>
                               </div>
@@ -480,14 +480,14 @@ export const TrashView: React.FC = () => {
                       )}
 
                       {/* Folder action buttons */}
-                      <div className="flex items-center justify-end gap-2 pt-2 border-t border-neutral-800/80">
+                      <div className="flex items-center justify-end gap-2 pt-2 border-t border-ptb-border/80">
                         <button
                           onClick={() => handleRestoreFolder(folder)}
                           disabled={actionInProgress}
                           className="px-3 py-1.5 bg-emerald-600/15 hover:bg-emerald-600/25 border border-emerald-500/30 text-emerald-400 rounded-lg flex items-center gap-1.5 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
                           title="Restaurar esta pasta e todos os seus arquivos"
                         >
-                          <RotateCcw className="w-3.5 h-3.5 text-emerald-400" />
+                          <RotateCcw className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
                           <span>Restaurar Pasta</span>
                         </button>
 
@@ -512,18 +512,18 @@ export const TrashView: React.FC = () => {
           {(filterType === 'all' || filterType === 'files') && filteredFiles.length > 0 && (
             <div className="space-y-3">
               <div className="flex items-center justify-between">
-                <h2 className="text-xs font-semibold text-neutral-300 flex items-center gap-2">
-                  <FileText className="w-4 h-4 text-amber-400" />
+                <h2 className="text-xs font-semibold text-ptb-text-mid flex items-center gap-2">
+                  <FileText className="w-4 h-4 text-ptb-gold-text" />
                   <span>Arquivos Excluídos ({filteredFiles.length})</span>
                 </h2>
-                <span className="text-xs text-neutral-400 font-mono tabular-nums">
+                <span className="text-xs text-ptb-text-secondary font-mono tabular-nums">
                   Total: {formatBytes(totalTrashBytes)}
                 </span>
               </div>
 
-              <div className="rounded-2xl border border-neutral-800 bg-neutral-900 overflow-hidden">
+              <div className="rounded-2xl border border-ptb-border bg-ptb-card overflow-hidden">
                 {/* Mobile Cards */}
-                <div className="md:hidden divide-y divide-neutral-800">
+                <div className="md:hidden divide-y divide-ptb-border">
                   {filteredFiles.map((file) => {
                     const parentFolder = file.folderId
                       ? folders.find((f) => f.id === file.folderId)
@@ -535,10 +535,10 @@ export const TrashView: React.FC = () => {
                           <div className="flex items-center gap-2.5 min-w-0">
                             {getFileIcon(file.type)}
                             <div className="min-w-0">
-                              <p className="text-xs font-semibold text-neutral-100 truncate">
+                              <p className="text-xs font-semibold text-ptb-text truncate">
                                 {file.name}
                               </p>
-                              <p className="text-[11px] text-neutral-400 font-mono tabular-nums mt-0.5">
+                              <p className="text-[11px] text-ptb-text-secondary font-mono tabular-nums mt-0.5">
                                 {formatBytes(file.size)} · {file.trashedAt ? formatDate(file.trashedAt) : 'Recentemente'}
                               </p>
                             </div>
@@ -546,7 +546,7 @@ export const TrashView: React.FC = () => {
                         </div>
 
                         <div className="flex items-center justify-between gap-2 pt-1">
-                          <span className="text-[11px] text-neutral-400 truncate">
+                          <span className="text-[11px] text-ptb-text-secondary truncate">
                             {parentFolder ? `Pasta: ${parentFolder.name}` : 'Raiz'}
                           </span>
                           <div className="flex items-center gap-1.5 shrink-0">
@@ -561,7 +561,7 @@ export const TrashView: React.FC = () => {
                             <button
                               onClick={() => handlePermanentDeleteFile(file)}
                               disabled={actionInProgress}
-                              className="p-2 text-neutral-400 hover:text-red-400 hover:bg-neutral-800 rounded-lg cursor-pointer disabled:opacity-50"
+                              className="p-2 text-ptb-text-secondary hover:text-red-800 dark:hover:text-red-400 hover:bg-ptb-surface rounded-lg cursor-pointer disabled:opacity-50"
                               title="Excluir definitivamente"
                             >
                               <Trash2 className="w-4 h-4" />
@@ -577,7 +577,7 @@ export const TrashView: React.FC = () => {
                 <div className="hidden md:block overflow-x-auto">
                   <table className="w-full text-left border-collapse text-xs">
                     <thead>
-                      <tr className="border-b border-neutral-800 text-[11px] font-medium text-neutral-400 bg-neutral-950/50">
+                      <tr className="border-b border-ptb-border text-[11px] font-medium text-ptb-text-secondary bg-ptb-bg/50">
                         <th className="px-4 py-3">Arquivo</th>
                         <th className="px-4 py-3">Origem</th>
                         <th className="px-4 py-3">Tamanho</th>
@@ -586,7 +586,7 @@ export const TrashView: React.FC = () => {
                         <th className="px-4 py-3 text-right">Ações</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-neutral-800/70">
+                    <tbody className="divide-y divide-ptb-border/70">
                       {filteredFiles.map((file) => {
                         const parentFolder = file.folderId
                           ? folders.find((f) => f.id === file.folderId)
@@ -595,9 +595,9 @@ export const TrashView: React.FC = () => {
                         return (
                           <tr
                             key={file.id}
-                            className="hover:bg-neutral-800/30 transition-colors"
+                            className="hover:bg-ptb-surface/30 transition-colors"
                           >
-                            <td className="px-4 py-3 font-medium text-neutral-200">
+                            <td className="px-4 py-3 font-medium text-ptb-text-soft">
                               <div className="flex items-center gap-2.5 min-w-0 max-w-xs sm:max-w-md">
                                 {getFileIcon(file.type)}
                                 <span className="truncate" title={file.name}>
@@ -606,26 +606,26 @@ export const TrashView: React.FC = () => {
                               </div>
                             </td>
 
-                            <td className="px-4 py-3 text-neutral-400">
+                            <td className="px-4 py-3 text-ptb-text-secondary">
                               {parentFolder ? (
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-neutral-800 text-neutral-300 text-[11px] border border-neutral-700/60">
-                                  <FolderIcon className="w-3 h-3 text-amber-400" />
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-ptb-surface text-ptb-text-mid text-[11px] border border-ptb-border-strong/60">
+                                  <FolderIcon className="w-3 h-3 text-ptb-gold-text" />
                                   <span className="truncate max-w-[120px]">{parentFolder.name}</span>
                                 </span>
                               ) : (
-                                <span className="text-neutral-400 text-[11px]">Raiz</span>
+                                <span className="text-ptb-text-secondary text-[11px]">Raiz</span>
                               )}
                             </td>
 
-                            <td className="px-4 py-3 text-neutral-300 font-mono tabular-nums">
+                            <td className="px-4 py-3 text-ptb-text-mid font-mono tabular-nums">
                               {formatBytes(file.size)}
                             </td>
 
-                            <td className="px-4 py-3 text-neutral-400">
+                            <td className="px-4 py-3 text-ptb-text-secondary">
                               {file.userName || file.ownerName || 'Membro'}
                             </td>
 
-                            <td className="px-4 py-3 text-neutral-400 font-mono tabular-nums">
+                            <td className="px-4 py-3 text-ptb-text-secondary font-mono tabular-nums">
                               {file.trashedAt ? formatDate(file.trashedAt) : 'Recentemente'}
                             </td>
 
@@ -644,7 +644,7 @@ export const TrashView: React.FC = () => {
                                 <button
                                   onClick={() => handlePermanentDeleteFile(file)}
                                   disabled={actionInProgress}
-                                  className="p-1.5 text-neutral-400 hover:text-red-400 hover:bg-neutral-800 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
+                                  className="p-1.5 text-ptb-text-secondary hover:text-red-800 dark:hover:text-red-400 hover:bg-ptb-surface rounded-lg transition-colors cursor-pointer disabled:opacity-50"
                                   title="Excluir definitivamente"
                                 >
                                   <Trash2 className="w-3.5 h-3.5" />
@@ -665,7 +665,7 @@ export const TrashView: React.FC = () => {
           {((filterType === 'folders' && filteredFolders.length === 0) ||
             (filterType === 'files' && filteredFiles.length === 0) ||
             (searchQuery && filteredFolders.length === 0 && filteredFiles.length === 0)) && (
-            <div className="p-8 text-center rounded-xl bg-neutral-900 border border-neutral-800 text-neutral-400 text-xs">
+            <div className="p-8 text-center rounded-xl bg-ptb-card border border-ptb-border text-ptb-text-secondary text-xs">
               Nenhum item encontrado para o filtro ou pesquisa informada.
             </div>
           )}
@@ -677,7 +677,7 @@ export const TrashView: React.FC = () => {
             type="button"
             onClick={loadMoreFiles}
             disabled={loadingMoreFiles}
-            className="px-5 min-h-[38px] rounded-xl bg-neutral-900 hover:bg-neutral-800 border border-neutral-700 text-neutral-200 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
+            className="px-5 min-h-[38px] rounded-xl bg-ptb-card hover:bg-ptb-surface border border-ptb-border-strong text-ptb-text-soft text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
           >
             {loadingMoreFiles ? 'Carregando...' : 'Carregar mais'}
           </button>

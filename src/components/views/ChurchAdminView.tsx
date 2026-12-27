@@ -157,7 +157,7 @@ export const ChurchAdminView: React.FC = () => {
   if (!canManage) {
     return (
       <div className="p-8 text-center bg-stone-900 rounded-2xl border border-stone-800 text-stone-300">
-        <AlertCircle className="w-12 h-12 text-amber-500 mx-auto mb-3" />
+        <AlertCircle className="w-12 h-12 text-ptb-gold-text mx-auto mb-3" />
         <h2 className="text-xl font-bold text-white mb-2">Acesso Restrito</h2>
         <p className="text-stone-400 max-w-md mx-auto">
           Você não possui permissão para gerenciar a página pública da igreja. Solicite acesso ao Administrador Geral da conta.
@@ -438,12 +438,12 @@ export const ChurchAdminView: React.FC = () => {
     <div className="space-y-6">
       
       {/* Header with Church info & Quick View Button */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-neutral-800">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-ptb-border">
         <div>
-          <h1 className="text-xl font-bold text-neutral-100">
+          <h1 className="text-xl font-bold text-ptb-text">
             Site Público da Igreja
           </h1>
-          <p className="text-xs text-neutral-400 mt-0.5">
+          <p className="text-xs text-ptb-text-secondary mt-0.5">
             Avisos, agenda de cultos, artigos, galeria e downloads públicos.
           </p>
         </div>
@@ -452,7 +452,7 @@ export const ChurchAdminView: React.FC = () => {
           <button
             onClick={loadAllData}
             disabled={loading}
-            className="p-2.5 bg-neutral-900 hover:bg-neutral-800 text-neutral-300 rounded-xl transition-colors border border-neutral-800 cursor-pointer"
+            className="p-2.5 bg-ptb-card hover:bg-ptb-surface text-ptb-text-mid rounded-xl transition-colors border border-ptb-border cursor-pointer"
             title="Recarregar dados"
           >
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
@@ -463,7 +463,7 @@ export const ChurchAdminView: React.FC = () => {
             onClick={() => {
               window.location.hash = '#site';
             }}
-            className="inline-flex items-center gap-2 px-4 min-h-[40px] rounded-xl bg-amber-400 hover:bg-amber-300 text-neutral-950 font-bold text-xs transition-all cursor-pointer whitespace-nowrap"
+            className="inline-flex items-center gap-2 px-4 min-h-[40px] rounded-xl bg-ptb-gold hover:bg-ptb-gold-hover text-ptb-on-gold font-bold text-xs transition-all cursor-pointer whitespace-nowrap"
           >
             <Eye className="w-4 h-4" />
             <span>Ver Site na Plataforma</span>
@@ -472,10 +472,10 @@ export const ChurchAdminView: React.FC = () => {
       </div>
 
       {/* Public Link Sharing Box */}
-      <div className="bg-neutral-900 border border-neutral-800 p-4 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="bg-ptb-card border border-ptb-border p-4 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="min-w-0">
-          <span className="text-xs font-semibold text-amber-400 block">Link Público da Igreja</span>
-          <span className="text-xs text-neutral-300 font-mono select-all truncate block mt-0.5">
+          <span className="text-xs font-semibold text-ptb-gold-text block">Link Público da Igreja</span>
+          <span className="text-xs text-ptb-text-mid font-mono select-all truncate block mt-0.5">
             {typeof window !== 'undefined' ? buildPublicUrl('/?site') : '/?site'}
           </span>
         </div>
@@ -488,7 +488,7 @@ export const ChurchAdminView: React.FC = () => {
               await copyTextSafely(url);
               notifySuccess('Link copiado! Envie pelo WhatsApp ou redes sociais.');
             }}
-            className="flex items-center gap-1.5 px-3.5 min-h-[36px] rounded-xl bg-amber-400 hover:bg-amber-300 text-neutral-950 text-xs font-bold transition-all cursor-pointer"
+            className="flex items-center gap-1.5 px-3.5 min-h-[36px] rounded-xl bg-ptb-gold hover:bg-ptb-gold-hover text-ptb-on-gold text-xs font-bold transition-all cursor-pointer"
           >
             <Copy className="w-3.5 h-3.5" />
             <span>Copiar Link</span>
@@ -499,7 +499,7 @@ export const ChurchAdminView: React.FC = () => {
             onClick={() => {
               window.location.hash = '#site';
             }}
-            className="flex items-center gap-1.5 px-3.5 min-h-[36px] rounded-xl bg-neutral-800 hover:bg-neutral-700 text-neutral-200 text-xs font-medium border border-neutral-700 transition-all cursor-pointer"
+            className="flex items-center gap-1.5 px-3.5 min-h-[36px] rounded-xl bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-text-soft text-xs font-medium border border-ptb-border-strong transition-all cursor-pointer"
           >
             <Eye className="w-3.5 h-3.5" />
             <span>Abrir Aqui</span>
@@ -510,30 +510,30 @@ export const ChurchAdminView: React.FC = () => {
       {/* Alerts */}
       {successMessage && (
         <div className="p-3.5 bg-emerald-950/60 border border-emerald-800/80 rounded-xl text-emerald-200 text-xs flex items-center gap-2.5">
-          <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+          <CheckCircle2 className="w-4 h-4 text-emerald-700 dark:text-emerald-400 shrink-0" />
           <span>{successMessage}</span>
         </div>
       )}
       {errorMessage && (
         <div className="p-3.5 bg-red-950/60 border border-red-800/80 rounded-xl text-red-200 text-xs flex items-center justify-between gap-2.5">
           <div className="flex items-center gap-2">
-            <AlertCircle className="w-4 h-4 text-red-400 shrink-0" />
+            <AlertCircle className="w-4 h-4 text-red-700 dark:text-red-400 shrink-0" />
             <span>{errorMessage}</span>
           </div>
-          <button onClick={() => setErrorMessage(null)} className="text-neutral-400 hover:text-white cursor-pointer">
+          <button onClick={() => setErrorMessage(null)} className="text-ptb-text-secondary hover:text-ptb-text cursor-pointer">
             <X className="w-4 h-4" />
           </button>
         </div>
       )}
 
       {/* Sub-Tabs Nav */}
-      <div className="flex overflow-x-auto no-scrollbar gap-1.5 p-1 bg-neutral-900 border border-neutral-800 rounded-xl">
+      <div className="flex overflow-x-auto no-scrollbar gap-1.5 p-1 bg-ptb-card border border-ptb-border rounded-xl">
         <button
           onClick={() => setActiveSubTab('profile')}
           className={`flex items-center gap-1.5 px-3.5 min-h-[36px] rounded-lg text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
             activeSubTab === 'profile'
-              ? 'bg-amber-400 text-neutral-950'
-              : 'text-neutral-400 hover:text-neutral-200'
+              ? 'bg-ptb-gold text-ptb-on-gold'
+              : 'text-ptb-text-secondary hover:text-ptb-text-soft'
           }`}
         >
           <Church className="w-3.5 h-3.5" />
@@ -544,8 +544,8 @@ export const ChurchAdminView: React.FC = () => {
           onClick={() => setActiveSubTab('announcements')}
           className={`flex items-center gap-1.5 px-3.5 min-h-[36px] rounded-lg text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
             activeSubTab === 'announcements'
-              ? 'bg-amber-400 text-neutral-950'
-              : 'text-neutral-400 hover:text-neutral-200'
+              ? 'bg-ptb-gold text-ptb-on-gold'
+              : 'text-ptb-text-secondary hover:text-ptb-text-soft'
           }`}
         >
           <Bell className="w-3.5 h-3.5" />
@@ -556,8 +556,8 @@ export const ChurchAdminView: React.FC = () => {
           onClick={() => setActiveSubTab('events')}
           className={`flex items-center gap-1.5 px-3.5 min-h-[36px] rounded-lg text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
             activeSubTab === 'events'
-              ? 'bg-amber-400 text-neutral-950'
-              : 'text-neutral-400 hover:text-neutral-200'
+              ? 'bg-ptb-gold text-ptb-on-gold'
+              : 'text-ptb-text-secondary hover:text-ptb-text-soft'
           }`}
         >
           <Calendar className="w-3.5 h-3.5" />
@@ -568,8 +568,8 @@ export const ChurchAdminView: React.FC = () => {
           onClick={() => setActiveSubTab('articles')}
           className={`flex items-center gap-1.5 px-3.5 min-h-[36px] rounded-lg text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
             activeSubTab === 'articles'
-              ? 'bg-amber-400 text-neutral-950'
-              : 'text-neutral-400 hover:text-neutral-200'
+              ? 'bg-ptb-gold text-ptb-on-gold'
+              : 'text-ptb-text-secondary hover:text-ptb-text-soft'
           }`}
         >
           <BookOpen className="w-3.5 h-3.5" />
@@ -580,8 +580,8 @@ export const ChurchAdminView: React.FC = () => {
           onClick={() => setActiveSubTab('gallery')}
           className={`flex items-center gap-1.5 px-3.5 min-h-[36px] rounded-lg text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
             activeSubTab === 'gallery'
-              ? 'bg-amber-400 text-neutral-950'
-              : 'text-neutral-400 hover:text-neutral-200'
+              ? 'bg-ptb-gold text-ptb-on-gold'
+              : 'text-ptb-text-secondary hover:text-ptb-text-soft'
           }`}
         >
           <ImageIcon className="w-3.5 h-3.5" />
@@ -592,8 +592,8 @@ export const ChurchAdminView: React.FC = () => {
           onClick={() => setActiveSubTab('downloads')}
           className={`flex items-center gap-1.5 px-3.5 min-h-[36px] rounded-lg text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
             activeSubTab === 'downloads'
-              ? 'bg-amber-400 text-neutral-950'
-              : 'text-neutral-400 hover:text-neutral-200'
+              ? 'bg-ptb-gold text-ptb-on-gold'
+              : 'text-ptb-text-secondary hover:text-ptb-text-soft'
           }`}
         >
           <Download className="w-3.5 h-3.5" />
@@ -606,7 +606,7 @@ export const ChurchAdminView: React.FC = () => {
         <form onSubmit={handleSaveProfile} className="space-y-6">
           <div className="bg-stone-900 border border-stone-800 rounded-2xl p-6 space-y-6">
             <h3 className="text-lg font-semibold text-white border-b border-stone-800 pb-3 flex items-center gap-2">
-              <Church className="w-5 h-5 text-amber-500" /> Informações Principais
+              <Church className="w-5 h-5 text-ptb-gold-text" /> Informações Principais
             </h3>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -617,7 +617,7 @@ export const ChurchAdminView: React.FC = () => {
                   required
                   value={profile.name}
                   onChange={(e) => setProfile({ ...profile, name: e.target.value })}
-                  className="w-full bg-stone-850 border border-stone-700 text-white text-sm rounded-xl px-3.5 py-2.5 focus:border-amber-500 focus:outline-none"
+                  className="w-full bg-stone-850 border border-stone-700 text-white text-sm rounded-xl px-3.5 py-2.5 focus:border-ptb-gold focus:outline-none"
                 />
               </div>
 
@@ -628,7 +628,7 @@ export const ChurchAdminView: React.FC = () => {
                   value={profile.welcomeMessage || ''}
                   onChange={(e) => setProfile({ ...profile, welcomeMessage: e.target.value })}
                   placeholder="Seja muito bem-vindo!"
-                  className="w-full bg-stone-850 border border-stone-700 text-white text-sm rounded-xl px-3.5 py-2.5 focus:border-amber-500 focus:outline-none"
+                  className="w-full bg-stone-850 border border-stone-700 text-white text-sm rounded-xl px-3.5 py-2.5 focus:border-ptb-gold focus:outline-none"
                 />
               </div>
 
@@ -639,7 +639,7 @@ export const ChurchAdminView: React.FC = () => {
                   value={profile.slogan || ''}
                   onChange={(e) => setProfile({ ...profile, slogan: e.target.value })}
                   placeholder="Ex: Uma igreja família, acolhendo vidas e pregando a verdade de Cristo."
-                  className="w-full bg-stone-850 border border-stone-700 text-white text-sm rounded-xl px-3.5 py-2.5 focus:border-amber-500 focus:outline-none"
+                  className="w-full bg-stone-850 border border-stone-700 text-white text-sm rounded-xl px-3.5 py-2.5 focus:border-ptb-gold focus:outline-none"
                 />
               </div>
 
@@ -659,7 +659,7 @@ export const ChurchAdminView: React.FC = () => {
                     })
                   }
                   placeholder="Vinde a mim todos os cansados..."
-                  className="w-full bg-stone-850 border border-stone-700 text-white text-sm rounded-xl px-3.5 py-2.5 focus:border-amber-500 focus:outline-none"
+                  className="w-full bg-stone-850 border border-stone-700 text-white text-sm rounded-xl px-3.5 py-2.5 focus:border-ptb-gold focus:outline-none"
                 />
               </div>
 
@@ -678,7 +678,7 @@ export const ChurchAdminView: React.FC = () => {
                     })
                   }
                   placeholder="Mateus 11:28"
-                  className="w-full bg-stone-850 border border-stone-700 text-white text-sm rounded-xl px-3.5 py-2.5 focus:border-amber-500 focus:outline-none"
+                  className="w-full bg-stone-850 border border-stone-700 text-white text-sm rounded-xl px-3.5 py-2.5 focus:border-ptb-gold focus:outline-none"
                 />
               </div>
 
@@ -689,11 +689,11 @@ export const ChurchAdminView: React.FC = () => {
                     {profile.logoUrl ? (
                       <img src={profile.logoUrl} alt="Logo" className="w-full h-full object-contain p-1" />
                     ) : (
-                      <Church className="w-6 h-6 text-amber-500" />
+                      <Church className="w-6 h-6 text-ptb-gold-text" />
                     )}
                   </div>
                   <div className="flex-1 space-y-1.5">
-                    <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold cursor-pointer transition-all">
+                    <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-ptb-gold hover:bg-ptb-gold-hover text-ptb-on-gold text-xs font-semibold cursor-pointer transition-all">
                       {uploadingImage === 'logo' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
                       <span>{uploadingImage === 'logo' ? 'Enviando...' : 'Fazer Upload do Logo'}</span>
                       <input
@@ -708,7 +708,7 @@ export const ChurchAdminView: React.FC = () => {
                       value={profile.logoUrl || ''}
                       onChange={(e) => setProfile({ ...profile, logoUrl: e.target.value })}
                       placeholder="Ou cole a URL do logo..."
-                      className="w-full bg-stone-850 border border-stone-700 text-white text-xs rounded-lg px-2.5 py-1.5 focus:border-amber-500 focus:outline-none"
+                      className="w-full bg-stone-850 border border-stone-700 text-white text-xs rounded-lg px-2.5 py-1.5 focus:border-ptb-gold focus:outline-none"
                     />
                   </div>
                 </div>
@@ -727,7 +727,7 @@ export const ChurchAdminView: React.FC = () => {
                   )}
 
                   <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
-                    <label className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold cursor-pointer transition-all shrink-0">
+                    <label className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-ptb-gold hover:bg-ptb-gold-hover text-ptb-on-gold text-xs font-semibold cursor-pointer transition-all shrink-0">
                       {uploadingImage === 'hero' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
                       <span>{uploadingImage === 'hero' ? 'Enviando foto...' : 'Fazer Upload do Banner (Celular/PC)'}</span>
                       <input
@@ -743,7 +743,7 @@ export const ChurchAdminView: React.FC = () => {
                       value={profile.heroBannerUrl || ''}
                       onChange={(e) => setProfile({ ...profile, heroBannerUrl: e.target.value })}
                       placeholder="Ou cole o link direto da imagem aqui..."
-                      className="flex-1 bg-stone-850 border border-stone-700 text-white text-xs rounded-xl px-3 py-2.5 focus:border-amber-500 focus:outline-none"
+                      className="flex-1 bg-stone-850 border border-stone-700 text-white text-xs rounded-xl px-3 py-2.5 focus:border-ptb-gold focus:outline-none"
                     />
                   </div>
 
@@ -764,7 +764,7 @@ export const ChurchAdminView: React.FC = () => {
                             setProfile((prev) => ({ ...prev, heroBannerUrl: preset.url }));
                             notifySuccess(`Banner "${preset.label}" selecionado!`);
                           }}
-                          className="px-2.5 py-1.5 rounded-lg bg-stone-800 hover:bg-stone-700 border border-stone-700 text-stone-300 hover:text-white text-[11px] font-medium text-left truncate transition-colors cursor-pointer"
+                          className="px-2.5 py-1.5 rounded-lg bg-stone-800 hover:bg-stone-700 border border-stone-700 text-stone-300 hover:text-ptb-text text-[11px] font-medium text-left truncate transition-colors cursor-pointer"
                         >
                           {preset.label}
                         </button>
@@ -779,7 +779,7 @@ export const ChurchAdminView: React.FC = () => {
           {/* About, History, Mission, Vision */}
           <div className="bg-stone-900 border border-stone-800 rounded-2xl p-6 space-y-6">
             <h3 className="text-lg font-semibold text-white border-b border-stone-800 pb-3 flex items-center gap-2">
-              <BookOpen className="w-5 h-5 text-amber-500" /> Sobre a Igreja (História, Missão e Visão)
+              <BookOpen className="w-5 h-5 text-ptb-gold-text" /> Sobre a Igreja (História, Missão e Visão)
             </h3>
 
             <div className="space-y-4">
@@ -790,7 +790,7 @@ export const ChurchAdminView: React.FC = () => {
                   value={profile.history || ''}
                   onChange={(e) => setProfile({ ...profile, history: e.target.value })}
                   placeholder="Conte um pouco sobre como a igreja começou e sua caminhada até hoje..."
-                  className="w-full bg-stone-850 border border-stone-700 text-white text-sm rounded-xl p-3 focus:border-amber-500 focus:outline-none"
+                  className="w-full bg-stone-850 border border-stone-700 text-white text-sm rounded-xl p-3 focus:border-ptb-gold focus:outline-none"
                 />
               </div>
 
@@ -802,7 +802,7 @@ export const ChurchAdminView: React.FC = () => {
                     value={profile.mission || ''}
                     onChange={(e) => setProfile({ ...profile, mission: e.target.value })}
                     placeholder="Qual é a missão da igreja..."
-                    className="w-full bg-stone-850 border border-stone-700 text-white text-sm rounded-xl p-3 focus:border-amber-500 focus:outline-none"
+                    className="w-full bg-stone-850 border border-stone-700 text-white text-sm rounded-xl p-3 focus:border-ptb-gold focus:outline-none"
                   />
                 </div>
 
@@ -813,7 +813,7 @@ export const ChurchAdminView: React.FC = () => {
                     value={profile.vision || ''}
                     onChange={(e) => setProfile({ ...profile, vision: e.target.value })}
                     placeholder="Onde a igreja deseja chegar nos próximos anos..."
-                    className="w-full bg-stone-850 border border-stone-700 text-white text-sm rounded-xl p-3 focus:border-amber-500 focus:outline-none"
+                    className="w-full bg-stone-850 border border-stone-700 text-white text-sm rounded-xl p-3 focus:border-ptb-gold focus:outline-none"
                   />
                 </div>
               </div>
@@ -825,14 +825,14 @@ export const ChurchAdminView: React.FC = () => {
             {/* Regular Services */}
             <div className="bg-stone-900 border border-stone-800 rounded-2xl p-6 space-y-4">
               <h4 className="text-base font-semibold text-white flex items-center gap-2">
-                <Calendar className="w-4 h-4 text-amber-500" /> Grade Semanal de Cultos
+                <Calendar className="w-4 h-4 text-ptb-gold-text" /> Grade Semanal de Cultos
               </h4>
               
               <div className="space-y-2">
                 {(profile.serviceTimes || []).map((sch, i) => (
                   <div key={sch.id || i} className="flex items-center justify-between p-3 bg-stone-850 rounded-xl border border-stone-800 text-xs">
                     <div>
-                      <span className="font-semibold text-amber-400 block">{sch.day} às {sch.time}</span>
+                      <span className="font-semibold text-ptb-gold-text block">{sch.day} às {sch.time}</span>
                       <span className="text-stone-300">{sch.title}</span>
                     </div>
                     <button
@@ -841,7 +841,7 @@ export const ChurchAdminView: React.FC = () => {
                         const updated = (profile.serviceTimes || []).filter((_, idx) => idx !== i);
                         setProfile({ ...profile, serviceTimes: updated });
                       }}
-                      className="text-stone-500 hover:text-red-400 p-1"
+                      className="text-stone-500 hover:text-red-800 dark:hover:text-red-400 p-1"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
@@ -892,7 +892,7 @@ export const ChurchAdminView: React.FC = () => {
                     setNewServiceName('');
                     setNewServiceTime('');
                   }}
-                  className="w-full py-2 bg-stone-800 hover:bg-stone-700 text-amber-400 text-xs font-semibold rounded-lg flex items-center justify-center gap-1.5"
+                  className="w-full py-2 bg-stone-800 hover:bg-stone-700 text-ptb-gold-text text-xs font-semibold rounded-lg flex items-center justify-center gap-1.5"
                 >
                   <Plus className="w-3.5 h-3.5" /> Adicionar Culto à Grade
                 </button>
@@ -902,7 +902,7 @@ export const ChurchAdminView: React.FC = () => {
             {/* Leadership */}
             <div className="bg-stone-900 border border-stone-800 rounded-2xl p-6 space-y-4">
               <h4 className="text-base font-semibold text-white flex items-center gap-2">
-                <Church className="w-4 h-4 text-amber-500" /> Membros da Liderança
+                <Church className="w-4 h-4 text-ptb-gold-text" /> Membros da Liderança
               </h4>
 
               <div className="space-y-2 max-h-56 overflow-y-auto">
@@ -918,7 +918,7 @@ export const ChurchAdminView: React.FC = () => {
                       )}
                       <div>
                         <span className="font-semibold text-white block">{lead.name}</span>
-                        <span className="text-amber-400">{lead.role}</span>
+                        <span className="text-ptb-gold-text">{lead.role}</span>
                       </div>
                     </div>
                     <button
@@ -927,7 +927,7 @@ export const ChurchAdminView: React.FC = () => {
                         const updated = (profile.leadership || []).filter((_, idx) => idx !== i);
                         setProfile({ ...profile, leadership: updated });
                       }}
-                      className="text-stone-500 hover:text-red-400 p-1"
+                      className="text-stone-500 hover:text-red-800 dark:hover:text-red-400 p-1"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
@@ -954,7 +954,7 @@ export const ChurchAdminView: React.FC = () => {
                   />
                 </div>
                 <div className="flex items-center gap-2">
-                  <label className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold cursor-pointer shrink-0">
+                  <label className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-ptb-gold hover:bg-ptb-gold-hover text-ptb-on-gold text-xs font-semibold cursor-pointer shrink-0">
                     {uploadingImage === 'leader' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
                     <span>{uploadingImage === 'leader' ? 'Enviando...' : 'Subir Foto'}</span>
                     <input
@@ -990,7 +990,7 @@ export const ChurchAdminView: React.FC = () => {
                     setNewLeaderRole('');
                     setNewLeaderPhoto('');
                   }}
-                  className="w-full py-2 bg-stone-800 hover:bg-stone-700 text-amber-400 text-xs font-semibold rounded-lg flex items-center justify-center gap-1.5"
+                  className="w-full py-2 bg-stone-800 hover:bg-stone-700 text-ptb-gold-text text-xs font-semibold rounded-lg flex items-center justify-center gap-1.5"
                 >
                   <Plus className="w-3.5 h-3.5" /> Adicionar à Liderança
                 </button>
@@ -1001,7 +1001,7 @@ export const ChurchAdminView: React.FC = () => {
           {/* Contact and Social Networks */}
           <div className="bg-stone-900 border border-stone-800 rounded-2xl p-6 space-y-6">
             <h3 className="text-lg font-semibold text-white border-b border-stone-800 pb-3 flex items-center gap-2">
-              <MapPin className="w-5 h-5 text-amber-500" /> Contato, Localização & Redes
+              <MapPin className="w-5 h-5 text-ptb-gold-text" /> Contato, Localização & Redes
             </h3>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -1017,7 +1017,7 @@ export const ChurchAdminView: React.FC = () => {
                     })
                   }
                   placeholder="Ex: Av. Central, 1200 - Centro"
-                  className="w-full bg-stone-850 border border-stone-700 text-white text-sm rounded-xl px-3.5 py-2.5 focus:border-amber-500 focus:outline-none"
+                  className="w-full bg-stone-850 border border-stone-700 text-white text-sm rounded-xl px-3.5 py-2.5 focus:border-ptb-gold focus:outline-none"
                 />
               </div>
 
@@ -1033,7 +1033,7 @@ export const ChurchAdminView: React.FC = () => {
                     })
                   }
                   placeholder="São Paulo - SP, CEP 01000-000"
-                  className="w-full bg-stone-850 border border-stone-700 text-white text-sm rounded-xl px-3.5 py-2.5 focus:border-amber-500 focus:outline-none"
+                  className="w-full bg-stone-850 border border-stone-700 text-white text-sm rounded-xl px-3.5 py-2.5 focus:border-ptb-gold focus:outline-none"
                 />
               </div>
 
@@ -1049,7 +1049,7 @@ export const ChurchAdminView: React.FC = () => {
                     })
                   }
                   placeholder="(11) 3333-0000"
-                  className="w-full bg-stone-850 border border-stone-700 text-white text-sm rounded-xl px-3.5 py-2.5 focus:border-amber-500 focus:outline-none"
+                  className="w-full bg-stone-850 border border-stone-700 text-white text-sm rounded-xl px-3.5 py-2.5 focus:border-ptb-gold focus:outline-none"
                 />
               </div>
 
@@ -1065,7 +1065,7 @@ export const ChurchAdminView: React.FC = () => {
                     })
                   }
                   placeholder="(11) 99999-9999"
-                  className="w-full bg-stone-850 border border-stone-700 text-white text-sm rounded-xl px-3.5 py-2.5 focus:border-amber-500 focus:outline-none"
+                  className="w-full bg-stone-850 border border-stone-700 text-white text-sm rounded-xl px-3.5 py-2.5 focus:border-ptb-gold focus:outline-none"
                 />
               </div>
 
@@ -1081,7 +1081,7 @@ export const ChurchAdminView: React.FC = () => {
                     })
                   }
                   placeholder="contato@igreja.com.br"
-                  className="w-full bg-stone-850 border border-stone-700 text-white text-sm rounded-xl px-3.5 py-2.5 focus:border-amber-500 focus:outline-none"
+                  className="w-full bg-stone-850 border border-stone-700 text-white text-sm rounded-xl px-3.5 py-2.5 focus:border-ptb-gold focus:outline-none"
                 />
               </div>
 
@@ -1097,7 +1097,7 @@ export const ChurchAdminView: React.FC = () => {
                     })
                   }
                   placeholder="https://maps.google.com/?q=..."
-                  className="w-full bg-stone-850 border border-stone-700 text-white text-sm rounded-xl px-3.5 py-2.5 focus:border-amber-500 focus:outline-none"
+                  className="w-full bg-stone-850 border border-stone-700 text-white text-sm rounded-xl px-3.5 py-2.5 focus:border-ptb-gold focus:outline-none"
                 />
               </div>
 
@@ -1113,7 +1113,7 @@ export const ChurchAdminView: React.FC = () => {
                     })
                   }
                   placeholder="@suaigreja"
-                  className="w-full bg-stone-850 border border-stone-700 text-white text-sm rounded-xl px-3.5 py-2.5 focus:border-amber-500 focus:outline-none"
+                  className="w-full bg-stone-850 border border-stone-700 text-white text-sm rounded-xl px-3.5 py-2.5 focus:border-ptb-gold focus:outline-none"
                 />
               </div>
 
@@ -1129,7 +1129,7 @@ export const ChurchAdminView: React.FC = () => {
                     })
                   }
                   placeholder="URL ou @canal"
-                  className="w-full bg-stone-850 border border-stone-700 text-white text-sm rounded-xl px-3.5 py-2.5 focus:border-amber-500 focus:outline-none"
+                  className="w-full bg-stone-850 border border-stone-700 text-white text-sm rounded-xl px-3.5 py-2.5 focus:border-ptb-gold focus:outline-none"
                 />
               </div>
 
@@ -1145,7 +1145,7 @@ export const ChurchAdminView: React.FC = () => {
                     })
                   }
                   placeholder="URL ou página"
-                  className="w-full bg-stone-850 border border-stone-700 text-white text-sm rounded-xl px-3.5 py-2.5 focus:border-amber-500 focus:outline-none"
+                  className="w-full bg-stone-850 border border-stone-700 text-white text-sm rounded-xl px-3.5 py-2.5 focus:border-ptb-gold focus:outline-none"
                 />
               </div>
             </div>
@@ -1156,7 +1156,7 @@ export const ChurchAdminView: React.FC = () => {
             <button
               type="submit"
               disabled={saving}
-              className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-semibold text-sm shadow-lg shadow-amber-950/50 transition-all"
+              className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-ptb-gold hover:bg-ptb-gold-hover text-ptb-on-gold font-semibold text-sm shadow-sm transition-all"
             >
               {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
               <span>Salvar Alterações Institucionais</span>
@@ -1183,7 +1183,7 @@ export const ChurchAdminView: React.FC = () => {
                   date: new Date().toISOString().split('T')[0],
                 })
               }
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold shadow-md"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-ptb-gold hover:bg-ptb-gold-hover text-ptb-on-gold text-xs font-semibold shadow-md"
             >
               <Plus className="w-4 h-4" /> Novo Comunicado
             </button>
@@ -1197,12 +1197,12 @@ export const ChurchAdminView: React.FC = () => {
               >
                 <div>
                   <div className="flex items-center justify-between gap-2 mb-2">
-                    <span className="text-xs px-2.5 py-0.5 rounded-full bg-stone-800 text-amber-400 font-medium">
+                    <span className="text-xs px-2.5 py-0.5 rounded-full bg-stone-800 text-ptb-gold-text font-medium">
                       {ann.category || 'Geral'}
                     </span>
                     <div className="flex items-center gap-2">
                       {ann.isPinned && (
-                        <span className="text-[10px] text-amber-400 bg-amber-950/60 border border-amber-800 px-2 py-0.5 rounded-md flex items-center gap-1">
+                        <span className="text-[10px] text-ptb-gold-text bg-ptb-gold-soft border border-ptb-gold-border px-2 py-0.5 rounded-md flex items-center gap-1">
                           <Pin className="w-3 h-3" /> Fixo
                         </span>
                       )}
@@ -1227,14 +1227,14 @@ export const ChurchAdminView: React.FC = () => {
                   <div className="flex items-center gap-1">
                     <button
                       onClick={() => setEditingAnnouncement(ann)}
-                      className="p-1.5 text-stone-400 hover:text-white hover:bg-stone-800 rounded-lg"
+                      className="p-1.5 text-stone-400 hover:text-ptb-text hover:bg-stone-800 rounded-lg"
                       title="Editar"
                     >
                       <Pencil className="w-4 h-4" />
                     </button>
                     <button
                       onClick={() => handleDeleteAnnouncement(ann.id)}
-                      className="p-1.5 text-stone-400 hover:text-red-400 hover:bg-stone-800 rounded-lg"
+                      className="p-1.5 text-stone-400 hover:text-red-800 dark:hover:text-red-400 hover:bg-stone-800 rounded-lg"
                       title="Excluir"
                     >
                       <Trash2 className="w-4 h-4" />
@@ -1259,7 +1259,7 @@ export const ChurchAdminView: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setEditingAnnouncement(null)}
-                    className="text-stone-400 hover:text-white"
+                    className="text-stone-400 hover:text-ptb-text"
                   >
                     <X className="w-5 h-5" />
                   </button>
@@ -1312,7 +1312,7 @@ export const ChurchAdminView: React.FC = () => {
                 <div>
                   <label className="block text-xs text-stone-300 mb-1">Imagem / Cartaz do Aviso</label>
                   <div className="flex items-center gap-2">
-                    <label className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold cursor-pointer shrink-0">
+                    <label className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-ptb-gold hover:bg-ptb-gold-hover text-ptb-on-gold text-xs font-semibold cursor-pointer shrink-0">
                       {uploadingImage === 'announcement' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
                       <span>{uploadingImage === 'announcement' ? 'Enviando...' : 'Subir Imagem'}</span>
                       <input
@@ -1355,7 +1355,7 @@ export const ChurchAdminView: React.FC = () => {
                       id="isPinned"
                       checked={editingAnnouncement.isPinned || false}
                       onChange={(e) => setEditingAnnouncement({ ...editingAnnouncement, isPinned: e.target.checked })}
-                      className="rounded border-stone-700 bg-stone-850 text-amber-500 w-4 h-4"
+                      className="rounded border-stone-700 bg-stone-850 text-ptb-gold-text w-4 h-4"
                     />
                     <label htmlFor="isPinned" className="text-xs text-stone-300 cursor-pointer">
                       Fixar no topo do mural
@@ -1374,7 +1374,7 @@ export const ChurchAdminView: React.FC = () => {
                   <button
                     type="submit"
                     disabled={saving}
-                    className="px-5 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold"
+                    className="px-5 py-2 rounded-xl bg-ptb-gold hover:bg-ptb-gold-hover text-ptb-on-gold text-xs font-semibold"
                   >
                     {saving ? 'Salvando...' : 'Salvar Comunicado'}
                   </button>
@@ -1403,7 +1403,7 @@ export const ChurchAdminView: React.FC = () => {
                   time: '19:30',
                 })
               }
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold shadow-md"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-ptb-gold hover:bg-ptb-gold-hover text-ptb-on-gold text-xs font-semibold shadow-md"
             >
               <Plus className="w-4 h-4" /> Novo Evento
             </button>
@@ -1417,7 +1417,7 @@ export const ChurchAdminView: React.FC = () => {
               >
                 <div>
                   <div className="flex items-center justify-between gap-2 mb-2">
-                    <span className="text-xs px-2.5 py-0.5 rounded-full bg-stone-800 text-amber-400 font-medium">
+                    <span className="text-xs px-2.5 py-0.5 rounded-full bg-stone-800 text-ptb-gold-text font-medium">
                       {ev.category}
                     </span>
                     <span
@@ -1435,7 +1435,7 @@ export const ChurchAdminView: React.FC = () => {
                   <p className="text-xs text-stone-400 line-clamp-2 mb-3">{ev.description}</p>
                   
                   <div className="text-xs text-stone-300 space-y-1 bg-stone-850 p-2.5 rounded-xl border border-stone-800">
-                    <div>Data: <strong className="text-white">{ev.date}</strong> às <strong className="text-amber-400">{ev.time}</strong></div>
+                    <div>Data: <strong className="text-white">{ev.date}</strong> às <strong className="text-ptb-gold-text">{ev.time}</strong></div>
                     {ev.location && <div>Local: <span className="text-stone-300">{ev.location}</span></div>}
                   </div>
                 </div>
@@ -1445,14 +1445,14 @@ export const ChurchAdminView: React.FC = () => {
                   <div className="flex items-center gap-1">
                     <button
                       onClick={() => setEditingEvent(ev)}
-                      className="p-1.5 text-stone-400 hover:text-white hover:bg-stone-800 rounded-lg"
+                      className="p-1.5 text-stone-400 hover:text-ptb-text hover:bg-stone-800 rounded-lg"
                       title="Editar"
                     >
                       <Pencil className="w-4 h-4" />
                     </button>
                     <button
                       onClick={() => handleDeleteEvent(ev.id)}
-                      className="p-1.5 text-stone-400 hover:text-red-400 hover:bg-stone-800 rounded-lg"
+                      className="p-1.5 text-stone-400 hover:text-red-800 dark:hover:text-red-400 hover:bg-stone-800 rounded-lg"
                       title="Excluir"
                     >
                       <Trash2 className="w-4 h-4" />
@@ -1477,7 +1477,7 @@ export const ChurchAdminView: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setEditingEvent(null)}
-                    className="text-stone-400 hover:text-white"
+                    className="text-stone-400 hover:text-ptb-text"
                   >
                     <X className="w-5 h-5" />
                   </button>
@@ -1559,7 +1559,7 @@ export const ChurchAdminView: React.FC = () => {
                 <div>
                   <label className="block text-xs text-stone-300 mb-1">Banner / Imagem do Evento</label>
                   <div className="flex items-center gap-2">
-                    <label className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold cursor-pointer shrink-0">
+                    <label className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-ptb-gold hover:bg-ptb-gold-hover text-ptb-on-gold text-xs font-semibold cursor-pointer shrink-0">
                       {uploadingImage === 'event' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
                       <span>{uploadingImage === 'event' ? 'Enviando...' : 'Subir Banner'}</span>
                       <input
@@ -1607,7 +1607,7 @@ export const ChurchAdminView: React.FC = () => {
                   <button
                     type="submit"
                     disabled={saving}
-                    className="px-5 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold"
+                    className="px-5 py-2 rounded-xl bg-ptb-gold hover:bg-ptb-gold-hover text-ptb-on-gold text-xs font-semibold"
                   >
                     {saving ? 'Salvando...' : 'Salvar Evento'}
                   </button>
@@ -1637,7 +1637,7 @@ export const ChurchAdminView: React.FC = () => {
                   content: '',
                 })
               }
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold shadow-md"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-ptb-gold hover:bg-ptb-gold-hover text-ptb-on-gold text-xs font-semibold shadow-md"
             >
               <Plus className="w-4 h-4" /> Novo Artigo / Devocional
             </button>
@@ -1651,7 +1651,7 @@ export const ChurchAdminView: React.FC = () => {
               >
                 <div>
                   <div className="flex items-center justify-between gap-2 mb-2">
-                    <span className="text-xs px-2.5 py-0.5 rounded-full bg-stone-800 text-amber-400 font-medium">
+                    <span className="text-xs px-2.5 py-0.5 rounded-full bg-stone-800 text-ptb-gold-text font-medium">
                       {art.category}
                     </span>
                     <span
@@ -1674,14 +1674,14 @@ export const ChurchAdminView: React.FC = () => {
                   <div className="flex items-center gap-1">
                     <button
                       onClick={() => setEditingArticle(art)}
-                      className="p-1.5 text-stone-400 hover:text-white hover:bg-stone-800 rounded-lg"
+                      className="p-1.5 text-stone-400 hover:text-ptb-text hover:bg-stone-800 rounded-lg"
                       title="Editar"
                     >
                       <Pencil className="w-4 h-4" />
                     </button>
                     <button
                       onClick={() => handleDeleteArticle(art.id)}
-                      className="p-1.5 text-stone-400 hover:text-red-400 hover:bg-stone-800 rounded-lg"
+                      className="p-1.5 text-stone-400 hover:text-red-800 dark:hover:text-red-400 hover:bg-stone-800 rounded-lg"
                       title="Excluir"
                     >
                       <Trash2 className="w-4 h-4" />
@@ -1706,7 +1706,7 @@ export const ChurchAdminView: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setEditingArticle(null)}
-                    className="text-stone-400 hover:text-white"
+                    className="text-stone-400 hover:text-ptb-text"
                   >
                     <X className="w-5 h-5" />
                   </button>
@@ -1774,7 +1774,7 @@ export const ChurchAdminView: React.FC = () => {
                 <div>
                   <label className="block text-xs text-stone-300 mb-1">Imagem de Capa do Artigo / Devocional</label>
                   <div className="flex items-center gap-2">
-                    <label className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold cursor-pointer shrink-0">
+                    <label className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-ptb-gold hover:bg-ptb-gold-hover text-ptb-on-gold text-xs font-semibold cursor-pointer shrink-0">
                       {uploadingImage === 'article' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
                       <span>{uploadingImage === 'article' ? 'Enviando...' : 'Subir Imagem'}</span>
                       <input
@@ -1824,7 +1824,7 @@ export const ChurchAdminView: React.FC = () => {
                   <button
                     type="submit"
                     disabled={saving}
-                    className="px-5 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold"
+                    className="px-5 py-2 rounded-xl bg-ptb-gold hover:bg-ptb-gold-hover text-ptb-on-gold text-xs font-semibold"
                   >
                     {saving ? 'Salvando...' : 'Salvar Artigo'}
                   </button>
@@ -1854,7 +1854,7 @@ export const ChurchAdminView: React.FC = () => {
                   videos: [],
                 })
               }
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold shadow-md"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-ptb-gold hover:bg-ptb-gold-hover text-ptb-on-gold text-xs font-semibold shadow-md"
             >
               <Plus className="w-4 h-4" /> Novo Álbum
             </button>
@@ -1891,14 +1891,14 @@ export const ChurchAdminView: React.FC = () => {
                   <div className="flex items-center gap-1">
                     <button
                       onClick={() => setEditingAlbum(alb)}
-                      className="p-1.5 text-stone-400 hover:text-white hover:bg-stone-800 rounded-lg"
+                      className="p-1.5 text-stone-400 hover:text-ptb-text hover:bg-stone-800 rounded-lg"
                       title="Gerenciar Fotos e Vídeos"
                     >
                       <Pencil className="w-4 h-4" />
                     </button>
                     <button
                       onClick={() => handleDeleteAlbum(alb.id)}
-                      className="p-1.5 text-stone-400 hover:text-red-400 hover:bg-stone-800 rounded-lg"
+                      className="p-1.5 text-stone-400 hover:text-red-800 dark:hover:text-red-400 hover:bg-stone-800 rounded-lg"
                       title="Excluir Álbum"
                     >
                       <Trash2 className="w-4 h-4" />
@@ -1923,7 +1923,7 @@ export const ChurchAdminView: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setEditingAlbum(null)}
-                    className="text-stone-400 hover:text-white"
+                    className="text-stone-400 hover:text-ptb-text"
                   >
                     <X className="w-5 h-5" />
                   </button>
@@ -1979,13 +1979,13 @@ export const ChurchAdminView: React.FC = () => {
                 <div className="p-4 bg-stone-850 rounded-xl border border-stone-800 space-y-3">
                   <h4 className="text-sm font-semibold text-white flex items-center justify-between">
                     <span className="flex items-center gap-1.5">
-                      <ImageIcon className="w-4 h-4 text-amber-500" /> Fotos no Álbum ({(editingAlbum.photos || []).length})
+                      <ImageIcon className="w-4 h-4 text-ptb-gold-text" /> Fotos no Álbum ({(editingAlbum.photos || []).length})
                     </span>
                   </h4>
 
                   <div className="space-y-2">
                     <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-                      <label className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold cursor-pointer shrink-0">
+                      <label className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-ptb-gold hover:bg-ptb-gold-hover text-ptb-on-gold text-xs font-semibold cursor-pointer shrink-0">
                         {uploadingImage === 'album_photo' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
                         <span>{uploadingImage === 'album_photo' ? 'Enviando...' : 'Subir Foto'}</span>
                         <input
@@ -2038,7 +2038,7 @@ export const ChurchAdminView: React.FC = () => {
                         setNewPhotoUrl('');
                         setNewPhotoCaption('');
                       }}
-                      className="px-3 py-1.5 bg-amber-600 hover:bg-amber-500 text-white rounded-lg text-xs font-medium flex items-center gap-1"
+                      className="px-3 py-1.5 bg-ptb-gold hover:bg-ptb-gold-hover text-ptb-on-gold rounded-lg text-xs font-medium flex items-center gap-1"
                     >
                       <Plus className="w-3.5 h-3.5" /> Adicionar Foto
                     </button>
@@ -2122,7 +2122,7 @@ export const ChurchAdminView: React.FC = () => {
                             const updated = (editingAlbum.videos || []).filter((_, i) => i !== idx);
                             setEditingAlbum({ ...editingAlbum, videos: updated });
                           }}
-                          className="text-stone-500 hover:text-red-400"
+                          className="text-stone-500 hover:text-red-800 dark:hover:text-red-400"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -2142,7 +2142,7 @@ export const ChurchAdminView: React.FC = () => {
                   <button
                     type="submit"
                     disabled={saving}
-                    className="px-5 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold"
+                    className="px-5 py-2 rounded-xl bg-ptb-gold hover:bg-ptb-gold-hover text-ptb-on-gold text-xs font-semibold"
                   >
                     {saving ? 'Salvando...' : 'Salvar Álbum'}
                   </button>
@@ -2173,7 +2173,7 @@ export const ChurchAdminView: React.FC = () => {
                   downloadCount: 0,
                 })
               }
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold shadow-md"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-ptb-gold hover:bg-ptb-gold-hover text-ptb-on-gold text-xs font-semibold shadow-md"
             >
               <Plus className="w-4 h-4" /> Novo Arquivo
             </button>
@@ -2187,7 +2187,7 @@ export const ChurchAdminView: React.FC = () => {
               >
                 <div>
                   <div className="flex items-center justify-between gap-2 mb-2">
-                    <span className="text-xs px-2.5 py-0.5 rounded-full bg-stone-800 text-amber-400 font-medium">
+                    <span className="text-xs px-2.5 py-0.5 rounded-full bg-stone-800 text-ptb-gold-text font-medium">
                       {item.category}
                     </span>
                     <span
@@ -2210,14 +2210,14 @@ export const ChurchAdminView: React.FC = () => {
                   <div className="flex items-center gap-1">
                     <button
                       onClick={() => setEditingDownload(item)}
-                      className="p-1.5 text-stone-400 hover:text-white hover:bg-stone-800 rounded-lg"
+                      className="p-1.5 text-stone-400 hover:text-ptb-text hover:bg-stone-800 rounded-lg"
                       title="Editar"
                     >
                       <Pencil className="w-4 h-4" />
                     </button>
                     <button
                       onClick={() => handleDeleteDownload(item.id)}
-                      className="p-1.5 text-stone-400 hover:text-red-400 hover:bg-stone-800 rounded-lg"
+                      className="p-1.5 text-stone-400 hover:text-red-800 dark:hover:text-red-400 hover:bg-stone-800 rounded-lg"
                       title="Excluir"
                     >
                       <Trash2 className="w-4 h-4" />
@@ -2242,7 +2242,7 @@ export const ChurchAdminView: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setEditingDownload(null)}
-                    className="text-stone-400 hover:text-white"
+                    className="text-stone-400 hover:text-ptb-text"
                   >
                     <X className="w-5 h-5" />
                   </button>
@@ -2331,7 +2331,7 @@ export const ChurchAdminView: React.FC = () => {
                   <button
                     type="submit"
                     disabled={saving}
-                    className="px-5 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold"
+                    className="px-5 py-2 rounded-xl bg-ptb-gold hover:bg-ptb-gold-hover text-ptb-on-gold text-xs font-semibold"
                   >
                     {saving ? 'Salvando...' : 'Salvar Arquivo'}
                   </button>

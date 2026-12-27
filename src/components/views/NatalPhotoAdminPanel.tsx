@@ -78,30 +78,30 @@ export const NatalPhotoAdminPanel: React.FC = () => {
 
   return (
     <div className="space-y-5">
-      <div className="bg-neutral-900 border border-neutral-800 rounded-2xl p-4 sm:p-5 space-y-4">
+      <div className="bg-ptb-card border border-ptb-border rounded-2xl p-4 sm:p-5 space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div className="space-y-0.5">
-            <h2 className="text-base sm:text-lg font-bold text-neutral-100 flex items-center gap-2">
-              <Camera className="w-5 h-5 text-amber-400" />
+            <h2 className="text-base sm:text-lg font-bold text-ptb-text flex items-center gap-2">
+              <Camera className="w-5 h-5 text-ptb-gold-text" />
               <span>Cabine de Fotos · Natal IEADAM Petrópolis B 2026</span>
             </h2>
-            <p className="text-xs text-neutral-400">
+            <p className="text-xs text-ptb-text-secondary">
               Link público com 3 modelos de Polaroid (Post e Story/Status) e editor completo para cortar, mover, girar e ajustar a foto.
             </p>
           </div>
-          <span className="text-xs text-emerald-400 font-medium whitespace-nowrap">
+          <span className="text-xs text-emerald-700 dark:text-emerald-400 font-medium whitespace-nowrap">
             Aberto ao público
           </span>
         </div>
 
-        <div className="flex flex-col sm:flex-row sm:items-center gap-2 p-3 bg-neutral-950 border border-neutral-800 rounded-xl">
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2 p-3 bg-ptb-bg border border-ptb-border rounded-xl">
           <div className="flex-1 min-w-0">
-            <div className="text-[11px] font-medium text-neutral-500">
+            <div className="text-[11px] font-medium text-ptb-text-muted">
               Link público para compartilhar
             </div>
-            <div className="text-xs font-mono text-neutral-200 truncate">{publicLink}</div>
+            <div className="text-xs font-mono text-ptb-text-soft truncate">{publicLink}</div>
             {onDevOrigin && (
-              <div className="text-[11px] text-amber-300/80 mt-0.5">
+              <div className="text-[11px] text-ptb-gold-text/80 mt-0.5">
                 O link copiado usa o endereço público compartilhado do aplicativo.
               </div>
             )}
@@ -111,10 +111,10 @@ export const NatalPhotoAdminPanel: React.FC = () => {
             <button
               type="button"
               onClick={handleCopy}
-              className="px-3 min-h-[38px] bg-neutral-800 hover:bg-neutral-700 text-neutral-100 border border-neutral-700 text-xs font-semibold rounded-xl flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              className="px-3 min-h-[38px] bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-text border border-ptb-border-strong text-xs font-semibold rounded-xl flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
             >
               {copied ? (
-                <Check className="w-3.5 h-3.5 text-emerald-400" />
+                <Check className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
               ) : (
                 <Copy className="w-3.5 h-3.5" />
               )}
@@ -126,7 +126,7 @@ export const NatalPhotoAdminPanel: React.FC = () => {
               onClick={() => {
                 navigateToPublicRoute('cabine-natal');
               }}
-              className="px-3 min-h-[38px] bg-amber-400 hover:bg-amber-300 text-neutral-950 text-xs font-bold rounded-xl flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              className="px-3 min-h-[38px] bg-ptb-gold hover:bg-ptb-gold-hover text-ptb-on-gold text-xs font-bold rounded-xl flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
             >
               <ExternalLink className="w-3.5 h-3.5" />
               <span>Abrir Cabine</span>
@@ -135,9 +135,9 @@ export const NatalPhotoAdminPanel: React.FC = () => {
             <button
               type="button"
               onClick={handleOpenQr}
-              className="px-3 min-h-[38px] bg-neutral-800 hover:bg-neutral-700 text-neutral-100 border border-neutral-700 text-xs font-semibold rounded-xl flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              className="px-3 min-h-[38px] bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-text border border-ptb-border-strong text-xs font-semibold rounded-xl flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
             >
-              <QrCode className="w-3.5 h-3.5 text-amber-400" />
+              <QrCode className="w-3.5 h-3.5 text-ptb-gold-text" />
               <span>QR Code</span>
             </button>
           </div>
@@ -145,8 +145,8 @@ export const NatalPhotoAdminPanel: React.FC = () => {
       </div>
 
       {/* Preview of the 2 Polaroid Models */}
-      <div className="bg-neutral-900 border border-neutral-800 rounded-2xl p-4 sm:p-5 space-y-4">
-        <h3 className="text-sm font-bold text-neutral-100">
+      <div className="bg-ptb-card border border-ptb-border rounded-2xl p-4 sm:p-5 space-y-4">
+        <h3 className="text-sm font-bold text-ptb-text">
           Modelos de Polaroid disponíveis na cabine
         </h3>
 
@@ -157,9 +157,9 @@ export const NatalPhotoAdminPanel: React.FC = () => {
             return (
               <div
                 key={id}
-                className="bg-neutral-950 border border-neutral-800 rounded-2xl overflow-hidden flex flex-col"
+                className="bg-ptb-bg border border-ptb-border rounded-2xl overflow-hidden flex flex-col"
               >
-                <div className="aspect-[4/5] bg-neutral-900 flex items-center justify-center overflow-hidden">
+                <div className="aspect-[4/5] bg-ptb-card flex items-center justify-center overflow-hidden">
                   {previews[id] ? (
                     <img
                       src={previews[id]}
@@ -177,9 +177,9 @@ export const NatalPhotoAdminPanel: React.FC = () => {
                   )}
                 </div>
                 <div className="p-3 space-y-0.5">
-                  <div className="text-sm font-bold text-neutral-100">{meta.name}</div>
+                  <div className="text-sm font-bold text-ptb-text">{meta.name}</div>
                   {meta.subtitle && (
-                    <div className="text-xs text-neutral-400">{meta.subtitle}</div>
+                    <div className="text-xs text-ptb-text-secondary">{meta.subtitle}</div>
                   )}
                 </div>
               </div>
@@ -194,19 +194,19 @@ export const NatalPhotoAdminPanel: React.FC = () => {
           onClick={() => setQrOpen(false)}
         >
           <div
-            className="w-full max-w-sm bg-neutral-900 border border-neutral-700 rounded-2xl overflow-hidden shadow-2xl"
+            className="w-full max-w-sm bg-ptb-card border border-ptb-border-strong rounded-2xl overflow-hidden shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between p-4 border-b border-neutral-800">
-              <h3 className="font-bold text-neutral-100 text-sm flex items-center gap-2">
-                <QrCode className="w-4 h-4 text-amber-400" />
+            <div className="flex items-center justify-between p-4 border-b border-ptb-border">
+              <h3 className="font-bold text-ptb-text text-sm flex items-center gap-2">
+                <QrCode className="w-4 h-4 text-ptb-gold-text" />
                 <span>QR Code — Cabine de Natal</span>
               </h3>
               <button
                 type="button"
                 onClick={() => setQrOpen(false)}
                 aria-label="Fechar"
-                className="text-neutral-400 hover:text-neutral-200 p-1 cursor-pointer"
+                className="text-ptb-text-secondary hover:text-ptb-text-soft p-1 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -219,13 +219,13 @@ export const NatalPhotoAdminPanel: React.FC = () => {
                   className="w-56 h-56 object-contain"
                 />
               </div>
-              <p className="text-xs text-neutral-400">
+              <p className="text-xs text-ptb-text-secondary">
                 Aponte a câmera para abrir a cabine de fotos do Natal IEADAM Petrópolis B 2026.
               </p>
               <button
                 type="button"
                 onClick={handleCopy}
-                className="w-full min-h-[42px] bg-amber-400 hover:bg-amber-300 text-neutral-950 font-bold text-xs rounded-xl cursor-pointer"
+                className="w-full min-h-[42px] bg-ptb-gold hover:bg-ptb-gold-hover text-ptb-on-gold font-bold text-xs rounded-xl cursor-pointer"
               >
                 Copiar Link Público
               </button>

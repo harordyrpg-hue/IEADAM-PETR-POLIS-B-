@@ -184,17 +184,17 @@ export const FileDetailModal: React.FC = () => {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-xs">
-      <div className="relative w-full max-w-xl bg-neutral-900 border border-neutral-800 rounded-2xl shadow-2xl flex flex-col max-h-[92vh] overflow-hidden text-neutral-100 animate-in fade-in zoom-in-95 duration-200 text-xs">
+      <div className="relative w-full max-w-xl bg-ptb-card border border-ptb-border rounded-2xl shadow-2xl flex flex-col max-h-[92vh] overflow-hidden text-ptb-text animate-in fade-in zoom-in-95 duration-200 text-xs">
         {/* Header */}
-        <div className="flex items-center justify-between px-5 py-4 border-b border-neutral-800 bg-neutral-900/80">
+        <div className="flex items-center justify-between px-5 py-4 border-b border-ptb-border bg-ptb-card/80">
           <div className="flex items-center gap-2 min-w-0">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-amber-400">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-ptb-gold-text">
               {getMediaCategoryLabel(detailFile.type)} Original
             </span>
           </div>
           <button
             onClick={() => setDetailFile(null)}
-            className="p-1.5 text-neutral-400 hover:text-neutral-100 rounded-lg hover:bg-neutral-800 transition-colors"
+            className="p-1.5 text-ptb-text-secondary hover:text-ptb-text rounded-lg hover:bg-ptb-surface transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
@@ -203,12 +203,12 @@ export const FileDetailModal: React.FC = () => {
         {/* Body */}
         <div className="flex-1 overflow-y-auto p-5 space-y-5">
           {/* Original Preview Banner */}
-          <div className="relative w-full min-h-[14rem] bg-black rounded-xl overflow-hidden border border-neutral-800 flex items-center justify-center">
+          <div className="relative w-full min-h-[14rem] bg-black rounded-xl overflow-hidden border border-ptb-border flex items-center justify-center">
             {loadStatus === 'loading' && (
               <div className="flex flex-col items-center justify-center gap-2 p-6 text-center z-10">
-                <Loader2 className="w-6 h-6 text-amber-400 animate-spin" />
-                <p className="text-xs font-semibold text-neutral-100">Carregando original...</p>
-                <p className="text-[11px] text-neutral-400">
+                <Loader2 className="w-6 h-6 text-ptb-gold-text animate-spin" />
+                <p className="text-xs font-semibold text-ptb-text">Carregando original...</p>
+                <p className="text-[11px] text-ptb-text-secondary">
                   {formatBytes(detailFile.size)} sem compressão
                 </p>
               </div>
@@ -220,17 +220,17 @@ export const FileDetailModal: React.FC = () => {
                   <AlertTriangle className="w-5 h-5" />
                 </div>
                 <div className="space-y-1">
-                  <p className="text-xs font-semibold text-red-300">
+                  <p className="text-xs font-semibold text-red-700 dark:text-red-300">
                     Não foi possível carregar o arquivo original
                   </p>
-                  <p className="text-[11px] text-neutral-400">
+                  <p className="text-[11px] text-ptb-text-secondary">
                     Falha ao obter o arquivo completo ({detailFile.originalName}).
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={handleRetry}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-neutral-950 font-semibold text-xs transition-colors"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-ptb-gold hover:bg-ptb-gold-hover text-ptb-on-gold font-semibold text-xs transition-colors"
                 >
                   <RotateCw className="w-3.5 h-3.5" />
                   <span>Tentar de novo</span>
@@ -265,7 +265,7 @@ export const FileDetailModal: React.FC = () => {
                   className="w-full h-full object-contain transition-transform duration-300 group-hover:scale-102"
                 />
                 <div className="absolute inset-0 bg-black/30 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
-                  <span className="px-3 py-1.5 rounded-lg bg-black/70 text-neutral-200 text-xs font-medium">
+                  <span className="px-3 py-1.5 rounded-lg bg-black/70 text-ptb-text-soft text-xs font-medium">
                     Clique para ampliar original
                   </span>
                 </div>
@@ -297,7 +297,7 @@ export const FileDetailModal: React.FC = () => {
 
             {originalUrl && loadStatus !== 'error' && isAudioType && (
               <div className={loadStatus === 'loaded' ? 'w-full p-6 flex flex-col items-center gap-3' : 'hidden'}>
-                <HardDrive className="w-10 h-10 text-emerald-400" />
+                <HardDrive className="w-10 h-10 text-emerald-700 dark:text-emerald-400" />
                 <audio
                   controls
                   preload="metadata"
@@ -319,46 +319,46 @@ export const FileDetailModal: React.FC = () => {
 
             {loadStatus === 'loaded' && !isImageType && !isVideoType && !isAudioType && (
               <div className="p-6 flex flex-col items-center justify-center">
-                <HardDrive className="w-12 h-12 text-amber-400 mb-2" />
-                <p className="text-neutral-200 text-xs font-mono text-center">
+                <HardDrive className="w-12 h-12 text-ptb-gold-text mb-2" />
+                <p className="text-ptb-text-soft text-xs font-mono text-center">
                   {detailFile.originalName} ({detailFile.extension.toUpperCase()})
                 </p>
-                <p className="text-[11px] text-emerald-400 mt-1">Original preservado pronto para download</p>
+                <p className="text-[11px] text-emerald-700 dark:text-emerald-400 mt-1">Original preservado pronto para download</p>
               </div>
             )}
           </div>
 
           {/* Editable File Name */}
           <div>
-            <label className="text-neutral-400 text-[11px] font-medium block mb-1">Nome do arquivo:</label>
+            <label className="text-ptb-text-secondary text-[11px] font-medium block mb-1">Nome do arquivo:</label>
             {isEditingName ? (
               <div className="flex items-center gap-2">
                 <input
                   type="text"
                   value={editedName}
                   onChange={(e) => setEditedName(e.target.value)}
-                  className="flex-1 bg-neutral-800 border border-neutral-700 rounded-lg px-3 py-1.5 text-neutral-200 focus:outline-none focus:border-amber-500 font-medium"
+                  className="flex-1 bg-ptb-surface border border-ptb-border-strong rounded-lg px-3 py-1.5 text-ptb-text-soft focus:outline-none focus:border-ptb-gold font-medium"
                 />
                 <button
                   onClick={handleSaveName}
                   disabled={isSaving}
-                  className="px-3 py-1.5 bg-amber-400 hover:bg-amber-300 text-neutral-950 font-semibold rounded-lg"
+                  className="px-3 py-1.5 bg-ptb-gold hover:bg-ptb-gold-hover text-ptb-on-gold font-semibold rounded-lg"
                 >
                   Salvar
                 </button>
                 <button
                   onClick={() => setIsEditingName(false)}
-                  className="px-2 py-1.5 bg-neutral-800 hover:bg-neutral-700 text-neutral-300 rounded-lg"
+                  className="px-2 py-1.5 bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-text-mid rounded-lg"
                 >
                   Cancelar
                 </button>
               </div>
             ) : (
-              <div className="flex items-center justify-between p-2.5 rounded-lg bg-neutral-800/60 border border-neutral-700/60">
-                <span className="font-semibold text-neutral-200 break-all">{detailFile.name}</span>
+              <div className="flex items-center justify-between p-2.5 rounded-lg bg-ptb-surface/60 border border-ptb-border-strong/60">
+                <span className="font-semibold text-ptb-text-soft break-all">{detailFile.name}</span>
                 <button
                   onClick={() => setIsEditingName(true)}
-                  className="text-amber-400 hover:underline text-[11px] ml-2 shrink-0"
+                  className="text-ptb-gold-text hover:underline text-[11px] ml-2 shrink-0"
                 >
                   Renomear
                 </button>
@@ -368,61 +368,61 @@ export const FileDetailModal: React.FC = () => {
 
           {/* Technical Metadata Grid */}
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-            <div className="p-2.5 rounded-lg bg-neutral-800/50 border border-neutral-700/50">
-              <span className="text-[10px] text-neutral-400 uppercase tracking-wider block">
+            <div className="p-2.5 rounded-lg bg-ptb-surface/50 border border-ptb-border-strong/50">
+              <span className="text-[10px] text-ptb-text-secondary uppercase tracking-wider block">
                 Tamanho original
               </span>
               <span
-                className="font-semibold font-mono-numbers text-neutral-200 text-xs block"
+                className="font-semibold font-mono-numbers text-ptb-text-soft text-xs block"
                 title={`${detailFile.size.toLocaleString('pt-BR')} bytes`}
               >
                 {formatBytes(detailFile.size)}
               </span>
-              <span className="text-[10px] text-neutral-500 font-mono-numbers">
+              <span className="text-[10px] text-ptb-text-muted font-mono-numbers">
                 {detailFile.size.toLocaleString('pt-BR')} bytes
               </span>
             </div>
 
-            <div className="p-2.5 rounded-lg bg-neutral-800/50 border border-neutral-700/50">
-              <span className="text-[10px] text-neutral-400 uppercase tracking-wider block">Formato / MIME</span>
-              <span className="font-semibold text-neutral-200 text-xs truncate block" title={detailFile.mimeType}>
+            <div className="p-2.5 rounded-lg bg-ptb-surface/50 border border-ptb-border-strong/50">
+              <span className="text-[10px] text-ptb-text-secondary uppercase tracking-wider block">Formato / MIME</span>
+              <span className="font-semibold text-ptb-text-soft text-xs truncate block" title={detailFile.mimeType}>
                 {detailFile.extension.toUpperCase()} · {detailFile.mimeType.split('/')[1] || detailFile.mimeType}
               </span>
             </div>
 
-            <div className="p-2.5 rounded-lg bg-neutral-800/50 border border-neutral-700/50">
-              <span className="text-[10px] text-neutral-400 uppercase tracking-wider block">
+            <div className="p-2.5 rounded-lg bg-ptb-surface/50 border border-ptb-border-strong/50">
+              <span className="text-[10px] text-ptb-text-secondary uppercase tracking-wider block">
                 {isVideoType || isAudioType ? 'Duração' : 'Resolução'}
               </span>
-              <span className="font-semibold font-mono-numbers text-neutral-200 text-xs block">
+              <span className="font-semibold font-mono-numbers text-ptb-text-soft text-xs block">
                 {isVideoType || isAudioType
                   ? resolvedDuration || (isVideoType ? 'Original' : 'Master')
                   : resolvedResolution || 'Original'}
               </span>
               {isVideoType && resolvedResolution && (
-                <span className="text-[10px] text-neutral-400 font-mono-numbers">
+                <span className="text-[10px] text-ptb-text-secondary font-mono-numbers">
                   {resolvedResolution}
                 </span>
               )}
             </div>
 
-            <div className="p-2.5 rounded-lg bg-neutral-800/50 border border-neutral-700/50">
-              <span className="text-[10px] text-neutral-400 uppercase tracking-wider block">Enviado por</span>
-              <span className="font-semibold text-neutral-200 text-xs truncate block">
+            <div className="p-2.5 rounded-lg bg-ptb-surface/50 border border-ptb-border-strong/50">
+              <span className="text-[10px] text-ptb-text-secondary uppercase tracking-wider block">Enviado por</span>
+              <span className="font-semibold text-ptb-text-soft text-xs truncate block">
                 {detailFile.userName}
               </span>
             </div>
 
-            <div className="p-2.5 rounded-lg bg-neutral-800/50 border border-neutral-700/50">
-              <span className="text-[10px] text-neutral-400 uppercase tracking-wider block">Data de gravação</span>
-              <span className="font-semibold font-mono-numbers text-neutral-200 text-xs">
+            <div className="p-2.5 rounded-lg bg-ptb-surface/50 border border-ptb-border-strong/50">
+              <span className="text-[10px] text-ptb-text-secondary uppercase tracking-wider block">Data de gravação</span>
+              <span className="font-semibold font-mono-numbers text-ptb-text-soft text-xs">
                 {formatDateTime(detailFile.createdAt)}
               </span>
             </div>
 
-            <div className="p-2.5 rounded-lg bg-neutral-800/50 border border-neutral-700/50">
-              <span className="text-[10px] text-neutral-400 uppercase tracking-wider block">Qualidade</span>
-              <span className="font-semibold text-emerald-400 text-xs inline-flex items-center gap-1">
+            <div className="p-2.5 rounded-lg bg-ptb-surface/50 border border-ptb-border-strong/50">
+              <span className="text-[10px] text-ptb-text-secondary uppercase tracking-wider block">Qualidade</span>
+              <span className="font-semibold text-emerald-700 dark:text-emerald-400 text-xs inline-flex items-center gap-1">
                 <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
                 <span>Original preservado</span>
               </span>
@@ -431,15 +431,15 @@ export const FileDetailModal: React.FC = () => {
 
           {/* Camera / Production EXIF (if available) */}
           {detailFile.metadata && Object.keys(detailFile.metadata).length > 0 && (
-            <div className="p-3 rounded-lg bg-neutral-800/40 border border-neutral-700/50">
-              <div className="flex items-center gap-1.5 text-neutral-300 font-semibold mb-2">
-                <Camera className="w-3.5 h-3.5 text-amber-400" />
+            <div className="p-3 rounded-lg bg-ptb-surface/40 border border-ptb-border-strong/50">
+              <div className="flex items-center gap-1.5 text-ptb-text-mid font-semibold mb-2">
+                <Camera className="w-3.5 h-3.5 text-ptb-gold-text" />
                 <span>Dados de Produção & Equipamento</span>
               </div>
-              <div className="grid grid-cols-2 gap-2 text-[11px] text-neutral-300">
+              <div className="grid grid-cols-2 gap-2 text-[11px] text-ptb-text-mid">
                 {Object.entries(detailFile.metadata).map(([key, val]) => (
                   <div key={key}>
-                    <span className="text-neutral-500 capitalize">{key}: </span>
+                    <span className="text-ptb-text-muted capitalize">{key}: </span>
                     <span className="font-mono-numbers">{String(val)}</span>
                   </div>
                 ))}
@@ -448,19 +448,19 @@ export const FileDetailModal: React.FC = () => {
           )}
 
           {/* Hierarchy location */}
-          <div className="space-y-1.5 text-neutral-300">
+          <div className="space-y-1.5 text-ptb-text-mid">
             <div className="flex items-center gap-2">
-              <FolderIcon className="w-3.5 h-3.5 text-amber-400" />
+              <FolderIcon className="w-3.5 h-3.5 text-ptb-gold-text" />
               <span>Pasta: </span>
-              <span className="text-neutral-100 font-medium">
+              <span className="text-ptb-text font-medium">
                 {currentFolder ? currentFolder.name : 'Raiz'}
               </span>
             </div>
             {currentEvent && (
               <div className="flex items-center gap-2">
-                <Calendar className="w-3.5 h-3.5 text-amber-400" />
+                <Calendar className="w-3.5 h-3.5 text-ptb-gold-text" />
                 <span>Evento vinculado: </span>
-                <span className="text-neutral-100 font-medium">{currentEvent.name}</span>
+                <span className="text-ptb-text font-medium">{currentEvent.name}</span>
               </div>
             )}
           </div>
@@ -468,15 +468,15 @@ export const FileDetailModal: React.FC = () => {
           {/* Tags */}
           {detailFile.tags && detailFile.tags.length > 0 && (
             <div>
-              <div className="flex items-center gap-1.5 text-neutral-400 mb-1.5">
-                <Tag className="w-3.5 h-3.5 text-amber-400" />
+              <div className="flex items-center gap-1.5 text-ptb-text-secondary mb-1.5">
+                <Tag className="w-3.5 h-3.5 text-ptb-gold-text" />
                 <span>Tags associadas:</span>
               </div>
               <div className="flex flex-wrap gap-1.5">
                 {detailFile.tags.map((tag) => (
                   <span
                     key={tag}
-                    className="px-2 py-0.5 rounded bg-neutral-800 border border-neutral-700 text-neutral-300 text-[11px]"
+                    className="px-2 py-0.5 rounded bg-ptb-surface border border-ptb-border-strong text-ptb-text-mid text-[11px]"
                   >
                     #{tag}
                   </span>
@@ -487,14 +487,14 @@ export const FileDetailModal: React.FC = () => {
         </div>
 
         {/* Footer Actions */}
-        <div className="flex items-center justify-between px-5 py-4 border-t border-neutral-800 bg-neutral-900/80">
+        <div className="flex items-center justify-between px-5 py-4 border-t border-ptb-border bg-ptb-card/80">
           <div className="flex items-center gap-2">
             <button
               onClick={handleToggleFavorite}
               className={`p-2 rounded-lg border transition-colors ${
                 detailFile.isFavorite
-                  ? 'bg-amber-500/20 border-amber-500/40 text-amber-400'
-                  : 'bg-neutral-800 border-neutral-700 text-neutral-400 hover:text-neutral-200'
+                  ? 'bg-ptb-gold-soft border-ptb-gold-border text-ptb-gold-text'
+                  : 'bg-ptb-surface border-ptb-border-strong text-ptb-text-secondary hover:text-ptb-text-soft'
               }`}
               title={detailFile.isFavorite ? 'Remover dos favoritos' : 'Favoritar'}
             >
@@ -502,7 +502,7 @@ export const FileDetailModal: React.FC = () => {
             </button>
             <button
               onClick={handleShare}
-              className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-neutral-200 border border-neutral-700 transition-colors"
+              className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-text-soft border border-ptb-border-strong transition-colors"
             >
               <Share2 className="w-3.5 h-3.5" />
               <span>Compartilhar</span>
@@ -511,7 +511,7 @@ export const FileDetailModal: React.FC = () => {
 
           <button
             onClick={handleDownload}
-            className="flex items-center gap-2 px-4 py-2 rounded-lg bg-amber-400 hover:bg-amber-300 text-neutral-950 font-bold transition-all shadow-md active:scale-95"
+            className="flex items-center gap-2 px-4 py-2 rounded-lg bg-ptb-gold hover:bg-ptb-gold-hover text-ptb-on-gold font-bold transition-all shadow-md active:scale-95"
           >
             <Download className="w-4 h-4" />
             <span>Baixar Original ({formatBytes(detailFile.size)})</span>

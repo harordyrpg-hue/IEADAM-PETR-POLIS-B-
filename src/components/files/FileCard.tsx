@@ -168,7 +168,7 @@ export const FileCard: React.FC<FileCardProps> = ({
   const renderThumbnail = () => {
     if (activeImageSource) {
       return (
-        <div className="relative w-full h-44 bg-neutral-900 overflow-hidden group/thumb flex items-center justify-center">
+        <div className="relative w-full h-44 bg-ptb-card overflow-hidden group/thumb flex items-center justify-center">
           <img
             src={activeImageSource}
             alt=""
@@ -180,18 +180,18 @@ export const FileCard: React.FC<FileCardProps> = ({
           />
           {file.type === 'video' && (
             <div className="absolute inset-0 bg-black/35 flex items-center justify-center opacity-90 group-hover/thumb:opacity-100 transition-opacity">
-              <div className="w-11 h-11 rounded-full bg-amber-500 text-neutral-950 flex items-center justify-center shadow-lg shadow-black/50 transform group-hover/thumb:scale-110 transition-transform">
+              <div className="w-11 h-11 rounded-full bg-ptb-gold text-ptb-on-gold flex items-center justify-center shadow-lg shadow-black/50 transform group-hover/thumb:scale-110 transition-transform">
                 <Play className="w-5 h-5 fill-current ml-0.5" />
               </div>
             </div>
           )}
           {file.resolution && (
-            <span className="absolute bottom-2 right-2 px-1.5 py-0.5 bg-black/80 text-[10px] text-neutral-200 font-mono tabular-nums rounded backdrop-blur-xs">
+            <span className="absolute bottom-2 right-2 px-1.5 py-0.5 bg-black/80 text-[10px] text-ptb-text-soft font-mono tabular-nums rounded backdrop-blur-xs">
               {file.resolution}
             </span>
           )}
           {file.duration && (
-            <span className="absolute bottom-2 left-2 px-1.5 py-0.5 bg-black/80 text-[10px] text-neutral-200 font-mono tabular-nums rounded backdrop-blur-xs">
+            <span className="absolute bottom-2 left-2 px-1.5 py-0.5 bg-black/80 text-[10px] text-ptb-text-soft font-mono tabular-nums rounded backdrop-blur-xs">
               {file.duration}
             </span>
           )}
@@ -212,12 +212,12 @@ export const FileCard: React.FC<FileCardProps> = ({
         badgeBg = 'bg-emerald-600';
         borderTop = 'border-t-emerald-500';
       } else if (['PPT', 'PPTX'].includes(ext)) {
-        badgeBg = 'bg-amber-600';
+        badgeBg = 'bg-ptb-gold-hover';
         borderTop = 'border-t-amber-500';
       }
 
       return (
-        <div className="relative w-full h-44 bg-neutral-950 p-4 flex items-center justify-center border-b border-neutral-800">
+        <div className="relative w-full h-44 bg-ptb-bg p-4 flex items-center justify-center border-b border-ptb-border">
           {/* Realistic Paper Sheet inside square */}
           <div className={`relative w-40 h-34 bg-white rounded-md shadow-md border-t-4 ${borderTop} p-2.5 flex flex-col justify-between overflow-hidden transform group-hover:scale-102 transition-transform`}>
             <div>
@@ -225,18 +225,18 @@ export const FileCard: React.FC<FileCardProps> = ({
                 <span className={`px-1.5 py-0.5 ${badgeBg} text-white text-[9px] font-bold rounded uppercase`}>
                   {ext}
                 </span>
-                <FileText className="w-3.5 h-3.5 text-neutral-400" />
+                <FileText className="w-3.5 h-3.5 text-ptb-text-secondary" />
               </div>
               {/* Document Mock Paragraph Lines */}
               <div className="space-y-1.5">
-                <div className="h-1.5 bg-neutral-800 rounded-full w-full" />
+                <div className="h-1.5 bg-ptb-surface rounded-full w-full" />
                 <div className="h-1 bg-neutral-300 rounded-full w-11/12" />
                 <div className="h-1 bg-neutral-300 rounded-full w-4/5" />
                 <div className="h-1 bg-neutral-300 rounded-full w-9/12" />
                 <div className="h-1 bg-neutral-300 rounded-full w-3/4" />
               </div>
             </div>
-            <div className="text-[8px] text-neutral-400 font-mono text-right border-t border-neutral-100 pt-1">
+            <div className="text-[8px] text-ptb-text-secondary font-mono text-right border-t border-neutral-100 pt-1">
               Documento PT-B
             </div>
           </div>
@@ -246,7 +246,7 @@ export const FileCard: React.FC<FileCardProps> = ({
 
     if (file.type === 'audio') {
       return (
-        <div className="relative w-full h-44 bg-gradient-to-br from-emerald-950/80 via-neutral-900 to-neutral-950 flex flex-col items-center justify-center border-b border-neutral-800">
+        <div className="relative w-full h-44 bg-gradient-to-br from-emerald-950/80 via-ptb-card to-ptb-bg flex flex-col items-center justify-center border-b border-ptb-border">
           <div className="w-14 h-14 rounded-full bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-400 shadow-inner group-hover:scale-105 transition-transform">
             <Music className="w-7 h-7" />
           </div>
@@ -258,7 +258,7 @@ export const FileCard: React.FC<FileCardProps> = ({
             <span className="w-1 h-6 bg-emerald-400 rounded-full" />
             <span className="w-1 h-4 bg-emerald-500/60 rounded-full" />
           </div>
-          <span className="mt-2 text-[10px] font-mono uppercase tracking-wider text-emerald-300/80">
+          <span className="mt-2 text-[10px] font-mono uppercase tracking-wider text-emerald-700 dark:text-emerald-300/80">
             {file.extension || 'Áudio'} · Master
           </span>
         </div>
@@ -267,15 +267,15 @@ export const FileCard: React.FC<FileCardProps> = ({
 
     if (file.type === 'video') {
       return (
-        <div className="relative w-full h-44 bg-gradient-to-br from-neutral-900 via-neutral-950 to-blue-950/40 flex flex-col items-center justify-center border-b border-neutral-800">
-          <div className="w-12 h-12 rounded-full bg-amber-500 text-neutral-950 flex items-center justify-center shadow-lg shadow-black/50 group-hover:scale-110 transition-transform">
+        <div className="relative w-full h-44 bg-gradient-to-br from-ptb-card via-ptb-bg to-blue-950/40 flex flex-col items-center justify-center border-b border-ptb-border">
+          <div className="w-12 h-12 rounded-full bg-ptb-gold text-ptb-on-gold flex items-center justify-center shadow-lg shadow-black/50 group-hover:scale-110 transition-transform">
             <Play className="w-6 h-6 fill-current ml-0.5" />
           </div>
-          <span className="mt-3 text-[10px] font-mono uppercase tracking-wider text-neutral-400">
+          <span className="mt-3 text-[10px] font-mono uppercase tracking-wider text-ptb-text-secondary">
             Vídeo Original · .{file.extension}
           </span>
           {file.duration && (
-            <span className="absolute bottom-2 right-2 px-1.5 py-0.5 bg-black/80 text-[10px] text-neutral-200 font-mono tabular-nums rounded">
+            <span className="absolute bottom-2 right-2 px-1.5 py-0.5 bg-black/80 text-[10px] text-ptb-text-soft font-mono tabular-nums rounded">
               {file.duration}
             </span>
           )}
@@ -285,8 +285,8 @@ export const FileCard: React.FC<FileCardProps> = ({
 
     // Default media placeholder (clean icon, zero broken alt text)
     return (
-      <div className="relative w-full h-44 bg-neutral-900/90 flex flex-col items-center justify-center border-b border-neutral-800">
-        <div className="w-12 h-12 rounded-xl bg-neutral-800/80 flex items-center justify-center text-amber-400/80 border border-neutral-700/50">
+      <div className="relative w-full h-44 bg-ptb-card/90 flex flex-col items-center justify-center border-b border-ptb-border">
+        <div className="w-12 h-12 rounded-xl bg-ptb-surface/80 flex items-center justify-center text-ptb-gold-text/80 border border-ptb-border-strong/50">
           {file.type === 'art' ? (
             <Palette className="w-6 h-6" />
           ) : file.type === 'archive' ? (
@@ -295,7 +295,7 @@ export const FileCard: React.FC<FileCardProps> = ({
             <ImageIcon className="w-6 h-6" />
           )}
         </div>
-        <span className="mt-2 text-[11px] font-mono uppercase text-neutral-400">
+        <span className="mt-2 text-[11px] font-mono uppercase text-ptb-text-secondary">
           .{file.extension}
         </span>
       </div>
@@ -305,10 +305,10 @@ export const FileCard: React.FC<FileCardProps> = ({
   return (
     <div
       onClick={handleOpen}
-      className={`group relative bg-neutral-900 border rounded-xl overflow-hidden cursor-pointer transition-all duration-200 hover:shadow-xl ${
+      className={`group relative bg-ptb-card border rounded-xl overflow-hidden cursor-pointer transition-all duration-200 hover:shadow-xl ${
         isSelected
-          ? 'border-amber-400 ring-2 ring-amber-400/20'
-          : 'border-neutral-800 hover:border-neutral-700'
+          ? 'border-ptb-gold ring-2 ring-ptb-gold/20'
+          : 'border-ptb-border hover:border-ptb-border-strong'
       }`}
     >
       {/* Checkbox for batch selection */}
@@ -319,7 +319,7 @@ export const FileCard: React.FC<FileCardProps> = ({
         }}
         className={`absolute top-2 left-2 z-10 w-7 h-7 rounded-lg flex items-center justify-center transition-all cursor-pointer touch-manipulation ${
           isSelected
-            ? 'bg-amber-400 text-neutral-950 shadow-sm opacity-100'
+            ? 'bg-ptb-gold text-ptb-on-gold shadow-sm opacity-100'
             : 'bg-black/65 text-neutral-200 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 hover:bg-black/80 hover:text-white'
         }`}
         title={isSelected ? 'Desmarcar arquivo' : 'Selecionar arquivo'}
@@ -332,8 +332,8 @@ export const FileCard: React.FC<FileCardProps> = ({
         onClick={handleToggleFavorite}
         className={`absolute top-2 right-2 z-10 p-1.5 rounded-lg backdrop-blur-xs transition-all cursor-pointer touch-manipulation ${
           file.isFavorite
-            ? 'bg-amber-500/25 text-amber-400 opacity-100'
-            : 'bg-black/60 text-neutral-200 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 hover:text-amber-400'
+            ? 'bg-ptb-gold-soft text-ptb-gold-text opacity-100'
+            : 'bg-black/60 text-neutral-200 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 hover:text-ptb-gold-text'
         }`}
         title={file.isFavorite ? 'Remover dos favoritos' : 'Favoritar'}
       >
@@ -347,12 +347,12 @@ export const FileCard: React.FC<FileCardProps> = ({
       <div className="p-3">
         <h3
           title={file.name}
-          className="text-xs font-semibold text-neutral-200 truncate group-hover:text-amber-300 transition-colors"
+          className="text-xs font-semibold text-ptb-text-soft truncate group-hover:text-ptb-gold-text transition-colors"
         >
           {file.name}
         </h3>
 
-        <div className="flex items-center gap-1.5 text-[11px] text-neutral-400 font-mono tabular-nums mt-1 truncate">
+        <div className="flex items-center gap-1.5 text-[11px] text-ptb-text-secondary font-mono tabular-nums mt-1 truncate">
           <span>{formatBytes(file.size)}</span>
           <span aria-hidden="true">·</span>
           <span>{formatDate(file.createdAt)}</span>
@@ -365,19 +365,19 @@ export const FileCard: React.FC<FileCardProps> = ({
         </div>
 
         {/* Card Action Hover Bar */}
-        <div className="flex items-center justify-between mt-3 pt-2 border-t border-neutral-800/80 text-neutral-400">
+        <div className="flex items-center justify-between mt-3 pt-2 border-t border-ptb-border/80 text-ptb-text-secondary">
           <div className="flex items-center gap-1">
             <button
               onClick={handleDownload}
               title="Baixar original sem compressão"
-              className="p-1.5 hover:text-amber-400 hover:bg-neutral-800 rounded transition-colors"
+              className="p-1.5 hover:text-ptb-gold-text hover:bg-ptb-surface rounded transition-colors"
             >
               <Download className="w-3.5 h-3.5" />
             </button>
             <button
               onClick={handleShare}
               title="Compartilhar"
-              className="p-1.5 hover:text-neutral-200 hover:bg-neutral-800 rounded transition-colors"
+              className="p-1.5 hover:text-ptb-text-soft hover:bg-ptb-surface rounded transition-colors"
             >
               <Share2 className="w-3.5 h-3.5" />
             </button>
@@ -387,7 +387,7 @@ export const FileCard: React.FC<FileCardProps> = ({
                 setDetailFile(file);
               }}
               title="Ver detalhes"
-              className="p-1.5 hover:text-neutral-200 hover:bg-neutral-800 rounded transition-colors"
+              className="p-1.5 hover:text-ptb-text-soft hover:bg-ptb-surface rounded transition-colors"
             >
               <Info className="w-3.5 h-3.5" />
             </button>
@@ -396,7 +396,7 @@ export const FileCard: React.FC<FileCardProps> = ({
           <button
             onClick={handleTrash}
             title="Mover para lixeira"
-            className="p-1.5 hover:text-red-400 hover:bg-neutral-800 rounded transition-colors"
+            className="p-1.5 hover:text-red-800 dark:hover:text-red-400 hover:bg-ptb-surface rounded transition-colors"
           >
             <Trash2 className="w-3.5 h-3.5" />
           </button>

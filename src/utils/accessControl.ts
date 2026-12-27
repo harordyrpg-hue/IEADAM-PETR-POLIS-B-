@@ -21,7 +21,13 @@ export function isTabAllowedForUser(tab: ViewTab, user?: User | null): boolean {
   if (isSecretariaRole(user.role)) {
     return SECRETARIA_ALLOWED_TABS.includes(tab);
   }
-  if (tab === 'users' || tab === 'admin' || tab === 'history' || tab === 'settings') {
+  if (
+    tab === 'users' ||
+    tab === 'admin' ||
+    tab === 'history' ||
+    tab === 'settings' ||
+    tab === 'storage'
+  ) {
     return user.role === 'super_admin';
   }
   if (tab === 'church') {

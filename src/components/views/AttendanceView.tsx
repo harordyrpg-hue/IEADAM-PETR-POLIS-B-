@@ -1040,18 +1040,18 @@ export const AttendanceView: React.FC = () => {
   return (
     <div className="space-y-4 sm:space-y-5 pb-20">
       {/* 1. Clean Top Header Bar */}
-      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4 p-4 sm:p-5 bg-neutral-900 border border-neutral-800 rounded-2xl">
+      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4 p-4 sm:p-5 bg-ptb-card border border-ptb-border rounded-2xl">
         <div className="min-w-0">
-          <div className="flex items-center gap-2 text-xs font-medium text-neutral-400">
-            <Building className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+          <div className="flex items-center gap-2 text-xs font-medium text-ptb-text-secondary">
+            <Building className="w-3.5 h-3.5 text-ptb-gold-text shrink-0" />
             <span>IEADAM Petrópolis B</span>
             <span aria-hidden="true">·</span>
-            <span className="font-mono tabular-nums text-amber-400">
+            <span className="font-mono tabular-nums text-ptb-gold-text">
               {formatAttendanceDateBR(selectedDate)}
             </span>
           </div>
-          <h1 className="text-xl sm:text-2xl font-bold text-neutral-100 tracking-tight flex items-center gap-2.5 mt-1">
-            <ClipboardCheck className="w-6 h-6 text-amber-400 shrink-0" />
+          <h1 className="text-xl sm:text-2xl font-bold text-ptb-text tracking-tight flex items-center gap-2.5 mt-1">
+            <ClipboardCheck className="w-6 h-6 text-ptb-gold-text shrink-0" />
             <span>Chamada de Membros</span>
           </h1>
         </div>
@@ -1060,7 +1060,7 @@ export const AttendanceView: React.FC = () => {
           <button
             type="button"
             onClick={() => setIsQrScannerOpen(true)}
-            className="min-h-[40px] flex items-center gap-1.5 px-4 py-2 bg-amber-400 hover:bg-amber-300 text-neutral-950 text-xs font-bold rounded-xl transition-colors cursor-pointer whitespace-nowrap"
+            className="min-h-[40px] flex items-center gap-1.5 px-4 py-2 bg-ptb-gold hover:bg-ptb-gold-hover text-ptb-on-gold text-xs font-bold rounded-xl transition-colors cursor-pointer whitespace-nowrap"
           >
             <QrCode className="w-4 h-4" />
             <span>Leitor QR</span>
@@ -1069,9 +1069,9 @@ export const AttendanceView: React.FC = () => {
           <button
             type="button"
             onClick={handleExportPDF}
-            className="min-h-[40px] flex items-center gap-1.5 px-3.5 py-2 bg-neutral-800 hover:bg-neutral-700 text-neutral-100 text-xs font-semibold rounded-xl border border-neutral-700 transition-colors cursor-pointer whitespace-nowrap"
+            className="min-h-[40px] flex items-center gap-1.5 px-3.5 py-2 bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-text text-xs font-semibold rounded-xl border border-ptb-border-strong transition-colors cursor-pointer whitespace-nowrap"
           >
-            <Download className="w-3.5 h-3.5 text-red-400" />
+            <Download className="w-3.5 h-3.5 text-red-700 dark:text-red-400" />
             <span>PDF</span>
           </button>
 
@@ -1079,18 +1079,18 @@ export const AttendanceView: React.FC = () => {
             type="button"
             disabled={isExportingImage}
             onClick={handleExportImage}
-            className="min-h-[40px] flex items-center gap-1.5 px-3.5 py-2 bg-neutral-800 hover:bg-neutral-700 disabled:opacity-60 text-neutral-100 text-xs font-semibold rounded-xl border border-neutral-700 transition-colors cursor-pointer whitespace-nowrap"
+            className="min-h-[40px] flex items-center gap-1.5 px-3.5 py-2 bg-ptb-surface hover:bg-ptb-surface-hover disabled:opacity-60 text-ptb-text text-xs font-semibold rounded-xl border border-ptb-border-strong transition-colors cursor-pointer whitespace-nowrap"
           >
-            <ImageIcon className="w-3.5 h-3.5 text-sky-400" />
+            <ImageIcon className="w-3.5 h-3.5 text-sky-700 dark:text-sky-400" />
             <span>{isExportingImage ? 'Gerando...' : 'Imagem'}</span>
           </button>
 
           <button
             type="button"
             onClick={handleOpenCreateDepartment}
-            className="min-h-[40px] flex items-center gap-1.5 px-3 py-2 bg-neutral-800 hover:bg-neutral-700 text-neutral-200 text-xs font-semibold rounded-xl border border-neutral-700 transition-colors cursor-pointer whitespace-nowrap"
+            className="min-h-[40px] flex items-center gap-1.5 px-3 py-2 bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-text-soft text-xs font-semibold rounded-xl border border-ptb-border-strong transition-colors cursor-pointer whitespace-nowrap"
           >
-            <FolderPlus className="w-3.5 h-3.5 text-amber-400" />
+            <FolderPlus className="w-3.5 h-3.5 text-ptb-gold-text" />
             <span className="hidden sm:inline">Nova Categoria</span>
             <span className="sm:hidden">Categoria</span>
           </button>
@@ -1098,9 +1098,9 @@ export const AttendanceView: React.FC = () => {
           <button
             type="button"
             onClick={() => handleOpenAddMember()}
-            className="min-h-[40px] flex items-center gap-1.5 px-3 py-2 bg-neutral-800 hover:bg-neutral-700 text-neutral-200 text-xs font-semibold rounded-xl border border-neutral-700 transition-colors cursor-pointer whitespace-nowrap"
+            className="min-h-[40px] flex items-center gap-1.5 px-3 py-2 bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-text-soft text-xs font-semibold rounded-xl border border-ptb-border-strong transition-colors cursor-pointer whitespace-nowrap"
           >
-            <UserPlus className="w-3.5 h-3.5 text-emerald-400" />
+            <UserPlus className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
             <span className="hidden sm:inline">Novo Membro</span>
             <span className="sm:hidden">Membro</span>
           </button>
@@ -1110,7 +1110,7 @@ export const AttendanceView: React.FC = () => {
             disabled={isResettingCall || isLockedByOther}
             onClick={handleResetAttendanceCall}
             title="Restaurar e zerar marcações da chamada"
-            className="min-h-[40px] flex items-center gap-1.5 px-3 py-2 bg-neutral-800 hover:bg-red-500/15 disabled:opacity-50 text-red-300 text-xs font-semibold rounded-xl border border-red-500/30 transition-colors cursor-pointer whitespace-nowrap"
+            className="min-h-[40px] flex items-center gap-1.5 px-3 py-2 bg-ptb-surface hover:bg-red-500/15 disabled:opacity-50 text-red-700 dark:text-red-300 text-xs font-semibold rounded-xl border border-red-500/30 transition-colors cursor-pointer whitespace-nowrap"
           >
             <RotateCcw className={`w-3.5 h-3.5 ${isResettingCall ? 'animate-spin' : ''}`} />
             <span>Restaurar</span>
@@ -1125,7 +1125,7 @@ export const AttendanceView: React.FC = () => {
             ? 'bg-red-950/30 border-red-500/40 text-red-100'
             : isLockedByMe
             ? 'bg-emerald-950/25 border-emerald-500/40 text-emerald-100'
-            : 'bg-neutral-900 border-neutral-800 text-neutral-200'
+            : 'bg-ptb-card border-ptb-border text-ptb-text-soft'
         }`}
       >
         <div className="flex items-start sm:items-center gap-3 min-w-0">
@@ -1135,7 +1135,7 @@ export const AttendanceView: React.FC = () => {
                 ? 'bg-red-500/20 text-red-400'
                 : isLockedByMe
                 ? 'bg-emerald-500/20 text-emerald-400'
-                : 'bg-neutral-800 text-amber-400'
+                : 'bg-ptb-surface text-ptb-gold-text'
             }`}
           >
             {isLockedByOther ? (
@@ -1153,7 +1153,7 @@ export const AttendanceView: React.FC = () => {
                 <div className="text-xs sm:text-sm font-bold text-red-200">
                   Chamada sendo realizada por {activeOperatorName}
                 </div>
-                <p className="text-xs text-red-300/90 mt-0.5">
+                <p className="text-xs text-red-700 dark:text-red-300/90 mt-0.5">
                   Modo bloqueado: outro membro não pode assumir ou alterar enquanto{' '}
                   <strong>{activeOperatorName}</strong> estiver conduzindo esta chamada
                   {activeCall?.activeOperatorStartedAt
@@ -1170,16 +1170,16 @@ export const AttendanceView: React.FC = () => {
                 <div className="text-xs sm:text-sm font-bold text-emerald-200">
                   Você está realizando esta chamada ({user?.name})
                 </div>
-                <p className="text-xs text-emerald-300/80 mt-0.5">
+                <p className="text-xs text-emerald-700 dark:text-emerald-300/80 mt-0.5">
                   Exclusividade ativa: outros membros veem seu nome e não podem assumir até você liberar.
                 </p>
               </>
             ) : (
               <>
-                <div className="text-xs sm:text-sm font-bold text-neutral-100">
+                <div className="text-xs sm:text-sm font-bold text-ptb-text">
                   Chamada livre para realização
                 </div>
-                <p className="text-xs text-neutral-400 mt-0.5">
+                <p className="text-xs text-ptb-text-secondary mt-0.5">
                   Assuma a chamada para travar em seu nome ({user?.name || 'Usuário'}) enquanto faz o registro.
                 </p>
               </>
@@ -1193,7 +1193,7 @@ export const AttendanceView: React.FC = () => {
               type="button"
               disabled={isTogglingLock}
               onClick={handleReleaseCall}
-              className="min-h-[38px] px-4 py-2 bg-neutral-900 hover:bg-neutral-800 text-emerald-300 border border-emerald-500/40 text-xs font-bold rounded-xl flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+              className="min-h-[38px] px-4 py-2 bg-ptb-card hover:bg-ptb-surface text-emerald-700 dark:text-emerald-300 border border-emerald-500/40 text-xs font-bold rounded-xl flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
             >
               <Unlock className="w-3.5 h-3.5" />
               <span>{isTogglingLock ? 'Liberando...' : 'Finalizar / Liberar Chamada'}</span>
@@ -1205,7 +1205,7 @@ export const AttendanceView: React.FC = () => {
               type="button"
               disabled={isTogglingLock}
               onClick={handleClaimCall}
-              className="min-h-[38px] px-4 py-2 bg-amber-400 hover:bg-amber-300 text-neutral-950 text-xs font-bold rounded-xl flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+              className="min-h-[38px] px-4 py-2 bg-ptb-gold hover:bg-ptb-gold-hover text-ptb-on-gold text-xs font-bold rounded-xl flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
             >
               <Lock className="w-3.5 h-3.5" />
               <span>{isTogglingLock ? 'Assumindo...' : 'Assumir Chamada'}</span>
@@ -1219,12 +1219,12 @@ export const AttendanceView: React.FC = () => {
         {/* LEFT COLUMN: Collapsible Calendar (Mobile) + Call Session Controls */}
         <div className="lg:col-span-4 space-y-4">
           {/* Mobile Quick Date Bar (saves vertical space on phone) */}
-          <div className="lg:hidden p-3.5 bg-neutral-900 border border-neutral-800 rounded-2xl flex items-center justify-between gap-2">
+          <div className="lg:hidden p-3.5 bg-ptb-card border border-ptb-border rounded-2xl flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5 min-w-0">
-              <CalendarIcon className="w-4 h-4 text-amber-400 shrink-0" />
+              <CalendarIcon className="w-4 h-4 text-ptb-gold-text shrink-0" />
               <div className="min-w-0">
-                <div className="text-[11px] text-neutral-400">Data & Chamada</div>
-                <div className="text-xs font-bold text-neutral-100 truncate">
+                <div className="text-[11px] text-ptb-text-secondary">Data & Chamada</div>
+                <div className="text-xs font-bold text-ptb-text truncate">
                   {formatAttendanceDateBR(selectedDate)} · {draftTitle}
                 </div>
               </div>
@@ -1232,7 +1232,7 @@ export const AttendanceView: React.FC = () => {
             <button
               type="button"
               onClick={() => setMobileCalendarOpen((v) => !v)}
-              className="min-h-[38px] px-3 py-1.5 bg-neutral-800 hover:bg-neutral-700 text-amber-400 text-xs font-semibold rounded-xl flex items-center gap-1 cursor-pointer shrink-0"
+              className="min-h-[38px] px-3 py-1.5 bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-gold-text text-xs font-semibold rounded-xl flex items-center gap-1 cursor-pointer shrink-0"
             >
               <span>Calendário</span>
               {mobileCalendarOpen ? (
@@ -1246,11 +1246,11 @@ export const AttendanceView: React.FC = () => {
           {/* Calendar & Session Settings Container */}
           <div className={`${mobileCalendarOpen ? 'block' : 'hidden'} lg:block space-y-4`}>
             {/* Interactive Calendar Card */}
-            <div className="p-4 bg-neutral-900 border border-neutral-800 rounded-2xl space-y-3.5">
+            <div className="p-4 bg-ptb-card border border-ptb-border rounded-2xl space-y-3.5">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <CalendarIcon className="w-4 h-4 text-amber-400" />
-                  <h2 className="text-sm font-bold text-neutral-100">
+                  <CalendarIcon className="w-4 h-4 text-ptb-gold-text" />
+                  <h2 className="text-sm font-bold text-ptb-text">
                     {MONTHS_PT[calendarMonth.month]} {calendarMonth.year}
                   </h2>
                 </div>
@@ -1259,14 +1259,14 @@ export const AttendanceView: React.FC = () => {
                   <button
                     type="button"
                     onClick={handleJumpToToday}
-                    className="px-2.5 py-1 text-[11px] font-semibold bg-neutral-800 hover:bg-neutral-700 text-neutral-300 rounded-lg transition-colors cursor-pointer"
+                    className="px-2.5 py-1 text-[11px] font-semibold bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-text-mid rounded-lg transition-colors cursor-pointer"
                   >
                     Hoje
                   </button>
                   <button
                     type="button"
                     onClick={handlePrevMonth}
-                    className="p-1.5 bg-neutral-800 hover:bg-neutral-700 text-neutral-300 rounded-lg transition-colors cursor-pointer"
+                    className="p-1.5 bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-text-mid rounded-lg transition-colors cursor-pointer"
                     aria-label="Mês anterior"
                   >
                     <ChevronLeft className="w-4 h-4" />
@@ -1274,7 +1274,7 @@ export const AttendanceView: React.FC = () => {
                   <button
                     type="button"
                     onClick={handleNextMonth}
-                    className="p-1.5 bg-neutral-800 hover:bg-neutral-700 text-neutral-300 rounded-lg transition-colors cursor-pointer"
+                    className="p-1.5 bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-text-mid rounded-lg transition-colors cursor-pointer"
                     aria-label="Próximo mês"
                   >
                     <ChevronRight className="w-4 h-4" />
@@ -1284,7 +1284,7 @@ export const AttendanceView: React.FC = () => {
 
               <div className="grid grid-cols-7 gap-1 text-center">
                 {WEEKDAYS_PT.map((wd) => (
-                  <div key={wd} className="text-[11px] font-semibold text-neutral-500 py-1">
+                  <div key={wd} className="text-[11px] font-semibold text-ptb-text-muted py-1">
                     {wd}
                   </div>
                 ))}
@@ -1306,17 +1306,17 @@ export const AttendanceView: React.FC = () => {
                       onClick={() => setSelectedDate(cell.dateISO!)}
                       className={`relative h-9 rounded-lg text-xs font-mono tabular-nums font-semibold flex flex-col items-center justify-center transition-colors cursor-pointer ${
                         isSelected
-                          ? 'bg-amber-400 text-neutral-950 font-bold'
+                          ? 'bg-ptb-gold text-ptb-on-gold font-bold'
                           : isToday
-                          ? 'bg-neutral-800 text-amber-400 border border-amber-500/40'
-                          : 'text-neutral-300 hover:bg-neutral-800/80'
+                          ? 'bg-ptb-surface text-ptb-gold-text border border-ptb-gold-border'
+                          : 'text-ptb-text-mid hover:bg-ptb-surface/80'
                       }`}
                     >
                       <span>{cell.dayNumber}</span>
                       {hasCall && (
                         <span
                           className={`w-1.5 h-1 rounded-sm mt-0.5 ${
-                            isSelected ? 'bg-neutral-950' : 'bg-emerald-400'
+                            isSelected ? 'bg-ptb-bg' : 'bg-emerald-400'
                           }`}
                         />
                       )}
@@ -1325,19 +1325,19 @@ export const AttendanceView: React.FC = () => {
                 })}
               </div>
 
-              <div className="pt-2 border-t border-neutral-800 flex items-center justify-between text-[11px] text-neutral-400">
+              <div className="pt-2 border-t border-ptb-border flex items-center justify-between text-[11px] text-ptb-text-secondary">
                 <span>Dia selecionado:</span>
-                <span className="font-mono tabular-nums font-bold text-amber-400">
+                <span className="font-mono tabular-nums font-bold text-ptb-gold-text">
                   {formatAttendanceDateBR(selectedDate)}
                 </span>
               </div>
             </div>
 
             {/* Call Session & Participants Selector Card */}
-            <div className="p-4 bg-neutral-900 border border-neutral-800 rounded-2xl space-y-4">
+            <div className="p-4 bg-ptb-card border border-ptb-border rounded-2xl space-y-4">
               <div className="space-y-2">
                 <div className="flex items-center justify-between gap-2">
-                  <label className="text-xs font-bold text-neutral-200">
+                  <label className="text-xs font-bold text-ptb-text-soft">
                     Chamada do Dia
                   </label>
                   <button
@@ -1346,7 +1346,7 @@ export const AttendanceView: React.FC = () => {
                       setNewCallTitle('');
                       setIsNewCallModalOpen(true);
                     }}
-                    className="text-[11px] font-semibold text-amber-400 hover:text-amber-300 flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                    className="text-[11px] font-semibold text-ptb-gold-text hover:text-ptb-gold-text flex items-center gap-1 cursor-pointer whitespace-nowrap"
                   >
                     <Plus className="w-3 h-3" />
                     <span>Nova neste dia</span>
@@ -1363,7 +1363,7 @@ export const AttendanceView: React.FC = () => {
                         setDraftTitle(found.title);
                       }
                     }}
-                    className="w-full px-3 py-2 bg-neutral-950 border border-neutral-800 rounded-xl text-xs text-neutral-100 focus:outline-none focus:border-amber-400"
+                    className="w-full px-3 py-2 bg-ptb-bg border border-ptb-border rounded-xl text-xs text-ptb-text focus:outline-none focus:border-ptb-gold"
                   >
                     {callsForSelectedDate.map((c) => (
                       <option key={c.id} value={c.id}>
@@ -1380,23 +1380,23 @@ export const AttendanceView: React.FC = () => {
                     value={draftTitle}
                     onChange={(e) => setDraftTitle(e.target.value)}
                     placeholder="Ex: Culto de Domingo, Ensaio..."
-                    className="flex-1 min-w-0 px-3 py-2 bg-neutral-950 border border-neutral-800 rounded-xl text-xs text-neutral-100 placeholder-neutral-500 focus:outline-none focus:border-amber-400 disabled:opacity-50"
+                    className="flex-1 min-w-0 px-3 py-2 bg-ptb-bg border border-ptb-border rounded-xl text-xs text-ptb-text placeholder:text-ptb-text-muted focus:outline-none focus:border-ptb-gold disabled:opacity-50"
                   />
                   <button
                     type="button"
                     disabled={isLockedByOther}
                     onClick={handleSaveCallTitle}
-                    className="px-3 py-2 bg-neutral-800 hover:bg-neutral-700 disabled:opacity-50 text-neutral-200 text-xs font-semibold rounded-xl border border-neutral-700 transition-colors cursor-pointer shrink-0"
+                    className="px-3 py-2 bg-ptb-surface hover:bg-ptb-surface-hover disabled:opacity-50 text-ptb-text-soft text-xs font-semibold rounded-xl border border-ptb-border-strong transition-colors cursor-pointer shrink-0"
                   >
                     Salvar
                   </button>
                 </div>
               </div>
 
-              <div className="pt-3 border-t border-neutral-800 space-y-2.5">
+              <div className="pt-3 border-t border-ptb-border space-y-2.5">
                 <div className="flex items-center justify-between text-xs">
-                  <span className="text-neutral-400">Participantes selecionados:</span>
-                  <span className="font-mono tabular-nums font-bold text-neutral-100">
+                  <span className="text-ptb-text-secondary">Participantes selecionados:</span>
+                  <span className="font-mono tabular-nums font-bold text-ptb-text">
                     {effectiveIncludedIds.length} / {members.length}
                   </span>
                 </div>
@@ -1405,7 +1405,7 @@ export const AttendanceView: React.FC = () => {
                   type="button"
                   disabled={isLockedByOther}
                   onClick={handleOpenParticipantsModal}
-                  className="w-full py-2.5 px-4 bg-neutral-800 hover:bg-neutral-700 disabled:opacity-50 text-amber-400 text-xs font-bold rounded-xl border border-neutral-700 flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                  className="w-full py-2.5 px-4 bg-ptb-surface hover:bg-ptb-surface-hover disabled:opacity-50 text-ptb-gold-text text-xs font-bold rounded-xl border border-ptb-border-strong flex items-center justify-center gap-2 transition-colors cursor-pointer"
                 >
                   <SlidersHorizontal className="w-3.5 h-3.5" />
                   <span>Escolher Participantes da Chamada</span>
@@ -1418,46 +1418,46 @@ export const AttendanceView: React.FC = () => {
         {/* RIGHT COLUMN: Telemetry Strip + Mode Switcher + Clean Roster / Credentials */}
         <div className="lg:col-span-8 space-y-4">
           {/* Hairline 4-Metric Strip + Progress Bar */}
-          <div className="bg-neutral-900 border border-neutral-800 rounded-2xl overflow-hidden">
-            <div className="grid grid-cols-4 divide-x divide-neutral-800/80">
+          <div className="bg-ptb-card border border-ptb-border rounded-2xl overflow-hidden">
+            <div className="grid grid-cols-4 divide-x divide-ptb-border/80">
               <div className="px-2 sm:px-4 py-3 text-center sm:text-left sm:flex sm:items-baseline sm:justify-between">
-                <span className="block text-[10px] sm:text-xs font-medium text-neutral-400 truncate">
+                <span className="block text-[10px] sm:text-xs font-medium text-ptb-text-secondary truncate">
                   Na Chamada
                 </span>
-                <span className="text-lg sm:text-2xl font-bold font-mono tabular-nums text-neutral-100">
+                <span className="text-lg sm:text-2xl font-bold font-mono tabular-nums text-ptb-text">
                   {totals.totalIncluded}
                 </span>
               </div>
 
               <div className="px-2 sm:px-4 py-3 text-center sm:text-left sm:flex sm:items-baseline sm:justify-between">
-                <span className="block text-[10px] sm:text-xs font-medium text-emerald-400 truncate">
+                <span className="block text-[10px] sm:text-xs font-medium text-emerald-700 dark:text-emerald-400 truncate">
                   Presentes
                 </span>
-                <span className="text-lg sm:text-2xl font-bold font-mono tabular-nums text-emerald-400">
+                <span className="text-lg sm:text-2xl font-bold font-mono tabular-nums text-emerald-700 dark:text-emerald-400">
                   {totals.presentCount}
                 </span>
               </div>
 
               <div className="px-2 sm:px-4 py-3 text-center sm:text-left sm:flex sm:items-baseline sm:justify-between">
-                <span className="block text-[10px] sm:text-xs font-medium text-red-400 truncate">
+                <span className="block text-[10px] sm:text-xs font-medium text-red-700 dark:text-red-400 truncate">
                   Faltas
                 </span>
-                <span className="text-lg sm:text-2xl font-bold font-mono tabular-nums text-red-400">
+                <span className="text-lg sm:text-2xl font-bold font-mono tabular-nums text-red-700 dark:text-red-400">
                   {totals.absentCount}
                 </span>
               </div>
 
               <div className="px-2 sm:px-4 py-3 text-center sm:text-left sm:flex sm:items-baseline sm:justify-between">
-                <span className="block text-[10px] sm:text-xs font-medium text-neutral-400 truncate">
+                <span className="block text-[10px] sm:text-xs font-medium text-ptb-text-secondary truncate">
                   Pendentes
                 </span>
-                <span className="text-lg sm:text-2xl font-bold font-mono tabular-nums text-amber-400">
+                <span className="text-lg sm:text-2xl font-bold font-mono tabular-nums text-ptb-gold-text">
                   {totals.unmarkedCount}
                 </span>
               </div>
             </div>
 
-            <div className="h-1 w-full bg-neutral-800">
+            <div className="h-1 w-full bg-ptb-surface">
               <div
                 className="h-full bg-emerald-500 transition-all duration-300"
                 style={{ width: `${totals.attendancePercent}%` }}
@@ -1466,17 +1466,17 @@ export const AttendanceView: React.FC = () => {
           </div>
 
           {/* Workspace Mode Switcher + Search/Filters */}
-          <div className="p-3 bg-neutral-900 border border-neutral-800 rounded-2xl space-y-3">
+          <div className="p-3 bg-ptb-card border border-ptb-border rounded-2xl space-y-3">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
               {/* Segmented Workspace Mode Switcher */}
-              <div className="grid grid-cols-2 gap-1 p-1 bg-neutral-950 border border-neutral-800 rounded-xl shrink-0">
+              <div className="grid grid-cols-2 gap-1 p-1 bg-ptb-bg border border-ptb-border rounded-xl shrink-0">
                 <button
                   type="button"
                   onClick={() => setWorkspaceTab('chamada')}
                   className={`py-2 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
                     workspaceTab === 'chamada'
-                      ? 'bg-neutral-800 text-amber-400'
-                      : 'text-neutral-400 hover:text-neutral-200'
+                      ? 'bg-ptb-surface text-ptb-gold-text'
+                      : 'text-ptb-text-secondary hover:text-ptb-text-soft'
                   }`}
                 >
                   <ClipboardCheck className="w-3.5 h-3.5" />
@@ -1487,8 +1487,8 @@ export const AttendanceView: React.FC = () => {
                   onClick={() => setWorkspaceTab('credenciais')}
                   className={`py-2 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
                     workspaceTab === 'credenciais'
-                      ? 'bg-neutral-800 text-emerald-400'
-                      : 'text-neutral-400 hover:text-neutral-200'
+                      ? 'bg-ptb-surface text-emerald-700 dark:text-emerald-400'
+                      : 'text-ptb-text-secondary hover:text-ptb-text-soft'
                   }`}
                 >
                   <IdCard className="w-3.5 h-3.5" />
@@ -1511,7 +1511,7 @@ export const AttendanceView: React.FC = () => {
                         : deptMap.get(departmentFilter)?.name || 'grupo';
                     handleBatchDownloadCredentials(listToExport, deptName);
                   }}
-                  className="min-h-[38px] px-3.5 py-2 bg-amber-400 hover:bg-amber-300 disabled:opacity-50 text-neutral-950 text-xs font-bold rounded-xl flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                  className="min-h-[38px] px-3.5 py-2 bg-ptb-gold hover:bg-ptb-gold-hover disabled:opacity-50 text-ptb-on-gold text-xs font-bold rounded-xl flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
                 >
                   <Download className="w-3.5 h-3.5" />
                   <span>
@@ -1527,20 +1527,20 @@ export const AttendanceView: React.FC = () => {
 
             <div className="flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-center">
               <div className="relative flex-1">
-                <Search className="w-4 h-4 text-neutral-500 absolute left-3 top-1/2 -translate-y-1/2" />
+                <Search className="w-4 h-4 text-ptb-text-muted absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
                   placeholder="Buscar por nome, código PTB-MEM ou categoria..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  className="w-full pl-9 pr-3 py-2 bg-neutral-950 border border-neutral-800 rounded-xl text-xs text-neutral-100 placeholder-neutral-500 focus:outline-none focus:border-amber-400"
+                  className="w-full pl-9 pr-3 py-2 bg-ptb-bg border border-ptb-border rounded-xl text-xs text-ptb-text placeholder:text-ptb-text-muted focus:outline-none focus:border-ptb-gold"
                 />
               </div>
 
               <select
                 value={departmentFilter}
                 onChange={(e) => setDepartmentFilter(e.target.value)}
-                className="px-3 py-2 bg-neutral-950 border border-neutral-800 rounded-xl text-xs text-neutral-200 focus:outline-none focus:border-amber-400"
+                className="px-3 py-2 bg-ptb-bg border border-ptb-border rounded-xl text-xs text-ptb-text-soft focus:outline-none focus:border-ptb-gold"
               >
                 <option value="all">Todas as Categorias</option>
                 {departments.map((d) => (
@@ -1551,7 +1551,7 @@ export const AttendanceView: React.FC = () => {
               </select>
 
               {workspaceTab === 'chamada' && (
-                <div className="flex items-center gap-1 p-1 bg-neutral-950 border border-neutral-800 rounded-xl overflow-x-auto">
+                <div className="flex items-center gap-1 p-1 bg-ptb-bg border border-ptb-border rounded-xl overflow-x-auto">
                   {(
                     [
                       { id: 'all', label: 'Todos' },
@@ -1566,8 +1566,8 @@ export const AttendanceView: React.FC = () => {
                       onClick={() => setStatusFilter(tab.id)}
                       className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                         statusFilter === tab.id
-                          ? 'bg-neutral-800 text-amber-400'
-                          : 'text-neutral-400 hover:text-neutral-200'
+                          ? 'bg-ptb-surface text-ptb-gold-text'
+                          : 'text-ptb-text-secondary hover:text-ptb-text-soft'
                       }`}
                     >
                       {tab.label}
@@ -1580,21 +1580,21 @@ export const AttendanceView: React.FC = () => {
 
           {/* CONTENT AREA */}
           {loading ? (
-            <div className="p-10 text-center bg-neutral-900 border border-neutral-800 rounded-2xl text-xs text-neutral-400">
+            <div className="p-10 text-center bg-ptb-card border border-ptb-border rounded-2xl text-xs text-ptb-text-secondary">
               Carregando departamentos e membros...
             </div>
           ) : departments.length === 0 ? (
-            <div className="p-10 text-center bg-neutral-900 border border-neutral-800 rounded-2xl space-y-3">
-              <Users className="w-10 h-10 text-neutral-600 mx-auto" />
-              <h3 className="text-sm font-bold text-neutral-200">Nenhum departamento cadastrado</h3>
-              <p className="text-xs text-neutral-400 max-w-md mx-auto">
+            <div className="p-10 text-center bg-ptb-card border border-ptb-border rounded-2xl space-y-3">
+              <Users className="w-10 h-10 text-ptb-text-muted mx-auto" />
+              <h3 className="text-sm font-bold text-ptb-text-soft">Nenhum departamento cadastrado</h3>
+              <p className="text-xs text-ptb-text-secondary max-w-md mx-auto">
                 Adicione departamentos, ministérios ou equipes para começar a fazer chamadas ou restaure a lista inicial da igreja.
               </p>
               <div className="flex items-center justify-center gap-2 pt-2">
                 <button
                   type="button"
                   onClick={handleOpenCreateDepartment}
-                  className="px-4 py-2 bg-amber-400 hover:bg-amber-300 text-neutral-950 text-xs font-bold rounded-xl cursor-pointer"
+                  className="px-4 py-2 bg-ptb-gold hover:bg-ptb-gold-hover text-ptb-on-gold text-xs font-bold rounded-xl cursor-pointer"
                 >
                   + Nova Categoria
                 </button>
@@ -1608,7 +1608,7 @@ export const AttendanceView: React.FC = () => {
                       notify('Erro ao restaurar a lista inicial.', 'error');
                     }
                   }}
-                  className="px-4 py-2 bg-neutral-800 hover:bg-neutral-700 text-neutral-200 text-xs font-semibold rounded-xl border border-neutral-700 cursor-pointer flex items-center gap-1.5"
+                  className="px-4 py-2 bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-text-soft text-xs font-semibold rounded-xl border border-ptb-border-strong cursor-pointer flex items-center gap-1.5"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
                   <span>Restaurar Lista Inicial</span>
@@ -1621,7 +1621,7 @@ export const AttendanceView: React.FC = () => {
             /* ======================================================== */
             <div className="space-y-4">
               {credentialDirectoryGroups.every((g) => g.members.length === 0) ? (
-                <div className="p-10 text-center bg-neutral-900 border border-neutral-800 rounded-2xl text-xs text-neutral-400">
+                <div className="p-10 text-center bg-ptb-card border border-ptb-border rounded-2xl text-xs text-ptb-text-secondary">
                   Nenhum membro encontrado com esta busca.
                 </div>
               ) : (
@@ -1630,14 +1630,14 @@ export const AttendanceView: React.FC = () => {
                   return (
                     <section
                       key={group.department.id}
-                      className="bg-neutral-900 border border-neutral-800 rounded-2xl"
+                      className="bg-ptb-card border border-ptb-border rounded-2xl"
                     >
-                      <div className="px-4 py-3 bg-neutral-950/70 border-b border-neutral-800 rounded-t-2xl flex flex-wrap items-center justify-between gap-2">
+                      <div className="px-4 py-3 bg-ptb-bg/70 border-b border-ptb-border rounded-t-2xl flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-2 min-w-0">
-                          <h3 className="text-sm font-bold text-neutral-100 truncate">
+                          <h3 className="text-sm font-bold text-ptb-text truncate">
                             {group.department.name}
                           </h3>
-                          <span className="text-[11px] text-neutral-400">
+                          <span className="text-[11px] text-ptb-text-secondary">
                             · {KIND_LABELS[group.department.kind]} · {group.members.length} membro(s)
                           </span>
                         </div>
@@ -1648,27 +1648,27 @@ export const AttendanceView: React.FC = () => {
                           onClick={() =>
                             handleBatchDownloadCredentials(group.members, group.department.name)
                           }
-                          className="px-3 py-1.5 bg-neutral-800 hover:bg-neutral-700 text-amber-400 text-xs font-semibold rounded-lg border border-neutral-700 flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                          className="px-3 py-1.5 bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-gold-text text-xs font-semibold rounded-lg border border-ptb-border-strong flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                         >
                           <Download className="w-3.5 h-3.5" />
                           <span>Baixar PDF do Grupo</span>
                         </button>
                       </div>
 
-                      <div className="divide-y divide-neutral-800/70">
+                      <div className="divide-y divide-ptb-border/70">
                         {group.members.map((member) => {
                           const code = getMemberCredentialCode(member);
                           return (
                             <div
                               key={member.id}
-                              className="px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-neutral-800/30 transition-colors"
+                              className="px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-ptb-surface/30 transition-colors"
                             >
                               <div className="min-w-0">
-                                <div className="text-sm font-semibold text-neutral-100 truncate">
+                                <div className="text-sm font-semibold text-ptb-text truncate">
                                   {member.name}
                                 </div>
-                                <div className="flex items-center gap-2 text-[11px] text-neutral-400 mt-0.5 flex-wrap">
-                                  <span className="font-mono text-amber-400/90 font-semibold">
+                                <div className="flex items-center gap-2 text-[11px] text-ptb-text-secondary mt-0.5 flex-wrap">
+                                  <span className="font-mono text-ptb-gold-text/90 font-semibold">
                                     {code}
                                   </span>
                                   {member.roleTitle && (
@@ -1686,7 +1686,7 @@ export const AttendanceView: React.FC = () => {
                                   {member.recommendingPastor && (
                                     <>
                                       <span aria-hidden="true">·</span>
-                                      <span className="text-neutral-300">
+                                      <span className="text-ptb-text-mid">
                                         Pastor: {member.recommendingPastor}
                                       </span>
                                     </>
@@ -1694,7 +1694,7 @@ export const AttendanceView: React.FC = () => {
                                   {member.baptismDate && (
                                     <>
                                       <span aria-hidden="true">·</span>
-                                      <span className="text-emerald-400/90">
+                                      <span className="text-emerald-700 dark:text-emerald-400/90">
                                         Batismo: {formatAttendanceDateBR(member.baptismDate)}
                                       </span>
                                     </>
@@ -1706,7 +1706,7 @@ export const AttendanceView: React.FC = () => {
                                 <button
                                   type="button"
                                   onClick={() => setCredentialTarget(member)}
-                                  className="min-h-[36px] px-3 py-1.5 bg-amber-400/15 hover:bg-amber-400/25 text-amber-300 border border-amber-400/30 text-xs font-semibold rounded-xl flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                                  className="min-h-[36px] px-3 py-1.5 bg-ptb-gold-soft hover:bg-ptb-gold-soft text-ptb-gold-text border border-ptb-gold-border text-xs font-semibold rounded-xl flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                                 >
                                   <QrCode className="w-3.5 h-3.5" />
                                   <span>Ver Credencial</span>
@@ -1718,16 +1718,16 @@ export const AttendanceView: React.FC = () => {
                                     await exportMemberCredentialPDF(member, group.department);
                                     notify(`Credencial PDF de ${member.name} baixada!`, 'success');
                                   }}
-                                  className="min-h-[36px] px-3 py-1.5 bg-neutral-800 hover:bg-neutral-700 text-neutral-200 border border-neutral-700 text-xs font-semibold rounded-xl flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                                  className="min-h-[36px] px-3 py-1.5 bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-text-soft border border-ptb-border-strong text-xs font-semibold rounded-xl flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                                 >
-                                  <Download className="w-3.5 h-3.5 text-emerald-400" />
+                                  <Download className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
                                   <span>PDF</span>
                                 </button>
 
                                 <button
                                   type="button"
                                   onClick={() => handleOpenEditMember(member)}
-                                  className="min-h-[36px] min-w-[36px] bg-neutral-800 hover:bg-neutral-700 text-neutral-300 hover:text-amber-400 rounded-xl border border-neutral-700 flex items-center justify-center cursor-pointer"
+                                  className="min-h-[36px] min-w-[36px] bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-text-mid hover:text-ptb-gold-text rounded-xl border border-ptb-border-strong flex items-center justify-center cursor-pointer"
                                   title="Editar dados da credencial"
                                 >
                                   <Edit3 className="w-3.5 h-3.5" />
@@ -1744,12 +1744,12 @@ export const AttendanceView: React.FC = () => {
             </div>
           ) : filteredGroups.every((g) => g.members.length === 0) ? (
             /* Empty state for Lista de Chamada */
-            <div className="p-10 text-center bg-neutral-900 border border-neutral-800 rounded-2xl space-y-3">
-              <Users className="w-9 h-9 text-neutral-600 mx-auto" />
-              <div className="text-sm font-semibold text-neutral-300">
+            <div className="p-10 text-center bg-ptb-card border border-ptb-border rounded-2xl space-y-3">
+              <Users className="w-9 h-9 text-ptb-text-muted mx-auto" />
+              <div className="text-sm font-semibold text-ptb-text-mid">
                 Nenhum membro exibido com os filtros ou seleção atual
               </div>
-              <p className="text-xs text-neutral-400">
+              <p className="text-xs text-ptb-text-secondary">
                 Ajuste os filtros acima ou clique em "Escolher Participantes da Chamada".
               </p>
               <div className="flex items-center justify-center gap-2">
@@ -1757,7 +1757,7 @@ export const AttendanceView: React.FC = () => {
                   <button
                     type="button"
                     onClick={handleOpenParticipantsModal}
-                    className="px-3.5 py-2 bg-neutral-800 hover:bg-neutral-700 text-amber-400 text-xs font-semibold rounded-xl border border-neutral-700 cursor-pointer"
+                    className="px-3.5 py-2 bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-gold-text text-xs font-semibold rounded-xl border border-ptb-border-strong cursor-pointer"
                   >
                     Escolher Participantes
                   </button>
@@ -1770,7 +1770,7 @@ export const AttendanceView: React.FC = () => {
                       setDepartmentFilter('all');
                       setStatusFilter('all');
                     }}
-                    className="px-3.5 py-2 bg-neutral-800 hover:bg-neutral-700 text-neutral-200 text-xs font-semibold rounded-xl cursor-pointer"
+                    className="px-3.5 py-2 bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-text-soft text-xs font-semibold rounded-xl cursor-pointer"
                   >
                     Limpar Filtros
                   </button>
@@ -1796,25 +1796,25 @@ export const AttendanceView: React.FC = () => {
                 return (
                   <section
                     key={group.department.id}
-                    className="bg-neutral-900 border border-neutral-800 rounded-2xl"
+                    className="bg-ptb-card border border-ptb-border rounded-2xl"
                   >
                     {/* Department Header */}
-                    <div className="px-4 py-3 bg-neutral-950/70 border-b border-neutral-800 rounded-t-2xl flex flex-wrap items-center justify-between gap-2.5">
+                    <div className="px-4 py-3 bg-ptb-bg/70 border-b border-ptb-border rounded-t-2xl flex flex-wrap items-center justify-between gap-2.5">
                       <div className="min-w-0">
                         <div className="flex items-center gap-2 flex-wrap">
-                          <h3 className="text-sm font-bold text-neutral-100">
+                          <h3 className="text-sm font-bold text-ptb-text">
                             {group.department.name}
                           </h3>
-                          <span className="text-[11px] text-neutral-400">
+                          <span className="text-[11px] text-ptb-text-secondary">
                             · {KIND_LABELS[group.department.kind]}
                           </span>
                         </div>
-                        <div className="text-xs text-neutral-400 font-mono tabular-nums mt-0.5 flex items-center gap-2">
-                          <span className="text-emerald-400 font-semibold">
+                        <div className="text-xs text-ptb-text-secondary font-mono tabular-nums mt-0.5 flex items-center gap-2">
+                          <span className="text-emerald-700 dark:text-emerald-400 font-semibold">
                             {group.presentCount} presença(s)
                           </span>
                           <span aria-hidden="true">·</span>
-                          <span className="text-red-400 font-semibold">
+                          <span className="text-red-700 dark:text-red-400 font-semibold">
                             {group.absentCount} falta(s)
                           </span>
                           <span aria-hidden="true">·</span>
@@ -1826,17 +1826,17 @@ export const AttendanceView: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => handleOpenAddMember(group.department.id)}
-                          className="px-2.5 py-1.5 bg-neutral-800 hover:bg-neutral-700 text-neutral-200 text-xs font-semibold rounded-lg border border-neutral-700 flex items-center gap-1 transition-colors cursor-pointer"
+                          className="px-2.5 py-1.5 bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-text-soft text-xs font-semibold rounded-lg border border-ptb-border-strong flex items-center gap-1 transition-colors cursor-pointer"
                           title={`Adicionar membro em ${group.department.name}`}
                         >
-                          <Plus className="w-3.5 h-3.5 text-amber-400" />
+                          <Plus className="w-3.5 h-3.5 text-ptb-gold-text" />
                           <span>Membro</span>
                         </button>
 
                         <button
                           type="button"
                           onClick={() => handleOpenEditDepartment(group.department)}
-                          className="p-1.5 bg-neutral-800 hover:bg-neutral-700 text-neutral-300 hover:text-amber-400 rounded-lg border border-neutral-700 transition-colors cursor-pointer"
+                          className="p-1.5 bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-text-mid hover:text-ptb-gold-text rounded-lg border border-ptb-border-strong transition-colors cursor-pointer"
                           title={`Editar ${group.department.name}`}
                         >
                           <Edit3 className="w-3.5 h-3.5" />
@@ -1845,7 +1845,7 @@ export const AttendanceView: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => handleDeleteDepartment(group.department)}
-                          className="p-1.5 bg-neutral-800 hover:bg-red-950/60 text-neutral-400 hover:text-red-400 rounded-lg border border-neutral-700 hover:border-red-500/40 transition-colors cursor-pointer"
+                          className="p-1.5 bg-ptb-surface hover:bg-red-950/60 text-ptb-text-secondary hover:text-red-400 rounded-lg border border-ptb-border-strong hover:border-red-500/40 transition-colors cursor-pointer"
                           title={`Excluir ${group.department.name}`}
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -1855,11 +1855,11 @@ export const AttendanceView: React.FC = () => {
 
                     {/* Member Rows */}
                     {group.members.length === 0 ? (
-                      <div className="p-6 text-center text-xs text-neutral-500">
+                      <div className="p-6 text-center text-xs text-ptb-text-muted">
                         Nenhum membro cadastrado neste grupo. Clique em "+ Membro" acima para adicionar.
                       </div>
                     ) : (
-                      <div className="divide-y divide-neutral-800/70">
+                      <div className="divide-y divide-ptb-border/70">
                         {group.members.map(({ member, entry }) => {
                           const isPresent = entry?.status === 'presente';
                           const isAbsent = entry?.status === 'falta';
@@ -1878,32 +1878,32 @@ export const AttendanceView: React.FC = () => {
                                   ? 'bg-red-950/20'
                                   : isPresent
                                   ? 'bg-emerald-950/10'
-                                  : 'hover:bg-neutral-800/30'
+                                  : 'hover:bg-ptb-surface/30'
                               }`}
                             >
                               <div className="min-w-0 space-y-1">
                                 <div className="flex items-center gap-2 flex-wrap">
                                   <span
                                     className={`text-sm font-semibold ${
-                                      isAbsent ? 'text-red-300' : 'text-neutral-100'
+                                      isAbsent ? 'text-red-700 dark:text-red-300' : 'text-ptb-text'
                                     }`}
                                   >
                                     {member.name}
                                   </span>
 
-                                  <span className="text-[11px] font-mono text-neutral-500">
+                                  <span className="text-[11px] font-mono text-ptb-text-muted">
                                     {getMemberCredentialCode(member)}
                                   </span>
 
                                   {entry?.markedByName && (
-                                    <span className="text-[11px] text-neutral-400">
-                                      · por <strong className="text-neutral-300">{entry.markedByName}</strong>
+                                    <span className="text-[11px] text-ptb-text-secondary">
+                                      · por <strong className="text-ptb-text-mid">{entry.markedByName}</strong>
                                     </span>
                                   )}
                                 </div>
 
                                 {isAbsent && (
-                                  <div className="flex items-center gap-2 flex-wrap text-xs text-red-300">
+                                  <div className="flex items-center gap-2 flex-wrap text-xs text-red-700 dark:text-red-300">
                                     <span>
                                       <strong>Justificativa:</strong> {justificationDisplay}
                                     </span>
@@ -1913,7 +1913,7 @@ export const AttendanceView: React.FC = () => {
                                         onClick={() =>
                                           handleOpenAbsenceModal(member, group.department, entry)
                                         }
-                                        className="text-[11px] text-amber-400 hover:underline inline-flex items-center gap-1 cursor-pointer"
+                                        className="text-[11px] text-ptb-gold-text hover:underline inline-flex items-center gap-1 cursor-pointer"
                                       >
                                         <Edit3 className="w-3 h-3" />
                                         <span>Editar</span>
@@ -1932,7 +1932,7 @@ export const AttendanceView: React.FC = () => {
                                   className={`min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed whitespace-nowrap ${
                                     isPresent
                                       ? 'bg-emerald-600 text-white'
-                                      : 'bg-neutral-800 hover:bg-emerald-600/20 text-neutral-300 hover:text-emerald-300 border border-neutral-700'
+                                      : 'bg-ptb-surface hover:bg-emerald-600/20 text-ptb-text-mid hover:text-emerald-700 dark:hover:text-emerald-300 border border-ptb-border-strong'
                                   }`}
                                 >
                                   <Check className="w-3.5 h-3.5" />
@@ -1948,7 +1948,7 @@ export const AttendanceView: React.FC = () => {
                                   className={`min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed whitespace-nowrap ${
                                     isAbsent
                                       ? 'bg-red-600 text-white'
-                                      : 'bg-neutral-800 hover:bg-red-600/20 text-neutral-300 hover:text-red-300 border border-neutral-700'
+                                      : 'bg-ptb-surface hover:bg-red-600/20 text-ptb-text-mid hover:text-red-700 dark:hover:text-red-300 border border-ptb-border-strong'
                                   }`}
                                 >
                                   <X className="w-3.5 h-3.5" />
@@ -1958,7 +1958,7 @@ export const AttendanceView: React.FC = () => {
                                 <button
                                   type="button"
                                   onClick={() => setCredentialTarget(member)}
-                                  className="min-h-[38px] min-w-[38px] px-2.5 py-1.5 bg-neutral-800 hover:bg-amber-400/15 text-amber-400 rounded-xl border border-neutral-700 flex items-center justify-center gap-1 text-xs font-semibold transition-colors cursor-pointer"
+                                  className="min-h-[38px] min-w-[38px] px-2.5 py-1.5 bg-ptb-surface hover:bg-ptb-gold-soft text-ptb-gold-text rounded-xl border border-ptb-border-strong flex items-center justify-center gap-1 text-xs font-semibold transition-colors cursor-pointer"
                                   title={`Abrir credencial QR de ${member.name}`}
                                 >
                                   <QrCode className="w-3.5 h-3.5" />
@@ -1971,7 +1971,7 @@ export const AttendanceView: React.FC = () => {
                                       prev === member.id ? null : member.id
                                     )
                                   }
-                                  className="min-h-[38px] min-w-[38px] bg-neutral-800 hover:bg-neutral-700 text-neutral-400 hover:text-neutral-100 rounded-xl border border-neutral-700 flex items-center justify-center transition-colors cursor-pointer"
+                                  className="min-h-[38px] min-w-[38px] bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-text-secondary hover:text-ptb-text rounded-xl border border-ptb-border-strong flex items-center justify-center transition-colors cursor-pointer"
                                   title="Mais ações"
                                 >
                                   <MoreHorizontal className="w-4 h-4" />
@@ -1984,14 +1984,14 @@ export const AttendanceView: React.FC = () => {
                                       onClick={() => setOpenMenuMemberId(null)}
                                       aria-hidden="true"
                                     />
-                                    <div className="absolute right-0 top-11 z-30 w-48 bg-neutral-950 border border-neutral-800 rounded-xl shadow-2xl p-1.5 space-y-0.5">
+                                    <div className="absolute right-0 top-11 z-30 w-48 bg-ptb-bg border border-ptb-border rounded-xl shadow-2xl p-1.5 space-y-0.5">
                                       {(isPresent || isAbsent) && !isLockedByOther && (
                                         <button
                                           type="button"
                                           onClick={() => handleClearMemberMark(member.id)}
-                                          className="w-full px-3 py-2 text-left text-xs text-neutral-200 hover:bg-neutral-800 rounded-lg flex items-center gap-2 cursor-pointer"
+                                          className="w-full px-3 py-2 text-left text-xs text-ptb-text-soft hover:bg-ptb-surface rounded-lg flex items-center gap-2 cursor-pointer"
                                         >
-                                          <RotateCcw className="w-3.5 h-3.5 text-neutral-400" />
+                                          <RotateCcw className="w-3.5 h-3.5 text-ptb-text-secondary" />
                                           <span>Limpar marcação</span>
                                         </button>
                                       )}
@@ -1999,7 +1999,7 @@ export const AttendanceView: React.FC = () => {
                                         <button
                                           type="button"
                                           onClick={() => handleRemoveMemberFromCall(member)}
-                                          className="w-full px-3 py-2 text-left text-xs text-amber-300 hover:bg-neutral-800 rounded-lg flex items-center gap-2 cursor-pointer"
+                                          className="w-full px-3 py-2 text-left text-xs text-ptb-gold-text hover:bg-ptb-surface rounded-lg flex items-center gap-2 cursor-pointer"
                                         >
                                           <X className="w-3.5 h-3.5" />
                                           <span>Retirar desta chamada</span>
@@ -2008,9 +2008,9 @@ export const AttendanceView: React.FC = () => {
                                       <button
                                         type="button"
                                         onClick={() => handleOpenEditMember(member)}
-                                        className="w-full px-3 py-2 text-left text-xs text-neutral-200 hover:bg-neutral-800 rounded-lg flex items-center gap-2 cursor-pointer"
+                                        className="w-full px-3 py-2 text-left text-xs text-ptb-text-soft hover:bg-ptb-surface rounded-lg flex items-center gap-2 cursor-pointer"
                                       >
-                                        <Edit3 className="w-3.5 h-3.5 text-amber-400" />
+                                        <Edit3 className="w-3.5 h-3.5 text-ptb-gold-text" />
                                         <span>Editar membro / QR</span>
                                       </button>
                                       <button
@@ -2043,18 +2043,18 @@ export const AttendanceView: React.FC = () => {
       {/* ======================================================== */}
       {absenceTarget && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-          <div className="bg-neutral-900 border border-neutral-700 rounded-2xl w-full max-w-md overflow-hidden shadow-2xl">
-            <div className="px-5 py-4 border-b border-neutral-800 flex items-center justify-between">
+          <div className="bg-ptb-card border border-ptb-border-strong rounded-2xl w-full max-w-md overflow-hidden shadow-2xl">
+            <div className="px-5 py-4 border-b border-ptb-border flex items-center justify-between">
               <div>
-                <h3 className="text-sm font-bold text-neutral-100">Registrar Falta</h3>
-                <p className="text-xs text-neutral-400 mt-0.5">
+                <h3 className="text-sm font-bold text-ptb-text">Registrar Falta</h3>
+                <p className="text-xs text-ptb-text-secondary mt-0.5">
                   {absenceTarget.member.name} · {absenceTarget.department.name}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setAbsenceTarget(null)}
-                className="p-1.5 text-neutral-400 hover:text-neutral-200 rounded-lg cursor-pointer"
+                className="p-1.5 text-ptb-text-secondary hover:text-ptb-text-soft rounded-lg cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -2062,7 +2062,7 @@ export const AttendanceView: React.FC = () => {
 
             <form onSubmit={handleSaveAbsence} className="p-5 space-y-4">
               <div className="space-y-2">
-                <label className="block text-xs font-semibold text-neutral-200">
+                <label className="block text-xs font-semibold text-ptb-text-soft">
                   Motivo / Justificativa da Falta
                 </label>
                 <textarea
@@ -2071,18 +2071,18 @@ export const AttendanceView: React.FC = () => {
                   value={justificationText}
                   onChange={(e) => setJustificationText(e.target.value)}
                   placeholder="Descreva o porquê da falta (ex: trabalho, saúde, viagem...)"
-                  className="w-full p-3 bg-neutral-950 border border-neutral-800 rounded-xl text-xs text-neutral-100 placeholder-neutral-500 focus:outline-none focus:border-red-400 disabled:opacity-40"
+                  className="w-full p-3 bg-ptb-bg border border-ptb-border rounded-xl text-xs text-ptb-text placeholder:text-ptb-text-muted focus:outline-none focus:border-red-400 disabled:opacity-40"
                 />
               </div>
 
-              <label className="flex items-center gap-2.5 p-3 bg-neutral-950 border border-neutral-800 rounded-xl cursor-pointer hover:border-neutral-700">
+              <label className="flex items-center gap-2.5 p-3 bg-ptb-bg border border-ptb-border rounded-xl cursor-pointer hover:border-ptb-border-strong">
                 <input
                   type="checkbox"
                   checked={noJustification}
                   onChange={(e) => setNoJustification(e.target.checked)}
                   className="w-4 h-4 rounded accent-red-500 cursor-pointer"
                 />
-                <span className="text-xs font-semibold text-neutral-200">
+                <span className="text-xs font-semibold text-ptb-text-soft">
                   Não apresentou justificativa
                 </span>
               </label>
@@ -2091,7 +2091,7 @@ export const AttendanceView: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setAbsenceTarget(null)}
-                  className="px-4 py-2 bg-neutral-800 hover:bg-neutral-700 text-neutral-200 text-xs font-semibold rounded-xl cursor-pointer"
+                  className="px-4 py-2 bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-text-soft text-xs font-semibold rounded-xl cursor-pointer"
                 >
                   Cancelar
                 </button>
@@ -2112,34 +2112,34 @@ export const AttendanceView: React.FC = () => {
       {/* ======================================================== */}
       {isParticipantsModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-          <div className="bg-neutral-900 border border-neutral-700 rounded-2xl w-full max-w-2xl max-h-[88vh] flex flex-col overflow-hidden shadow-2xl">
-            <div className="px-5 py-4 border-b border-neutral-800 flex items-center justify-between gap-3">
+          <div className="bg-ptb-card border border-ptb-border-strong rounded-2xl w-full max-w-2xl max-h-[88vh] flex flex-col overflow-hidden shadow-2xl">
+            <div className="px-5 py-4 border-b border-ptb-border flex items-center justify-between gap-3">
               <div>
-                <h3 className="text-sm font-bold text-neutral-100">
+                <h3 className="text-sm font-bold text-ptb-text">
                   Participantes da Chamada ({formatAttendanceDateBR(selectedDate)})
                 </h3>
-                <p className="text-xs text-neutral-400 mt-0.5">
+                <p className="text-xs text-ptb-text-secondary mt-0.5">
                   Marque os departamentos ou membros específicos desta chamada.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setIsParticipantsModalOpen(false)}
-                className="p-1.5 text-neutral-400 hover:text-neutral-200 rounded-lg cursor-pointer"
+                className="p-1.5 text-ptb-text-secondary hover:text-ptb-text-soft rounded-lg cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="p-4 border-b border-neutral-800 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+            <div className="p-4 border-b border-ptb-border flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
               <div className="relative flex-1">
-                <Search className="w-4 h-4 text-neutral-500 absolute left-3 top-1/2 -translate-y-1/2" />
+                <Search className="w-4 h-4 text-ptb-text-muted absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
                   value={participantSearch}
                   onChange={(e) => setParticipantSearch(e.target.value)}
                   placeholder="Filtrar membro..."
-                  className="w-full pl-9 pr-3 py-1.5 bg-neutral-950 border border-neutral-800 rounded-lg text-xs text-neutral-100 placeholder-neutral-500 focus:outline-none focus:border-amber-400"
+                  className="w-full pl-9 pr-3 py-1.5 bg-ptb-bg border border-ptb-border rounded-lg text-xs text-ptb-text placeholder:text-ptb-text-muted focus:outline-none focus:border-ptb-gold"
                 />
               </div>
 
@@ -2147,14 +2147,14 @@ export const AttendanceView: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setTempIncludedIds(members.map((m) => m.id))}
-                  className="px-3 py-1.5 bg-neutral-800 hover:bg-neutral-700 text-neutral-200 text-xs font-semibold rounded-lg cursor-pointer"
+                  className="px-3 py-1.5 bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-text-soft text-xs font-semibold rounded-lg cursor-pointer"
                 >
                   Marcar Todos
                 </button>
                 <button
                   type="button"
                   onClick={() => setTempIncludedIds([])}
-                  className="px-3 py-1.5 bg-neutral-800 hover:bg-neutral-700 text-neutral-400 text-xs font-semibold rounded-lg cursor-pointer"
+                  className="px-3 py-1.5 bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-text-secondary text-xs font-semibold rounded-lg cursor-pointer"
                 >
                   Desmarcar Todos
                 </button>
@@ -2179,26 +2179,26 @@ export const AttendanceView: React.FC = () => {
                   deptMembers.length > 0 && selectedInDept === deptMembers.length;
 
                 return (
-                  <div key={dept.id} className="border border-neutral-800 rounded-xl overflow-hidden">
-                    <div className="px-3.5 py-2.5 bg-neutral-950 flex items-center justify-between">
+                  <div key={dept.id} className="border border-ptb-border rounded-xl overflow-hidden">
+                    <div className="px-3.5 py-2.5 bg-ptb-bg flex items-center justify-between">
                       <label className="flex items-center gap-2.5 cursor-pointer">
                         <input
                           type="checkbox"
                           checked={allDeptSelected}
                           onChange={() => handleToggleTempDepartment(dept.id)}
-                          className="w-4 h-4 rounded accent-amber-400 cursor-pointer"
+                          className="w-4 h-4 rounded accent-ptb-gold cursor-pointer"
                         />
-                        <span className="text-xs font-bold text-neutral-100">{dept.name}</span>
-                        <span className="text-[11px] text-neutral-400">
+                        <span className="text-xs font-bold text-ptb-text">{dept.name}</span>
+                        <span className="text-[11px] text-ptb-text-secondary">
                           · {KIND_LABELS[dept.kind]}
                         </span>
                       </label>
-                      <span className="text-[11px] font-mono tabular-nums text-amber-400">
+                      <span className="text-[11px] font-mono tabular-nums text-ptb-gold-text">
                         {selectedInDept}/{deptMembers.length}
                       </span>
                     </div>
 
-                    <div className="p-2 grid grid-cols-1 sm:grid-cols-2 gap-1.5 bg-neutral-900">
+                    <div className="p-2 grid grid-cols-1 sm:grid-cols-2 gap-1.5 bg-ptb-card">
                       {visibleMembers.map((m) => {
                         const checked = tempIncludedIds.includes(m.id);
                         return (
@@ -2206,15 +2206,15 @@ export const AttendanceView: React.FC = () => {
                             key={m.id}
                             className={`flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs cursor-pointer transition-colors ${
                               checked
-                                ? 'bg-amber-500/10 text-neutral-100 border border-amber-500/30'
-                                : 'bg-neutral-950/60 text-neutral-400 border border-transparent hover:bg-neutral-800/60'
+                                ? 'bg-ptb-gold-soft text-ptb-text border border-ptb-gold-border'
+                                : 'bg-ptb-bg/60 text-ptb-text-secondary border border-transparent hover:bg-ptb-surface/60'
                             }`}
                           >
                             <input
                               type="checkbox"
                               checked={checked}
                               onChange={() => handleToggleTempMember(m.id)}
-                              className="w-3.5 h-3.5 rounded accent-amber-400 cursor-pointer"
+                              className="w-3.5 h-3.5 rounded accent-ptb-gold cursor-pointer"
                             />
                             <span className="truncate">{m.name}</span>
                           </label>
@@ -2226,22 +2226,22 @@ export const AttendanceView: React.FC = () => {
               })}
             </div>
 
-            <div className="px-5 py-4 border-t border-neutral-800 flex items-center justify-between">
-              <span className="text-xs text-neutral-400 font-mono tabular-nums">
-                Selecionados: <strong className="text-amber-400">{tempIncludedIds.length}</strong>
+            <div className="px-5 py-4 border-t border-ptb-border flex items-center justify-between">
+              <span className="text-xs text-ptb-text-secondary font-mono tabular-nums">
+                Selecionados: <strong className="text-ptb-gold-text">{tempIncludedIds.length}</strong>
               </span>
               <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={() => setIsParticipantsModalOpen(false)}
-                  className="px-4 py-2 bg-neutral-800 hover:bg-neutral-700 text-neutral-200 text-xs font-semibold rounded-xl cursor-pointer"
+                  className="px-4 py-2 bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-text-soft text-xs font-semibold rounded-xl cursor-pointer"
                 >
                   Cancelar
                 </button>
                 <button
                   type="button"
                   onClick={handleSaveParticipants}
-                  className="px-4 py-2 bg-amber-400 hover:bg-amber-300 text-neutral-950 text-xs font-bold rounded-xl cursor-pointer"
+                  className="px-4 py-2 bg-ptb-gold hover:bg-ptb-gold-hover text-ptb-on-gold text-xs font-bold rounded-xl cursor-pointer"
                 >
                   Confirmar Lista
                 </button>
@@ -2256,9 +2256,9 @@ export const AttendanceView: React.FC = () => {
       {/* ======================================================== */}
       {isDeptModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-          <div className="bg-neutral-900 border border-neutral-700 rounded-2xl w-full max-w-md overflow-hidden shadow-2xl">
-            <div className="px-5 py-4 border-b border-neutral-800 flex items-center justify-between">
-              <h3 className="text-sm font-bold text-neutral-100">
+          <div className="bg-ptb-card border border-ptb-border-strong rounded-2xl w-full max-w-md overflow-hidden shadow-2xl">
+            <div className="px-5 py-4 border-b border-ptb-border flex items-center justify-between">
+              <h3 className="text-sm font-bold text-ptb-text">
                 {editingDeptId
                   ? 'Editar Categoria / Departamento / Equipe'
                   : 'Nova Categoria, Departamento ou Equipe'}
@@ -2269,7 +2269,7 @@ export const AttendanceView: React.FC = () => {
                   setIsDeptModalOpen(false);
                   setEditingDeptId(null);
                 }}
-                className="p-1.5 text-neutral-400 hover:text-neutral-200 rounded-lg cursor-pointer"
+                className="p-1.5 text-ptb-text-secondary hover:text-ptb-text-soft rounded-lg cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -2277,7 +2277,7 @@ export const AttendanceView: React.FC = () => {
 
             <form onSubmit={handleSaveDepartment} className="p-5 space-y-4">
               <div className="space-y-1.5">
-                <label className="block text-xs font-semibold text-neutral-200">Tipo</label>
+                <label className="block text-xs font-semibold text-ptb-text-soft">Tipo</label>
                 <div className="grid grid-cols-3 gap-2">
                   {(
                     [
@@ -2292,8 +2292,8 @@ export const AttendanceView: React.FC = () => {
                       onClick={() => setNewDeptKind(item.id)}
                       className={`py-2 px-2 rounded-xl text-xs font-semibold border transition-colors cursor-pointer ${
                         newDeptKind === item.id
-                          ? 'bg-amber-400 text-neutral-950 border-amber-400 font-bold'
-                          : 'bg-neutral-950 text-neutral-300 border-neutral-800 hover:border-neutral-700'
+                          ? 'bg-ptb-gold text-ptb-on-gold border-ptb-gold font-bold'
+                          : 'bg-ptb-bg text-ptb-text-mid border-ptb-border hover:border-ptb-border-strong'
                       }`}
                     >
                       {item.label}
@@ -2303,7 +2303,7 @@ export const AttendanceView: React.FC = () => {
               </div>
 
               <div className="space-y-1.5">
-                <label className="block text-xs font-semibold text-neutral-200">
+                <label className="block text-xs font-semibold text-ptb-text-soft">
                   Nome da Categoria / Grupo
                 </label>
                 <input
@@ -2312,7 +2312,7 @@ export const AttendanceView: React.FC = () => {
                   value={newDeptName}
                   onChange={(e) => setNewDeptName(e.target.value)}
                   placeholder="Ex: Recepção, Mídia, Ministério Infantil..."
-                  className="w-full px-3 py-2.5 bg-neutral-950 border border-neutral-800 rounded-xl text-xs text-neutral-100 placeholder-neutral-500 focus:outline-none focus:border-amber-400"
+                  className="w-full px-3 py-2.5 bg-ptb-bg border border-ptb-border rounded-xl text-xs text-ptb-text placeholder:text-ptb-text-muted focus:outline-none focus:border-ptb-gold"
                 />
               </div>
 
@@ -2323,14 +2323,14 @@ export const AttendanceView: React.FC = () => {
                     setIsDeptModalOpen(false);
                     setEditingDeptId(null);
                   }}
-                  className="px-4 py-2 bg-neutral-800 hover:bg-neutral-700 text-neutral-200 text-xs font-semibold rounded-xl cursor-pointer"
+                  className="px-4 py-2 bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-text-soft text-xs font-semibold rounded-xl cursor-pointer"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
                   disabled={isSavingDept}
-                  className="px-4 py-2 bg-amber-400 hover:bg-amber-300 disabled:opacity-60 text-neutral-950 text-xs font-bold rounded-xl cursor-pointer"
+                  className="px-4 py-2 bg-ptb-gold hover:bg-ptb-gold-hover disabled:opacity-60 text-ptb-on-gold text-xs font-bold rounded-xl cursor-pointer"
                 >
                   {isSavingDept ? 'Salvando...' : editingDeptId ? 'Salvar Alterações' : 'Adicionar'}
                 </button>
@@ -2345,13 +2345,13 @@ export const AttendanceView: React.FC = () => {
       {/* ======================================================== */}
       {isMemberModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-          <div className="bg-neutral-900 border border-neutral-700 rounded-2xl w-full max-w-lg overflow-hidden shadow-2xl max-h-[92vh] flex flex-col">
-            <div className="px-5 py-4 border-b border-neutral-800 flex items-center justify-between shrink-0">
+          <div className="bg-ptb-card border border-ptb-border-strong rounded-2xl w-full max-w-lg overflow-hidden shadow-2xl max-h-[92vh] flex flex-col">
+            <div className="px-5 py-4 border-b border-ptb-border flex items-center justify-between shrink-0">
               <div>
-                <h3 className="text-sm font-bold text-neutral-100">
+                <h3 className="text-sm font-bold text-ptb-text">
                   {editingMemberId ? 'Editar Membro & Credencial' : 'Novo Membro com Credencial QR'}
                 </h3>
-                <p className="text-[11px] text-neutral-400 mt-0.5">
+                <p className="text-[11px] text-ptb-text-secondary mt-0.5">
                   A credencial QR é gerada automaticamente com os dados preenchidos abaixo.
                 </p>
               </div>
@@ -2361,7 +2361,7 @@ export const AttendanceView: React.FC = () => {
                   setIsMemberModalOpen(false);
                   setEditingMemberId(null);
                 }}
-                className="p-1.5 text-neutral-400 hover:text-neutral-200 rounded-lg cursor-pointer"
+                className="p-1.5 text-ptb-text-secondary hover:text-ptb-text-soft rounded-lg cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -2370,7 +2370,7 @@ export const AttendanceView: React.FC = () => {
             <form onSubmit={handleSaveMember} className="p-5 space-y-4 overflow-y-auto">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div className="space-y-1.5 sm:col-span-2">
-                  <label className="block text-xs font-semibold text-neutral-200">
+                  <label className="block text-xs font-semibold text-ptb-text-soft">
                     Nome do Membro *
                   </label>
                   <input
@@ -2379,19 +2379,19 @@ export const AttendanceView: React.FC = () => {
                     value={newMemberName}
                     onChange={(e) => setNewMemberName(e.target.value)}
                     placeholder="Ex: Líder Marcos, Ana Paula..."
-                    className="w-full px-3 py-2.5 bg-neutral-950 border border-neutral-800 rounded-xl text-xs text-neutral-100 placeholder-neutral-500 focus:outline-none focus:border-amber-400"
+                    className="w-full px-3 py-2.5 bg-ptb-bg border border-ptb-border rounded-xl text-xs text-ptb-text placeholder:text-ptb-text-muted focus:outline-none focus:border-ptb-gold"
                   />
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="block text-xs font-semibold text-neutral-200">
+                  <label className="block text-xs font-semibold text-ptb-text-soft">
                     Categoria (Depto / Equipe) *
                   </label>
                   <select
                     required
                     value={newMemberDeptId}
                     onChange={(e) => setNewMemberDeptId(e.target.value)}
-                    className="w-full px-3 py-2.5 bg-neutral-950 border border-neutral-800 rounded-xl text-xs text-neutral-100 focus:outline-none focus:border-amber-400"
+                    className="w-full px-3 py-2.5 bg-ptb-bg border border-ptb-border rounded-xl text-xs text-ptb-text focus:outline-none focus:border-ptb-gold"
                   >
                     <option value="" disabled>
                       Selecione...
@@ -2405,7 +2405,7 @@ export const AttendanceView: React.FC = () => {
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="block text-xs font-semibold text-neutral-200">
+                  <label className="block text-xs font-semibold text-ptb-text-soft">
                     Função / Cargo
                   </label>
                   <input
@@ -2413,12 +2413,12 @@ export const AttendanceView: React.FC = () => {
                     value={newMemberRoleTitle}
                     onChange={(e) => setNewMemberRoleTitle(e.target.value)}
                     placeholder="Ex: Diácono, Líder, Vocal..."
-                    className="w-full px-3 py-2.5 bg-neutral-950 border border-neutral-800 rounded-xl text-xs text-neutral-100 placeholder-neutral-500 focus:outline-none focus:border-amber-400"
+                    className="w-full px-3 py-2.5 bg-ptb-bg border border-ptb-border rounded-xl text-xs text-ptb-text placeholder:text-ptb-text-muted focus:outline-none focus:border-ptb-gold"
                   />
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="block text-xs font-semibold text-neutral-200">
+                  <label className="block text-xs font-semibold text-ptb-text-soft">
                     Telefone / WhatsApp
                   </label>
                   <input
@@ -2426,12 +2426,12 @@ export const AttendanceView: React.FC = () => {
                     value={newMemberPhone}
                     onChange={(e) => setNewMemberPhone(e.target.value)}
                     placeholder="(92) 99999-9999"
-                    className="w-full px-3 py-2.5 bg-neutral-950 border border-neutral-800 rounded-xl text-xs text-neutral-100 placeholder-neutral-500 focus:outline-none focus:border-amber-400"
+                    className="w-full px-3 py-2.5 bg-ptb-bg border border-ptb-border rounded-xl text-xs text-ptb-text placeholder:text-ptb-text-muted focus:outline-none focus:border-ptb-gold"
                   />
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="block text-xs font-semibold text-neutral-200">
+                  <label className="block text-xs font-semibold text-ptb-text-soft">
                     E-mail
                   </label>
                   <input
@@ -2439,12 +2439,12 @@ export const AttendanceView: React.FC = () => {
                     value={newMemberEmail}
                     onChange={(e) => setNewMemberEmail(e.target.value)}
                     placeholder="membro@email.com"
-                    className="w-full px-3 py-2.5 bg-neutral-950 border border-neutral-800 rounded-xl text-xs text-neutral-100 placeholder-neutral-500 focus:outline-none focus:border-amber-400"
+                    className="w-full px-3 py-2.5 bg-ptb-bg border border-ptb-border rounded-xl text-xs text-ptb-text placeholder:text-ptb-text-muted focus:outline-none focus:border-ptb-gold"
                   />
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="block text-xs font-semibold text-neutral-200">
+                  <label className="block text-xs font-semibold text-ptb-text-soft">
                     Congregação
                   </label>
                   <input
@@ -2452,12 +2452,12 @@ export const AttendanceView: React.FC = () => {
                     value={newMemberCongregation}
                     onChange={(e) => setNewMemberCongregation(e.target.value)}
                     placeholder="IEADAM Petrópolis B"
-                    className="w-full px-3 py-2.5 bg-neutral-950 border border-neutral-800 rounded-xl text-xs text-neutral-100 placeholder-neutral-500 focus:outline-none focus:border-amber-400"
+                    className="w-full px-3 py-2.5 bg-ptb-bg border border-ptb-border rounded-xl text-xs text-ptb-text placeholder:text-ptb-text-muted focus:outline-none focus:border-ptb-gold"
                   />
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="block text-xs font-semibold text-neutral-200">
+                  <label className="block text-xs font-semibold text-ptb-text-soft">
                     Área / Setor
                   </label>
                   <input
@@ -2465,30 +2465,30 @@ export const AttendanceView: React.FC = () => {
                     value={newMemberArea}
                     onChange={(e) => setNewMemberArea(e.target.value)}
                     placeholder="Ex: Sede, Área 1..."
-                    className="w-full px-3 py-2.5 bg-neutral-950 border border-neutral-800 rounded-xl text-xs text-neutral-100 placeholder-neutral-500 focus:outline-none focus:border-amber-400"
+                    className="w-full px-3 py-2.5 bg-ptb-bg border border-ptb-border rounded-xl text-xs text-ptb-text placeholder:text-ptb-text-muted focus:outline-none focus:border-ptb-gold"
                   />
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="block text-xs font-semibold text-neutral-200">
+                  <label className="block text-xs font-semibold text-ptb-text-soft">
                     Data de Nascimento
                   </label>
                   <input
                     type="date"
                     value={newMemberBirthDate}
                     onChange={(e) => setNewMemberBirthDate(e.target.value)}
-                    className="w-full px-3 py-2.5 bg-neutral-950 border border-neutral-800 rounded-xl text-xs text-neutral-100 focus:outline-none focus:border-amber-400"
+                    className="w-full px-3 py-2.5 bg-ptb-bg border border-ptb-border rounded-xl text-xs text-ptb-text focus:outline-none focus:border-ptb-gold"
                   />
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="block text-xs font-semibold text-neutral-200">
+                  <label className="block text-xs font-semibold text-ptb-text-soft">
                     Sexo
                   </label>
                   <select
                     value={newMemberGender}
                     onChange={(e) => setNewMemberGender(e.target.value as 'Masc.' | 'Fem.' | '')}
-                    className="w-full px-3 py-2.5 bg-neutral-950 border border-neutral-800 rounded-xl text-xs text-neutral-100 focus:outline-none focus:border-amber-400"
+                    className="w-full px-3 py-2.5 bg-ptb-bg border border-ptb-border rounded-xl text-xs text-ptb-text focus:outline-none focus:border-ptb-gold"
                   >
                     <option value="">Não informado</option>
                     <option value="Masc.">Masculino</option>
@@ -2497,37 +2497,37 @@ export const AttendanceView: React.FC = () => {
                 </div>
 
                 {/* DADOS ECLESIÁSTICOS NA FICHA DE MEMBROS */}
-                <div className="sm:col-span-2 pt-3 border-t border-neutral-800">
-                  <p className="text-[11px] font-bold uppercase tracking-wider text-amber-400 mb-3">
+                <div className="sm:col-span-2 pt-3 border-t border-ptb-border">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-ptb-gold-text mb-3">
                     Dados Eclesiásticos (Ficha de Membro)
                   </p>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                     <div className="space-y-1.5">
-                      <label className="block text-xs font-semibold text-neutral-200">
+                      <label className="block text-xs font-semibold text-ptb-text-soft">
                         Data da Decisão / Conversão
                       </label>
                       <input
                         type="date"
                         value={newMemberConversionDate}
                         onChange={(e) => setNewMemberConversionDate(e.target.value)}
-                        className="w-full px-3 py-2.5 bg-neutral-950 border border-neutral-800 rounded-xl text-xs text-neutral-100 focus:outline-none focus:border-amber-400"
+                        className="w-full px-3 py-2.5 bg-ptb-bg border border-ptb-border rounded-xl text-xs text-ptb-text focus:outline-none focus:border-ptb-gold"
                       />
                     </div>
 
                     <div className="space-y-1.5">
-                      <label className="block text-xs font-semibold text-neutral-200">
+                      <label className="block text-xs font-semibold text-ptb-text-soft">
                         Data do Batismo nas Águas
                       </label>
                       <input
                         type="date"
                         value={newMemberBaptismDate}
                         onChange={(e) => setNewMemberBaptismDate(e.target.value)}
-                        className="w-full px-3 py-2.5 bg-neutral-950 border border-neutral-800 rounded-xl text-xs text-neutral-100 focus:outline-none focus:border-amber-400"
+                        className="w-full px-3 py-2.5 bg-ptb-bg border border-ptb-border rounded-xl text-xs text-ptb-text focus:outline-none focus:border-ptb-gold"
                       />
                     </div>
 
                     <div className="space-y-1.5">
-                      <label className="block text-xs font-semibold text-neutral-200">
+                      <label className="block text-xs font-semibold text-ptb-text-soft">
                         Já foi batizado antes?
                       </label>
                       <select
@@ -2535,7 +2535,7 @@ export const AttendanceView: React.FC = () => {
                         onChange={(e) =>
                           setNewMemberPreviouslyBaptized(e.target.value as 'sim' | 'nao' | '')
                         }
-                        className="w-full px-3 py-2.5 bg-neutral-950 border border-neutral-800 rounded-xl text-xs text-neutral-100 focus:outline-none focus:border-amber-400"
+                        className="w-full px-3 py-2.5 bg-ptb-bg border border-ptb-border rounded-xl text-xs text-ptb-text focus:outline-none focus:border-ptb-gold"
                       >
                         <option value="">Não informado</option>
                         <option value="sim">Sim</option>
@@ -2544,7 +2544,7 @@ export const AttendanceView: React.FC = () => {
                     </div>
 
                     <div className="space-y-1.5">
-                      <label className="block text-xs font-semibold text-neutral-200">
+                      <label className="block text-xs font-semibold text-ptb-text-soft">
                         Pastor / Dirigente que indicou
                       </label>
                       <input
@@ -2552,7 +2552,7 @@ export const AttendanceView: React.FC = () => {
                         value={newMemberRecommendingPastor}
                         onChange={(e) => setNewMemberRecommendingPastor(e.target.value)}
                         placeholder="Nome do Pastor ou Dirigente"
-                        className="w-full px-3 py-2.5 bg-neutral-950 border border-neutral-800 rounded-xl text-xs text-neutral-100 placeholder-neutral-500 focus:outline-none focus:border-amber-400"
+                        className="w-full px-3 py-2.5 bg-ptb-bg border border-ptb-border rounded-xl text-xs text-ptb-text placeholder:text-ptb-text-muted focus:outline-none focus:border-ptb-gold"
                       />
                     </div>
                   </div>
@@ -2566,14 +2566,14 @@ export const AttendanceView: React.FC = () => {
                     setIsMemberModalOpen(false);
                     setEditingMemberId(null);
                   }}
-                  className="px-4 py-2 bg-neutral-800 hover:bg-neutral-700 text-neutral-200 text-xs font-semibold rounded-xl cursor-pointer"
+                  className="px-4 py-2 bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-text-soft text-xs font-semibold rounded-xl cursor-pointer"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
                   disabled={isSavingMember}
-                  className="px-4 py-2 bg-amber-400 hover:bg-amber-300 disabled:opacity-60 text-neutral-950 text-xs font-bold rounded-xl cursor-pointer"
+                  className="px-4 py-2 bg-ptb-gold hover:bg-ptb-gold-hover disabled:opacity-60 text-ptb-on-gold text-xs font-bold rounded-xl cursor-pointer"
                 >
                   {isSavingMember
                     ? 'Salvando...'
@@ -2592,15 +2592,15 @@ export const AttendanceView: React.FC = () => {
       {/* ======================================================== */}
       {isNewCallModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-          <div className="bg-neutral-900 border border-neutral-700 rounded-2xl w-full max-w-md overflow-hidden shadow-2xl">
-            <div className="px-5 py-4 border-b border-neutral-800 flex items-center justify-between">
-              <h3 className="text-sm font-bold text-neutral-100">
+          <div className="bg-ptb-card border border-ptb-border-strong rounded-2xl w-full max-w-md overflow-hidden shadow-2xl">
+            <div className="px-5 py-4 border-b border-ptb-border flex items-center justify-between">
+              <h3 className="text-sm font-bold text-ptb-text">
                 Nova Chamada em {formatAttendanceDateBR(selectedDate)}
               </h3>
               <button
                 type="button"
                 onClick={() => setIsNewCallModalOpen(false)}
-                className="p-1.5 text-neutral-400 hover:text-neutral-200 rounded-lg cursor-pointer"
+                className="p-1.5 text-ptb-text-secondary hover:text-ptb-text-soft rounded-lg cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -2608,7 +2608,7 @@ export const AttendanceView: React.FC = () => {
 
             <form onSubmit={handleCreateExtraCallForDate} className="p-5 space-y-4">
               <div className="space-y-1.5">
-                <label className="block text-xs font-semibold text-neutral-200">
+                <label className="block text-xs font-semibold text-ptb-text-soft">
                   Nome desta Chamada
                 </label>
                 <input
@@ -2617,7 +2617,7 @@ export const AttendanceView: React.FC = () => {
                   value={newCallTitle}
                   onChange={(e) => setNewCallTitle(e.target.value)}
                   placeholder="Ex: Culto da Noite, Ensaio do Louvor..."
-                  className="w-full px-3 py-2.5 bg-neutral-950 border border-neutral-800 rounded-xl text-xs text-neutral-100 placeholder-neutral-500 focus:outline-none focus:border-amber-400"
+                  className="w-full px-3 py-2.5 bg-ptb-bg border border-ptb-border rounded-xl text-xs text-ptb-text placeholder:text-ptb-text-muted focus:outline-none focus:border-ptb-gold"
                 />
               </div>
 
@@ -2625,13 +2625,13 @@ export const AttendanceView: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setIsNewCallModalOpen(false)}
-                  className="px-4 py-2 bg-neutral-800 hover:bg-neutral-700 text-neutral-200 text-xs font-semibold rounded-xl cursor-pointer"
+                  className="px-4 py-2 bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-text-soft text-xs font-semibold rounded-xl cursor-pointer"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 bg-amber-400 hover:bg-amber-300 text-neutral-950 text-xs font-bold rounded-xl cursor-pointer"
+                  className="px-4 py-2 bg-ptb-gold hover:bg-ptb-gold-hover text-ptb-on-gold text-xs font-bold rounded-xl cursor-pointer"
                 >
                   Criar Chamada
                 </button>

@@ -1,27 +1,153 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme inline {
+  --font-sans: 'Poppins', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', monospace;
+  --radius-2xl: 18px;
+
+  --color-ptb-bg: var(--ptb-bg);
+  --color-ptb-card: var(--ptb-card);
+  --color-ptb-surface: var(--ptb-surface);
+  --color-ptb-surface-hover: var(--ptb-surface-hover);
+  --color-ptb-border: var(--ptb-border);
+  --color-ptb-border-strong: var(--ptb-border-strong);
+  --color-ptb-text: var(--ptb-text);
+  --color-ptb-text-soft: var(--ptb-text-soft);
+  --color-ptb-text-mid: var(--ptb-text-mid);
+  --color-ptb-text-secondary: var(--ptb-text-secondary);
+  --color-ptb-text-muted: var(--ptb-text-muted);
+  --color-ptb-gold: var(--ptb-gold);
+  --color-ptb-gold-hover: var(--ptb-gold-hover);
+  --color-ptb-gold-text: var(--ptb-gold-text);
+  --color-ptb-gold-soft: var(--ptb-gold-soft);
+  --color-ptb-gold-border: var(--ptb-gold-border);
+  --color-ptb-on-gold: var(--ptb-on-gold);
+  --color-ptb-highlight: var(--ptb-highlight-bg);
+  --color-ptb-highlight-text: var(--ptb-highlight-text);
+  --color-ptb-highlight-muted: var(--ptb-highlight-muted);
+  --color-ptb-highlight-border: var(--ptb-highlight-border);
+}
 
 @layer base {
   :root {
-    --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    --font-sans: 'Poppins', system-ui, -apple-system, sans-serif;
     --font-mono: 'JetBrains Mono', monospace;
+
+    /* Modo Claro */
+    --ptb-bg: #f5f6f8;
+    --ptb-card: #ffffff;
+    --ptb-surface: #eff1f5;
+    --ptb-surface-hover: #e5e8ef;
+    --ptb-border: #e6e8ec;
+    --ptb-border-strong: #d4d8e0;
+    --ptb-text: #191b20;
+    --ptb-text-soft: #23262e;
+    --ptb-text-mid: #434752;
+    --ptb-text-secondary: #6b6f7a;
+    --ptb-text-muted: #767b87;
+    --ptb-gold: #f5b50a;
+    --ptb-gold-hover: #e0a500;
+    --ptb-gold-text: #8a6200;
+    --ptb-gold-soft: #fff3d1;
+    --ptb-gold-border: rgba(138, 98, 0, 0.25);
+    --ptb-on-gold: #191b20;
+    --ptb-highlight-bg: #1d1f25;
+    --ptb-highlight-text: #ffffff;
+    --ptb-highlight-muted: #b4b7c0;
+    --ptb-highlight-border: #2c2f38;
+    --ptb-radius-card: 18px;
+    --ptb-radius-highlight: 22px;
+    --ptb-shadow-card: 0 1px 2px rgba(25, 27, 32, 0.04);
+    color-scheme: light;
+  }
+
+  .dark {
+    /* Modo Escuro */
+    --ptb-bg: #121317;
+    --ptb-card: #1a1c21;
+    --ptb-surface: #22252c;
+    --ptb-surface-hover: #2a2e37;
+    --ptb-border: #272a31;
+    --ptb-border-strong: #343842;
+    --ptb-text: #f4f2ee;
+    --ptb-text-soft: #e6e4de;
+    --ptb-text-mid: #c7c8cf;
+    --ptb-text-secondary: #989aa3;
+    --ptb-text-muted: #828590;
+    --ptb-gold: #f5b50a;
+    --ptb-gold-hover: #ffc529;
+    --ptb-gold-text: #f5b50a;
+    --ptb-gold-soft: rgba(245, 181, 10, 0.14);
+    --ptb-gold-border: rgba(245, 181, 10, 0.34);
+    --ptb-on-gold: #121317;
+    --ptb-highlight-bg: #1a1c21;
+    --ptb-highlight-text: #f4f2ee;
+    --ptb-highlight-muted: #989aa3;
+    --ptb-highlight-border: #272a31;
+    --ptb-shadow-card: none;
+    color-scheme: dark;
   }
 
   html {
     -webkit-text-size-adjust: 100%;
     touch-action: pan-x pan-y;
+    background-color: var(--ptb-bg);
+    color: var(--ptb-text);
+    font-family: var(--font-sans);
   }
 
   body {
     font-family: var(--font-sans);
+    background-color: var(--ptb-bg);
+    color: var(--ptb-text);
     overscroll-behavior-y: auto;
     -webkit-overflow-scrolling: touch;
     touch-action: pan-x pan-y;
+    transition: background-color 0.2s ease, color 0.2s ease;
   }
 
   button, a, input, select, textarea {
     touch-action: manipulation;
     -webkit-tap-highlight-color: transparent;
   }
+}
+
+.ptb-card {
+  background-color: var(--ptb-card);
+  border: 1px solid var(--ptb-border);
+  border-radius: var(--ptb-radius-card);
+  box-shadow: var(--ptb-shadow-card);
+  color: var(--ptb-text);
+}
+
+.ptb-highlight-card {
+  position: relative;
+  overflow: hidden;
+  background-color: var(--ptb-highlight-bg);
+  border: 1px solid var(--ptb-highlight-border);
+  border-top: 2px solid var(--ptb-gold);
+  border-radius: var(--ptb-radius-highlight);
+  color: var(--ptb-highlight-text);
+}
+
+.ptb-highlight-muted {
+  color: var(--ptb-highlight-muted);
+}
+
+.ptb-icon-gold {
+  background-color: var(--ptb-gold-soft);
+  color: var(--ptb-gold-text);
+  border: 1px solid var(--ptb-gold-border);
+}
+
+.ptb-btn-gold {
+  background-color: var(--ptb-gold);
+  color: var(--ptb-on-gold);
+}
+
+.ptb-btn-gold:hover {
+  background-color: var(--ptb-gold-hover);
 }
 
 .font-mono-numbers {

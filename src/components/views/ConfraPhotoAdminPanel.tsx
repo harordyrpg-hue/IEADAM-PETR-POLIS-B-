@@ -38,6 +38,8 @@ import {
   saveGalleryDriveFolders,
 } from '../../utils/driveFolderUtils.js';
 import { FolderPlus } from 'lucide-react';
+import { HubHeader, HubMenuRow } from '../ui/HubMenuRow.js';
+import { getDefaultTabForUser } from '../../utils/accessControl.js';
 
 interface QueuedGalleryUploadItem {
   id: string;
@@ -53,8 +55,9 @@ interface QueuedGalleryUploadItem {
 const UPLOAD_CONCURRENCY = 2;
 
 export const ConfraPhotoAdminPanel: React.FC = () => {
-  const { notify, requestConfirm } = useApp();
+  const { notify, requestConfirm, user, setActiveTab } = useApp();
 
+  const [activeSection, setActiveSection] = useState<'menu' | 'upload' | 'drive'>('menu');
   const [galleryPhotos, setGalleryPhotos] = useState<ConfraGalleryPhoto[]>([]);
   const [galleryLoading, setGalleryLoading] = useState(true);
   const [galleryUploadPhotographer, setGalleryUploadPhotographer] =
@@ -522,199 +525,230 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
 
   const errorCount = queuedGalleryFiles.filter((q) => q.status === 'error').length;
 
+  const sectionTitleMap: Record<typeof activeSection, string> = {
+    menu: 'Álbuns',
+    upload: 'Enviar fotos',
+    drive: 'Pastas do Drive',
+  };
+
+  const countLabel = `${mediaCounts.photos} ${mediaCounts.photos === 1 ? 'foto' : 'fotos'}${
+    mediaCounts.videos > 0
+      ? ` · ${mediaCounts.videos} ${mediaCounts.videos === 1 ? 'vídeo' : 'vídeos'}`
+      : ''
+  }`;
+
   return (
     <div className="space-y-5">
-      {/* Header & Public Link */}
-      <div className="bg-neutral-900 border border-neutral-800 rounded-2xl p-4 sm:p-5 space-y-4">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-          <div className="space-y-0.5">
-            <h2 className="text-base sm:text-lg font-bold text-neutral-100 flex items-center gap-2">
-              <Images className="w-5 h-5 text-amber-400" />
-              <span>GALERIA DE FOTOS MIDIA FIRE</span>
-            </h2>
-            <p className="text-xs text-neutral-400">
-              Envie fotos e vídeos para o álbum público. Os visitantes podem visualizar e baixar.
-            </p>
-          </div>
+      <HubHeader
+        title={sectionTitleMap[activeSection]}
+        backLabel={activeSection === 'menu' ? 'Voltar para o início' : 'Voltar para Álbuns'}
+        onBack={() => {
+          if (activeSection === 'menu') {
+            setActiveTab(getDefaultTabForUser(user));
+          } else {
+            setActiveSection('menu');
+          }
+        }}
+      />
 
-          <div className="flex items-center gap-3">
-            <span className="text-xs font-mono tabular-nums text-neutral-300">
-              {mediaCounts.photos} {mediaCounts.photos === 1 ? 'foto' : 'fotos'}
-              {mediaCounts.videos > 0
-                ? ` · ${mediaCounts.videos} ${mediaCounts.videos === 1 ? 'vídeo' : 'vídeos'}`
-                : ''}
-            </span>
-            {galleryPhotos.length > 0 && (
-              <button
-                type="button"
-                disabled={clearingAll}
-                onClick={handleClearAllPhotos}
-                className="px-3 min-h-[34px] rounded-lg bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/25 text-rose-300 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-                <span>{clearingAll ? 'Limpando...' : 'Limpar álbum'}</span>
-              </button>
-            )}
+      {quotaFallbackActive && (
+        <div className="p-3 rounded-xl bg-ptb-gold-soft border border-ptb-gold-border flex items-start gap-2.5 text-xs text-ptb-gold-text">
+          <AlertCircle className="w-4 h-4 text-ptb-gold-text shrink-0 mt-0.5" />
+          <div className="leading-relaxed">
+            O limite diário gratuito de gravações do Firestore foi atingido hoje. As fotos e vídeos
+            enviados agora estão sendo salvos diretamente no servidor para aparecer imediatamente
+            no álbum. A cota do Firestore renova automaticamente à meia-noite (Horário do Pacífico).
           </div>
         </div>
+      )}
 
-        {quotaFallbackActive && (
-          <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-start gap-2.5 text-xs text-amber-200">
-            <AlertCircle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-            <div className="leading-relaxed">
-              O limite diário gratuito de gravações do Firestore foi atingido hoje. As fotos e vídeos
-              enviados agora estão sendo salvos diretamente no servidor para aparecer imediatamente
-              no álbum. A cota do Firestore renova automaticamente à meia-noite (Horário do Pacífico).
+      {/* MENU HUB: ÁLBUNS */}
+      {activeSection === 'menu' && (
+        <div className="space-y-4">
+          {/* Dark Highlight Card: Galeria pública */}
+          <div className="ptb-highlight-card p-5 sm:p-6 space-y-4">
+            <div>
+              <h2 className="text-lg sm:text-xl font-bold text-white leading-snug">
+                Galeria pública
+              </h2>
+              <p className="text-xs sm:text-sm ptb-highlight-muted font-mono tabular-nums mt-0.5">
+                {countLabel}
+              </p>
             </div>
-          </div>
-        )}
-
-        <div className="flex flex-col sm:flex-row sm:items-center gap-2 p-3 bg-neutral-950 border border-neutral-800 rounded-xl">
-          <div className="flex-1 min-w-0">
-            <div className="text-[11px] font-medium text-neutral-500">Link público da galeria</div>
-            <div className="text-xs font-mono text-neutral-200 truncate">{galleryLink}</div>
-          </div>
-
-          <div className="flex items-center gap-2 shrink-0 flex-wrap">
-            <button
-              type="button"
-              onClick={handleCopyLink}
-              className="px-3 min-h-[38px] bg-neutral-800 hover:bg-neutral-700 text-neutral-100 border border-neutral-700 text-xs font-semibold rounded-xl flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-            >
-              {copiedLink ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-              <span>{copiedLink ? 'Copiado' : 'Copiar'}</span>
-            </button>
 
             <a
               href={galleryLink}
               target="_blank"
               rel="noopener noreferrer"
-              className="px-3 min-h-[38px] bg-amber-400 hover:bg-amber-300 text-neutral-950 text-xs font-bold rounded-xl flex items-center gap-1.5 whitespace-nowrap"
+              className="w-full min-h-[46px] rounded-xl bg-[#f5b50a] hover:bg-[#e0a500] text-[#191b20] font-bold text-sm flex items-center justify-center gap-2 transition-colors"
             >
-              <ExternalLink className="w-3.5 h-3.5" />
-              <span>Abrir Galeria</span>
+              <span>Abrir galeria</span>
+              <ExternalLink className="w-4 h-4" />
             </a>
+          </div>
 
+          {/* Menu Rows: All Required Album Options */}
+          <div className="space-y-2.5">
+            <HubMenuRow
+              icon={Upload}
+              title="Enviar fotos"
+              description="Fotos e vídeos"
+              badge={galleryPhotos.length > 0 ? galleryPhotos.length : undefined}
+              onClick={() => setActiveSection('upload')}
+            />
+
+            <HubMenuRow
+              icon={FolderPlus}
+              title="Pastas do Drive"
+              description={
+                driveFolders.length === 1
+                  ? '1 pasta'
+                  : `${driveFolders.length} pastas`
+              }
+              onClick={() => setActiveSection('drive')}
+            />
+
+            <HubMenuRow
+              icon={QrCode}
+              title="QR Code"
+              description="Para imprimir"
+              onClick={() => void handleOpenQrModal()}
+            />
+
+            <HubMenuRow
+              icon={copiedLink ? Check : Copy}
+              title={copiedLink ? 'Link copiado!' : 'Copiar link'}
+              description="Para compartilhar"
+              onClick={() => void handleCopyLink()}
+            />
+
+            <HubMenuRow
+              icon={Trash2}
+              title={clearingAll ? 'Limpando álbum...' : 'Limpar álbum'}
+              description={
+                galleryPhotos.length > 0
+                  ? `Apagar ${galleryPhotos.length} item(ns) com confirmação`
+                  : 'Álbum vazio'
+              }
+              tone="danger"
+              disabled={galleryPhotos.length === 0 || clearingAll}
+              onClick={() => void handleClearAllPhotos()}
+            />
+          </div>
+        </div>
+      )}
+
+      {/* SUB-SCREEN: PASTAS DO GOOGLE DRIVE */}
+      {activeSection === 'drive' && (
+        <div className="ptb-card p-4 sm:p-5 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div className="space-y-0.5">
+              <h3 className="text-sm sm:text-base font-bold text-ptb-text flex items-center gap-2">
+                <FolderPlus className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
+                <span>Pastas do Google Drive (Direto no site · Sem cota)</span>
+              </h3>
+              <p className="text-xs text-ptb-text-secondary">
+                Deixe cada pasta como <span className="text-ptb-text-soft font-medium">&quot;Qualquer pessoa com o link pode ver&quot;</span> e cole o link abaixo. Os visitantes veem e baixam todas as fotos e vídeos <span className="text-emerald-700 dark:text-emerald-300 font-medium">direto pelo nosso site</span>, sem abrir o aplicativo do Drive.
+              </p>
+            </div>
+            {driveFolders.length > 0 && (
+              <span className="text-xs font-mono tabular-nums text-emerald-700 dark:text-emerald-300 shrink-0">
+                {driveFolders.length} pasta(s) ativa(s)
+              </span>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+            <input
+              type="text"
+              value={driveFolderName}
+              onChange={(e) => setDriveFolderName(e.target.value)}
+              disabled={savingDriveFolders}
+              placeholder="Nome da pasta (ex: Louvor, Fotos...)"
+              className="sm:col-span-4 min-h-[40px] px-3 bg-ptb-bg border border-ptb-border focus:border-emerald-400 rounded-xl text-xs text-ptb-text placeholder:text-ptb-text-muted focus:outline-none"
+            />
+            <input
+              type="url"
+              value={driveFolderLink}
+              onChange={(e) => setDriveFolderLink(e.target.value)}
+              disabled={savingDriveFolders}
+              placeholder="Cole o link da pasta do Google Drive"
+              className="sm:col-span-6 min-h-[40px] px-3 bg-ptb-bg border border-ptb-border focus:border-emerald-400 rounded-xl text-xs text-ptb-text placeholder:text-ptb-text-muted focus:outline-none"
+            />
             <button
               type="button"
-              onClick={handleOpenQrModal}
-              className="px-3 min-h-[38px] bg-neutral-800 hover:bg-neutral-700 text-neutral-100 border border-neutral-700 text-xs font-semibold rounded-xl flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              disabled={savingDriveFolders || !driveFolderLink.trim()}
+              onClick={() => void handleAddDriveFolder()}
+              className="sm:col-span-2 min-h-[40px] px-3 bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-ptb-on-gold text-xs font-bold rounded-xl cursor-pointer whitespace-nowrap"
             >
-              <QrCode className="w-3.5 h-3.5 text-amber-400" />
-              <span>QR Code</span>
+              {savingDriveFolders ? 'Conectando...' : 'Adicionar'}
             </button>
           </div>
-        </div>
-      </div>
 
-      {/* Zero-Quota Google Drive Folders */}
-      <div className="bg-neutral-900 border border-emerald-500/25 rounded-2xl p-4 sm:p-5 space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-          <div className="space-y-0.5">
-            <h3 className="text-sm sm:text-base font-bold text-neutral-100 flex items-center gap-2">
-              <FolderPlus className="w-4 h-4 text-emerald-400" />
-              <span>Pastas do Google Drive (Direto no site · Sem cota)</span>
-            </h3>
-            <p className="text-xs text-neutral-400">
-              Deixe cada pasta como <span className="text-neutral-200 font-medium">&quot;Qualquer pessoa com o link pode ver&quot;</span> e cole o link abaixo. Os visitantes veem e baixam todas as fotos e vídeos <span className="text-emerald-300 font-medium">direto pelo nosso site</span>, sem abrir o aplicativo do Drive.
-            </p>
-          </div>
           {driveFolders.length > 0 && (
-            <span className="text-xs font-mono tabular-nums text-emerald-300 shrink-0">
-              {driveFolders.length} pasta(s) ativa(s)
-            </span>
+            <div className="space-y-2 pt-1">
+              {driveFolders.map((folder) => {
+                const stat = driveFolderStats[folder.folderId];
+                return (
+                  <div
+                    key={folder.folderId}
+                    className={`p-3 bg-ptb-bg border rounded-xl flex items-center justify-between gap-3 ${
+                      stat?.error ? 'border-rose-500/40' : 'border-ptb-border'
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold text-ptb-text truncate">
+                        {folder.name}
+                      </div>
+                      <div className="text-[11px] truncate mt-0.5">
+                        {stat?.loading ? (
+                          <span className="text-ptb-gold-text">Lendo fotos e vídeos...</span>
+                        ) : stat?.error ? (
+                          <span className="text-rose-700 dark:text-rose-300">{stat.error}</span>
+                        ) : stat ? (
+                          <span className="text-emerald-700 dark:text-emerald-400 font-mono tabular-nums">
+                            {stat.photos || 0} foto(s) · {stat.videos || 0} vídeo(s) prontos no site
+                          </span>
+                        ) : (
+                          <span className="text-ptb-text-muted font-mono">{folder.url}</span>
+                        )}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        disabled={stat?.loading}
+                        onClick={() => void refreshDriveFolderStats(folder.folderId, true)}
+                        title="Reescanear pasta"
+                        className="h-8 px-2.5 rounded-lg bg-ptb-card hover:bg-ptb-surface border border-ptb-border text-ptb-text-soft text-xs font-medium inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                      >
+                        <RefreshCw className={`w-3.5 h-3.5 ${stat?.loading ? 'animate-spin' : ''}`} />
+                        <span className="hidden sm:inline">Atualizar</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={savingDriveFolders}
+                        onClick={() => void handleRemoveDriveFolder(folder)}
+                        title={`Remover ${folder.name}`}
+                        className="w-8 h-8 rounded-lg bg-ptb-card hover:bg-rose-500/20 text-ptb-text-secondary hover:text-rose-800 dark:hover:text-rose-300 border border-ptb-border flex items-center justify-center cursor-pointer disabled:opacity-50"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
           )}
         </div>
+      )}
 
-        <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
-          <input
-            type="text"
-            value={driveFolderName}
-            onChange={(e) => setDriveFolderName(e.target.value)}
-            disabled={savingDriveFolders}
-            placeholder="Nome da pasta (ex: Louvor, Fotos...)"
-            className="sm:col-span-4 min-h-[40px] px-3 bg-neutral-950 border border-neutral-800 focus:border-emerald-400 rounded-xl text-xs text-neutral-100 placeholder-neutral-500 focus:outline-none"
-          />
-          <input
-            type="url"
-            value={driveFolderLink}
-            onChange={(e) => setDriveFolderLink(e.target.value)}
-            disabled={savingDriveFolders}
-            placeholder="Cole o link da pasta do Google Drive"
-            className="sm:col-span-6 min-h-[40px] px-3 bg-neutral-950 border border-neutral-800 focus:border-emerald-400 rounded-xl text-xs text-neutral-100 placeholder-neutral-500 focus:outline-none"
-          />
-          <button
-            type="button"
-            disabled={savingDriveFolders || !driveFolderLink.trim()}
-            onClick={() => void handleAddDriveFolder()}
-            className="sm:col-span-2 min-h-[40px] px-3 bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-neutral-950 text-xs font-bold rounded-xl cursor-pointer whitespace-nowrap"
-          >
-            {savingDriveFolders ? 'Conectando...' : 'Adicionar'}
-          </button>
-        </div>
-
-        {driveFolders.length > 0 && (
-          <div className="space-y-2 pt-1">
-            {driveFolders.map((folder) => {
-              const stat = driveFolderStats[folder.folderId];
-              return (
-                <div
-                  key={folder.folderId}
-                  className={`p-3 bg-neutral-950 border rounded-xl flex items-center justify-between gap-3 ${
-                    stat?.error ? 'border-rose-500/40' : 'border-neutral-800'
-                  }`}
-                >
-                  <div className="min-w-0">
-                    <div className="text-xs font-semibold text-neutral-100 truncate">
-                      {folder.name}
-                    </div>
-                    <div className="text-[11px] truncate mt-0.5">
-                      {stat?.loading ? (
-                        <span className="text-amber-300">Lendo fotos e vídeos...</span>
-                      ) : stat?.error ? (
-                        <span className="text-rose-300">{stat.error}</span>
-                      ) : stat ? (
-                        <span className="text-emerald-400 font-mono tabular-nums">
-                          {stat.photos || 0} foto(s) · {stat.videos || 0} vídeo(s) prontos no site
-                        </span>
-                      ) : (
-                        <span className="text-neutral-500 font-mono">{folder.url}</span>
-                      )}
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <button
-                      type="button"
-                      disabled={stat?.loading}
-                      onClick={() => void refreshDriveFolderStats(folder.folderId, true)}
-                      title="Reescanear pasta"
-                      className="h-8 px-2.5 rounded-lg bg-neutral-900 hover:bg-neutral-800 border border-neutral-800 text-neutral-200 text-xs font-medium inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
-                    >
-                      <RefreshCw className={`w-3.5 h-3.5 ${stat?.loading ? 'animate-spin' : ''}`} />
-                      <span className="hidden sm:inline">Atualizar</span>
-                    </button>
-                    <button
-                      type="button"
-                      disabled={savingDriveFolders}
-                      onClick={() => void handleRemoveDriveFolder(folder)}
-                      title={`Remover ${folder.name}`}
-                      className="w-8 h-8 rounded-lg bg-neutral-900 hover:bg-rose-500/20 text-neutral-400 hover:text-rose-300 border border-neutral-800 flex items-center justify-center cursor-pointer disabled:opacity-50"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
-
-      {/* Upload & Media Management */}
-      <div className="bg-neutral-900 border border-neutral-800 rounded-2xl p-4 sm:p-5 space-y-5">
-        <div className="p-4 bg-neutral-950 border border-neutral-800 rounded-2xl space-y-4">
+      {/* SUB-SCREEN: UPLOAD & MEDIA MANAGEMENT */}
+      {activeSection === 'upload' && (
+        <div className="ptb-card p-4 sm:p-5 space-y-5">
+        <div className="p-4 bg-ptb-bg border border-ptb-border rounded-2xl space-y-4">
           <div className="max-w-sm space-y-1">
-            <label className="text-[11px] font-semibold uppercase tracking-wider text-neutral-400 block">
+            <label className="text-[11px] font-semibold uppercase tracking-wider text-ptb-text-secondary block">
               Crédito / Fotógrafo
             </label>
             <input
@@ -723,7 +757,7 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
               onChange={(e) => setGalleryUploadPhotographer(e.target.value)}
               disabled={galleryUploading}
               placeholder="Mídia Fire"
-              className="w-full min-h-[40px] px-3 bg-neutral-900 border border-neutral-700 focus:border-amber-400 rounded-xl text-xs text-neutral-100 placeholder-neutral-500 focus:outline-none"
+              className="w-full min-h-[40px] px-3 bg-ptb-card border border-ptb-border-strong focus:border-ptb-gold rounded-xl text-xs text-ptb-text placeholder:text-ptb-text-muted focus:outline-none"
             />
           </div>
 
@@ -762,26 +796,26 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
             }}
             className={`rounded-2xl border-2 border-dashed p-6 text-center transition-colors cursor-pointer space-y-2 ${
               isDragOverGallery
-                ? 'border-amber-400 bg-amber-400/10'
-                : 'border-neutral-700 hover:border-amber-400/60 bg-neutral-900/50'
+                ? 'border-ptb-gold bg-ptb-gold-soft'
+                : 'border-ptb-border-strong hover:border-ptb-gold-border bg-ptb-card/50'
             }`}
           >
-            <div className="flex items-center justify-center gap-2 text-amber-400">
+            <div className="flex items-center justify-center gap-2 text-ptb-gold-text">
               <Upload className="w-7 h-7" />
               <Video className="w-6 h-6 opacity-85" />
             </div>
-            <div className="text-sm font-bold text-neutral-100">
+            <div className="text-sm font-bold text-ptb-text">
               Clique para escolher fotos e vídeos ou arraste aqui
             </div>
-            <p className="text-xs text-neutral-400">
+            <p className="text-xs text-ptb-text-secondary">
               JPG, PNG, WebP, HEIC, MP4, MOV e WebM · envio rápido em lote.
             </p>
           </div>
 
           {queuedGalleryFiles.length > 0 && (
-            <div className="space-y-3 pt-2 border-t border-neutral-800">
+            <div className="space-y-3 pt-2 border-t border-ptb-border">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="text-xs font-bold text-amber-300 font-mono tabular-nums">
+                <div className="text-xs font-bold text-ptb-gold-text font-mono tabular-nums">
                   {queuedGalleryFiles.length} arquivo(s) na fila
                   {errorCount > 0 ? ` · ${errorCount} erro(s)` : ''}
                 </div>
@@ -791,7 +825,7 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
                     type="button"
                     disabled={galleryUploading}
                     onClick={() => galleryFileInputRef.current?.click()}
-                    className="px-3 min-h-[36px] bg-neutral-800 hover:bg-neutral-700 text-neutral-200 border border-neutral-700 text-xs font-semibold rounded-xl cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                    className="px-3 min-h-[36px] bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-text-soft border border-ptb-border-strong text-xs font-semibold rounded-xl cursor-pointer disabled:opacity-50 whitespace-nowrap"
                   >
                     + Adicionar
                   </button>
@@ -799,7 +833,7 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
                     type="button"
                     disabled={galleryUploading}
                     onClick={handleClearQueuedPhotos}
-                    className="px-3 min-h-[36px] bg-neutral-900 hover:bg-neutral-800 text-neutral-400 hover:text-neutral-200 border border-neutral-800 text-xs font-semibold rounded-xl cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                    className="px-3 min-h-[36px] bg-ptb-card hover:bg-ptb-surface text-ptb-text-secondary hover:text-ptb-text-soft border border-ptb-border text-xs font-semibold rounded-xl cursor-pointer disabled:opacity-50 whitespace-nowrap"
                   >
                     Limpar fila
                   </button>
@@ -807,7 +841,7 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
                     type="button"
                     disabled={galleryUploading}
                     onClick={handlePublishQueuedPhotos}
-                    className="px-4 min-h-[38px] bg-amber-400 hover:bg-amber-300 text-neutral-950 text-xs font-extrabold rounded-xl flex items-center gap-1.5 cursor-pointer disabled:opacity-60 whitespace-nowrap"
+                    className="px-4 min-h-[38px] bg-ptb-gold hover:bg-ptb-gold-hover text-ptb-on-gold text-xs font-extrabold rounded-xl flex items-center gap-1.5 cursor-pointer disabled:opacity-60 whitespace-nowrap"
                   >
                     {errorCount > 0 && !galleryUploading ? (
                       <RefreshCw className="w-3.5 h-3.5" />
@@ -826,13 +860,13 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
               </div>
 
               {galleryUploadProgress && (
-                <div className="p-3 bg-neutral-900 border border-amber-500/30 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                  <div className="text-xs font-semibold text-amber-300 font-mono tabular-nums">
+                <div className="p-3 bg-ptb-card border border-ptb-gold-border rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div className="text-xs font-semibold text-ptb-gold-text font-mono tabular-nums">
                     Publicando {galleryUploadProgress.current} de {galleryUploadProgress.total} arquivo(s)...
                   </div>
-                  <div className="w-full sm:w-48 h-1.5 bg-neutral-800 rounded-full overflow-hidden">
+                  <div className="w-full sm:w-48 h-1.5 bg-ptb-surface rounded-full overflow-hidden">
                     <div
-                      className="h-full bg-amber-400 transition-all duration-300"
+                      className="h-full bg-ptb-gold transition-all duration-300"
                       style={{
                         width: `${Math.round(
                           (galleryUploadProgress.current / galleryUploadProgress.total) * 100
@@ -848,14 +882,14 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
                   queuedGalleryFiles.find((q) => q.status === 'error' && q.errorMessage)
                     ?.errorMessage || 'Falha de conexão com o servidor.';
                 return (
-                  <div className="p-3 bg-rose-500/10 border border-rose-500/30 rounded-xl flex items-start justify-between gap-2.5 text-xs text-rose-200">
+                  <div className="p-3 bg-rose-500/10 border border-rose-500/30 rounded-xl flex items-start justify-between gap-2.5 text-xs text-rose-800 dark:text-rose-200">
                     <div className="flex items-start gap-2.5 min-w-0">
-                      <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                      <AlertCircle className="w-4 h-4 text-rose-700 dark:text-rose-400 shrink-0 mt-0.5" />
                       <div className="leading-relaxed min-w-0">
                         <div className="font-semibold">
                           {errorCount} arquivo(s) não puderam ser enviados.
                         </div>
-                        <div className="text-rose-300/90 mt-0.5 break-words font-mono text-[11px]">
+                        <div className="text-rose-700 dark:text-rose-300/90 mt-0.5 break-words font-mono text-[11px]">
                           {firstErr}
                         </div>
                       </div>
@@ -866,7 +900,7 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
                         const ok = await copyTextSafely(firstErr);
                         notify(ok ? 'Erro copiado!' : firstErr, ok ? 'success' : 'info');
                       }}
-                      className="px-2.5 py-1.5 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/30 text-rose-200 text-[11px] font-semibold shrink-0 cursor-pointer"
+                      className="px-2.5 py-1.5 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/30 text-rose-800 dark:text-rose-200 text-[11px] font-semibold shrink-0 cursor-pointer"
                     >
                       Copiar erro
                     </button>
@@ -878,12 +912,12 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
                 {queuedGalleryFiles.map((item) => (
                   <div
                     key={item.id}
-                    className={`bg-neutral-900 border rounded-xl overflow-hidden flex flex-col ${
+                    className={`bg-ptb-card border rounded-xl overflow-hidden flex flex-col ${
                       item.status === 'error'
                         ? 'border-rose-500/60'
                         : item.status === 'processing'
-                        ? 'border-amber-400/60'
-                        : 'border-neutral-800'
+                        ? 'border-ptb-gold-border'
+                        : 'border-ptb-border'
                     }`}
                   >
                     <div className="relative aspect-[4/3] bg-black overflow-hidden">
@@ -904,7 +938,7 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
                       )}
 
                       {item.mediaType === 'video' && (
-                        <span className="absolute bottom-1.5 left-1.5 px-1.5 py-0.5 rounded bg-black/75 text-amber-300 text-[10px] font-semibold inline-flex items-center gap-1">
+                        <span className="absolute bottom-1.5 left-1.5 px-1.5 py-0.5 rounded bg-black/75 text-ptb-gold-text text-[10px] font-semibold inline-flex items-center gap-1">
                           <Play className="w-2.5 h-2.5 fill-current" />
                           <span>Vídeo</span>
                         </span>
@@ -924,7 +958,7 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
                       {item.status === 'processing' && (
                         <div className="absolute inset-x-0 bottom-0 h-1 bg-black/60">
                           <div
-                            className="h-full bg-amber-400 transition-all duration-200"
+                            className="h-full bg-ptb-gold transition-all duration-200"
                             style={{ width: `${item.progress || 10}%` }}
                           />
                         </div>
@@ -937,21 +971,21 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
                         disabled={galleryUploading}
                         onChange={(e) => handleUpdateQueuedPhoto(item.id, e.target.value)}
                         aria-label="Título do arquivo"
-                        className="w-full px-2 py-1 rounded-lg bg-neutral-950 border border-neutral-800 text-[11px] text-neutral-100 focus:outline-none focus:border-amber-400"
+                        className="w-full px-2 py-1 rounded-lg bg-ptb-bg border border-ptb-border text-[11px] text-ptb-text focus:outline-none focus:border-ptb-gold"
                       />
                       <div className="flex items-center justify-between gap-1">
-                        <span className="text-[10px] text-neutral-500 truncate">
+                        <span className="text-[10px] text-ptb-text-muted truncate">
                           {item.errorMessage || ''}
                         </span>
                         <span
                           className={`text-[10px] font-mono shrink-0 ${
                             item.status === 'done'
-                              ? 'text-emerald-400'
+                              ? 'text-emerald-700 dark:text-emerald-400'
                               : item.status === 'processing'
-                              ? 'text-amber-300'
+                              ? 'text-ptb-gold-text'
                               : item.status === 'error'
-                              ? 'text-rose-400'
-                              : 'text-neutral-500'
+                              ? 'text-rose-700 dark:text-rose-400'
+                              : 'text-ptb-text-muted'
                           }`}
                         >
                           {item.status === 'done'
@@ -973,14 +1007,14 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
 
         {/* Search + View mode toggle */}
         <div className="flex flex-wrap items-center justify-between gap-2.5">
-          <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-neutral-950 border border-neutral-800">
+          <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-ptb-bg border border-ptb-border">
             <button
               type="button"
               onClick={() => setAdminViewMode('grid')}
               className={`h-8 px-2.5 rounded-lg text-xs font-medium inline-flex items-center gap-1 cursor-pointer ${
                 adminViewMode === 'grid'
-                  ? 'bg-neutral-800 text-neutral-100'
-                  : 'text-neutral-400 hover:text-neutral-200'
+                  ? 'bg-ptb-surface text-ptb-text'
+                  : 'text-ptb-text-secondary hover:text-ptb-text-soft'
               }`}
             >
               <LayoutGrid className="w-3.5 h-3.5" />
@@ -991,8 +1025,8 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
               onClick={() => setAdminViewMode('list')}
               className={`h-8 px-2.5 rounded-lg text-xs font-medium inline-flex items-center gap-1 cursor-pointer ${
                 adminViewMode === 'list'
-                  ? 'bg-neutral-800 text-neutral-100'
-                  : 'text-neutral-400 hover:text-neutral-200'
+                  ? 'bg-ptb-surface text-ptb-text'
+                  : 'text-ptb-text-secondary hover:text-ptb-text-soft'
               }`}
             >
               <List className="w-3.5 h-3.5" />
@@ -1001,29 +1035,29 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
           </div>
 
           <div className="relative w-full sm:w-72">
-            <Search className="w-4 h-4 text-neutral-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search className="w-4 h-4 text-ptb-text-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={gallerySearch}
               onChange={(e) => setGallerySearch(e.target.value)}
               placeholder="Buscar título, foto, vídeo..."
-              className="w-full min-h-[38px] pl-9 pr-3 bg-neutral-950 border border-neutral-800 focus:border-amber-400 rounded-xl text-xs text-neutral-100 placeholder-neutral-500 focus:outline-none"
+              className="w-full min-h-[38px] pl-9 pr-3 bg-ptb-bg border border-ptb-border focus:border-ptb-gold rounded-xl text-xs text-ptb-text placeholder:text-ptb-text-muted focus:outline-none"
             />
           </div>
         </div>
 
         {/* Published Photos & Videos */}
         {galleryLoading ? (
-          <div className="py-12 text-center text-xs text-neutral-400">
+          <div className="py-12 text-center text-xs text-ptb-text-secondary">
             Carregando galeria...
           </div>
         ) : filteredGalleryPhotos.length === 0 ? (
-          <div className="py-12 px-4 text-center bg-neutral-950 border border-neutral-800 rounded-2xl space-y-2">
-            <Images className="w-7 h-7 text-neutral-600 mx-auto" />
-            <div className="text-sm font-semibold text-neutral-300">
+          <div className="py-12 px-4 text-center bg-ptb-bg border border-ptb-border rounded-2xl space-y-2">
+            <Images className="w-7 h-7 text-ptb-text-muted mx-auto" />
+            <div className="text-sm font-semibold text-ptb-text-mid">
               {galleryPhotos.length === 0 ? 'Álbum vazio' : 'Nenhum arquivo encontrado'}
             </div>
-            <p className="text-xs text-neutral-500 max-w-md mx-auto">
+            <p className="text-xs text-ptb-text-muted max-w-md mx-auto">
               Carregue fotos e vídeos acima para montar a GALERIA DE FOTOS MIDIA FIRE.
             </p>
           </div>
@@ -1035,9 +1069,9 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
               return (
                 <article
                   key={photo.id}
-                  className="bg-neutral-950 border border-neutral-800 rounded-2xl overflow-hidden flex flex-col"
+                  className="bg-ptb-bg border border-ptb-border rounded-2xl overflow-hidden flex flex-col"
                 >
-                  <div className="relative aspect-[4/3] w-full bg-neutral-900 overflow-hidden">
+                  <div className="relative aspect-[4/3] w-full bg-ptb-card overflow-hidden">
                     <img
                       src={photo.thumbnailDataUrl}
                       alt={photo.title}
@@ -1045,7 +1079,7 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
                       className="w-full h-full object-cover"
                     />
                     {isVid && (
-                      <div className="absolute bottom-2 left-2 px-1.5 py-0.5 rounded bg-black/75 text-amber-300 text-[10px] font-semibold inline-flex items-center gap-1 tabular-nums">
+                      <div className="absolute bottom-2 left-2 px-1.5 py-0.5 rounded bg-black/75 text-ptb-gold-text text-[10px] font-semibold inline-flex items-center gap-1 tabular-nums">
                         <Play className="w-2.5 h-2.5 fill-current" />
                         <span>{dur || 'Vídeo'}</span>
                       </div>
@@ -1053,10 +1087,10 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
                   </div>
                   <div className="p-2.5 flex items-center justify-between gap-2">
                     <div className="min-w-0">
-                      <div className="text-xs font-semibold text-neutral-100 truncate">
+                      <div className="text-xs font-semibold text-ptb-text truncate">
                         {photo.title}
                       </div>
-                      <div className="text-[11px] text-neutral-500 truncate">
+                      <div className="text-[11px] text-ptb-text-muted truncate">
                         {photo.photographer || 'Mídia Fire'}
                       </div>
                     </div>
@@ -1064,7 +1098,7 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
                       type="button"
                       onClick={() => handleDeleteGalleryPhoto(photo)}
                       title={isVid ? 'Excluir vídeo' : 'Excluir foto'}
-                      className="w-8 h-8 rounded-lg bg-neutral-900 hover:bg-rose-500/20 text-neutral-400 hover:text-rose-300 border border-neutral-800 flex items-center justify-center cursor-pointer shrink-0"
+                      className="w-8 h-8 rounded-lg bg-ptb-card hover:bg-rose-500/20 text-ptb-text-secondary hover:text-rose-800 dark:hover:text-rose-300 border border-ptb-border flex items-center justify-center cursor-pointer shrink-0"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -1074,16 +1108,16 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
             })}
           </div>
         ) : (
-          <div className="bg-neutral-950 border border-neutral-800 rounded-2xl divide-y divide-neutral-800 overflow-hidden">
+          <div className="bg-ptb-bg border border-ptb-border rounded-2xl divide-y divide-ptb-border overflow-hidden">
             {filteredGalleryPhotos.map((photo) => {
               const isVid = isGalleryVideoRecord(photo);
               const dur = isVid ? formatVideoDuration(photo.durationSec) : '';
               return (
                 <div
                   key={photo.id}
-                  className="p-3 flex items-center gap-3 hover:bg-neutral-900/50 transition-colors"
+                  className="p-3 flex items-center gap-3 hover:bg-ptb-card/50 transition-colors"
                 >
-                  <div className="relative w-12 h-12 rounded-lg overflow-hidden bg-neutral-900 shrink-0">
+                  <div className="relative w-12 h-12 rounded-lg overflow-hidden bg-ptb-card shrink-0">
                     <img
                       src={photo.thumbnailDataUrl}
                       alt={photo.title}
@@ -1092,15 +1126,15 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
                     />
                     {isVid && (
                       <span className="absolute inset-0 bg-black/35 flex items-center justify-center">
-                        <Play className="w-4 h-4 text-amber-300 fill-current" />
+                        <Play className="w-4 h-4 text-ptb-gold-text fill-current" />
                       </span>
                     )}
                   </div>
                   <div className="min-w-0 flex-1">
-                    <div className="text-xs font-semibold text-neutral-100 truncate">
+                    <div className="text-xs font-semibold text-ptb-text truncate">
                       {photo.title}
                     </div>
-                    <div className="text-[11px] text-neutral-500 truncate">
+                    <div className="text-[11px] text-ptb-text-muted truncate">
                       {isVid ? `Vídeo${dur ? ` · ${dur}` : ''}` : 'Foto'} ·{' '}
                       {photo.photographer || 'Mídia Fire'} · {photo.width}×{photo.height}
                     </div>
@@ -1109,7 +1143,7 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
                     type="button"
                     onClick={() => handleDeleteGalleryPhoto(photo)}
                     title={isVid ? 'Excluir vídeo' : 'Excluir foto'}
-                    className="w-8 h-8 rounded-lg bg-neutral-900 hover:bg-rose-500/20 text-neutral-400 hover:text-rose-300 border border-neutral-800 flex items-center justify-center cursor-pointer shrink-0"
+                    className="w-8 h-8 rounded-lg bg-ptb-card hover:bg-rose-500/20 text-ptb-text-secondary hover:text-rose-800 dark:hover:text-rose-300 border border-ptb-border flex items-center justify-center cursor-pointer shrink-0"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
@@ -1118,7 +1152,8 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
             })}
           </div>
         )}
-      </div>
+        </div>
+      )}
 
       {/* QR Code Share Modal */}
       {qrModal && (
@@ -1127,18 +1162,18 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
           onClick={() => setQrModal(null)}
         >
           <div
-            className="w-full max-w-sm bg-neutral-900 border border-neutral-700 rounded-2xl overflow-hidden shadow-2xl"
+            className="w-full max-w-sm bg-ptb-card border border-ptb-border-strong rounded-2xl overflow-hidden shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between p-4 border-b border-neutral-800">
-              <h3 className="font-bold text-neutral-100 text-sm flex items-center gap-2">
-                <QrCode className="w-4 h-4 text-amber-400" />
+            <div className="flex items-center justify-between p-4 border-b border-ptb-border">
+              <h3 className="font-bold text-ptb-text text-sm flex items-center gap-2">
+                <QrCode className="w-4 h-4 text-ptb-gold-text" />
                 <span>QR Code — Galeria Midia Fire</span>
               </h3>
               <button
                 type="button"
                 onClick={() => setQrModal(null)}
-                className="text-neutral-400 hover:text-neutral-200 p-1 cursor-pointer"
+                className="text-ptb-text-secondary hover:text-ptb-text-soft p-1 cursor-pointer"
                 aria-label="Fechar"
               >
                 <X className="w-4 h-4" />
@@ -1152,7 +1187,7 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
                   className="w-52 h-52 object-contain"
                 />
               </div>
-              <p className="text-xs text-neutral-400">
+              <p className="text-xs text-ptb-text-secondary">
                 Aponte a câmera para abrir a galeria, visualizar e baixar as fotos e vídeos.
               </p>
               <button
@@ -1161,7 +1196,7 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
                   await copyTextSafely(qrModal.url);
                   notify('Link copiado!', 'success');
                 }}
-                className="w-full min-h-[42px] bg-amber-400 hover:bg-amber-300 text-neutral-950 font-bold text-xs rounded-xl cursor-pointer"
+                className="w-full min-h-[42px] bg-ptb-gold hover:bg-ptb-gold-hover text-ptb-on-gold font-bold text-xs rounded-xl cursor-pointer"
               >
                 Copiar Link da Galeria
               </button>

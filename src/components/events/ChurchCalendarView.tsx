@@ -322,12 +322,12 @@ export const ChurchCalendarView: React.FC<ChurchCalendarViewProps> = ({ teamMemb
   return (
     <div className="space-y-5 animate-in fade-in duration-200">
       {/* 1. Header & Download Bar */}
-      <div className="p-4 sm:p-5 bg-neutral-900 border border-neutral-800 rounded-2xl flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <div className="p-4 sm:p-5 bg-ptb-card border border-ptb-border rounded-2xl flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
-          <h2 className="text-lg font-bold text-neutral-100">
+          <h2 className="text-lg font-bold text-ptb-text">
             Calendário da Igreja
           </h2>
-          <p className="text-xs text-neutral-400 mt-0.5 font-mono tabular-nums">
+          <p className="text-xs text-ptb-text-secondary mt-0.5 font-mono tabular-nums">
             {monthHolidaysCount} feriados · {monthEventsCount} cultos · {monthTasksCount} escalas em {MONTH_NAMES[currentMonth - 1]}
           </p>
         </div>
@@ -339,10 +339,10 @@ export const ChurchCalendarView: React.FC<ChurchCalendarViewProps> = ({ teamMemb
               exportMonthCalendarPDF(currentYear, currentMonth, events, teamTasks, allHolidaysForYear);
               notify(`Baixando PDF do Calendário de ${MONTH_NAMES[currentMonth - 1]} de ${currentYear}...`, 'success');
             }}
-            className="flex items-center gap-2 px-3.5 min-h-[38px] bg-neutral-800 hover:bg-neutral-700 text-neutral-100 border border-neutral-700 rounded-xl text-xs font-semibold transition-all cursor-pointer"
+            className="flex items-center gap-2 px-3.5 min-h-[38px] bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-text border border-ptb-border-strong rounded-xl text-xs font-semibold transition-all cursor-pointer"
             title="Baixar Calendário do Mês em PDF"
           >
-            <FileDown className="w-4 h-4 text-amber-400" />
+            <FileDown className="w-4 h-4 text-ptb-gold-text" />
             <span>PDF do Mês</span>
           </button>
 
@@ -351,7 +351,7 @@ export const ChurchCalendarView: React.FC<ChurchCalendarViewProps> = ({ teamMemb
               exportMonthCalendarImage(currentYear, currentMonth, events, teamTasks, allHolidaysForYear);
               notify(`Gerando Imagem (PNG) do Calendário de ${MONTH_NAMES[currentMonth - 1]}...`, 'success');
             }}
-            className="flex items-center gap-2 px-3.5 min-h-[38px] bg-amber-400 hover:bg-amber-300 text-neutral-950 font-bold rounded-xl text-xs transition-all cursor-pointer"
+            className="flex items-center gap-2 px-3.5 min-h-[38px] bg-ptb-gold hover:bg-ptb-gold-hover text-ptb-on-gold font-bold rounded-xl text-xs transition-all cursor-pointer"
             title="Baixar Calendário do Mês em Imagem PNG"
           >
             <ImageIcon className="w-4 h-4" />
@@ -361,11 +361,11 @@ export const ChurchCalendarView: React.FC<ChurchCalendarViewProps> = ({ teamMemb
       </div>
 
       {/* 2. Month Navigator Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 bg-neutral-900 border border-neutral-800 rounded-xl">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 bg-ptb-card border border-ptb-border rounded-xl">
         <div className="flex items-center gap-2">
           <button
             onClick={handlePrevMonth}
-            className="p-2 bg-neutral-800 hover:bg-neutral-700 text-neutral-200 border border-neutral-700 rounded-lg transition-colors cursor-pointer"
+            className="p-2 bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-text-soft border border-ptb-border-strong rounded-lg transition-colors cursor-pointer"
             title="Mês anterior"
           >
             <ChevronLeft className="w-4 h-4" />
@@ -373,7 +373,7 @@ export const ChurchCalendarView: React.FC<ChurchCalendarViewProps> = ({ teamMemb
 
           <button
             onClick={handleNextMonth}
-            className="p-2 bg-neutral-800 hover:bg-neutral-700 text-neutral-200 border border-neutral-700 rounded-lg transition-colors cursor-pointer"
+            className="p-2 bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-text-soft border border-ptb-border-strong rounded-lg transition-colors cursor-pointer"
             title="Próximo mês"
           >
             <ChevronRight className="w-4 h-4" />
@@ -381,14 +381,14 @@ export const ChurchCalendarView: React.FC<ChurchCalendarViewProps> = ({ teamMemb
 
           <button
             onClick={handleToday}
-            className="px-3 py-1.5 bg-neutral-800 hover:bg-neutral-700 text-neutral-300 border border-neutral-700 rounded-lg text-xs font-medium transition-colors cursor-pointer"
+            className="px-3 py-1.5 bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-text-mid border border-ptb-border-strong rounded-lg text-xs font-medium transition-colors cursor-pointer"
           >
             Hoje
           </button>
 
-          <div className="ml-2 font-bold text-base text-neutral-100 flex items-center gap-2">
+          <div className="ml-2 font-bold text-base text-ptb-text flex items-center gap-2">
             <span>{MONTH_NAMES[currentMonth - 1]}</span>
-            <span className="text-amber-400">{currentYear}</span>
+            <span className="text-ptb-gold-text">{currentYear}</span>
           </div>
         </div>
 
@@ -397,7 +397,7 @@ export const ChurchCalendarView: React.FC<ChurchCalendarViewProps> = ({ teamMemb
           <select
             value={currentMonth}
             onChange={(e) => setCurrentMonth(parseInt(e.target.value, 10))}
-            className="px-2.5 py-1.5 bg-neutral-800 border border-neutral-700 text-neutral-200 rounded-lg text-xs focus:outline-none focus:border-amber-500 cursor-pointer"
+            className="px-2.5 py-1.5 bg-ptb-surface border border-ptb-border-strong text-ptb-text-soft rounded-lg text-xs focus:outline-none focus:border-ptb-gold cursor-pointer"
           >
             {MONTH_NAMES.map((m, idx) => (
               <option key={m} value={idx + 1}>
@@ -409,7 +409,7 @@ export const ChurchCalendarView: React.FC<ChurchCalendarViewProps> = ({ teamMemb
           <select
             value={currentYear}
             onChange={(e) => setCurrentYear(parseInt(e.target.value, 10))}
-            className="px-2.5 py-1.5 bg-neutral-800 border border-neutral-700 text-neutral-200 rounded-lg text-xs focus:outline-none focus:border-amber-500 cursor-pointer"
+            className="px-2.5 py-1.5 bg-ptb-surface border border-ptb-border-strong text-ptb-text-soft rounded-lg text-xs focus:outline-none focus:border-ptb-gold cursor-pointer"
           >
             {[2025, 2026, 2027, 2028, 2029].map((y) => (
               <option key={y} value={y}>
@@ -421,14 +421,14 @@ export const ChurchCalendarView: React.FC<ChurchCalendarViewProps> = ({ teamMemb
       </div>
 
       {/* 3. Calendar Grid */}
-      <div className="bg-neutral-900 border border-neutral-800 rounded-2xl overflow-hidden shadow-sm">
+      <div className="bg-ptb-card border border-ptb-border rounded-2xl overflow-hidden shadow-sm">
         {/* Days of week header */}
-        <div className="grid grid-cols-7 border-b border-neutral-800 bg-neutral-950/50">
+        <div className="grid grid-cols-7 border-b border-ptb-border bg-ptb-bg/50">
           {WEEKDAY_NAMES_SHORT.map((day, idx) => (
             <div
               key={day}
               className={`p-2.5 sm:p-3 text-center text-xs font-bold uppercase tracking-wider ${
-                idx === 0 ? 'text-amber-400' : 'text-neutral-400'
+                idx === 0 ? 'text-ptb-gold-text' : 'text-ptb-text-secondary'
               }`}
             >
               <span className="hidden sm:inline">{WEEKDAY_NAMES_FULL[idx]}</span>
@@ -438,7 +438,7 @@ export const ChurchCalendarView: React.FC<ChurchCalendarViewProps> = ({ teamMemb
         </div>
 
         {/* Day Cells Matrix */}
-        <div className="grid grid-cols-7 divide-x divide-y divide-neutral-800/80 bg-neutral-950/20">
+        <div className="grid grid-cols-7 divide-x divide-y divide-ptb-border/80 bg-ptb-bg/20">
           {calendarCells.map((cell) => {
             const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
             const isToday = cell.dateStr === todayStr;
@@ -452,11 +452,11 @@ export const ChurchCalendarView: React.FC<ChurchCalendarViewProps> = ({ teamMemb
                 onClick={() => openDayModal(cell.dateStr)}
                 className={`min-h-[60px] sm:min-h-[120px] p-1 sm:p-2.5 transition-all flex flex-col justify-between cursor-pointer group relative ${
                   !cell.isCurrentMonth
-                    ? 'bg-neutral-950/50 text-neutral-600 opacity-40 hover:opacity-75'
+                    ? 'bg-ptb-bg/50 text-ptb-text-muted opacity-40 hover:opacity-75'
                     : holiday
-                    ? 'bg-amber-950/10 hover:bg-amber-950/20'
-                    : 'bg-neutral-900/60 hover:bg-neutral-800/60'
-                } ${isToday ? 'ring-1.5 ring-inset ring-amber-400 bg-amber-500/5' : ''}`}
+                    ? 'bg-ptb-gold-soft hover:bg-ptb-gold-soft'
+                    : 'bg-ptb-card/60 hover:bg-ptb-surface/60'
+                } ${isToday ? 'ring-1.5 ring-inset ring-ptb-gold bg-ptb-gold-soft' : ''}`}
               >
                 <div>
                   {/* Top Bar inside cell: Day number + Today pill + quick add for admins */}
@@ -464,10 +464,10 @@ export const ChurchCalendarView: React.FC<ChurchCalendarViewProps> = ({ teamMemb
                     <span
                       className={`inline-flex items-center justify-center w-5 h-5 sm:w-6 sm:h-6 rounded-full text-[11px] sm:text-xs font-bold font-mono tabular-nums ${
                         isToday
-                          ? 'bg-amber-400 text-neutral-950 font-black'
+                          ? 'bg-ptb-gold text-ptb-on-gold font-black'
                           : holiday && cell.isCurrentMonth
-                          ? 'text-amber-400 font-extrabold'
-                          : 'text-neutral-300'
+                          ? 'text-ptb-gold-text font-extrabold'
+                          : 'text-ptb-text-mid'
                       }`}
                     >
                       {cell.dayNum}
@@ -475,7 +475,7 @@ export const ChurchCalendarView: React.FC<ChurchCalendarViewProps> = ({ teamMemb
 
                     <div className="flex items-center gap-1">
                       {isToday && (
-                        <span className="hidden sm:inline text-[9px] font-bold text-amber-400 uppercase tracking-wider">
+                        <span className="hidden sm:inline text-[9px] font-bold text-ptb-gold-text uppercase tracking-wider">
                           Hoje
                         </span>
                       )}
@@ -490,7 +490,7 @@ export const ChurchCalendarView: React.FC<ChurchCalendarViewProps> = ({ teamMemb
                             setEditingEventId(null);
                             resetForm();
                           }}
-                          className="opacity-0 group-hover:opacity-100 p-1 text-neutral-400 hover:text-amber-300 hover:bg-neutral-800 rounded transition-all hidden sm:block"
+                          className="opacity-0 group-hover:opacity-100 p-1 text-ptb-text-secondary hover:text-ptb-gold-text hover:bg-ptb-surface rounded transition-all hidden sm:block"
                           title="Adicionar culto ou horário a este dia"
                         >
                           <Plus className="w-3.5 h-3.5" />
@@ -502,7 +502,7 @@ export const ChurchCalendarView: React.FC<ChurchCalendarViewProps> = ({ teamMemb
                   {/* Mobile Dot Indicators */}
                   <div className="flex sm:hidden items-center justify-center gap-1 mt-1 flex-wrap">
                     {holiday && cell.isCurrentMonth && (
-                      <span className="text-[10px] text-amber-400 leading-none">★</span>
+                      <span className="text-[10px] text-ptb-gold-text leading-none">★</span>
                     )}
                     {cell.isCurrentMonth && dayEvents.length > 0 && (
                       <span className="w-1.5 h-1.5 rounded-full bg-blue-400" />
@@ -515,7 +515,7 @@ export const ChurchCalendarView: React.FC<ChurchCalendarViewProps> = ({ teamMemb
                   {/* Holiday / Festive Badge (Desktop/Tablet) */}
                   {holiday && cell.isCurrentMonth && (
                     <div
-                      className="hidden sm:block mb-1 px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-500/30 text-[10px] font-bold text-amber-300 leading-tight truncate"
+                      className="hidden sm:block mb-1 px-1.5 py-0.5 rounded bg-ptb-gold-soft border border-ptb-gold-border text-[10px] font-bold text-ptb-gold-text leading-tight truncate"
                       title={holiday.name}
                     >
                       ★ {holiday.name}
@@ -532,7 +532,7 @@ export const ChurchCalendarView: React.FC<ChurchCalendarViewProps> = ({ teamMemb
                           title={`${evt.time ? evt.time + ' - ' : ''}${evt.name}`}
                         >
                           <span className="w-1.5 h-1.5 rounded-full bg-blue-400 shrink-0" />
-                          {evt.time && <span className="font-mono-numbers text-amber-300 font-bold shrink-0">{evt.time}</span>}
+                          {evt.time && <span className="font-mono-numbers text-ptb-gold-text font-bold shrink-0">{evt.time}</span>}
                           <span className="truncate">{evt.name}</span>
                         </div>
                       ))}
@@ -541,7 +541,7 @@ export const ChurchCalendarView: React.FC<ChurchCalendarViewProps> = ({ teamMemb
                       {dayTasks.slice(0, 1).map((task) => (
                         <div
                           key={task.id}
-                          className="px-1.5 py-0.5 rounded bg-neutral-800 text-[10px] text-neutral-300 font-normal truncate flex items-center gap-1"
+                          className="px-1.5 py-0.5 rounded bg-ptb-surface text-[10px] text-ptb-text-mid font-normal truncate flex items-center gap-1"
                           title={`${task.dueTime ? task.dueTime + ' - ' : ''}${task.title} (${task.assignedToName})`}
                         >
                           <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" />
@@ -550,7 +550,7 @@ export const ChurchCalendarView: React.FC<ChurchCalendarViewProps> = ({ teamMemb
                       ))}
 
                       {dayEvents.length + dayTasks.length > 3 && (
-                        <span className="text-[9px] text-neutral-500 block text-right">
+                        <span className="text-[9px] text-ptb-text-muted block text-right">
                           +{dayEvents.length + dayTasks.length - 3} mais
                         </span>
                       )}
@@ -570,18 +570,18 @@ export const ChurchCalendarView: React.FC<ChurchCalendarViewProps> = ({ teamMemb
       {/* ========================================================================= */}
       {selectedDayData && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-black/80 backdrop-blur-xs select-none">
-          <div className="relative w-full max-w-2xl bg-neutral-900 border border-neutral-800 rounded-2xl shadow-2xl p-5 sm:p-6 text-neutral-100 max-h-[90vh] overflow-y-auto animate-in zoom-in-95 duration-200">
+          <div className="relative w-full max-w-2xl bg-ptb-card border border-ptb-border rounded-2xl shadow-2xl p-5 sm:p-6 text-ptb-text max-h-[90vh] overflow-y-auto animate-in zoom-in-95 duration-200">
             {/* Modal Header */}
-            <div className="flex items-start justify-between gap-3 pb-4 border-b border-neutral-800">
+            <div className="flex items-start justify-between gap-3 pb-4 border-b border-ptb-border">
               <div className="flex items-start gap-3">
-                <div className="p-2.5 bg-amber-500/10 border border-amber-500/20 text-amber-400 rounded-xl shrink-0">
+                <div className="p-2.5 bg-ptb-gold-soft border border-ptb-gold-border text-ptb-gold-text rounded-xl shrink-0">
                   <CalendarDays className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="text-base sm:text-lg font-bold text-neutral-100 capitalize">
+                  <h3 className="text-base sm:text-lg font-bold text-ptb-text capitalize">
                     {selectedDayData.formattedDate}
                   </h3>
-                  <p className="text-xs text-neutral-400 mt-0.5">
+                  <p className="text-xs text-ptb-text-secondary mt-0.5">
                     Agenda oficial do dia, cultos com horários, escalas de mídia e downloads.
                   </p>
                 </div>
@@ -589,7 +589,7 @@ export const ChurchCalendarView: React.FC<ChurchCalendarViewProps> = ({ teamMemb
 
               <button
                 onClick={() => setSelectedDateStr(null)}
-                className="p-1.5 text-neutral-400 hover:text-white rounded-lg hover:bg-neutral-800 transition-colors"
+                className="p-1.5 text-ptb-text-secondary hover:text-ptb-text rounded-lg hover:bg-ptb-surface transition-colors"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -597,27 +597,27 @@ export const ChurchCalendarView: React.FC<ChurchCalendarViewProps> = ({ teamMemb
 
             {/* Holiday Notice Banner if applicable */}
             {selectedDayData.holiday && (
-              <div className="mt-4 p-3 bg-gradient-to-r from-amber-950/40 via-amber-900/20 to-neutral-900 border border-amber-500/30 rounded-xl flex items-center justify-between gap-3">
+              <div className="mt-4 p-3 bg-gradient-to-r from-amber-950/40 via-amber-900/20 to-ptb-card border border-ptb-gold-border rounded-xl flex items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5">
                   <span className="text-lg">★</span>
                   <div>
-                    <h4 className="text-xs font-bold text-amber-300">
+                    <h4 className="text-xs font-bold text-ptb-gold-text">
                       {selectedDayData.holiday.name}
                     </h4>
-                    <p className="text-[11px] text-amber-200/80 mt-0.5">
+                    <p className="text-[11px] text-ptb-gold-text/80 mt-0.5">
                       {selectedDayData.holiday.description}
                     </p>
                   </div>
                 </div>
-                <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30 whitespace-nowrap">
+                <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-ptb-gold-soft text-ptb-gold-text border border-ptb-gold-border whitespace-nowrap">
                   {selectedDayData.holiday.badge}
                 </span>
               </div>
             )}
 
             {/* Day Download Bar: PDF or Image for this Day */}
-            <div className="mt-4 p-3 bg-neutral-950/60 border border-neutral-800 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <span className="text-xs font-semibold text-neutral-300">
+            <div className="mt-4 p-3 bg-ptb-bg/60 border border-ptb-border rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <span className="text-xs font-semibold text-ptb-text-mid">
                 Baixar Agenda deste Dia:
               </span>
               <div className="flex items-center gap-2 flex-wrap">
@@ -631,10 +631,10 @@ export const ChurchCalendarView: React.FC<ChurchCalendarViewProps> = ({ teamMemb
                     );
                     notify('Baixando PDF oficial da agenda deste dia...', 'info');
                   }}
-                  className="flex items-center gap-1.5 px-3 py-1.5 bg-neutral-800 hover:bg-neutral-700 text-neutral-200 border border-neutral-700 rounded-lg text-xs font-semibold transition-colors cursor-pointer"
+                  className="flex items-center gap-1.5 px-3 py-1.5 bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-text-soft border border-ptb-border-strong rounded-lg text-xs font-semibold transition-colors cursor-pointer"
                   title="Baixar em PDF a agenda deste dia"
                 >
-                  <FileDown className="w-3.5 h-3.5 text-amber-400" />
+                  <FileDown className="w-3.5 h-3.5 text-ptb-gold-text" />
                   <span>Baixar Dia (PDF)</span>
                 </button>
 
@@ -648,7 +648,7 @@ export const ChurchCalendarView: React.FC<ChurchCalendarViewProps> = ({ teamMemb
                     );
                     notify('Gerando Card em Imagem (PNG) da agenda do dia...', 'success');
                   }}
-                  className="flex items-center gap-1.5 px-3 py-1.5 bg-amber-500 hover:bg-amber-400 text-neutral-950 font-bold rounded-lg text-xs transition-colors cursor-pointer shadow-xs"
+                  className="flex items-center gap-1.5 px-3 py-1.5 bg-ptb-gold hover:bg-ptb-gold text-ptb-on-gold font-bold rounded-lg text-xs transition-colors cursor-pointer shadow-xs"
                   title="Baixar Card em Imagem PNG deste dia (ideal para WhatsApp)"
                 >
                   <ImageIcon className="w-3.5 h-3.5 fill-neutral-950" />
@@ -660,7 +660,7 @@ export const ChurchCalendarView: React.FC<ChurchCalendarViewProps> = ({ teamMemb
             {/* Existing Events & Times for this day */}
             <div className="mt-5 space-y-3">
               <div className="flex items-center justify-between">
-                <h4 className="text-xs font-bold text-neutral-200 uppercase tracking-wider">
+                <h4 className="text-xs font-bold text-ptb-text-soft uppercase tracking-wider">
                   Cultos, Horários & Eventos Agendados ({selectedDayData.dayEvents.length})
                 </h4>
 
@@ -671,7 +671,7 @@ export const ChurchCalendarView: React.FC<ChurchCalendarViewProps> = ({ teamMemb
                       setEditingEventId(null);
                       resetForm();
                     }}
-                    className="flex items-center gap-1.5 px-2.5 py-1 bg-amber-400 hover:bg-amber-300 text-neutral-950 font-bold rounded-lg text-xs transition-colors cursor-pointer"
+                    className="flex items-center gap-1.5 px-2.5 py-1 bg-ptb-gold hover:bg-ptb-gold-hover text-ptb-on-gold font-bold rounded-lg text-xs transition-colors cursor-pointer"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     <span>Adicionar Horário / Culto</span>
@@ -680,15 +680,15 @@ export const ChurchCalendarView: React.FC<ChurchCalendarViewProps> = ({ teamMemb
               </div>
 
               {selectedDayData.dayEvents.length === 0 && !isAddingEvent ? (
-                <div className="p-5 text-center bg-neutral-950/40 border border-neutral-800 rounded-xl">
-                  <Clock className="w-6 h-6 text-neutral-600 mx-auto mb-2" />
-                  <p className="text-xs text-neutral-400">
+                <div className="p-5 text-center bg-ptb-bg/40 border border-ptb-border rounded-xl">
+                  <Clock className="w-6 h-6 text-ptb-text-muted mx-auto mb-2" />
+                  <p className="text-xs text-ptb-text-secondary">
                     Nenhum culto ou horário cadastrado para este dia.
                   </p>
                   {isAuthorized && (
                     <button
                       onClick={() => setIsAddingEvent(true)}
-                      className="mt-2 text-xs font-semibold text-amber-400 hover:underline inline-block cursor-pointer"
+                      className="mt-2 text-xs font-semibold text-ptb-gold-text hover:underline inline-block cursor-pointer"
                     >
                       + Cadastrar culto ou horário específico
                     </button>
@@ -699,41 +699,41 @@ export const ChurchCalendarView: React.FC<ChurchCalendarViewProps> = ({ teamMemb
                   {selectedDayData.dayEvents.map((evt) => (
                     <div
                       key={evt.id}
-                      className="p-3.5 bg-neutral-950/80 border border-neutral-800 rounded-xl flex items-start justify-between gap-3 shadow-xs"
+                      className="p-3.5 bg-ptb-bg/80 border border-ptb-border rounded-xl flex items-start justify-between gap-3 shadow-xs"
                     >
                       <div className="space-y-1 min-w-0">
                         <div className="flex items-center gap-2 flex-wrap">
                           {evt.time ? (
-                            <span className="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 text-xs font-bold font-mono-numbers">
+                            <span className="px-2 py-0.5 rounded bg-ptb-gold-soft text-ptb-gold-text border border-ptb-gold-border text-xs font-bold font-mono-numbers">
                               {evt.time}
                             </span>
                           ) : (
-                            <span className="px-2 py-0.5 rounded bg-neutral-800 text-neutral-400 text-xs font-medium">
+                            <span className="px-2 py-0.5 rounded bg-ptb-surface text-ptb-text-secondary text-xs font-medium">
                               Dia Todo
                             </span>
                           )}
 
-                          <h5 className="font-bold text-sm text-neutral-100">{evt.name}</h5>
+                          <h5 className="font-bold text-sm text-ptb-text">{evt.name}</h5>
 
-                          <span className="text-[11px] text-neutral-500">· {evt.category}</span>
+                          <span className="text-[11px] text-ptb-text-muted">· {evt.category}</span>
                         </div>
 
                         {evt.location && (
-                          <div className="flex items-center gap-1.5 text-xs text-neutral-400">
-                            <MapPin className="w-3.5 h-3.5 text-neutral-500" />
+                          <div className="flex items-center gap-1.5 text-xs text-ptb-text-secondary">
+                            <MapPin className="w-3.5 h-3.5 text-ptb-text-muted" />
                             <span>{evt.location}</span>
                           </div>
                         )}
 
                         {evt.responsibles && evt.responsibles.length > 0 && (
-                          <div className="flex items-center gap-1.5 text-xs text-neutral-400">
-                            <Users className="w-3.5 h-3.5 text-neutral-500" />
+                          <div className="flex items-center gap-1.5 text-xs text-ptb-text-secondary">
+                            <Users className="w-3.5 h-3.5 text-ptb-text-muted" />
                             <span>Escalados: {evt.responsibles.join(', ')}</span>
                           </div>
                         )}
 
                         {(evt.notes || evt.description) && (
-                          <p className="text-xs text-neutral-400 mt-1 whitespace-pre-line bg-neutral-900/60 p-2 rounded border border-neutral-800/80">
+                          <p className="text-xs text-ptb-text-secondary mt-1 whitespace-pre-line bg-ptb-card/60 p-2 rounded border border-ptb-border/80">
                             {evt.notes || evt.description}
                           </p>
                         )}
@@ -744,14 +744,14 @@ export const ChurchCalendarView: React.FC<ChurchCalendarViewProps> = ({ teamMemb
                         <div className="flex items-center gap-1 shrink-0">
                           <button
                             onClick={() => handleStartEditEvent(evt)}
-                            className="p-1.5 text-neutral-400 hover:text-white rounded hover:bg-neutral-800"
+                            className="p-1.5 text-ptb-text-secondary hover:text-ptb-text rounded hover:bg-ptb-surface"
                             title="Editar"
                           >
                             <Edit2 className="w-3.5 h-3.5" />
                           </button>
                           <button
                             onClick={() => handleDeleteEvent(evt.id, evt.name)}
-                            className="p-1.5 text-neutral-400 hover:text-red-400 rounded hover:bg-neutral-800"
+                            className="p-1.5 text-ptb-text-secondary hover:text-red-800 dark:hover:text-red-400 rounded hover:bg-ptb-surface"
                             title="Excluir"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -765,13 +765,13 @@ export const ChurchCalendarView: React.FC<ChurchCalendarViewProps> = ({ teamMemb
             </div>
 
             {/* Media Tasks Section for this day */}
-            <div className="mt-5 pt-4 border-t border-neutral-800 space-y-3">
-              <h4 className="text-xs font-bold text-neutral-200 uppercase tracking-wider">
+            <div className="mt-5 pt-4 border-t border-ptb-border space-y-3">
+              <h4 className="text-xs font-bold text-ptb-text-soft uppercase tracking-wider">
                 Escala da Equipe de Mídia no Dia ({selectedDayData.dayTasks.length})
               </h4>
 
               {selectedDayData.dayTasks.length === 0 ? (
-                <p className="text-xs text-neutral-500 italic">
+                <p className="text-xs text-ptb-text-muted italic">
                   Nenhum posto de mídia individual registrado para hoje.
                 </p>
               ) : (
@@ -779,18 +779,18 @@ export const ChurchCalendarView: React.FC<ChurchCalendarViewProps> = ({ teamMemb
                   {selectedDayData.dayTasks.map((t) => (
                     <div
                       key={t.id}
-                      className="p-2.5 bg-neutral-950/60 border border-neutral-800 rounded-lg flex items-center justify-between gap-2 text-xs"
+                      className="p-2.5 bg-ptb-bg/60 border border-ptb-border rounded-lg flex items-center justify-between gap-2 text-xs"
                     >
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5">
                           {t.dueTime && (
-                            <span className="font-bold text-amber-400 font-mono-numbers text-[11px]">
+                            <span className="font-bold text-ptb-gold-text font-mono-numbers text-[11px]">
                               {t.dueTime}
                             </span>
                           )}
-                          <span className="font-semibold text-neutral-200 truncate">{t.title}</span>
+                          <span className="font-semibold text-ptb-text-soft truncate">{t.title}</span>
                         </div>
-                        <span className="text-[11px] text-neutral-400 block truncate">
+                        <span className="text-[11px] text-ptb-text-secondary block truncate">
                           👤 {t.assignedToName}
                         </span>
                       </div>
@@ -799,7 +799,7 @@ export const ChurchCalendarView: React.FC<ChurchCalendarViewProps> = ({ teamMemb
                         className={`px-1.5 py-0.5 rounded text-[10px] font-bold uppercase shrink-0 ${
                           t.status === 'concluido'
                             ? 'bg-emerald-500/10 text-emerald-400'
-                            : 'bg-neutral-800 text-neutral-400'
+                            : 'bg-ptb-surface text-ptb-text-secondary'
                         }`}
                       >
                         {t.status === 'concluido' ? 'OK' : 'Pendente'}
@@ -812,9 +812,9 @@ export const ChurchCalendarView: React.FC<ChurchCalendarViewProps> = ({ teamMemb
 
             {/* 5. ADD / EDIT EVENT FORM FOR AUTHORIZED LEADERS */}
             {isAddingEvent && isAuthorized && (
-              <form onSubmit={handleSaveEvent} className="mt-6 pt-5 border-t border-neutral-800 space-y-3.5">
+              <form onSubmit={handleSaveEvent} className="mt-6 pt-5 border-t border-ptb-border space-y-3.5">
                 <div className="flex items-center justify-between">
-                  <h4 className="text-xs font-bold text-amber-400 uppercase tracking-wider flex items-center gap-1.5">
+                  <h4 className="text-xs font-bold text-ptb-gold-text uppercase tracking-wider flex items-center gap-1.5">
                     <Sparkles className="w-3.5 h-3.5" />
                     <span>{editingEventId ? 'Editar Horário / Culto' : 'Novo Horário / Culto no Calendário'}</span>
                   </h4>
@@ -824,7 +824,7 @@ export const ChurchCalendarView: React.FC<ChurchCalendarViewProps> = ({ teamMemb
                       setIsAddingEvent(false);
                       setEditingEventId(null);
                     }}
-                    className="text-xs text-neutral-400 hover:text-white"
+                    className="text-xs text-ptb-text-secondary hover:text-ptb-text"
                   >
                     Cancelar
                   </button>
@@ -832,7 +832,7 @@ export const ChurchCalendarView: React.FC<ChurchCalendarViewProps> = ({ teamMemb
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-[11px] font-semibold text-neutral-300 mb-1">
+                    <label className="block text-[11px] font-semibold text-ptb-text-mid mb-1">
                       Título da Atividade / Culto *
                     </label>
                     <input
@@ -840,19 +840,19 @@ export const ChurchCalendarView: React.FC<ChurchCalendarViewProps> = ({ teamMemb
                       placeholder="Ex: Culto de Celebração, Ensaio Geral"
                       value={formName}
                       onChange={(e) => setFormName(e.target.value)}
-                      className="w-full px-3 py-2 bg-neutral-800 border border-neutral-700 rounded-lg text-xs text-neutral-200 placeholder-neutral-500 focus:outline-none focus:border-amber-500"
+                      className="w-full px-3 py-2 bg-ptb-surface border border-ptb-border-strong rounded-lg text-xs text-ptb-text-soft placeholder:text-ptb-text-muted focus:outline-none focus:border-ptb-gold"
                       required
                     />
                   </div>
 
                   <div>
-                    <label className="block text-[11px] font-semibold text-neutral-300 mb-1">
+                    <label className="block text-[11px] font-semibold text-ptb-text-mid mb-1">
                       Categoria do Evento
                     </label>
                     <select
                       value={formCategory}
                       onChange={(e) => setFormCategory(e.target.value)}
-                      className="w-full px-3 py-2 bg-neutral-800 border border-neutral-700 rounded-lg text-xs text-neutral-200 focus:outline-none focus:border-amber-500 cursor-pointer"
+                      className="w-full px-3 py-2 bg-ptb-surface border border-ptb-border-strong rounded-lg text-xs text-ptb-text-soft focus:outline-none focus:border-ptb-gold cursor-pointer"
                     >
                       {EVENT_CATEGORIES.map((c) => (
                         <option key={c} value={c}>
@@ -867,15 +867,15 @@ export const ChurchCalendarView: React.FC<ChurchCalendarViewProps> = ({ teamMemb
                   {/* Specific Time */}
                   <div>
                     <div className="flex items-center justify-between mb-1">
-                      <label className="text-[11px] font-semibold text-neutral-300">
+                      <label className="text-[11px] font-semibold text-ptb-text-mid">
                         Horário Específico
                       </label>
-                      <label className="flex items-center gap-1 text-[11px] text-neutral-400 cursor-pointer">
+                      <label className="flex items-center gap-1 text-[11px] text-ptb-text-secondary cursor-pointer">
                         <input
                           type="checkbox"
                           checked={formIsAllDay}
                           onChange={(e) => setFormIsAllDay(e.target.checked)}
-                          className="rounded border-neutral-700 text-amber-500 focus:ring-0"
+                          className="rounded border-ptb-border-strong text-ptb-gold-text focus:ring-0"
                         />
                         <span>Dia Todo</span>
                       </label>
@@ -885,13 +885,13 @@ export const ChurchCalendarView: React.FC<ChurchCalendarViewProps> = ({ teamMemb
                       value={formTime}
                       disabled={formIsAllDay}
                       onChange={(e) => setFormTime(e.target.value)}
-                      className="w-full px-3 py-2 bg-neutral-800 border border-neutral-700 rounded-lg text-xs text-neutral-200 focus:outline-none focus:border-amber-500 disabled:opacity-40"
+                      className="w-full px-3 py-2 bg-ptb-surface border border-ptb-border-strong rounded-lg text-xs text-ptb-text-soft focus:outline-none focus:border-ptb-gold disabled:opacity-40"
                     />
                   </div>
 
                   {/* Location */}
                   <div>
-                    <label className="block text-[11px] font-semibold text-neutral-300 mb-1">
+                    <label className="block text-[11px] font-semibold text-ptb-text-mid mb-1">
                       Local / Espaço da Igreja
                     </label>
                     <input
@@ -899,14 +899,14 @@ export const ChurchCalendarView: React.FC<ChurchCalendarViewProps> = ({ teamMemb
                       placeholder="Ex: Templo Central, Púlpito, Sala de Mídia"
                       value={formLocation}
                       onChange={(e) => setFormLocation(e.target.value)}
-                      className="w-full px-3 py-2 bg-neutral-800 border border-neutral-700 rounded-lg text-xs text-neutral-200 placeholder-neutral-500 focus:outline-none focus:border-amber-500"
+                      className="w-full px-3 py-2 bg-ptb-surface border border-ptb-border-strong rounded-lg text-xs text-ptb-text-soft placeholder:text-ptb-text-muted focus:outline-none focus:border-ptb-gold"
                     />
                   </div>
                 </div>
 
                 {/* Responsible Members */}
                 <div>
-                  <label className="block text-[11px] font-semibold text-neutral-300 mb-1">
+                  <label className="block text-[11px] font-semibold text-ptb-text-mid mb-1">
                     Responsáveis / Voluntários Escalados
                   </label>
                   <div className="flex items-center gap-2 flex-wrap">
@@ -925,8 +925,8 @@ export const ChurchCalendarView: React.FC<ChurchCalendarViewProps> = ({ teamMemb
                           }}
                           className={`px-2.5 py-1 rounded-lg text-xs font-medium border transition-colors cursor-pointer ${
                             isSelected
-                              ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
-                              : 'bg-neutral-800 text-neutral-400 border-neutral-700 hover:text-white'
+                              ? 'bg-ptb-gold-soft text-ptb-gold-text border-ptb-gold-border'
+                              : 'bg-ptb-surface text-ptb-text-secondary border-ptb-border-strong hover:text-ptb-text'
                           }`}
                         >
                           {isSelected && '✓ '}
@@ -939,7 +939,7 @@ export const ChurchCalendarView: React.FC<ChurchCalendarViewProps> = ({ teamMemb
 
                 {/* Notes / Observações do dia */}
                 <div>
-                  <label className="block text-[11px] font-semibold text-neutral-300 mb-1">
+                  <label className="block text-[11px] font-semibold text-ptb-text-mid mb-1">
                     Anotações, Alinhamentos & Observações do Dia
                   </label>
                   <textarea
@@ -947,17 +947,17 @@ export const ChurchCalendarView: React.FC<ChurchCalendarViewProps> = ({ teamMemb
                     placeholder="Ex: Protocolo de transmissão ao vivo, ordem dos louvores, avisos pastorais..."
                     value={formNotes}
                     onChange={(e) => setFormNotes(e.target.value)}
-                    className="w-full px-3 py-2 bg-neutral-800 border border-neutral-700 rounded-lg text-xs text-neutral-200 placeholder-neutral-500 focus:outline-none focus:border-amber-500"
+                    className="w-full px-3 py-2 bg-ptb-surface border border-ptb-border-strong rounded-lg text-xs text-ptb-text-soft placeholder:text-ptb-text-muted focus:outline-none focus:border-ptb-gold"
                   />
                 </div>
 
                 {/* Festive checkbox */}
-                <label className="flex items-center gap-2 text-xs text-neutral-300 cursor-pointer">
+                <label className="flex items-center gap-2 text-xs text-ptb-text-mid cursor-pointer">
                   <input
                     type="checkbox"
                     checked={formIsFestive}
                     onChange={(e) => setFormIsFestive(e.target.checked)}
-                    className="w-4 h-4 rounded border-neutral-700 text-amber-500 focus:ring-0 bg-neutral-800"
+                    className="w-4 h-4 rounded border-ptb-border-strong text-ptb-gold-text focus:ring-0 bg-ptb-surface"
                   />
                   <span>Destacar como Culto Especial / Data Comemorativa</span>
                 </label>
@@ -970,7 +970,7 @@ export const ChurchCalendarView: React.FC<ChurchCalendarViewProps> = ({ teamMemb
                       setIsAddingEvent(false);
                       setEditingEventId(null);
                     }}
-                    className="px-4 py-2 bg-neutral-800 hover:bg-neutral-700 text-neutral-300 rounded-xl text-xs font-semibold cursor-pointer"
+                    className="px-4 py-2 bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-text-mid rounded-xl text-xs font-semibold cursor-pointer"
                   >
                     Cancelar
                   </button>
@@ -978,7 +978,7 @@ export const ChurchCalendarView: React.FC<ChurchCalendarViewProps> = ({ teamMemb
                   <button
                     type="submit"
                     disabled={isSubmitting}
-                    className="px-5 py-2 bg-amber-400 hover:bg-amber-300 text-neutral-950 font-bold rounded-xl text-xs transition-colors cursor-pointer disabled:opacity-50"
+                    className="px-5 py-2 bg-ptb-gold hover:bg-ptb-gold-hover text-ptb-on-gold font-bold rounded-xl text-xs transition-colors cursor-pointer disabled:opacity-50"
                   >
                     {isSubmitting ? 'Salvando...' : editingEventId ? 'Atualizar no Calendário' : 'Salvar no Calendário'}
                   </button>

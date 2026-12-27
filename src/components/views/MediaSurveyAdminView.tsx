@@ -41,9 +41,9 @@ const STATUS_META: Record<
   MediaSurveyFormStatus,
   { label: string; textClass: string }
 > = {
-  aberto: { label: 'Aberto para respostas', textClass: 'text-emerald-400' },
-  pausado: { label: 'Pausado', textClass: 'text-amber-400' },
-  encerrado: { label: 'Encerrado', textClass: 'text-rose-400' },
+  aberto: { label: 'Aberto para respostas', textClass: 'text-emerald-700 dark:text-emerald-400' },
+  pausado: { label: 'Pausado', textClass: 'text-ptb-gold-text' },
+  encerrado: { label: 'Encerrado', textClass: 'text-rose-700 dark:text-rose-400' },
 };
 
 function formatDateTimeBR(iso?: string): string {
@@ -60,9 +60,9 @@ function formatDateTimeBR(iso?: string): string {
 }
 
 function getScoreToneClass(score: number): string {
-  if (score >= 8) return 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30';
-  if (score >= 5) return 'bg-amber-500/15 text-amber-300 border-amber-500/30';
-  return 'bg-rose-500/15 text-rose-300 border-rose-500/30';
+  if (score >= 8) return 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30';
+  if (score >= 5) return 'bg-ptb-gold-soft text-ptb-gold-text border-ptb-gold-border';
+  return 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/30';
 }
 
 export const MediaSurveyAdminView: React.FC = () => {
@@ -304,7 +304,7 @@ export const MediaSurveyAdminView: React.FC = () => {
   return (
     <div className="space-y-5 pb-10">
       {/* 1. Header & Public Link Controls */}
-      <div className="bg-neutral-900 border border-neutral-800 rounded-2xl p-4 sm:p-5 space-y-4">
+      <div className="bg-ptb-card border border-ptb-border rounded-2xl p-4 sm:p-5 space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="flex items-start gap-3">
             <div className="w-11 h-11 rounded-xl bg-indigo-500/15 border border-indigo-500/30 text-indigo-400 flex items-center justify-center shrink-0">
@@ -312,14 +312,14 @@ export const MediaSurveyAdminView: React.FC = () => {
             </div>
             <div>
               <div className="flex items-center gap-2 flex-wrap">
-                <h1 className="text-base sm:text-lg font-bold text-neutral-100">
+                <h1 className="text-base sm:text-lg font-bold text-ptb-text">
                   Pesquisa · Ministério de Mídia e Criatividade
                 </h1>
                 <span className={`text-xs font-semibold ${STATUS_META[settings.status].textClass}`}>
                   · {STATUS_META[settings.status].label}
                 </span>
               </div>
-              <p className="text-xs text-neutral-400 mt-0.5">
+              <p className="text-xs text-ptb-text-secondary mt-0.5">
                 Painel de métricas, notas de desempenho e sugestões enviadas pelo link público.
               </p>
             </div>
@@ -327,14 +327,14 @@ export const MediaSurveyAdminView: React.FC = () => {
 
           <div className="flex flex-wrap items-center gap-2">
             {/* Status Buttons */}
-            <div className="flex items-center gap-1 p-1 bg-neutral-950 border border-neutral-800 rounded-xl">
+            <div className="flex items-center gap-1 p-1 bg-ptb-bg border border-ptb-border rounded-xl">
               <button
                 type="button"
                 onClick={() => handleStatusChange('aberto')}
                 className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer ${
                   settings.status === 'aberto'
-                    ? 'bg-emerald-500 text-neutral-950 font-bold'
-                    : 'text-neutral-400 hover:text-neutral-200'
+                    ? 'bg-emerald-500 text-ptb-on-gold font-bold'
+                    : 'text-ptb-text-secondary hover:text-ptb-text-soft'
                 }`}
               >
                 <Play className="w-3.5 h-3.5" />
@@ -345,8 +345,8 @@ export const MediaSurveyAdminView: React.FC = () => {
                 onClick={() => handleStatusChange('pausado')}
                 className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer ${
                   settings.status === 'pausado'
-                    ? 'bg-amber-400 text-neutral-950 font-bold'
-                    : 'text-neutral-400 hover:text-neutral-200'
+                    ? 'bg-ptb-gold text-ptb-on-gold font-bold'
+                    : 'text-ptb-text-secondary hover:text-ptb-text-soft'
                 }`}
               >
                 <Pause className="w-3.5 h-3.5" />
@@ -358,7 +358,7 @@ export const MediaSurveyAdminView: React.FC = () => {
                 className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer ${
                   settings.status === 'encerrado'
                     ? 'bg-rose-500 text-white font-bold'
-                    : 'text-neutral-400 hover:text-neutral-200'
+                    : 'text-ptb-text-secondary hover:text-ptb-text-soft'
                 }`}
               >
                 <Lock className="w-3.5 h-3.5" />
@@ -369,7 +369,7 @@ export const MediaSurveyAdminView: React.FC = () => {
             <button
               type="button"
               onClick={() => setConfigOpen((v) => !v)}
-              className="min-h-[38px] px-3 py-1.5 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-neutral-200 border border-neutral-700 text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
+              className="min-h-[38px] px-3 py-1.5 rounded-xl bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-text-soft border border-ptb-border-strong text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
             >
               <Settings2 className="w-3.5 h-3.5" />
               <span>Configurar</span>
@@ -378,16 +378,16 @@ export const MediaSurveyAdminView: React.FC = () => {
         </div>
 
         {/* Public Share URL Bar */}
-        <div className="bg-neutral-950/90 border border-neutral-800 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="bg-ptb-bg/90 border border-ptb-border rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="min-w-0 flex-1">
-            <div className="text-[11px] font-semibold text-neutral-400 mb-0.5">
+            <div className="text-[11px] font-semibold text-ptb-text-secondary mb-0.5">
               Link Público da Pesquisa (Sem necessidade de login)
             </div>
-            <div className="font-mono text-xs text-indigo-400 truncate select-all">
+            <div className="font-mono text-xs text-indigo-700 dark:text-indigo-400 truncate select-all">
               {publicLink}
             </div>
             {runningOnDevPreview && (
-              <p className="text-[11px] text-amber-400/90 mt-1">
+              <p className="text-[11px] text-ptb-gold-text/90 mt-1">
                 Link ajustado automaticamente para acesso público externo em celulares e WhatsApp.
               </p>
             )}
@@ -399,7 +399,7 @@ export const MediaSurveyAdminView: React.FC = () => {
               onClick={handleCopyPublicLink}
               className={`min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer ${
                 copiedLink
-                  ? 'bg-emerald-500 text-neutral-950'
+                  ? 'bg-emerald-500 text-ptb-on-gold'
                   : 'bg-indigo-500 hover:bg-indigo-400 text-white'
               }`}
             >
@@ -410,7 +410,7 @@ export const MediaSurveyAdminView: React.FC = () => {
             <button
               type="button"
               onClick={handleOpenLinkQr}
-              className="min-h-[38px] px-3 py-1.5 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-neutral-200 border border-neutral-700 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+              className="min-h-[38px] px-3 py-1.5 rounded-xl bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-text-soft border border-ptb-border-strong text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
             >
               <QrCode className="w-3.5 h-3.5" />
               <span>QR Code</span>
@@ -421,7 +421,7 @@ export const MediaSurveyAdminView: React.FC = () => {
               onClick={() => {
                 window.location.hash = '#pesquisa';
               }}
-              className="min-h-[38px] px-3 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-neutral-950 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+              className="min-h-[38px] px-3 py-1.5 rounded-xl bg-ptb-gold hover:bg-ptb-gold-hover text-ptb-on-gold text-xs font-bold flex items-center gap-1.5 cursor-pointer"
             >
               <ExternalLink className="w-3.5 h-3.5" />
               <span>Abrir Formulário</span>
@@ -433,11 +433,11 @@ export const MediaSurveyAdminView: React.FC = () => {
         {configOpen && (
           <form
             onSubmit={handleSaveConfig}
-            className="bg-neutral-950 border border-neutral-800 rounded-xl p-4 space-y-3"
+            className="bg-ptb-bg border border-ptb-border rounded-xl p-4 space-y-3"
           >
             <div className="grid grid-cols-1 gap-3">
               <div>
-                <label className="block text-[11px] font-semibold text-neutral-400 mb-1">
+                <label className="block text-[11px] font-semibold text-ptb-text-secondary mb-1">
                   Título do Formulário
                 </label>
                 <input
@@ -445,12 +445,12 @@ export const MediaSurveyAdminView: React.FC = () => {
                   maxLength={200}
                   value={draftTitle}
                   onChange={(e) => setDraftTitle(e.target.value)}
-                  className="w-full px-3 py-2 bg-neutral-900 border border-neutral-700 rounded-lg text-xs text-neutral-100 focus:outline-none focus:border-indigo-500"
+                  className="w-full px-3 py-2 bg-ptb-card border border-ptb-border-strong rounded-lg text-xs text-ptb-text focus:outline-none focus:border-indigo-500"
                 />
               </div>
 
               <div>
-                <label className="block text-[11px] font-semibold text-neutral-400 mb-1">
+                <label className="block text-[11px] font-semibold text-ptb-text-secondary mb-1">
                   Texto de Orientação (Parte 1)
                 </label>
                 <textarea
@@ -458,13 +458,13 @@ export const MediaSurveyAdminView: React.FC = () => {
                   maxLength={1000}
                   value={draftGuidance}
                   onChange={(e) => setDraftGuidance(e.target.value)}
-                  className="w-full px-3 py-2 bg-neutral-900 border border-neutral-700 rounded-lg text-xs text-neutral-100 focus:outline-none focus:border-indigo-500"
+                  className="w-full px-3 py-2 bg-ptb-card border border-ptb-border-strong rounded-lg text-xs text-ptb-text focus:outline-none focus:border-indigo-500"
                 />
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[11px] font-semibold text-neutral-400 mb-1">
+                  <label className="block text-[11px] font-semibold text-ptb-text-secondary mb-1">
                     Mensagem quando Pausada
                   </label>
                   <input
@@ -472,11 +472,11 @@ export const MediaSurveyAdminView: React.FC = () => {
                     maxLength={1000}
                     value={draftPausedMsg}
                     onChange={(e) => setDraftPausedMsg(e.target.value)}
-                    className="w-full px-3 py-2 bg-neutral-900 border border-neutral-700 rounded-lg text-xs text-neutral-100 focus:outline-none focus:border-indigo-500"
+                    className="w-full px-3 py-2 bg-ptb-card border border-ptb-border-strong rounded-lg text-xs text-ptb-text focus:outline-none focus:border-indigo-500"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-neutral-400 mb-1">
+                  <label className="block text-[11px] font-semibold text-ptb-text-secondary mb-1">
                     Mensagem quando Encerrada
                   </label>
                   <input
@@ -484,7 +484,7 @@ export const MediaSurveyAdminView: React.FC = () => {
                     maxLength={1000}
                     value={draftClosedMsg}
                     onChange={(e) => setDraftClosedMsg(e.target.value)}
-                    className="w-full px-3 py-2 bg-neutral-900 border border-neutral-700 rounded-lg text-xs text-neutral-100 focus:outline-none focus:border-indigo-500"
+                    className="w-full px-3 py-2 bg-ptb-card border border-ptb-border-strong rounded-lg text-xs text-ptb-text focus:outline-none focus:border-indigo-500"
                   />
                 </div>
               </div>
@@ -494,7 +494,7 @@ export const MediaSurveyAdminView: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setConfigOpen(false)}
-                className="px-3 py-1.5 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-neutral-300 text-xs font-semibold cursor-pointer"
+                className="px-3 py-1.5 rounded-lg bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-text-mid text-xs font-semibold cursor-pointer"
               >
                 Cancelar
               </button>
@@ -512,56 +512,56 @@ export const MediaSurveyAdminView: React.FC = () => {
 
       {/* 2. KPI Metrics Strip */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-        <div className="bg-neutral-900 border border-neutral-800 rounded-2xl p-4">
-          <div className="flex items-center justify-between text-xs text-neutral-400 mb-1.5">
+        <div className="bg-ptb-card border border-ptb-border rounded-2xl p-4">
+          <div className="flex items-center justify-between text-xs text-ptb-text-secondary mb-1.5">
             <span>Total de Respostas</span>
-            <Users className="w-4 h-4 text-indigo-400" />
+            <Users className="w-4 h-4 text-indigo-700 dark:text-indigo-400" />
           </div>
-          <div className="font-mono-numbers text-2xl font-bold text-neutral-100">
+          <div className="font-mono-numbers text-2xl font-bold text-ptb-text">
             {stats.total}
           </div>
-          <div className="text-[11px] text-neutral-500 mt-1">
+          <div className="text-[11px] text-ptb-text-muted mt-1">
             Pessoas identificadas com WhatsApp
           </div>
         </div>
 
-        <div className="bg-neutral-900 border border-neutral-800 rounded-2xl p-4">
-          <div className="flex items-center justify-between text-xs text-neutral-400 mb-1.5">
+        <div className="bg-ptb-card border border-ptb-border rounded-2xl p-4">
+          <div className="flex items-center justify-between text-xs text-ptb-text-secondary mb-1.5">
             <span>Média Desempenho (4 meses)</span>
-            <TrendingUp className="w-4 h-4 text-emerald-400" />
+            <TrendingUp className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
           </div>
-          <div className="font-mono-numbers text-2xl font-bold text-emerald-400">
+          <div className="font-mono-numbers text-2xl font-bold text-emerald-700 dark:text-emerald-400">
             {stats.avgPerformance.toFixed(1)}{' '}
-            <span className="text-xs font-normal text-neutral-500">/ 10</span>
+            <span className="text-xs font-normal text-ptb-text-muted">/ 10</span>
           </div>
-          <div className="text-[11px] text-neutral-500 mt-1">
+          <div className="text-[11px] text-ptb-text-muted mt-1">
             Pergunta 1 · Avaliação geral
           </div>
         </div>
 
-        <div className="bg-neutral-900 border border-neutral-800 rounded-2xl p-4">
-          <div className="flex items-center justify-between text-xs text-neutral-400 mb-1.5">
+        <div className="bg-ptb-card border border-ptb-border rounded-2xl p-4">
+          <div className="flex items-center justify-between text-xs text-ptb-text-secondary mb-1.5">
             <span>Necessidade de Melhoria</span>
-            <BarChart3 className="w-4 h-4 text-amber-400" />
+            <BarChart3 className="w-4 h-4 text-ptb-gold-text" />
           </div>
-          <div className="font-mono-numbers text-2xl font-bold text-amber-400">
+          <div className="font-mono-numbers text-2xl font-bold text-ptb-gold-text">
             {stats.avgImprovement.toFixed(1)}{' '}
-            <span className="text-xs font-normal text-neutral-500">/ 10</span>
+            <span className="text-xs font-normal text-ptb-text-muted">/ 10</span>
           </div>
-          <div className="text-[11px] text-neutral-500 mt-1">
+          <div className="text-[11px] text-ptb-text-muted mt-1">
             Pergunta 2 · Quanto precisa evoluir
           </div>
         </div>
 
-        <div className="bg-neutral-900 border border-neutral-800 rounded-2xl p-4">
-          <div className="flex items-center justify-between text-xs text-neutral-400 mb-1.5">
+        <div className="bg-ptb-card border border-ptb-border rounded-2xl p-4">
+          <div className="flex items-center justify-between text-xs text-ptb-text-secondary mb-1.5">
             <span>Sugestões Enviadas</span>
-            <Sparkles className="w-4 h-4 text-sky-400" />
+            <Sparkles className="w-4 h-4 text-sky-700 dark:text-sky-400" />
           </div>
-          <div className="font-mono-numbers text-2xl font-bold text-sky-400">
+          <div className="font-mono-numbers text-2xl font-bold text-sky-700 dark:text-sky-400">
             {stats.withSuggestions}
           </div>
-          <div className="text-[11px] text-neutral-500 mt-1">
+          <div className="text-[11px] text-ptb-text-muted mt-1">
             Ideias registradas para a equipe
           </div>
         </div>
@@ -569,17 +569,17 @@ export const MediaSurveyAdminView: React.FC = () => {
 
       {/* 3. Score Distribution Bars (P1 & P2) */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <div className="bg-neutral-900 border border-neutral-800 rounded-2xl p-4 space-y-3">
+        <div className="bg-ptb-card border border-ptb-border rounded-2xl p-4 space-y-3">
           <div className="flex items-center justify-between gap-2">
             <div>
-              <h2 className="text-xs font-bold text-neutral-200">
+              <h2 className="text-xs font-bold text-ptb-text-soft">
                 Distribuição de Notas — Desempenho (P1)
               </h2>
-              <p className="text-[11px] text-neutral-500">
+              <p className="text-[11px] text-ptb-text-muted">
                 Desempenho da equipe nos últimos 4 meses (1 a 10)
               </p>
             </div>
-            <span className="font-mono-numbers text-xs font-bold text-indigo-400">
+            <span className="font-mono-numbers text-xs font-bold text-indigo-700 dark:text-indigo-400">
               Média {stats.avgPerformance.toFixed(1)}
             </span>
           </div>
@@ -589,19 +589,19 @@ export const MediaSurveyAdminView: React.FC = () => {
               const heightPct = b.count > 0 ? Math.max(14, (b.count / stats.maxPerfBucket) * 100) : 6;
               return (
                 <div key={b.score} className="flex flex-col items-center justify-end h-full gap-1">
-                  <span className="font-mono-numbers text-[10px] text-neutral-400">
+                  <span className="font-mono-numbers text-[10px] text-ptb-text-secondary">
                     {b.count > 0 ? b.count : ''}
                   </span>
                   <div className="w-full flex-1 flex items-end">
                     <div
                       className={`w-full rounded-t-md transition-all ${
-                        b.count > 0 ? 'bg-indigo-500' : 'bg-neutral-800'
+                        b.count > 0 ? 'bg-indigo-500' : 'bg-ptb-surface'
                       }`}
                       style={{ height: `${heightPct}%` }}
                       title={`Nota ${b.score}: ${b.count} voto(s)`}
                     />
                   </div>
-                  <span className="font-mono-numbers text-[11px] font-semibold text-neutral-400">
+                  <span className="font-mono-numbers text-[11px] font-semibold text-ptb-text-secondary">
                     {b.score}
                   </span>
                 </div>
@@ -610,17 +610,17 @@ export const MediaSurveyAdminView: React.FC = () => {
           </div>
         </div>
 
-        <div className="bg-neutral-900 border border-neutral-800 rounded-2xl p-4 space-y-3">
+        <div className="bg-ptb-card border border-ptb-border rounded-2xl p-4 space-y-3">
           <div className="flex items-center justify-between gap-2">
             <div>
-              <h2 className="text-xs font-bold text-neutral-200">
+              <h2 className="text-xs font-bold text-ptb-text-soft">
                 Distribuição de Notas — Melhoria (P2)
               </h2>
-              <p className="text-[11px] text-neutral-500">
+              <p className="text-[11px] text-ptb-text-muted">
                 O quanto a equipe precisa melhorar (1 a 10)
               </p>
             </div>
-            <span className="font-mono-numbers text-xs font-bold text-amber-400">
+            <span className="font-mono-numbers text-xs font-bold text-ptb-gold-text">
               Média {stats.avgImprovement.toFixed(1)}
             </span>
           </div>
@@ -631,19 +631,19 @@ export const MediaSurveyAdminView: React.FC = () => {
                 b.count > 0 ? Math.max(14, (b.count / stats.maxImproveBucket) * 100) : 6;
               return (
                 <div key={b.score} className="flex flex-col items-center justify-end h-full gap-1">
-                  <span className="font-mono-numbers text-[10px] text-neutral-400">
+                  <span className="font-mono-numbers text-[10px] text-ptb-text-secondary">
                     {b.count > 0 ? b.count : ''}
                   </span>
                   <div className="w-full flex-1 flex items-end">
                     <div
                       className={`w-full rounded-t-md transition-all ${
-                        b.count > 0 ? 'bg-amber-400' : 'bg-neutral-800'
+                        b.count > 0 ? 'bg-ptb-gold' : 'bg-ptb-surface'
                       }`}
                       style={{ height: `${heightPct}%` }}
                       title={`Nota ${b.score}: ${b.count} voto(s)`}
                     />
                   </div>
-                  <span className="font-mono-numbers text-[11px] font-semibold text-neutral-400">
+                  <span className="font-mono-numbers text-[11px] font-semibold text-ptb-text-secondary">
                     {b.score}
                   </span>
                 </div>
@@ -654,21 +654,21 @@ export const MediaSurveyAdminView: React.FC = () => {
       </div>
 
       {/* 4. Search, Filter & Export Toolbar */}
-      <div className="bg-neutral-900 border border-neutral-800 rounded-2xl p-4 space-y-4">
+      <div className="bg-ptb-card border border-ptb-border rounded-2xl p-4 space-y-4">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div className="relative flex-1 max-w-md">
-            <Search className="w-4 h-4 text-neutral-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search className="w-4 h-4 text-ptb-text-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Buscar por nome, WhatsApp, código ou palavra nas respostas..."
-              className="w-full min-h-[40px] pl-9 pr-3 py-2 bg-neutral-950 border border-neutral-800 rounded-xl text-xs text-neutral-100 placeholder-neutral-500 focus:outline-none focus:border-indigo-500"
+              className="w-full min-h-[40px] pl-9 pr-3 py-2 bg-ptb-bg border border-ptb-border rounded-xl text-xs text-ptb-text placeholder:text-ptb-text-muted focus:outline-none focus:border-indigo-500"
             />
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <div className="flex items-center gap-1 p-1 bg-neutral-950 border border-neutral-800 rounded-xl">
+            <div className="flex items-center gap-1 p-1 bg-ptb-bg border border-ptb-border rounded-xl">
               {(
                 [
                   { id: 'all', label: 'Todas' },
@@ -684,7 +684,7 @@ export const MediaSurveyAdminView: React.FC = () => {
                   className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
                     scoreFilter === tab.id
                       ? 'bg-indigo-500 text-white'
-                      : 'text-neutral-400 hover:text-neutral-200'
+                      : 'text-ptb-text-secondary hover:text-ptb-text-soft'
                   }`}
                 >
                   {tab.label}
@@ -696,7 +696,7 @@ export const MediaSurveyAdminView: React.FC = () => {
               type="button"
               onClick={() => exportMediaSurveyReportPDF(filteredResponses)}
               disabled={filteredResponses.length === 0}
-              className="min-h-[38px] px-3 py-1.5 rounded-xl bg-neutral-800 hover:bg-neutral-700 disabled:opacity-40 text-neutral-200 border border-neutral-700 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+              className="min-h-[38px] px-3 py-1.5 rounded-xl bg-ptb-surface hover:bg-ptb-surface-hover disabled:opacity-40 text-ptb-text-soft border border-ptb-border-strong text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
             >
               <Download className="w-3.5 h-3.5" />
               <span>PDF</span>
@@ -706,7 +706,7 @@ export const MediaSurveyAdminView: React.FC = () => {
               type="button"
               onClick={handleExportCSV}
               disabled={responses.length === 0}
-              className="min-h-[38px] px-3 py-1.5 rounded-xl bg-neutral-800 hover:bg-neutral-700 disabled:opacity-40 text-neutral-200 border border-neutral-700 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+              className="min-h-[38px] px-3 py-1.5 rounded-xl bg-ptb-surface hover:bg-ptb-surface-hover disabled:opacity-40 text-ptb-text-soft border border-ptb-border-strong text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
             >
               <FileSpreadsheet className="w-3.5 h-3.5" />
               <span>CSV</span>
@@ -716,18 +716,18 @@ export const MediaSurveyAdminView: React.FC = () => {
 
         {/* Respondents List */}
         {loading ? (
-          <div className="py-12 text-center text-xs text-neutral-500">
+          <div className="py-12 text-center text-xs text-ptb-text-muted">
             Carregando respostas da pesquisa...
           </div>
         ) : filteredResponses.length === 0 ? (
-          <div className="py-12 text-center space-y-2 border border-dashed border-neutral-800 rounded-xl">
-            <MessageSquare className="w-8 h-8 text-neutral-600 mx-auto" />
-            <p className="text-sm font-semibold text-neutral-300">
+          <div className="py-12 text-center space-y-2 border border-dashed border-ptb-border rounded-xl">
+            <MessageSquare className="w-8 h-8 text-ptb-text-muted mx-auto" />
+            <p className="text-sm font-semibold text-ptb-text-mid">
               {responses.length === 0
                 ? 'Nenhuma resposta recebida ainda'
                 : 'Nenhuma resposta corresponde aos filtros atuais'}
             </p>
-            <p className="text-xs text-neutral-500">
+            <p className="text-xs text-ptb-text-muted">
               Compartilhe o link público acima para receber sugestões da igreja e equipe.
             </p>
           </div>
@@ -742,25 +742,25 @@ export const MediaSurveyAdminView: React.FC = () => {
               return (
                 <div
                   key={item.id}
-                  className="bg-neutral-950/80 border border-neutral-800 hover:border-neutral-700 rounded-xl p-4 space-y-3 transition-colors"
+                  className="bg-ptb-bg/80 border border-ptb-border hover:border-ptb-border-strong rounded-xl p-4 space-y-3 transition-colors"
                 >
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div className="min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <h3 className="text-sm font-bold text-neutral-100 truncate">
+                        <h3 className="text-sm font-bold text-ptb-text truncate">
                           {item.respondentName}
                         </h3>
                         <span className="font-mono-numbers text-[11px] text-indigo-400 bg-indigo-500/10 border border-indigo-500/20 px-2 py-0.5 rounded">
                           {item.responseCode}
                         </span>
                       </div>
-                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-neutral-400 mt-1">
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ptb-text-secondary mt-1">
                         {waLink ? (
                           <a
                             href={waLink}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 text-emerald-400 hover:underline font-mono-numbers"
+                            className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400 hover:underline font-mono-numbers"
                           >
                             <Phone className="w-3 h-3" />
                             <span>{item.whatsapp}</span>
@@ -769,7 +769,7 @@ export const MediaSurveyAdminView: React.FC = () => {
                           <span className="font-mono-numbers">{item.whatsapp}</span>
                         )}
                         <span>·</span>
-                        <span className="font-mono-numbers text-[11px] text-neutral-500">
+                        <span className="font-mono-numbers text-[11px] text-ptb-text-muted">
                           {formatDateTimeBR(item.createdAt)}
                         </span>
                       </div>
@@ -783,7 +783,7 @@ export const MediaSurveyAdminView: React.FC = () => {
                       >
                         Desempenho: {item.performanceScore}/10
                       </span>
-                      <span className="px-2.5 py-1 rounded-lg border bg-amber-500/10 text-amber-300 border-amber-500/25 text-xs font-mono-numbers font-bold">
+                      <span className="px-2.5 py-1 rounded-lg border bg-ptb-gold-soft text-ptb-gold-text border-ptb-gold-border text-xs font-mono-numbers font-bold">
                         Melhoria: {item.improvementNeedScore}/10
                       </span>
 
@@ -799,7 +799,7 @@ export const MediaSurveyAdminView: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => handleDeleteResponse(item)}
-                        className="p-2 rounded-lg text-neutral-500 hover:text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer"
+                        className="p-2 rounded-lg text-ptb-text-muted hover:text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer"
                         title="Excluir resposta"
                       >
                         <Trash2 className="w-4 h-4" />
@@ -809,18 +809,18 @@ export const MediaSurveyAdminView: React.FC = () => {
 
                   {/* Quick Highlight of P3 & P7 */}
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-xs">
-                    <div className="bg-neutral-900/90 border border-neutral-800/80 rounded-lg p-2.5">
-                      <div className="text-[10px] font-bold text-indigo-400 uppercase tracking-wider mb-0.5">
+                    <div className="bg-ptb-card/90 border border-ptb-border/80 rounded-lg p-2.5">
+                      <div className="text-[10px] font-bold text-indigo-700 dark:text-indigo-400 uppercase tracking-wider mb-0.5">
                         3. O que mais gostou
                       </div>
-                      <p className="text-neutral-300 line-clamp-2">{item.likedWork || '—'}</p>
+                      <p className="text-ptb-text-mid line-clamp-2">{item.likedWork || '—'}</p>
                     </div>
 
-                    <div className="bg-neutral-900/90 border border-neutral-800/80 rounded-lg p-2.5">
-                      <div className="text-[10px] font-bold text-amber-400 uppercase tracking-wider mb-0.5">
+                    <div className="bg-ptb-card/90 border border-ptb-border/80 rounded-lg p-2.5">
+                      <div className="text-[10px] font-bold text-ptb-gold-text uppercase tracking-wider mb-0.5">
                         7. Sugestões e ideias
                       </div>
-                      <p className="text-neutral-300 line-clamp-2">
+                      <p className="text-ptb-text-mid line-clamp-2">
                         {item.suggestionsAndIdeas || '—'}
                       </p>
                     </div>
@@ -839,27 +839,27 @@ export const MediaSurveyAdminView: React.FC = () => {
           onClick={() => setSelectedResponse(null)}
         >
           <div
-            className="w-full max-w-2xl max-h-[90vh] bg-neutral-900 border border-neutral-700 rounded-2xl shadow-2xl overflow-hidden flex flex-col"
+            className="w-full max-w-2xl max-h-[90vh] bg-ptb-card border border-ptb-border-strong rounded-2xl shadow-2xl overflow-hidden flex flex-col"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="px-5 py-4 border-b border-neutral-800 flex items-center justify-between gap-3">
+            <div className="px-5 py-4 border-b border-ptb-border flex items-center justify-between gap-3">
               <div className="min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">
-                  <h2 className="text-base font-bold text-neutral-100 truncate">
+                  <h2 className="text-base font-bold text-ptb-text truncate">
                     {selectedResponse.respondentName}
                   </h2>
-                  <span className="font-mono-numbers text-xs text-indigo-400">
+                  <span className="font-mono-numbers text-xs text-indigo-700 dark:text-indigo-400">
                     {selectedResponse.responseCode}
                   </span>
                 </div>
-                <p className="text-xs text-neutral-400 mt-0.5 font-mono-numbers">
+                <p className="text-xs text-ptb-text-secondary mt-0.5 font-mono-numbers">
                   WhatsApp: {selectedResponse.whatsapp} · {formatDateTimeBR(selectedResponse.createdAt)}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setSelectedResponse(null)}
-                className="p-2 rounded-lg text-neutral-400 hover:text-white hover:bg-neutral-800 cursor-pointer"
+                className="p-2 rounded-lg text-ptb-text-secondary hover:text-ptb-text hover:bg-ptb-surface cursor-pointer"
                 aria-label="Fechar detalhes"
               >
                 <X className="w-5 h-5" />
@@ -869,22 +869,22 @@ export const MediaSurveyAdminView: React.FC = () => {
             <div className="p-5 overflow-y-auto space-y-4">
               {/* Quantitative Scores */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="bg-neutral-950 border border-neutral-800 rounded-xl p-3.5">
-                  <div className="text-[11px] font-semibold text-neutral-400">
+                <div className="bg-ptb-bg border border-ptb-border rounded-xl p-3.5">
+                  <div className="text-[11px] font-semibold text-ptb-text-secondary">
                     1. Desempenho nos últimos 4 meses
                   </div>
-                  <div className="font-mono-numbers text-2xl font-extrabold text-indigo-400 mt-1">
+                  <div className="font-mono-numbers text-2xl font-extrabold text-indigo-700 dark:text-indigo-400 mt-1">
                     {selectedResponse.performanceScore}{' '}
-                    <span className="text-xs font-normal text-neutral-500">/ 10</span>
+                    <span className="text-xs font-normal text-ptb-text-muted">/ 10</span>
                   </div>
                 </div>
-                <div className="bg-neutral-950 border border-neutral-800 rounded-xl p-3.5">
-                  <div className="text-[11px] font-semibold text-neutral-400">
+                <div className="bg-ptb-bg border border-ptb-border rounded-xl p-3.5">
+                  <div className="text-[11px] font-semibold text-ptb-text-secondary">
                     2. Quanto a equipe precisa melhorar
                   </div>
-                  <div className="font-mono-numbers text-2xl font-extrabold text-amber-400 mt-1">
+                  <div className="font-mono-numbers text-2xl font-extrabold text-ptb-gold-text mt-1">
                     {selectedResponse.improvementNeedScore}{' '}
-                    <span className="text-xs font-normal text-neutral-500">/ 10</span>
+                    <span className="text-xs font-normal text-ptb-text-muted">/ 10</span>
                   </div>
                 </div>
               </div>
@@ -914,21 +914,21 @@ export const MediaSurveyAdminView: React.FC = () => {
               ].map((block) => (
                 <div
                   key={block.q}
-                  className="bg-neutral-950 border border-neutral-800 rounded-xl p-3.5 space-y-1.5"
+                  className="bg-ptb-bg border border-ptb-border rounded-xl p-3.5 space-y-1.5"
                 >
-                  <div className="text-xs font-bold text-indigo-300">{block.q}</div>
-                  <p className="text-xs sm:text-sm text-neutral-200 whitespace-pre-wrap leading-relaxed">
+                  <div className="text-xs font-bold text-indigo-700 dark:text-indigo-300">{block.q}</div>
+                  <p className="text-xs sm:text-sm text-ptb-text-soft whitespace-pre-wrap leading-relaxed">
                     {block.a || '—'}
                   </p>
                 </div>
               ))}
             </div>
 
-            <div className="px-5 py-3 border-t border-neutral-800 flex items-center justify-end gap-2">
+            <div className="px-5 py-3 border-t border-ptb-border flex items-center justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setSelectedResponse(null)}
-                className="min-h-[38px] px-4 py-1.5 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-neutral-200 text-xs font-semibold cursor-pointer"
+                className="min-h-[38px] px-4 py-1.5 rounded-xl bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-text-soft text-xs font-semibold cursor-pointer"
               >
                 Fechar
               </button>
@@ -944,17 +944,17 @@ export const MediaSurveyAdminView: React.FC = () => {
           onClick={() => setQrModalOpen(false)}
         >
           <div
-            className="w-full max-w-sm bg-neutral-900 border border-neutral-700 rounded-2xl p-6 text-center space-y-4 shadow-2xl"
+            className="w-full max-w-sm bg-ptb-card border border-ptb-border-strong rounded-2xl p-6 text-center space-y-4 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-bold text-neutral-100">
+              <h3 className="text-sm font-bold text-ptb-text">
                 QR Code · Pesquisa de Mídia
               </h3>
               <button
                 type="button"
                 onClick={() => setQrModalOpen(false)}
-                className="p-1.5 rounded-lg text-neutral-400 hover:text-white cursor-pointer"
+                className="p-1.5 rounded-lg text-ptb-text-secondary hover:text-ptb-text cursor-pointer"
                 aria-label="Fechar QR Code"
               >
                 <X className="w-4 h-4" />
@@ -967,7 +967,7 @@ export const MediaSurveyAdminView: React.FC = () => {
                 className="w-56 h-56 object-contain"
               />
             </div>
-            <p className="text-xs text-neutral-400">
+            <p className="text-xs text-ptb-text-secondary">
               Aponte a câmera para responder à pesquisa sem precisar de login.
             </p>
             <a

@@ -46,12 +46,12 @@ export const RecentsView: React.FC = () => {
 
   return (
     <div className="space-y-5 animate-in fade-in duration-200">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-neutral-800">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-ptb-border">
         <div>
-          <h1 className="text-xl font-bold text-neutral-100">
+          <h1 className="text-xl font-bold text-ptb-text">
             Arquivos Recentes
           </h1>
-          <p className="text-xs text-neutral-400 mt-0.5">
+          <p className="text-xs text-ptb-text-secondary mt-0.5">
             Últimos uploads e modificações ({files.length} arquivos).
           </p>
         </div>
@@ -60,7 +60,7 @@ export const RecentsView: React.FC = () => {
           type="button"
           onClick={() => ensureMediaLoaded(true)}
           disabled={loading}
-          className="flex items-center justify-center gap-1.5 px-3 min-h-[38px] bg-neutral-800 hover:bg-neutral-700 border border-neutral-700 text-neutral-200 rounded-xl text-xs font-medium transition-colors cursor-pointer disabled:opacity-50 self-start sm:self-auto"
+          className="flex items-center justify-center gap-1.5 px-3 min-h-[38px] bg-ptb-surface hover:bg-ptb-surface-hover border border-ptb-border-strong text-ptb-text-soft rounded-xl text-xs font-medium transition-colors cursor-pointer disabled:opacity-50 self-start sm:self-auto"
         >
           <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
           <span>Atualizar</span>
@@ -68,9 +68,9 @@ export const RecentsView: React.FC = () => {
       </div>
 
       {loading ? (
-        <div className="py-16 text-center text-neutral-500 text-xs">Carregando recentes...</div>
+        <div className="py-16 text-center text-ptb-text-muted text-xs">Carregando recentes...</div>
       ) : files.length === 0 ? (
-        <div className="p-12 text-center rounded-2xl bg-neutral-900 border border-neutral-800 text-neutral-400 text-xs">
+        <div className="p-12 text-center rounded-2xl bg-ptb-card border border-ptb-border text-ptb-text-secondary text-xs">
           Nenhum arquivo recente encontrado.
         </div>
       ) : viewMode === 'grid' ? (
@@ -86,11 +86,11 @@ export const RecentsView: React.FC = () => {
           ))}
         </div>
       ) : (
-        <div className="rounded-2xl border border-neutral-800 bg-neutral-900 overflow-hidden">
+        <div className="rounded-2xl border border-ptb-border bg-ptb-card overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
-                <tr className="border-b border-neutral-800 text-[11px] font-medium text-neutral-400 bg-neutral-950/50">
+                <tr className="border-b border-ptb-border text-[11px] font-medium text-ptb-text-secondary bg-ptb-bg/50">
                   <th className="w-10 px-3 py-3 text-center"></th>
                   <th className="px-3 py-3">Nome</th>
                   <th className="px-3 py-3 hidden sm:table-cell">Categoria</th>
@@ -122,7 +122,7 @@ export const RecentsView: React.FC = () => {
             type="button"
             onClick={loadMoreFiles}
             disabled={loadingMoreFiles}
-            className="px-5 min-h-[38px] rounded-xl bg-neutral-900 hover:bg-neutral-800 border border-neutral-700 text-neutral-200 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
+            className="px-5 min-h-[38px] rounded-xl bg-ptb-card hover:bg-ptb-surface border border-ptb-border-strong text-ptb-text-soft text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
           >
             {loadingMoreFiles ? 'Carregando...' : 'Carregar mais'}
           </button>

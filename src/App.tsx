@@ -5,12 +5,6 @@
 
 import React, { Component, Suspense, lazy, useEffect, useState } from 'react';
 
-const PublicBaptismPage = lazy(() =>
-  import('./components/public/PublicBaptismPage.js').then((m) => ({
-    default: m.PublicBaptismPage,
-  }))
-);
-
 const PublicChurchPage = lazy(() =>
   import('./components/public/PublicChurchPage.js').then((m) => ({
     default: m.PublicChurchPage,
@@ -41,12 +35,6 @@ const PublicConfraGalleryPage = lazy(() =>
   }))
 );
 
-const PublicChristmasAnimationPage = lazy(() =>
-  import('./components/public/PublicChristmasAnimationPage.js').then((m) => ({
-    default: m.PublicChristmasAnimationPage,
-  }))
-);
-
 const PublicNatalPhotoPage = lazy(() =>
   import('./components/public/PublicNatalPhotoPage.js').then((m) => ({
     default: m.PublicNatalPhotoPage,
@@ -59,9 +47,9 @@ const PublicMidiaFireStorePage = lazy(() =>
   }))
 );
 
-const PublicDavidDreamPage = lazy(() =>
-  import('./components/public/PublicDavidDreamPage.js').then((m) => ({
-    default: m.PublicDavidDreamPage,
+const PublicSchedulePage = lazy(() =>
+  import('./components/public/PublicSchedulePage.js').then((m) => ({
+    default: m.PublicSchedulePage,
   }))
 );
 
@@ -123,15 +111,13 @@ class AppErrorBoundary extends Component<{ children: React.ReactNode }, ErrorBou
 
 type ActiveRouteState =
   | { kind: 'auth' }
-  | { kind: 'baptism' }
   | { kind: 'church' }
   | { kind: 'media_survey' }
   | { kind: 'future_survey' }
   | { kind: 'confra_gallery' }
-  | { kind: 'christmas_animation' }
   | { kind: 'natal_photo' }
   | { kind: 'midia_fire_store' }
-  | { kind: 'david_dream' }
+  | { kind: 'public_schedule' }
   | { kind: 'public_event'; eventId: string };
 
 function resolvePublicRoute(): ActiveRouteState {
@@ -144,9 +130,6 @@ function resolvePublicRoute(): ActiveRouteState {
 
     // 1. Explicit #hash ALWAYS takes priority (prevents stale ?loja= or /cabine-natal locks)
     if (hash) {
-      if (hash === '#sonho' || hash.startsWith('#sonho') || hash === '#david' || hash.startsWith('#david')) {
-        return { kind: 'david_dream' };
-      }
       if (
         hash === '#loja-midia-fire' ||
         hash.startsWith('#loja-midia-fire') ||
@@ -169,8 +152,8 @@ function resolvePublicRoute(): ActiveRouteState {
       ) {
         return { kind: 'natal_photo' };
       }
-      if (hash === '#natal' || hash.startsWith('#natal')) {
-        return { kind: 'christmas_animation' };
+      if (hash === '#escala' || hash.startsWith('#escala')) {
+        return { kind: 'public_schedule' };
       }
       if (hash === '#galeria' || hash.startsWith('#galeria')) {
         return { kind: 'confra_gallery' };
@@ -185,9 +168,6 @@ function resolvePublicRoute(): ActiveRouteState {
       }
       if (hash === '#pesquisa' || hash.startsWith('#pesquisa')) {
         return { kind: 'media_survey' };
-      }
-      if (hash === '#batismo' || hash.startsWith('#batismo')) {
-        return { kind: 'baptism' };
       }
       if (
         hash === '#igreja' ||
@@ -207,16 +187,6 @@ function resolvePublicRoute(): ActiveRouteState {
 
     // 2. Query parameters
     if (
-      sp.has('sonho') ||
-      sp.get('david') === 'sonho' ||
-      sp.get('animacao') === 'sonho' ||
-      sp.get('tab') === 'sonho' ||
-      sp.get('view') === 'sonho' ||
-      sp.get('page') === 'sonho'
-    ) {
-      return { kind: 'david_dream' };
-    }
-    if (
       sp.get('loja') === 'midia-fire' ||
       sp.get('loja') === 'natal' ||
       sp.get('page') === 'loja-midia-fire' ||
@@ -235,13 +205,12 @@ function resolvePublicRoute(): ActiveRouteState {
       return { kind: 'natal_photo' };
     }
     if (
-      sp.has('natal') ||
-      sp.get('animacao') === 'natal' ||
-      sp.get('tab') === 'natal' ||
-      sp.get('view') === 'natal' ||
-      sp.get('page') === 'natal'
+      sp.has('escala') ||
+      sp.get('tab') === 'escala' ||
+      sp.get('view') === 'escala' ||
+      sp.get('page') === 'escala'
     ) {
-      return { kind: 'christmas_animation' };
+      return { kind: 'public_schedule' };
     }
     if (
       sp.has('galeria') ||
@@ -269,14 +238,6 @@ function resolvePublicRoute(): ActiveRouteState {
       return { kind: 'media_survey' };
     }
     if (
-      sp.has('batismo') ||
-      sp.get('tab') === 'batismo' ||
-      sp.get('view') === 'batismo' ||
-      sp.get('page') === 'batismo'
-    ) {
-      return { kind: 'baptism' };
-    }
-    if (
       sp.has('site') ||
       sp.has('igreja') ||
       sp.has('portal') ||
@@ -294,9 +255,6 @@ function resolvePublicRoute(): ActiveRouteState {
     }
 
     // 3. Clean pathnames
-    if (path === '/sonho' || path.startsWith('/sonho') || path === '/david' || path.startsWith('/david')) {
-      return { kind: 'david_dream' };
-    }
     if (
       path === '/loja-midia-fire' ||
       path.startsWith('/loja-midia-fire') ||
@@ -319,8 +277,8 @@ function resolvePublicRoute(): ActiveRouteState {
     ) {
       return { kind: 'natal_photo' };
     }
-    if (path === '/natal' || path.startsWith('/natal')) {
-      return { kind: 'christmas_animation' };
+    if (path === '/escala' || path.startsWith('/escala')) {
+      return { kind: 'public_schedule' };
     }
     if (path === '/galeria' || path.startsWith('/galeria')) {
       return { kind: 'confra_gallery' };
@@ -335,9 +293,6 @@ function resolvePublicRoute(): ActiveRouteState {
     }
     if (path === '/pesquisa' || path.startsWith('/pesquisa')) {
       return { kind: 'media_survey' };
-    }
-    if (path === '/batismo' || path.startsWith('/batismo')) {
-      return { kind: 'baptism' };
     }
     if (path === '/igreja' || path.startsWith('/igreja') || path === '/site' || path.startsWith('/site')) {
       return { kind: 'church' };
@@ -365,22 +320,18 @@ export default function App() {
   return (
     <AppErrorBoundary>
       <Suspense fallback={<PageLoadingFallback />}>
-        {route.kind === 'david_dream' ? (
-          <PublicDavidDreamPage />
-        ) : route.kind === 'midia_fire_store' ? (
+        {route.kind === 'midia_fire_store' ? (
           <PublicMidiaFireStorePage />
+        ) : route.kind === 'public_schedule' ? (
+          <PublicSchedulePage />
         ) : route.kind === 'natal_photo' ? (
           <PublicNatalPhotoPage />
-        ) : route.kind === 'christmas_animation' ? (
-          <PublicChristmasAnimationPage />
         ) : route.kind === 'confra_gallery' ? (
           <PublicConfraGalleryPage />
         ) : route.kind === 'future_survey' ? (
           <PublicFutureProjectsSurveyPage />
         ) : route.kind === 'media_survey' ? (
           <PublicMediaSurveyPage />
-        ) : route.kind === 'baptism' ? (
-          <PublicBaptismPage />
         ) : route.kind === 'church' ? (
           <PublicChurchPage />
         ) : route.kind === 'public_event' ? (

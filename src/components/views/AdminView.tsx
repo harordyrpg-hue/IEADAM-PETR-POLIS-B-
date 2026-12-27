@@ -494,7 +494,7 @@ export const AdminView: React.FC = () => {
 
   const storageCategories = [
     { label: 'Vídeos 4K & Transmissões', bytes: breakdown?.videos.bytes || 0, count: breakdown?.videos.count || 0, color: 'bg-blue-500', icon: Film },
-    { label: 'Fotos em Alta Resolução', bytes: breakdown?.photos.bytes || 0, count: breakdown?.photos.count || 0, color: 'bg-amber-500', icon: ImageIcon },
+    { label: 'Fotos em Alta Resolução', bytes: breakdown?.photos.bytes || 0, count: breakdown?.photos.count || 0, color: 'bg-ptb-gold', icon: ImageIcon },
     { label: 'Artes Gráficas & Impressão', bytes: breakdown?.arts.bytes || 0, count: breakdown?.arts.count || 0, color: 'bg-purple-500', icon: Palette },
     { label: 'Áudios & Multitracks Master', bytes: breakdown?.audios.bytes || 0, count: breakdown?.audios.count || 0, color: 'bg-emerald-500', icon: Music },
     { label: 'Documentos & Manuais', bytes: breakdown?.documents.bytes || 0, count: breakdown?.documents.count || 0, color: 'bg-red-500', icon: FileText },
@@ -508,12 +508,12 @@ export const AdminView: React.FC = () => {
 
   return (
     <div className="space-y-6 animate-in fade-in duration-200">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-neutral-800">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-ptb-border">
         <div>
-          <h1 className="text-xl font-bold text-neutral-100">
+          <h1 className="text-xl font-bold text-ptb-text">
             Painel Administrativo
           </h1>
-          <p className="text-xs text-neutral-400 mt-0.5">
+          <p className="text-xs text-ptb-text-secondary mt-0.5">
             Métricas de armazenamento, Google Drive (PT-B Mídia), auditoria e backup completo.
           </p>
         </div>
@@ -522,7 +522,7 @@ export const AdminView: React.FC = () => {
           <span
             title={firestoreQuotaExceeded ? quotaAlertMessage : 'Sistema operacional'}
             className={`text-xs font-medium inline-flex items-center gap-1.5 ${
-              firestoreQuotaExceeded ? 'text-amber-400' : 'text-emerald-400'
+              firestoreQuotaExceeded ? 'text-ptb-gold-text' : 'text-emerald-700 dark:text-emerald-400'
             }`}
           >
             {firestoreQuotaExceeded ? (
@@ -539,7 +539,7 @@ export const AdminView: React.FC = () => {
             type="button"
             disabled={refreshingAdmin}
             onClick={handleRefreshAdminData}
-            className="inline-flex items-center gap-1.5 px-3 min-h-[36px] rounded-xl bg-neutral-800 hover:bg-neutral-700 border border-neutral-700 text-neutral-200 text-xs font-medium transition-colors disabled:opacity-60 cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3 min-h-[36px] rounded-xl bg-ptb-surface hover:bg-ptb-surface-hover border border-ptb-border-strong text-ptb-text-soft text-xs font-medium transition-colors disabled:opacity-60 cursor-pointer"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${refreshingAdmin ? 'animate-spin' : ''}`} />
             <span>Atualizar</span>
@@ -551,12 +551,12 @@ export const AdminView: React.FC = () => {
                 type="button"
                 disabled={isConnectingDrive || driveStatusLoading}
                 onClick={handleConnectDrive}
-                className="inline-flex items-center gap-2 px-4 min-h-[40px] rounded-xl bg-neutral-800 hover:bg-neutral-700 border border-neutral-700 text-neutral-100 font-semibold text-xs transition-colors disabled:opacity-60 cursor-pointer"
+                className="inline-flex items-center gap-2 px-4 min-h-[40px] rounded-xl bg-ptb-surface hover:bg-ptb-surface-hover border border-ptb-border-strong text-ptb-text font-semibold text-xs transition-colors disabled:opacity-60 cursor-pointer"
               >
                 {isConnectingDrive ? (
-                  <Loader2 className="w-4 h-4 animate-spin text-amber-400" />
+                  <Loader2 className="w-4 h-4 animate-spin text-ptb-gold-text" />
                 ) : (
-                  <HardDrive className="w-4 h-4 text-amber-400" />
+                  <HardDrive className="w-4 h-4 text-ptb-gold-text" />
                 )}
                 <span>
                   {driveStatus?.connected ? 'Reconectar Google Drive' : 'Conectar Google Drive'}
@@ -567,7 +567,7 @@ export const AdminView: React.FC = () => {
                 type="button"
                 disabled={isLoadingJob || isRunning}
                 onClick={handleStartOrResumeBackup}
-                className="inline-flex items-center gap-2 px-4 min-h-[40px] rounded-xl bg-amber-400 hover:bg-amber-300 text-neutral-950 font-bold text-xs transition-colors disabled:opacity-60 cursor-pointer"
+                className="inline-flex items-center gap-2 px-4 min-h-[40px] rounded-xl bg-ptb-gold hover:bg-ptb-gold-hover text-ptb-on-gold font-bold text-xs transition-colors disabled:opacity-60 cursor-pointer"
               >
                 {isRunning ? (
                   <Loader2 className="w-4 h-4 animate-spin" />
@@ -589,14 +589,14 @@ export const AdminView: React.FC = () => {
 
       {/* Super Admin Google Drive & Safe Migration Panel */}
       {isSuperAdmin && (
-        <div className="p-5 sm:p-6 rounded-2xl bg-neutral-900 border border-neutral-800 space-y-5">
+        <div className="p-5 sm:p-6 rounded-2xl bg-ptb-card border border-ptb-border space-y-5">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
             <div>
-              <h2 className="text-sm font-semibold text-neutral-100 flex items-center gap-2">
-                <HardDrive className="w-4 h-4 text-amber-400" />
+              <h2 className="text-sm font-semibold text-ptb-text flex items-center gap-2">
+                <HardDrive className="w-4 h-4 text-ptb-gold-text" />
                 <span>Armazenamento no Google Drive (Pasta &ldquo;PT-B Mídia&rdquo;)</span>
               </h2>
-              <p className="text-xs text-neutral-400 mt-0.5">
+              <p className="text-xs text-ptb-text-secondary mt-0.5">
                 OAuth conectado à conta da igreja. O refresh token fica salvo exclusivamente no servidor (Supabase/servidor) e os arquivos são enviados em partes diretas ao Drive.
               </p>
             </div>
@@ -606,7 +606,7 @@ export const AdminView: React.FC = () => {
                 type="button"
                 onClick={loadDriveStatus}
                 disabled={driveStatusLoading}
-                className="inline-flex items-center gap-1.5 px-3 min-h-[36px] rounded-xl bg-neutral-800 hover:bg-neutral-700 border border-neutral-700 text-neutral-300 text-xs font-medium cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 min-h-[36px] rounded-xl bg-ptb-surface hover:bg-ptb-surface-hover border border-ptb-border-strong text-ptb-text-mid text-xs font-medium cursor-pointer"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${driveStatusLoading ? 'animate-spin' : ''}`} />
                 <span>Atualizar</span>
@@ -616,7 +616,7 @@ export const AdminView: React.FC = () => {
                 type="button"
                 disabled={isConnectingDrive}
                 onClick={handleConnectDrive}
-                className="inline-flex items-center gap-1.5 px-3.5 min-h-[36px] rounded-xl bg-amber-400 hover:bg-amber-300 text-neutral-950 text-xs font-bold cursor-pointer disabled:opacity-60"
+                className="inline-flex items-center gap-1.5 px-3.5 min-h-[36px] rounded-xl bg-ptb-gold hover:bg-ptb-gold-hover text-ptb-on-gold text-xs font-bold cursor-pointer disabled:opacity-60"
               >
                 {isConnectingDrive ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -634,14 +634,14 @@ export const AdminView: React.FC = () => {
                     <button
                       type="button"
                       onClick={handleDisconnectDrive}
-                      className="px-3 min-h-[36px] rounded-xl bg-red-500/20 border border-red-500/40 text-red-300 text-xs font-semibold hover:bg-red-500/30 cursor-pointer"
+                      className="px-3 min-h-[36px] rounded-xl bg-red-500/20 border border-red-500/40 text-red-700 dark:text-red-300 text-xs font-semibold hover:bg-red-500/30 cursor-pointer"
                     >
                       Confirmar
                     </button>
                     <button
                       type="button"
                       onClick={() => setConfirmDisconnectDrive(false)}
-                      className="px-2.5 min-h-[36px] rounded-xl bg-neutral-800 text-neutral-300 text-xs cursor-pointer"
+                      className="px-2.5 min-h-[36px] rounded-xl bg-ptb-surface text-ptb-text-mid text-xs cursor-pointer"
                     >
                       Cancelar
                     </button>
@@ -650,7 +650,7 @@ export const AdminView: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setConfirmDisconnectDrive(true)}
-                    className="inline-flex items-center gap-1.5 px-3 min-h-[36px] rounded-xl bg-neutral-950 border border-neutral-800 hover:border-red-500/40 text-neutral-400 hover:text-red-300 text-xs cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3 min-h-[36px] rounded-xl bg-ptb-bg border border-ptb-border hover:border-red-500/40 text-ptb-text-secondary hover:text-red-800 dark:hover:text-red-300 text-xs cursor-pointer"
                   >
                     <Unlink className="w-3.5 h-3.5" />
                     <span>Desconectar</span>
@@ -662,9 +662,9 @@ export const AdminView: React.FC = () => {
 
           {/* Connection status card */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-            <div className="p-3.5 rounded-xl bg-neutral-950/70 border border-neutral-800">
-              <span className="text-[11px] text-neutral-400 block">Status da Conexão</span>
-              <span className={`text-xs font-semibold mt-1 flex items-center gap-1.5 ${driveStatus?.connected ? 'text-emerald-400' : 'text-amber-300'}`}>
+            <div className="p-3.5 rounded-xl bg-ptb-bg/70 border border-ptb-border">
+              <span className="text-[11px] text-ptb-text-secondary block">Status da Conexão</span>
+              <span className={`text-xs font-semibold mt-1 flex items-center gap-1.5 ${driveStatus?.connected ? 'text-emerald-700 dark:text-emerald-400' : 'text-ptb-gold-text'}`}>
                 {driveStatus?.connected ? (
                   <>
                     <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
@@ -679,23 +679,23 @@ export const AdminView: React.FC = () => {
               </span>
             </div>
 
-            <div className="p-3.5 rounded-xl bg-neutral-950/70 border border-neutral-800">
-              <span className="text-[11px] text-neutral-400 block">Pasta Destino no Drive</span>
-              <span className="text-xs font-semibold text-neutral-100 mt-1 flex items-center gap-1.5">
-                <FolderCheck className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+            <div className="p-3.5 rounded-xl bg-ptb-bg/70 border border-ptb-border">
+              <span className="text-[11px] text-ptb-text-secondary block">Pasta Destino no Drive</span>
+              <span className="text-xs font-semibold text-ptb-text mt-1 flex items-center gap-1.5">
+                <FolderCheck className="w-3.5 h-3.5 text-ptb-gold-text shrink-0" />
                 <span className="truncate">{driveStatus?.folderName || 'PT-B Mídia'}</span>
                 {driveStatus?.folderId && (
-                  <span className="text-[10px] font-mono text-neutral-500 truncate">
+                  <span className="text-[10px] font-mono text-ptb-text-muted truncate">
                     ({driveStatus.folderId.slice(0, 8)}...)
                   </span>
                 )}
               </span>
             </div>
 
-            <div className="p-3.5 rounded-xl bg-neutral-950/70 border border-neutral-800">
-              <span className="text-[11px] text-neutral-400 block">Cofre do Refresh Token</span>
-              <span className="text-xs font-semibold text-neutral-100 mt-1 flex items-center gap-1.5">
-                <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+            <div className="p-3.5 rounded-xl bg-ptb-bg/70 border border-ptb-border">
+              <span className="text-[11px] text-ptb-text-secondary block">Cofre do Refresh Token</span>
+              <span className="text-xs font-semibold text-ptb-text mt-1 flex items-center gap-1.5">
+                <ShieldCheck className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400 shrink-0" />
                 <span>
                   {driveStatus?.tokenBackend === 'supabase'
                     ? 'Supabase (somente servidor)'
@@ -706,39 +706,39 @@ export const AdminView: React.FC = () => {
           </div>
 
           {driveStatus?.configured && driveStatus?.tokenBackend === 'supabase' && driveStatus?.supabaseTableReady === false && (
-            <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-200 text-xs space-y-1.5">
+            <div className="p-3.5 rounded-xl bg-ptb-gold-soft border border-ptb-gold-border text-ptb-gold-text text-xs space-y-1.5">
               <p className="font-semibold">
                 {driveStatus.supabaseError?.includes('42501')
                   ? 'Permissão pendente no Supabase para a tabela public.google_drive_tokens:'
                   : 'Tabela do Supabase ainda não encontrada (public.google_drive_tokens):'}
               </p>
               {driveStatus.supabaseError?.includes('42501') ? (
-                <p className="text-neutral-300 leading-relaxed">
+                <p className="text-ptb-text-mid leading-relaxed">
                   Execute no SQL Editor do Supabase:{' '}
-                  <code className="text-amber-300">GRANT ALL ON TABLE public.google_drive_tokens TO service_role;</code>
+                  <code className="text-ptb-gold-text">GRANT ALL ON TABLE public.google_drive_tokens TO service_role;</code>
                 </p>
               ) : (
-                <p className="text-neutral-300 leading-relaxed">
+                <p className="text-ptb-text-mid leading-relaxed">
                   Antes de concluir o login OAuth, execute o conteúdo do arquivo{' '}
-                  <code className="text-amber-300">supabase_drive_tokens.sql</code> no SQL Editor do seu projeto Supabase para armazenar o refresh token com segurança.
+                  <code className="text-ptb-gold-text">supabase_drive_tokens.sql</code> no SQL Editor do seu projeto Supabase para armazenar o refresh token com segurança.
                 </p>
               )}
             </div>
           )}
 
           {!driveStatus?.configured && (
-            <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-200 text-xs space-y-1.5">
+            <div className="p-3.5 rounded-xl bg-ptb-gold-soft border border-ptb-gold-border text-ptb-gold-text text-xs space-y-1.5">
               <p className="font-semibold">
                 Configure as credenciais OAuth do Google Drive nas Variáveis/Secrets do servidor:
               </p>
-              <p className="text-neutral-300 leading-relaxed">
-                Defina <code className="text-amber-300">GOOGLE_DRIVE_CLIENT_ID</code> e{' '}
-                <code className="text-amber-300">GOOGLE_DRIVE_CLIENT_SECRET</code> (e opcionalmente{' '}
-                <code className="text-amber-300">SUPABASE_URL</code> +{' '}
-                <code className="text-amber-300">SUPABASE_SERVICE_ROLE_KEY</code>). Cadastre no Google Cloud Console a URL de redirecionamento autorizada:
+              <p className="text-ptb-text-mid leading-relaxed">
+                Defina <code className="text-ptb-gold-text">GOOGLE_DRIVE_CLIENT_ID</code> e{' '}
+                <code className="text-ptb-gold-text">GOOGLE_DRIVE_CLIENT_SECRET</code> (e opcionalmente{' '}
+                <code className="text-ptb-gold-text">SUPABASE_URL</code> +{' '}
+                <code className="text-ptb-gold-text">SUPABASE_SERVICE_ROLE_KEY</code>). Cadastre no Google Cloud Console a URL de redirecionamento autorizada:
               </p>
               {driveStatus?.redirectUri && (
-                <p className="font-mono text-[11px] text-amber-300 break-all bg-neutral-950/80 px-2.5 py-1.5 rounded-lg border border-neutral-800">
+                <p className="font-mono text-[11px] text-ptb-gold-text break-all bg-ptb-bg/80 px-2.5 py-1.5 rounded-lg border border-ptb-border">
                   {driveStatus.redirectUri}
                 </p>
               )}
@@ -746,15 +746,15 @@ export const AdminView: React.FC = () => {
           )}
 
           {/* Safe Legacy Migration Controls & Counters */}
-          <div className="pt-4 border-t border-neutral-800 space-y-4">
+          <div className="pt-4 border-t border-ptb-border space-y-4">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
               <div>
-                <h3 className="text-xs font-semibold uppercase tracking-wider text-neutral-200">
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-ptb-text-soft">
                   Migração Segura de Arquivos Antigos (Em Lotes Retomáveis)
                 </h3>
-                <p className="text-xs text-neutral-400 mt-0.5">
-                  Copia arquivos de Firebase Storage, <code className="text-neutral-300">/uploads</code>,{' '}
-                  <code className="text-neutral-300">chunked://</code> e <code className="text-neutral-300">data:</code> para o Drive com conferência de tamanho. Nunca apaga a origem antiga.
+                <p className="text-xs text-ptb-text-secondary mt-0.5">
+                  Copia arquivos de Firebase Storage, <code className="text-ptb-text-mid">/uploads</code>,{' '}
+                  <code className="text-ptb-text-mid">chunked://</code> e <code className="text-ptb-text-mid">data:</code> para o Drive com conferência de tamanho. Nunca apaga a origem antiga.
                 </p>
               </div>
 
@@ -763,7 +763,7 @@ export const AdminView: React.FC = () => {
                   <button
                     type="button"
                     onClick={handlePauseDriveMigration}
-                    className="inline-flex items-center gap-1.5 px-3.5 min-h-[36px] rounded-xl bg-neutral-800 hover:bg-neutral-700 border border-neutral-700 text-neutral-100 text-xs font-semibold cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3.5 min-h-[36px] rounded-xl bg-ptb-surface hover:bg-ptb-surface-hover border border-ptb-border-strong text-ptb-text text-xs font-semibold cursor-pointer"
                   >
                     <Pause className="w-3.5 h-3.5" />
                     <span>Pausar migração</span>
@@ -774,7 +774,7 @@ export const AdminView: React.FC = () => {
                       type="button"
                       disabled={!driveStatus?.connected || driveMigrationStats.pending === 0}
                       onClick={() => handleStartDriveMigration(false)}
-                      className="inline-flex items-center gap-1.5 px-3.5 min-h-[36px] rounded-xl bg-amber-400 hover:bg-amber-300 text-neutral-950 text-xs font-bold cursor-pointer disabled:opacity-50"
+                      className="inline-flex items-center gap-1.5 px-3.5 min-h-[36px] rounded-xl bg-ptb-gold hover:bg-ptb-gold-hover text-ptb-on-gold text-xs font-bold cursor-pointer disabled:opacity-50"
                     >
                       <Play className="w-3.5 h-3.5" />
                       <span>
@@ -804,14 +804,14 @@ export const AdminView: React.FC = () => {
                           <button
                             type="button"
                             onClick={handleResetMigrationLocal}
-                            className="px-3 min-h-[36px] rounded-xl bg-neutral-800 border border-neutral-600 text-neutral-200 text-xs font-semibold cursor-pointer"
+                            className="px-3 min-h-[36px] rounded-xl bg-ptb-surface border border-ptb-border-strong text-ptb-text-soft text-xs font-semibold cursor-pointer"
                           >
                             Confirmar limpeza do log local
                           </button>
                           <button
                             type="button"
                             onClick={() => setConfirmResetMigration(false)}
-                            className="px-2.5 min-h-[36px] rounded-xl bg-neutral-900 text-neutral-400 text-xs cursor-pointer"
+                            className="px-2.5 min-h-[36px] rounded-xl bg-ptb-card text-ptb-text-secondary text-xs cursor-pointer"
                           >
                             Cancelar
                           </button>
@@ -820,7 +820,7 @@ export const AdminView: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => setConfirmResetMigration(true)}
-                          className="inline-flex items-center gap-1.5 px-3 min-h-[36px] rounded-xl bg-neutral-950 border border-neutral-800 hover:border-neutral-700 text-neutral-400 text-xs cursor-pointer"
+                          className="inline-flex items-center gap-1.5 px-3 min-h-[36px] rounded-xl bg-ptb-bg border border-ptb-border hover:border-ptb-border-strong text-ptb-text-secondary text-xs cursor-pointer"
                         >
                           <RotateCcw className="w-3.5 h-3.5" />
                           <span>Limpar histórico</span>
@@ -834,27 +834,27 @@ export const AdminView: React.FC = () => {
 
             {/* Summary counts */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              <div className="p-3 rounded-xl bg-neutral-950/70 border border-neutral-800">
-                <span className="text-[11px] text-neutral-400 block">Total de registros</span>
-                <span className="text-lg font-bold font-mono tabular-nums text-neutral-100 mt-0.5 block">
+              <div className="p-3 rounded-xl bg-ptb-bg/70 border border-ptb-border">
+                <span className="text-[11px] text-ptb-text-secondary block">Total de registros</span>
+                <span className="text-lg font-bold font-mono tabular-nums text-ptb-text mt-0.5 block">
                   {driveMigrationStats.total}
                 </span>
               </div>
-              <div className="p-3 rounded-xl bg-neutral-950/70 border border-neutral-800">
-                <span className="text-[11px] text-neutral-400 block">No Drive (copiados)</span>
-                <span className="text-lg font-bold font-mono tabular-nums text-emerald-400 mt-0.5 block">
+              <div className="p-3 rounded-xl bg-ptb-bg/70 border border-ptb-border">
+                <span className="text-[11px] text-ptb-text-secondary block">No Drive (copiados)</span>
+                <span className="text-lg font-bold font-mono tabular-nums text-emerald-700 dark:text-emerald-400 mt-0.5 block">
                   {driveMigrationStats.inDrive}
                 </span>
               </div>
-              <div className="p-3 rounded-xl bg-neutral-950/70 border border-neutral-800">
-                <span className="text-[11px] text-neutral-400 block">Pendentes (servindo legado)</span>
-                <span className="text-lg font-bold font-mono tabular-nums text-amber-400 mt-0.5 block">
+              <div className="p-3 rounded-xl bg-ptb-bg/70 border border-ptb-border">
+                <span className="text-[11px] text-ptb-text-secondary block">Pendentes (servindo legado)</span>
+                <span className="text-lg font-bold font-mono tabular-nums text-ptb-gold-text mt-0.5 block">
                   {driveMigrationStats.pending}
                 </span>
               </div>
-              <div className="p-3 rounded-xl bg-neutral-950/70 border border-neutral-800">
-                <span className="text-[11px] text-neutral-400 block">Falhas</span>
-                <span className="text-lg font-bold font-mono tabular-nums text-red-400 mt-0.5 block">
+              <div className="p-3 rounded-xl bg-ptb-bg/70 border border-ptb-border">
+                <span className="text-[11px] text-ptb-text-secondary block">Falhas</span>
+                <span className="text-lg font-bold font-mono tabular-nums text-red-700 dark:text-red-400 mt-0.5 block">
                   {driveMigrationStats.failuresCount}
                 </span>
               </div>
@@ -864,7 +864,7 @@ export const AdminView: React.FC = () => {
             {(isMigrating || migrationJob) && (
               <div className="space-y-1.5">
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <span className="text-neutral-300">
+                  <span className="text-ptb-text-mid">
                     {isMigrating && migrationJob?.currentFileName
                       ? `Copiando e conferindo tamanho: ${migrationJob.currentFileName}`
                       : migrationJob?.status === 'completed'
@@ -873,17 +873,17 @@ export const AdminView: React.FC = () => {
                           ? 'Migração pausada (pronta para retomar sem duplicar).'
                           : 'Pronto para migrar em lotes seguros.'}
                   </span>
-                  <span className="font-mono tabular-nums text-neutral-400 text-[11px]">
+                  <span className="font-mono tabular-nums text-ptb-text-secondary text-[11px]">
                     {driveMigrationStats.total > 0
                       ? Math.round((driveMigrationStats.inDrive / driveMigrationStats.total) * 100)
                       : 100}
                     %
                   </span>
                 </div>
-                <div className="w-full h-2.5 bg-neutral-950 border border-neutral-800 rounded-full overflow-hidden">
+                <div className="w-full h-2.5 bg-ptb-bg border border-ptb-border rounded-full overflow-hidden">
                   <div
                     className={`h-full transition-all duration-300 ${
-                      driveMigrationStats.failuresCount > 0 ? 'bg-amber-400' : 'bg-emerald-500'
+                      driveMigrationStats.failuresCount > 0 ? 'bg-ptb-gold' : 'bg-emerald-500'
                     }`}
                     style={{
                       width: `${
@@ -901,7 +901,7 @@ export const AdminView: React.FC = () => {
             {driveMigrationStats.failures.length > 0 && (
               <div className="rounded-xl border border-red-500/30 bg-red-500/5 overflow-hidden">
                 <div className="px-3.5 py-2 border-b border-red-500/20 flex items-center justify-between text-xs">
-                  <span className="font-semibold text-red-300">
+                  <span className="font-semibold text-red-700 dark:text-red-300">
                     Arquivos com falha ({driveMigrationStats.failures.length})
                   </span>
                   <span className="text-[11px] text-red-200/80">
@@ -912,38 +912,38 @@ export const AdminView: React.FC = () => {
                   {driveMigrationStats.failures.map((fail) => (
                     <div key={fail.fileId} className="px-3.5 py-2.5 text-xs space-y-0.5">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="font-medium text-neutral-100 truncate">{fail.fileName}</span>
-                        <span className="text-[11px] font-mono text-neutral-400 shrink-0">
+                        <span className="font-medium text-ptb-text truncate">{fail.fileName}</span>
+                        <span className="text-[11px] font-mono text-ptb-text-secondary shrink-0">
                           {fail.originType} · {fail.attempts} tent.
                         </span>
                       </div>
-                      <p className="text-[11px] text-red-300 leading-snug">{fail.error}</p>
+                      <p className="text-[11px] text-red-700 dark:text-red-300 leading-snug">{fail.error}</p>
                     </div>
                   ))}
                 </div>
               </div>
             )}
 
-            <p className="text-[11px] text-neutral-400">
-              Garantia de segurança: nenhuma origem antiga (Firebase Storage, <code className="text-neutral-300">/uploads</code>, <code className="text-neutral-300">file_data</code> ou <code className="text-neutral-300">data:</code>) é removida automaticamente; toda limpeza exige sua confirmação explícita após revisar os totais.
+            <p className="text-[11px] text-ptb-text-secondary">
+              Garantia de segurança: nenhuma origem antiga (Firebase Storage, <code className="text-ptb-text-mid">/uploads</code>, <code className="text-ptb-text-mid">file_data</code> ou <code className="text-ptb-text-mid">data:</code>) é removida automaticamente; toda limpeza exige sua confirmação explícita após revisar os totais.
             </p>
           </div>
 
           {/* Super Admin Mirror & Reorganize Folders/Files in Drive */}
-          <div className="pt-4 border-t border-neutral-800 space-y-4">
+          <div className="pt-4 border-t border-ptb-border space-y-4">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
               <div>
-                <h3 className="text-xs font-semibold uppercase tracking-wider text-neutral-200 flex items-center gap-2">
-                  <FolderSync className="w-3.5 h-3.5 text-amber-400" />
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-ptb-text-soft flex items-center gap-2">
+                  <FolderSync className="w-3.5 h-3.5 text-ptb-gold-text" />
                   <span>Espelhamento de Pastas e Organização no Drive</span>
                 </h3>
-                <p className="text-xs text-neutral-400 mt-0.5">
+                <p className="text-xs text-ptb-text-secondary mt-0.5">
                   Recria em lotes retomáveis toda a árvore de pastas do site dentro de{' '}
-                  <code className="text-neutral-300">PT-B Mídia</code> e move arquivos já enviados por ID (
-                  <code className="text-neutral-300">driveFileId</code> e{' '}
-                  <code className="text-neutral-300">ptbFileId</code>), sem duplicar e sem apagar nada no Drive.
+                  <code className="text-ptb-text-mid">PT-B Mídia</code> e move arquivos já enviados por ID (
+                  <code className="text-ptb-text-mid">driveFileId</code> e{' '}
+                  <code className="text-ptb-text-mid">ptbFileId</code>), sem duplicar e sem apagar nada no Drive.
                   {pendingMirrorFoldersCount > 0 && (
-                    <span className="text-amber-300 font-medium ml-1">
+                    <span className="text-ptb-gold-text font-medium ml-1">
                       ({pendingMirrorFoldersCount} pasta(s) aguardando espelhamento)
                     </span>
                   )}
@@ -955,7 +955,7 @@ export const AdminView: React.FC = () => {
                   <button
                     type="button"
                     onClick={handlePauseDriveOrganize}
-                    className="inline-flex items-center gap-1.5 px-3.5 min-h-[36px] rounded-xl bg-neutral-800 hover:bg-neutral-700 border border-neutral-700 text-neutral-100 text-xs font-semibold cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3.5 min-h-[36px] rounded-xl bg-ptb-surface hover:bg-ptb-surface-hover border border-ptb-border-strong text-ptb-text text-xs font-semibold cursor-pointer"
                   >
                     <Pause className="w-3.5 h-3.5" />
                     <span>Pausar organização</span>
@@ -966,7 +966,7 @@ export const AdminView: React.FC = () => {
                       type="button"
                       disabled={!driveStatus?.connected}
                       onClick={() => handleStartDriveOrganize(false)}
-                      className="inline-flex items-center gap-1.5 px-3.5 min-h-[36px] rounded-xl bg-amber-400 hover:bg-amber-300 text-neutral-950 text-xs font-bold cursor-pointer disabled:opacity-50"
+                      className="inline-flex items-center gap-1.5 px-3.5 min-h-[36px] rounded-xl bg-ptb-gold hover:bg-ptb-gold-hover text-ptb-on-gold text-xs font-bold cursor-pointer disabled:opacity-50"
                     >
                       <FolderSync className="w-3.5 h-3.5" />
                       <span>
@@ -992,7 +992,7 @@ export const AdminView: React.FC = () => {
                       <button
                         type="button"
                         onClick={handleClearOrganizeHistory}
-                        className="inline-flex items-center gap-1.5 px-3 min-h-[36px] rounded-xl bg-neutral-950 border border-neutral-800 hover:border-neutral-700 text-neutral-400 text-xs cursor-pointer"
+                        className="inline-flex items-center gap-1.5 px-3 min-h-[36px] rounded-xl bg-ptb-bg border border-ptb-border hover:border-ptb-border-strong text-ptb-text-secondary text-xs cursor-pointer"
                       >
                         <RotateCcw className="w-3.5 h-3.5" />
                         <span>Limpar relatório</span>
@@ -1006,21 +1006,21 @@ export const AdminView: React.FC = () => {
             {organizeJob && (
               <div className="space-y-3">
                 <div className="grid grid-cols-3 gap-3">
-                  <div className="p-3 rounded-xl bg-neutral-950/70 border border-neutral-800">
-                    <span className="text-[11px] text-neutral-400 block">Pastas criadas</span>
-                    <span className="text-lg font-bold font-mono tabular-nums text-emerald-400 mt-0.5 block">
+                  <div className="p-3 rounded-xl bg-ptb-bg/70 border border-ptb-border">
+                    <span className="text-[11px] text-ptb-text-secondary block">Pastas criadas</span>
+                    <span className="text-lg font-bold font-mono tabular-nums text-emerald-700 dark:text-emerald-400 mt-0.5 block">
                       {organizeJob.foldersCreated}
                     </span>
                   </div>
-                  <div className="p-3 rounded-xl bg-neutral-950/70 border border-neutral-800">
-                    <span className="text-[11px] text-neutral-400 block">Arquivos movidos</span>
-                    <span className="text-lg font-bold font-mono tabular-nums text-amber-400 mt-0.5 block">
+                  <div className="p-3 rounded-xl bg-ptb-bg/70 border border-ptb-border">
+                    <span className="text-[11px] text-ptb-text-secondary block">Arquivos movidos</span>
+                    <span className="text-lg font-bold font-mono tabular-nums text-ptb-gold-text mt-0.5 block">
                       {organizeJob.filesMoved}
                     </span>
                   </div>
-                  <div className="p-3 rounded-xl bg-neutral-950/70 border border-neutral-800">
-                    <span className="text-[11px] text-neutral-400 block">Falhas</span>
-                    <span className="text-lg font-bold font-mono tabular-nums text-red-400 mt-0.5 block">
+                  <div className="p-3 rounded-xl bg-ptb-bg/70 border border-ptb-border">
+                    <span className="text-[11px] text-ptb-text-secondary block">Falhas</span>
+                    <span className="text-lg font-bold font-mono tabular-nums text-red-700 dark:text-red-400 mt-0.5 block">
                       {organizeJob.failures.length}
                     </span>
                   </div>
@@ -1028,22 +1028,22 @@ export const AdminView: React.FC = () => {
 
                 <div className="space-y-1.5">
                   <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <span className="text-neutral-300">
+                    <span className="text-ptb-text-mid">
                       {isOrganizingDrive
                         ? `${organizeJob.phase === 'folders' ? 'Sincronizando pastas' : 'Movendo arquivos'}${organizeJob.currentItemName ? `: ${organizeJob.currentItemName}` : '...'}`
                         : organizeJob.status === 'completed'
                           ? `Relatório concluído: ${organizeJob.foldersCreated} pasta(s) criada(s) (${organizeJob.foldersSynced} já existentes), ${organizeJob.filesMoved} arquivo(s) movido(s), ${organizeJob.failures.length} falha(s).`
                           : 'Organização pausada com progresso salvo.'}
                     </span>
-                    <span className="font-mono tabular-nums text-neutral-400 text-[11px]">
+                    <span className="font-mono tabular-nums text-ptb-text-secondary text-[11px]">
                       {organizeJob.processedFolderIds.length}/{organizeJob.totalFolders} pastas ·{' '}
                       {organizeJob.processedFileIds.length}/{organizeJob.totalFiles} arquivos
                     </span>
                   </div>
-                  <div className="w-full h-2 bg-neutral-950 border border-neutral-800 rounded-full overflow-hidden">
+                  <div className="w-full h-2 bg-ptb-bg border border-ptb-border rounded-full overflow-hidden">
                     <div
                       className={`h-full transition-all duration-300 ${
-                        organizeJob.failures.length > 0 ? 'bg-amber-400' : 'bg-emerald-500'
+                        organizeJob.failures.length > 0 ? 'bg-ptb-gold' : 'bg-emerald-500'
                       }`}
                       style={{
                         width: `${
@@ -1064,7 +1064,7 @@ export const AdminView: React.FC = () => {
                 {organizeJob.failures.length > 0 && (
                   <div className="rounded-xl border border-red-500/30 bg-red-500/5 overflow-hidden">
                     <div className="px-3.5 py-2 border-b border-red-500/20 flex items-center justify-between text-xs">
-                      <span className="font-semibold text-red-300">
+                      <span className="font-semibold text-red-700 dark:text-red-300">
                         Itens com falha ({organizeJob.failures.length})
                       </span>
                     </div>
@@ -1072,14 +1072,14 @@ export const AdminView: React.FC = () => {
                       {organizeJob.failures.map((fail) => (
                         <div key={`${fail.itemType}_${fail.itemId}`} className="px-3.5 py-2 text-xs space-y-0.5">
                           <div className="flex items-center justify-between gap-2">
-                            <span className="font-medium text-neutral-100 truncate">
+                            <span className="font-medium text-ptb-text truncate">
                               [{fail.itemType === 'folder' ? 'Pasta' : 'Arquivo'}] {fail.name}
                             </span>
-                            <span className="text-[11px] font-mono text-neutral-400 shrink-0">
+                            <span className="text-[11px] font-mono text-ptb-text-secondary shrink-0">
                               {fail.attempts} tent.
                             </span>
                           </div>
-                          <p className="text-[11px] text-red-300 leading-snug">{fail.error}</p>
+                          <p className="text-[11px] text-red-700 dark:text-red-300 leading-snug">{fail.error}</p>
                         </div>
                       ))}
                     </div>
@@ -1093,15 +1093,15 @@ export const AdminView: React.FC = () => {
 
       {/* Super Admin Resumable Backup Section */}
       {isSuperAdmin && (isBackupPanelOpen || backupJob) && (
-        <div className="p-5 sm:p-6 rounded-2xl bg-neutral-900 border border-neutral-800 space-y-4">
+        <div className="p-5 sm:p-6 rounded-2xl bg-ptb-card border border-ptb-border space-y-4">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
             <div>
-              <h2 className="text-sm font-semibold text-neutral-100 flex items-center gap-2">
-                <Database className="w-4 h-4 text-amber-400" />
+              <h2 className="text-sm font-semibold text-ptb-text flex items-center gap-2">
+                <Database className="w-4 h-4 text-ptb-gold-text" />
                 <span>Backup Completo do Firestore (Somente Leitura)</span>
               </h2>
-              <p className="text-xs text-neutral-400 mt-0.5">
-                Exporta um <code className="text-neutral-300">.json</code> por coleção ({BACKUP_COLLECTIONS.length} coleções, incluindo <code className="text-neutral-300">file_data</code>) e um <code className="text-neutral-300">.csv</code> completo dos arquivos. Nenhum registro é alterado ou apagado.
+              <p className="text-xs text-ptb-text-secondary mt-0.5">
+                Exporta um <code className="text-ptb-text-mid">.json</code> por coleção ({BACKUP_COLLECTIONS.length} coleções, incluindo <code className="text-ptb-text-mid">file_data</code>) e um <code className="text-ptb-text-mid">.csv</code> completo dos arquivos. Nenhum registro é alterado ou apagado.
               </p>
             </div>
 
@@ -1110,7 +1110,7 @@ export const AdminView: React.FC = () => {
                 <button
                   type="button"
                   onClick={handlePauseBackup}
-                  className="inline-flex items-center gap-1.5 px-3.5 min-h-[36px] rounded-xl bg-neutral-800 hover:bg-neutral-700 border border-neutral-700 text-neutral-100 text-xs font-semibold cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3.5 min-h-[36px] rounded-xl bg-ptb-surface hover:bg-ptb-surface-hover border border-ptb-border-strong text-ptb-text text-xs font-semibold cursor-pointer"
                 >
                   <Pause className="w-3.5 h-3.5" />
                   <span>Pausar</span>
@@ -1119,7 +1119,7 @@ export const AdminView: React.FC = () => {
                 <button
                   type="button"
                   onClick={handleStartOrResumeBackup}
-                  className="inline-flex items-center gap-1.5 px-3.5 min-h-[36px] rounded-xl bg-amber-400 hover:bg-amber-300 text-neutral-950 text-xs font-bold cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3.5 min-h-[36px] rounded-xl bg-ptb-gold hover:bg-ptb-gold-hover text-ptb-on-gold text-xs font-bold cursor-pointer"
                 >
                   <Play className="w-3.5 h-3.5" />
                   <span>
@@ -1139,7 +1139,7 @@ export const AdminView: React.FC = () => {
                     downloadFilesCsvBackup(backupJob);
                     notify('CSV de arquivos baixado.', 'success');
                   }}
-                  className="inline-flex items-center gap-1.5 px-3.5 min-h-[36px] rounded-xl bg-neutral-800 hover:bg-neutral-700 border border-neutral-700 text-emerald-400 text-xs font-semibold cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3.5 min-h-[36px] rounded-xl bg-ptb-surface hover:bg-ptb-surface-hover border border-ptb-border-strong text-emerald-700 dark:text-emerald-400 text-xs font-semibold cursor-pointer"
                 >
                   <FileSpreadsheet className="w-3.5 h-3.5" />
                   <span>Baixar CSV ({backupSummary.filesCount})</span>
@@ -1151,9 +1151,9 @@ export const AdminView: React.FC = () => {
                   type="button"
                   disabled={isBatchDownloading}
                   onClick={handleDownloadAllJsons}
-                  className="inline-flex items-center gap-1.5 px-3.5 min-h-[36px] rounded-xl bg-neutral-800 hover:bg-neutral-700 border border-neutral-700 text-neutral-200 text-xs font-semibold disabled:opacity-50 cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3.5 min-h-[36px] rounded-xl bg-ptb-surface hover:bg-ptb-surface-hover border border-ptb-border-strong text-ptb-text-soft text-xs font-semibold disabled:opacity-50 cursor-pointer"
                 >
-                  <FileJson className="w-3.5 h-3.5 text-amber-400" />
+                  <FileJson className="w-3.5 h-3.5 text-ptb-gold-text" />
                   <span>{isBatchDownloading ? 'Baixando...' : 'Baixar todos os .json'}</span>
                 </button>
               )}
@@ -1164,14 +1164,14 @@ export const AdminView: React.FC = () => {
                     <button
                       type="button"
                       onClick={handleResetBackupProgress}
-                      className="px-3 min-h-[36px] rounded-xl bg-red-500/20 border border-red-500/40 text-red-300 text-xs font-semibold hover:bg-red-500/30 cursor-pointer"
+                      className="px-3 min-h-[36px] rounded-xl bg-red-500/20 border border-red-500/40 text-red-700 dark:text-red-300 text-xs font-semibold hover:bg-red-500/30 cursor-pointer"
                     >
                       Confirmar limpeza local
                     </button>
                     <button
                       type="button"
                       onClick={() => setConfirmReset(false)}
-                      className="px-2.5 min-h-[36px] rounded-xl bg-neutral-800 text-neutral-300 text-xs cursor-pointer"
+                      className="px-2.5 min-h-[36px] rounded-xl bg-ptb-surface text-ptb-text-mid text-xs cursor-pointer"
                     >
                       Cancelar
                     </button>
@@ -1181,7 +1181,7 @@ export const AdminView: React.FC = () => {
                     type="button"
                     onClick={() => setConfirmReset(true)}
                     title="Limpar somente o cache local de progresso deste backup"
-                    className="inline-flex items-center gap-1.5 px-3 min-h-[36px] rounded-xl bg-neutral-950 border border-neutral-800 hover:border-neutral-700 text-neutral-400 hover:text-neutral-200 text-xs cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3 min-h-[36px] rounded-xl bg-ptb-bg border border-ptb-border hover:border-ptb-border-strong text-ptb-text-secondary hover:text-ptb-text-soft text-xs cursor-pointer"
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
                     <span>Reiniciar</span>
@@ -1196,24 +1196,24 @@ export const AdminView: React.FC = () => {
               {/* Progress Bar */}
               <div className="space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <span className="text-neutral-300 font-medium">
-                    Progresso: <strong className="font-mono tabular-nums text-amber-400">{backupSummary.completedCols} / {backupSummary.totalCols}</strong> coleções
+                  <span className="text-ptb-text-mid font-medium">
+                    Progresso: <strong className="font-mono tabular-nums text-ptb-gold-text">{backupSummary.completedCols} / {backupSummary.totalCols}</strong> coleções
                     {' · '}
-                    <span className="font-mono tabular-nums text-neutral-200">{backupSummary.totalDocs}</span> registros salvos em cache local
+                    <span className="font-mono tabular-nums text-ptb-text-soft">{backupSummary.totalDocs}</span> registros salvos em cache local
                   </span>
-                  <span className="text-[11px] font-mono text-neutral-400">
+                  <span className="text-[11px] font-mono text-ptb-text-secondary">
                     Atualizado: {formatDateTime(backupJob.updatedAt)}
                   </span>
                 </div>
 
-                <div className="w-full h-2.5 bg-neutral-950 border border-neutral-800 rounded-full overflow-hidden">
+                <div className="w-full h-2.5 bg-ptb-bg border border-ptb-border rounded-full overflow-hidden">
                   <div
                     className={`h-full transition-all duration-300 ${
                       backupJob.status === 'paused_quota' || backupJob.status === 'error'
-                        ? 'bg-amber-500'
+                        ? 'bg-ptb-gold'
                         : backupJob.status === 'completed'
                           ? 'bg-emerald-500'
-                          : 'bg-amber-400'
+                          : 'bg-ptb-gold'
                     }`}
                     style={{
                       width: `${Math.round((backupSummary.completedCols / backupSummary.totalCols) * 100)}%`,
@@ -1227,7 +1227,7 @@ export const AdminView: React.FC = () => {
                   className={`p-3.5 rounded-xl border text-xs flex items-start gap-2.5 ${
                     backupJob.status === 'error'
                       ? 'bg-red-500/10 border-red-500/30 text-red-200'
-                      : 'bg-amber-500/10 border-amber-500/30 text-amber-200'
+                      : 'bg-ptb-gold-soft border-ptb-gold-border text-ptb-gold-text'
                   }`}
                 >
                   <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
@@ -1245,8 +1245,8 @@ export const AdminView: React.FC = () => {
               )}
 
               {/* Per-Collection Status Table */}
-              <div className="rounded-xl border border-neutral-800 bg-neutral-950/60 overflow-hidden">
-                <div className="max-h-72 overflow-y-auto divide-y divide-neutral-800/80">
+              <div className="rounded-xl border border-ptb-border bg-ptb-bg/60 overflow-hidden">
+                <div className="max-h-72 overflow-y-auto divide-y divide-ptb-border/80">
                   {BACKUP_COLLECTIONS.map((colName) => {
                     const colState = backupJob.collections[colName];
                     const docsCount = colState?.documents?.length || 0;
@@ -1254,54 +1254,54 @@ export const AdminView: React.FC = () => {
                     const canDownloadCol = docsCount > 0 || status === 'completed';
 
                     let statusText = 'Aguardando';
-                    let statusColor = 'text-neutral-500';
+                    let statusColor = 'text-ptb-text-muted';
                     if (status === 'in_progress') {
                       statusText = `Lendo página ${colState.pagesRead + 1}...`;
-                      statusColor = 'text-amber-400';
+                      statusColor = 'text-ptb-gold-text';
                     } else if (status === 'completed') {
                       statusText = 'Concluído';
-                      statusColor = 'text-emerald-400';
+                      statusColor = 'text-emerald-700 dark:text-emerald-400';
                     } else if (status === 'paused_quota') {
                       statusText = 'Pausado (cota)';
-                      statusColor = 'text-amber-400';
+                      statusColor = 'text-ptb-gold-text';
                     } else if (status === 'paused_manual') {
                       statusText = 'Pausado';
-                      statusColor = 'text-neutral-300';
+                      statusColor = 'text-ptb-text-mid';
                     } else if (status === 'error') {
                       statusText = 'Erro';
-                      statusColor = 'text-red-400';
+                      statusColor = 'text-red-700 dark:text-red-400';
                     }
 
                     return (
                       <div
                         key={colName}
-                        className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 px-3.5 py-2 text-xs hover:bg-neutral-900/60"
+                        className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 px-3.5 py-2 text-xs hover:bg-ptb-card/60"
                       >
                         <div className="flex items-center gap-3 min-w-0">
-                          <span className="font-mono text-neutral-200 font-medium truncate">
+                          <span className="font-mono text-ptb-text-soft font-medium truncate">
                             {colName}
                           </span>
                           <span className={`text-[11px] font-medium ${statusColor}`}>
                             {statusText}
                           </span>
                           {colState?.lastDocId && status !== 'completed' && (
-                            <span className="text-[11px] font-mono text-neutral-500 truncate hidden md:inline">
+                            <span className="text-[11px] font-mono text-ptb-text-muted truncate hidden md:inline">
                               cursor: {colState.lastDocId}
                             </span>
                           )}
                         </div>
 
                         <div className="flex items-center gap-3 shrink-0">
-                          <span className="font-mono tabular-nums text-[11px] text-neutral-400">
+                          <span className="font-mono tabular-nums text-[11px] text-ptb-text-secondary">
                             {docsCount} doc(s)
                           </span>
                           {canDownloadCol && colState && (
                             <button
                               type="button"
                               onClick={() => downloadCollectionBackupFile(colState)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-neutral-900 hover:bg-neutral-800 border border-neutral-800 text-neutral-200 text-[11px] font-medium cursor-pointer"
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-ptb-card hover:bg-ptb-surface border border-ptb-border text-ptb-text-soft text-[11px] font-medium cursor-pointer"
                             >
-                              <Download className="w-3 h-3 text-amber-400" />
+                              <Download className="w-3 h-3 text-ptb-gold-text" />
                               <span>.json</span>
                             </button>
                           )}
@@ -1317,49 +1317,49 @@ export const AdminView: React.FC = () => {
       )}
 
       {/* Hairline Summary Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-px bg-neutral-800 border border-neutral-800 rounded-2xl overflow-hidden">
-        <div className="p-4 bg-neutral-900">
-          <span className="text-xs text-neutral-400 block">Arquivos</span>
-          <span className="text-2xl font-bold font-mono tabular-nums text-neutral-100 mt-1 block">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-px bg-ptb-surface border border-ptb-border rounded-2xl overflow-hidden">
+        <div className="p-4 bg-ptb-card">
+          <span className="text-xs text-ptb-text-secondary block">Arquivos</span>
+          <span className="text-2xl font-bold font-mono tabular-nums text-ptb-text mt-1 block">
             {storageStats?.counts.totalFiles || 0}
           </span>
         </div>
 
-        <div className="p-4 bg-neutral-900">
-          <span className="text-xs text-neutral-400 block">Pastas</span>
-          <span className="text-2xl font-bold font-mono tabular-nums text-neutral-100 mt-1 block">
+        <div className="p-4 bg-ptb-card">
+          <span className="text-xs text-ptb-text-secondary block">Pastas</span>
+          <span className="text-2xl font-bold font-mono tabular-nums text-ptb-text mt-1 block">
             {storageStats?.counts.totalFolders || 0}
           </span>
         </div>
 
-        <div className="p-4 bg-neutral-900">
-          <span className="text-xs text-neutral-400 block">Eventos</span>
-          <span className="text-2xl font-bold font-mono tabular-nums text-neutral-100 mt-1 block">
+        <div className="p-4 bg-ptb-card">
+          <span className="text-xs text-ptb-text-secondary block">Eventos</span>
+          <span className="text-2xl font-bold font-mono tabular-nums text-ptb-text mt-1 block">
             {storageStats?.counts.totalEvents || 0}
           </span>
         </div>
 
-        <div className="p-4 bg-neutral-900">
-          <span className="text-xs text-neutral-400 block">Membros</span>
-          <span className="text-2xl font-bold font-mono tabular-nums text-amber-400 mt-1 block">
+        <div className="p-4 bg-ptb-card">
+          <span className="text-xs text-ptb-text-secondary block">Membros</span>
+          <span className="text-2xl font-bold font-mono tabular-nums text-ptb-gold-text mt-1 block">
             {storageStats?.counts.totalUsers || 0}
           </span>
         </div>
       </div>
 
       {/* Storage Breakdown Section */}
-      <div className="p-5 sm:p-6 rounded-2xl bg-neutral-900 border border-neutral-800 space-y-5">
+      <div className="p-5 sm:p-6 rounded-2xl bg-ptb-card border border-ptb-border space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-          <h2 className="text-sm font-semibold text-neutral-100">
+          <h2 className="text-sm font-semibold text-ptb-text">
             Distribuição de Armazenamento
           </h2>
-          <span className="text-xs font-mono tabular-nums text-amber-400 font-bold">
+          <span className="text-xs font-mono tabular-nums text-ptb-gold-text font-bold">
             {formatBytes(usedBytes)} de {formatBytes(quotaBytes)} ({usedPercent.toFixed(2)}%)
           </span>
         </div>
 
         {/* Stacked Progress Bar */}
-        <div className="w-full h-3 bg-neutral-800 rounded-full overflow-hidden flex">
+        <div className="w-full h-3 bg-ptb-surface rounded-full overflow-hidden flex">
           {storageCategories.map((cat) => {
             const catPercent = usedBytes > 0 ? (cat.bytes / usedBytes) * usedPercent : 0;
             if (catPercent <= 0) return null;
@@ -1383,23 +1383,23 @@ export const AdminView: React.FC = () => {
             return (
               <div
                 key={cat.label}
-                className="p-3.5 rounded-xl bg-neutral-950/60 border border-neutral-800 flex items-center justify-between gap-3"
+                className="p-3.5 rounded-xl bg-ptb-bg/60 border border-ptb-border flex items-center justify-between gap-3"
               >
                 <div className="flex items-center gap-3 min-w-0">
-                  <div className={`p-2 rounded-lg ${cat.color}/20 text-neutral-100 shrink-0`}>
+                  <div className={`p-2 rounded-lg ${cat.color}/20 text-ptb-text shrink-0`}>
                     <Icon className="w-4 h-4" />
                   </div>
                   <div className="min-w-0">
-                    <span className="text-xs font-semibold text-neutral-200 block truncate">
+                    <span className="text-xs font-semibold text-ptb-text-soft block truncate">
                       {cat.label}
                     </span>
-                    <span className="text-[11px] text-neutral-400 font-mono tabular-nums mt-0.5 block">
+                    <span className="text-[11px] text-ptb-text-secondary font-mono tabular-nums mt-0.5 block">
                       {cat.count} arq. ({percentageOfUsed.toFixed(1)}%)
                     </span>
                   </div>
                 </div>
 
-                <span className="text-xs font-bold font-mono tabular-nums text-neutral-100 shrink-0">
+                <span className="text-xs font-bold font-mono tabular-nums text-ptb-text shrink-0">
                   {formatBytes(cat.bytes)}
                 </span>
               </div>
@@ -1409,36 +1409,36 @@ export const AdminView: React.FC = () => {
       </div>
 
       {/* Audit Log Preview */}
-      <div className="rounded-2xl bg-neutral-900 border border-neutral-800 overflow-hidden">
-        <div className="flex items-center justify-between px-5 py-4 border-b border-neutral-800">
-          <h3 className="text-sm font-semibold text-neutral-100">Auditoria Recente</h3>
+      <div className="rounded-2xl bg-ptb-card border border-ptb-border overflow-hidden">
+        <div className="flex items-center justify-between px-5 py-4 border-b border-ptb-border">
+          <h3 className="text-sm font-semibold text-ptb-text">Auditoria Recente</h3>
           <button
             onClick={() => setActiveTab('history')}
-            className="text-xs text-amber-400 hover:underline font-medium cursor-pointer"
+            className="text-xs text-ptb-gold-text hover:underline font-medium cursor-pointer"
           >
             Ver histórico completo
           </button>
         </div>
 
-        <div className="divide-y divide-neutral-800">
+        <div className="divide-y divide-ptb-border">
           {storageStats?.recentActivities && storageStats.recentActivities.length > 0 ? (
             storageStats.recentActivities.slice(0, 6).map((act) => (
               <div
                 key={act.id}
-                className="flex items-center justify-between gap-3 px-5 py-3 text-xs hover:bg-neutral-800/30 transition-colors"
+                className="flex items-center justify-between gap-3 px-5 py-3 text-xs hover:bg-ptb-surface/30 transition-colors"
               >
                 <div className="flex items-center gap-2 min-w-0">
-                  <span className="font-semibold text-neutral-200 shrink-0">{act.userName}:</span>
-                  <span className="text-neutral-300 truncate">{act.actionLabel}</span>
-                  <span className="text-neutral-500 truncate hidden sm:inline">({act.targetName})</span>
+                  <span className="font-semibold text-ptb-text-soft shrink-0">{act.userName}:</span>
+                  <span className="text-ptb-text-mid truncate">{act.actionLabel}</span>
+                  <span className="text-ptb-text-muted truncate hidden sm:inline">({act.targetName})</span>
                 </div>
-                <span className="text-[11px] text-neutral-400 font-mono tabular-nums shrink-0">
+                <span className="text-[11px] text-ptb-text-secondary font-mono tabular-nums shrink-0">
                   {formatDateTime(act.createdAt)}
                 </span>
               </div>
             ))
           ) : (
-            <p className="text-neutral-500 text-xs py-6 text-center">Nenhum registro encontrado.</p>
+            <p className="text-ptb-text-muted text-xs py-6 text-center">Nenhum registro encontrado.</p>
           )}
         </div>
       </div>

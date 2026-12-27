@@ -342,31 +342,31 @@ export const FastScheduleModal: React.FC<FastScheduleModalProps> = ({
   const renderIcon = (type: ServicePostConfig['iconType']) => {
     switch (type) {
       case 'som':
-        return <Volume2 className="w-4 h-4 text-emerald-400" />;
+        return <Volume2 className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />;
       case 'transmissao':
-        return <Radio className="w-4 h-4 text-red-400" />;
+        return <Radio className="w-4 h-4 text-red-700 dark:text-red-400" />;
       case 'camera':
-        return <Camera className="w-4 h-4 text-blue-400" />;
+        return <Camera className="w-4 h-4 text-blue-700 dark:text-blue-400" />;
       case 'reels':
-        return <Film className="w-4 h-4 text-purple-400" />;
+        return <Film className="w-4 h-4 text-purple-700 dark:text-purple-400" />;
       case 'projecao':
-        return <Tv className="w-4 h-4 text-amber-400" />;
+        return <Tv className="w-4 h-4 text-ptb-gold-text" />;
       case 'foto':
-        return <Camera className="w-4 h-4 text-cyan-400" />;
+        return <Camera className="w-4 h-4 text-cyan-700 dark:text-cyan-400" />;
       case 'luz':
         return <Lightbulb className="w-4 h-4 text-yellow-400" />;
       default:
-        return <Zap className="w-4 h-4 text-amber-400" />;
+        return <Zap className="w-4 h-4 text-ptb-gold-text" />;
     }
   };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/85 backdrop-blur-xs select-none">
-      <div className="relative w-full max-w-2xl bg-neutral-900 border border-neutral-700 rounded-2xl shadow-2xl p-5 sm:p-7 text-neutral-100 text-xs animate-in zoom-in-95 duration-200 max-h-[92vh] flex flex-col overflow-hidden">
+      <div className="relative w-full max-w-2xl bg-ptb-card border border-ptb-border-strong rounded-2xl shadow-2xl p-5 sm:p-7 text-ptb-text text-xs animate-in zoom-in-95 duration-200 max-h-[92vh] flex flex-col overflow-hidden">
         {/* Header */}
-        <div className="flex items-start justify-between pb-4 border-b border-neutral-800 shrink-0">
+        <div className="flex items-start justify-between pb-4 border-b border-ptb-border shrink-0">
           <div className="flex items-center gap-3">
-            <div className="p-2.5 bg-gradient-to-br from-amber-500 to-amber-600 text-neutral-950 font-bold rounded-xl shadow-md">
+            <div className="p-2.5 bg-gradient-to-br from-amber-500 to-amber-600 text-ptb-on-gold font-bold rounded-xl shadow-md">
               <Zap className="w-5 h-5 fill-current" />
             </div>
             <div>
@@ -374,18 +374,18 @@ export const FastScheduleModal: React.FC<FastScheduleModalProps> = ({
                 <h3 className="text-base sm:text-lg font-bold text-white tracking-tight">
                   Escala Rápida do Culto
                 </h3>
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-ptb-gold-soft text-ptb-gold-text border border-ptb-gold-border">
                   Gerador Express
                 </span>
               </div>
-              <p className="text-xs text-neutral-400 mt-0.5">
+              <p className="text-xs text-ptb-text-secondary mt-0.5">
                 Monte a escala de todos os postos de mídia em 1 clique e dispare os afazeres da equipe.
               </p>
             </div>
           </div>
           <button
             onClick={onClose}
-            className="p-1.5 text-neutral-400 hover:text-white rounded-lg hover:bg-neutral-800 transition-colors cursor-pointer"
+            className="p-1.5 text-ptb-text-secondary hover:text-ptb-text rounded-lg hover:bg-ptb-surface transition-colors cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -395,8 +395,8 @@ export const FastScheduleModal: React.FC<FastScheduleModalProps> = ({
         <form onSubmit={handleSubmit} className="overflow-y-auto pr-1 py-4 space-y-5 flex-1">
           {/* 1. Quick Presets Bar */}
           <div>
-            <label className="block text-neutral-300 font-semibold mb-2 flex items-center gap-1.5">
-              <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+            <label className="block text-ptb-text-mid font-semibold mb-2 flex items-center gap-1.5">
+              <Sparkles className="w-3.5 h-3.5 text-ptb-gold-text" />
               <span>Escolha o Culto / Preset Rápido</span>
             </label>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
@@ -405,12 +405,12 @@ export const FastScheduleModal: React.FC<FastScheduleModalProps> = ({
                 onClick={() => handleApplyPreset('domingo_noite')}
                 className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
                   activePreset === 'domingo_noite'
-                    ? 'bg-amber-500/20 border-amber-500/80 text-amber-300 font-bold shadow-xs'
-                    : 'bg-neutral-800/80 border-neutral-700/70 text-neutral-300 hover:border-neutral-600'
+                    ? 'bg-ptb-gold-soft border-ptb-gold-border text-ptb-gold-text font-bold shadow-xs'
+                    : 'bg-ptb-surface/80 border-ptb-border-strong/70 text-ptb-text-mid hover:border-ptb-border-strong'
                 }`}
               >
                 <div className="font-semibold text-xs">🌟 Domingo</div>
-                <div className="text-[11px] text-neutral-400 mt-0.5">Celebração (18h)</div>
+                <div className="text-[11px] text-ptb-text-secondary mt-0.5">Celebração (18h)</div>
               </button>
 
               <button
@@ -418,12 +418,12 @@ export const FastScheduleModal: React.FC<FastScheduleModalProps> = ({
                 onClick={() => handleApplyPreset('quarta_doutrina')}
                 className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
                   activePreset === 'quarta_doutrina'
-                    ? 'bg-amber-500/20 border-amber-500/80 text-amber-300 font-bold shadow-xs'
-                    : 'bg-neutral-800/80 border-neutral-700/70 text-neutral-300 hover:border-neutral-600'
+                    ? 'bg-ptb-gold-soft border-ptb-gold-border text-ptb-gold-text font-bold shadow-xs'
+                    : 'bg-ptb-surface/80 border-ptb-border-strong/70 text-ptb-text-mid hover:border-ptb-border-strong'
                 }`}
               >
                 <div className="font-semibold text-xs">📖 Quarta</div>
-                <div className="text-[11px] text-neutral-400 mt-0.5">Ensino (19h30)</div>
+                <div className="text-[11px] text-ptb-text-secondary mt-0.5">Ensino (19h30)</div>
               </button>
 
               <button
@@ -431,12 +431,12 @@ export const FastScheduleModal: React.FC<FastScheduleModalProps> = ({
                 onClick={() => handleApplyPreset('sabado_jovens')}
                 className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
                   activePreset === 'sabado_jovens'
-                    ? 'bg-amber-500/20 border-amber-500/80 text-amber-300 font-bold shadow-xs'
-                    : 'bg-neutral-800/80 border-neutral-700/70 text-neutral-300 hover:border-neutral-600'
+                    ? 'bg-ptb-gold-soft border-ptb-gold-border text-ptb-gold-text font-bold shadow-xs'
+                    : 'bg-ptb-surface/80 border-ptb-border-strong/70 text-ptb-text-mid hover:border-ptb-border-strong'
                 }`}
               >
                 <div className="font-semibold text-xs">🔥 Sábado</div>
-                <div className="text-[11px] text-neutral-400 mt-0.5">Jovens (19h30)</div>
+                <div className="text-[11px] text-ptb-text-secondary mt-0.5">Jovens (19h30)</div>
               </button>
 
               <button
@@ -444,34 +444,34 @@ export const FastScheduleModal: React.FC<FastScheduleModalProps> = ({
                 onClick={() => handleApplyPreset('especial')}
                 className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
                   activePreset === 'especial'
-                    ? 'bg-amber-500/20 border-amber-500/80 text-amber-300 font-bold shadow-xs'
-                    : 'bg-neutral-800/80 border-neutral-700/70 text-neutral-300 hover:border-neutral-600'
+                    ? 'bg-ptb-gold-soft border-ptb-gold-border text-ptb-gold-text font-bold shadow-xs'
+                    : 'bg-ptb-surface/80 border-ptb-border-strong/70 text-ptb-text-mid hover:border-ptb-border-strong'
                 }`}
               >
                 <div className="font-semibold text-xs">⚡ Outro</div>
-                <div className="text-[11px] text-neutral-400 mt-0.5">Personalizado</div>
+                <div className="text-[11px] text-ptb-text-secondary mt-0.5">Personalizado</div>
               </button>
             </div>
           </div>
 
           {/* 2. Event Metadata Inputs */}
-          <div className="p-3.5 bg-neutral-800/40 border border-neutral-800 rounded-xl space-y-3">
+          <div className="p-3.5 bg-ptb-surface/40 border border-ptb-border rounded-xl space-y-3">
             <div>
-              <label className="block text-neutral-300 font-medium mb-1">Título do Culto / Evento *</label>
+              <label className="block text-ptb-text-mid font-medium mb-1">Título do Culto / Evento *</label>
               <input
                 type="text"
                 required
                 value={eventName}
                 onChange={(e) => setEventName(e.target.value)}
                 placeholder="Ex: Culto de Celebração - Domingo"
-                className="w-full px-3 py-2 bg-neutral-800 border border-neutral-700 rounded-xl text-neutral-200 placeholder-neutral-500 focus:outline-none focus:border-amber-500 font-medium"
+                className="w-full px-3 py-2 bg-ptb-surface border border-ptb-border-strong rounded-xl text-ptb-text-soft placeholder:text-ptb-text-muted focus:outline-none focus:border-ptb-gold font-medium"
               />
             </div>
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-neutral-300 font-medium mb-1 flex items-center gap-1.5">
-                  <Calendar className="w-3.5 h-3.5 text-neutral-400" />
+                <label className="block text-ptb-text-mid font-medium mb-1 flex items-center gap-1.5">
+                  <Calendar className="w-3.5 h-3.5 text-ptb-text-secondary" />
                   <span>Data do Culto *</span>
                 </label>
                 <input
@@ -479,13 +479,13 @@ export const FastScheduleModal: React.FC<FastScheduleModalProps> = ({
                   required
                   value={eventDate}
                   onChange={(e) => setEventDate(e.target.value)}
-                  className="w-full px-3 py-2 bg-neutral-800 border border-neutral-700 rounded-xl text-neutral-200 focus:outline-none focus:border-amber-500 cursor-pointer font-mono"
+                  className="w-full px-3 py-2 bg-ptb-surface border border-ptb-border-strong rounded-xl text-ptb-text-soft focus:outline-none focus:border-ptb-gold cursor-pointer font-mono"
                 />
               </div>
 
               <div>
-                <label className="block text-neutral-300 font-medium mb-1 flex items-center gap-1.5">
-                  <Clock className="w-3.5 h-3.5 text-neutral-400" />
+                <label className="block text-ptb-text-mid font-medium mb-1 flex items-center gap-1.5">
+                  <Clock className="w-3.5 h-3.5 text-ptb-text-secondary" />
                   <span>Horário *</span>
                 </label>
                 <input
@@ -493,7 +493,7 @@ export const FastScheduleModal: React.FC<FastScheduleModalProps> = ({
                   required
                   value={eventTime}
                   onChange={(e) => setEventTime(e.target.value)}
-                  className="w-full px-3 py-2 bg-neutral-800 border border-neutral-700 rounded-xl text-neutral-200 focus:outline-none focus:border-amber-500 cursor-pointer font-mono"
+                  className="w-full px-3 py-2 bg-ptb-surface border border-ptb-border-strong rounded-xl text-ptb-text-soft focus:outline-none focus:border-ptb-gold cursor-pointer font-mono"
                 />
               </div>
             </div>
@@ -502,8 +502,8 @@ export const FastScheduleModal: React.FC<FastScheduleModalProps> = ({
           {/* 3. Technical Posts Roster Matrix */}
           <div>
             <div className="flex items-center justify-between mb-2">
-              <label className="text-neutral-300 font-bold flex items-center gap-1.5">
-                <Users className="w-4 h-4 text-amber-400" />
+              <label className="text-ptb-text-mid font-bold flex items-center gap-1.5">
+                <Users className="w-4 h-4 text-ptb-gold-text" />
                 <span>Postos da Equipe de Mídia ({posts.filter((p) => p.enabled).length} ativos)</span>
               </label>
 
@@ -511,7 +511,7 @@ export const FastScheduleModal: React.FC<FastScheduleModalProps> = ({
                 <button
                   type="button"
                   onClick={handleDistributeEvenly}
-                  className="text-[11px] text-amber-400 hover:text-amber-300 underline font-medium cursor-pointer"
+                  className="text-[11px] text-ptb-gold-text hover:text-ptb-gold-text underline font-medium cursor-pointer"
                 >
                   Distribuir Membros Automaticamente
                 </button>
@@ -524,8 +524,8 @@ export const FastScheduleModal: React.FC<FastScheduleModalProps> = ({
                   key={post.id}
                   className={`p-3 rounded-xl border transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
                     post.enabled
-                      ? 'bg-neutral-800/70 border-neutral-700'
-                      : 'bg-neutral-900/50 border-neutral-800/80 opacity-60'
+                      ? 'bg-ptb-surface/70 border-ptb-border-strong'
+                      : 'bg-ptb-card/50 border-ptb-border/80 opacity-60'
                   }`}
                 >
                   {/* Left: Checkbox & Post Title */}
@@ -535,20 +535,20 @@ export const FastScheduleModal: React.FC<FastScheduleModalProps> = ({
                       id={`check_${post.id}`}
                       checked={post.enabled}
                       onChange={() => handleTogglePost(post.id)}
-                      className="w-4 h-4 rounded text-amber-500 bg-neutral-900 border-neutral-700 focus:ring-0 cursor-pointer"
+                      className="w-4 h-4 rounded text-ptb-gold-text bg-ptb-card border-ptb-border-strong focus:ring-0 cursor-pointer"
                     />
                     <label
                       htmlFor={`check_${post.id}`}
                       className="flex items-center gap-2 cursor-pointer select-none"
                     >
-                      <div className="p-1.5 rounded-lg bg-neutral-900 border border-neutral-800">
+                      <div className="p-1.5 rounded-lg bg-ptb-card border border-ptb-border">
                         {renderIcon(post.iconType)}
                       </div>
                       <div>
-                        <span className={`font-semibold block ${post.enabled ? 'text-neutral-100' : 'text-neutral-400'}`}>
+                        <span className={`font-semibold block ${post.enabled ? 'text-ptb-text' : 'text-ptb-text-secondary'}`}>
                           {post.label}
                         </span>
-                        <span className="text-[10px] text-neutral-400">
+                        <span className="text-[10px] text-ptb-text-secondary">
                           {post.checklist.length} passos de checklist
                         </span>
                       </div>
@@ -561,7 +561,7 @@ export const FastScheduleModal: React.FC<FastScheduleModalProps> = ({
                       <select
                         value={post.assignedUid}
                         onChange={(e) => handleMemberChange(post.id, e.target.value)}
-                        className="w-full px-2.5 py-1.5 bg-neutral-900 border border-neutral-700 rounded-lg text-neutral-200 text-xs focus:outline-none focus:border-amber-500 cursor-pointer"
+                        className="w-full px-2.5 py-1.5 bg-ptb-card border border-ptb-border-strong rounded-lg text-ptb-text-soft text-xs focus:outline-none focus:border-ptb-gold cursor-pointer"
                       >
                         {teamMembers.map((m) => (
                           <option key={m.uid} value={m.uid}>
@@ -577,20 +577,20 @@ export const FastScheduleModal: React.FC<FastScheduleModalProps> = ({
           </div>
 
           {/* 4. Privacy Toggle */}
-          <div className="p-3 bg-neutral-800/40 border border-neutral-700/60 rounded-xl flex items-start gap-3">
+          <div className="p-3 bg-ptb-surface/40 border border-ptb-border-strong/60 rounded-xl flex items-start gap-3">
             <input
               type="checkbox"
               id="isPrivateAllCheck"
               checked={isPrivateAll}
               onChange={(e) => setIsPrivateAll(e.target.checked)}
-              className="w-4 h-4 mt-0.5 rounded text-amber-500 bg-neutral-900 border-neutral-700 focus:ring-0 cursor-pointer"
+              className="w-4 h-4 mt-0.5 rounded text-ptb-gold-text bg-ptb-card border-ptb-border-strong focus:ring-0 cursor-pointer"
             />
             <label htmlFor="isPrivateAllCheck" className="cursor-pointer select-none">
-              <div className="flex items-center gap-1.5 font-bold text-xs text-neutral-200">
-                <Lock className="w-3.5 h-3.5 text-red-400" />
+              <div className="flex items-center gap-1.5 font-bold text-xs text-ptb-text-soft">
+                <Lock className="w-3.5 h-3.5 text-red-700 dark:text-red-400" />
                 <span>Tarefas Privadas da Equipe (Recomendado)</span>
               </div>
-              <p className="text-[11px] text-neutral-400 mt-0.5 leading-snug">
+              <p className="text-[11px] text-ptb-text-secondary mt-0.5 leading-snug">
                 Cada membro da equipe vê exclusivamente o seu posto na sua aba pessoal. Super administradores mantêm visibilidade total de tudo.
               </p>
             </label>
@@ -598,11 +598,11 @@ export const FastScheduleModal: React.FC<FastScheduleModalProps> = ({
         </form>
 
         {/* Footer Actions */}
-        <div className="pt-3 border-t border-neutral-800 flex items-center justify-between gap-3 shrink-0">
+        <div className="pt-3 border-t border-ptb-border flex items-center justify-between gap-3 shrink-0">
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2 bg-neutral-800 hover:bg-neutral-700 text-neutral-300 font-medium rounded-xl transition-colors cursor-pointer"
+            className="px-4 py-2 bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-text-mid font-medium rounded-xl transition-colors cursor-pointer"
           >
             Cancelar
           </button>
@@ -611,7 +611,7 @@ export const FastScheduleModal: React.FC<FastScheduleModalProps> = ({
             type="button"
             onClick={handleSubmit}
             disabled={isSubmitting}
-            className="flex items-center gap-2 px-5 py-2.5 bg-gradient-to-r from-amber-500 to-amber-400 hover:from-amber-400 hover:to-amber-300 text-neutral-950 font-extrabold rounded-xl shadow-lg shadow-amber-500/25 transition-all active:scale-95 disabled:opacity-50 cursor-pointer"
+            className="flex items-center gap-2 px-5 py-2.5 bg-ptb-gold hover:bg-ptb-gold-hover text-ptb-on-gold font-extrabold rounded-xl shadow-sm transition-all active:scale-95 disabled:opacity-50 cursor-pointer"
           >
             <Zap className="w-4 h-4 fill-neutral-950" />
             <span>

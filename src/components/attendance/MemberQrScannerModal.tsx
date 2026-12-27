@@ -732,19 +732,19 @@ export const MemberQrScannerModal: React.FC<MemberQrScannerModalProps> = ({
     .join('');
 
   return (
-    <div className="fixed inset-0 z-50 bg-neutral-950/90 backdrop-blur-md flex items-stretch sm:items-center justify-center sm:p-4 lg:p-6">
-      <div className="w-full h-full sm:h-auto sm:max-h-[92vh] max-w-6xl bg-neutral-900 sm:border sm:border-neutral-800 sm:rounded-2xl shadow-2xl overflow-hidden flex flex-col">
+    <div className="fixed inset-0 z-50 bg-ptb-bg/90 backdrop-blur-md flex items-stretch sm:items-center justify-center sm:p-4 lg:p-6">
+      <div className="w-full h-full sm:h-auto sm:max-h-[92vh] max-w-6xl bg-ptb-card sm:border sm:border-ptb-border sm:rounded-2xl shadow-2xl overflow-hidden flex flex-col">
         {/* 1. Compact Header */}
-        <div className="px-4 py-3 sm:px-5 sm:py-3.5 bg-neutral-950 border-b border-neutral-800 flex items-center justify-between gap-3 shrink-0">
+        <div className="px-4 py-3 sm:px-5 sm:py-3.5 bg-ptb-bg border-b border-ptb-border flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0 flex-1">
-            <div className="w-9 h-9 rounded-xl bg-amber-400/15 border border-amber-400/30 text-amber-400 flex items-center justify-center shrink-0">
+            <div className="w-9 h-9 rounded-xl bg-ptb-gold-soft border border-ptb-gold-border text-ptb-gold-text flex items-center justify-center shrink-0">
               <QrCode className="w-4 h-4" />
             </div>
             <div className="min-w-0 flex-1">
-              <h2 className="text-sm sm:text-base font-bold text-neutral-100 truncate">
+              <h2 className="text-sm sm:text-base font-bold text-ptb-text truncate">
                 Leitor QR — Chamada de Membros
               </h2>
-              <div className="text-xs text-amber-400 font-medium truncate">
+              <div className="text-xs text-ptb-gold-text font-medium truncate">
                 {callTitle} · {formatAttendanceDateBR(selectedDate)}
               </div>
             </div>
@@ -754,14 +754,14 @@ export const MemberQrScannerModal: React.FC<MemberQrScannerModalProps> = ({
             <button
               type="button"
               onClick={() => setSoundEnabled((v) => !v)}
-              className="min-h-[40px] min-w-[40px] px-2.5 bg-neutral-900 hover:bg-neutral-800 border border-neutral-800 rounded-xl text-xs font-semibold text-neutral-300 flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              className="min-h-[40px] min-w-[40px] px-2.5 bg-ptb-card hover:bg-ptb-surface border border-ptb-border rounded-xl text-xs font-semibold text-ptb-text-mid flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
               title={soundEnabled ? 'Desativar som' : 'Ativar som'}
               aria-label={soundEnabled ? 'Desativar som' : 'Ativar som'}
             >
               {soundEnabled ? (
-                <Volume2 className="w-4 h-4 text-emerald-400" />
+                <Volume2 className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
               ) : (
-                <VolumeX className="w-4 h-4 text-neutral-500" />
+                <VolumeX className="w-4 h-4 text-ptb-text-muted" />
               )}
               <span className="hidden sm:inline">{soundEnabled ? 'Som' : 'Mudo'}</span>
             </button>
@@ -772,7 +772,7 @@ export const MemberQrScannerModal: React.FC<MemberQrScannerModalProps> = ({
                 stopCamera();
                 onClose();
               }}
-              className="min-h-[40px] px-3 bg-neutral-800 hover:bg-neutral-700 text-neutral-100 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              className="min-h-[40px] px-3 bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-text rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
             >
               <X className="w-4 h-4" />
               <span>Fechar</span>
@@ -783,7 +783,7 @@ export const MemberQrScannerModal: React.FC<MemberQrScannerModalProps> = ({
         {/* Lock Notice if another member owns the call */}
         {isLockedByOther && (
           <div className="px-4 py-2.5 bg-red-500/15 border-b border-red-500/30 flex items-center gap-2 text-xs text-red-200 shrink-0">
-            <Lock className="w-4 h-4 text-red-400 shrink-0" />
+            <Lock className="w-4 h-4 text-red-700 dark:text-red-400 shrink-0" />
             <span>
               Chamada em andamento por <strong>{activeCall?.activeOperatorName}</strong>. Leitura bloqueada para alterações por outro usuário.
             </span>
@@ -791,46 +791,46 @@ export const MemberQrScannerModal: React.FC<MemberQrScannerModalProps> = ({
         )}
 
         {/* 2. Hairline Telemetry Strip */}
-        <div className="relative bg-neutral-950/70 border-b border-neutral-800 shrink-0">
-          <div className="grid grid-cols-4 divide-x divide-neutral-800/80">
+        <div className="relative bg-ptb-bg/70 border-b border-ptb-border shrink-0">
+          <div className="grid grid-cols-4 divide-x divide-ptb-border/80">
             <div className="px-2 sm:px-4 py-2.5 text-center sm:text-left sm:flex sm:items-baseline sm:justify-between">
-              <span className="block text-[10px] sm:text-xs font-medium text-emerald-400 truncate">
+              <span className="block text-[10px] sm:text-xs font-medium text-emerald-700 dark:text-emerald-400 truncate">
                 Presentes
               </span>
-              <span className="text-lg sm:text-xl font-bold font-mono tabular-nums text-emerald-400">
+              <span className="text-lg sm:text-xl font-bold font-mono tabular-nums text-emerald-700 dark:text-emerald-400">
                 {totalPresent}
               </span>
             </div>
 
             <div className="px-2 sm:px-4 py-2.5 text-center sm:text-left sm:flex sm:items-baseline sm:justify-between">
-              <span className="block text-[10px] sm:text-xs font-medium text-neutral-400 truncate">
+              <span className="block text-[10px] sm:text-xs font-medium text-ptb-text-secondary truncate">
                 Na Chamada
               </span>
-              <span className="text-lg sm:text-xl font-bold font-mono tabular-nums text-neutral-100">
+              <span className="text-lg sm:text-xl font-bold font-mono tabular-nums text-ptb-text">
                 {totalInCall}
               </span>
             </div>
 
             <div className="px-2 sm:px-4 py-2.5 text-center sm:text-left sm:flex sm:items-baseline sm:justify-between">
-              <span className="block text-[10px] sm:text-xs font-medium text-neutral-400 truncate">
+              <span className="block text-[10px] sm:text-xs font-medium text-ptb-text-secondary truncate">
                 Faltas
               </span>
-              <span className="text-lg sm:text-xl font-bold font-mono tabular-nums text-red-400">
+              <span className="text-lg sm:text-xl font-bold font-mono tabular-nums text-red-700 dark:text-red-400">
                 {absentCount}
               </span>
             </div>
 
             <div className="px-2 sm:px-4 py-2.5 text-center sm:text-left sm:flex sm:items-baseline sm:justify-between">
-              <span className="block text-[10px] sm:text-xs font-medium text-neutral-400 truncate">
+              <span className="block text-[10px] sm:text-xs font-medium text-ptb-text-secondary truncate">
                 Taxa
               </span>
-              <span className="text-lg sm:text-xl font-bold font-mono tabular-nums text-sky-400">
+              <span className="text-lg sm:text-xl font-bold font-mono tabular-nums text-sky-700 dark:text-sky-400">
                 {attendancePercent}%
               </span>
             </div>
           </div>
 
-          <div className="h-0.5 w-full bg-neutral-800/80">
+          <div className="h-0.5 w-full bg-ptb-surface/80">
             <div
               className="h-full bg-emerald-500 transition-all duration-300"
               style={{ width: `${attendancePercent}%` }}
@@ -840,15 +840,15 @@ export const MemberQrScannerModal: React.FC<MemberQrScannerModalProps> = ({
 
         {/* Mobile Segmented Switcher */}
         {!scanResult && (
-          <div className="lg:hidden px-4 py-2 bg-neutral-900 border-b border-neutral-800 shrink-0">
-            <div className="grid grid-cols-2 gap-1 p-1 bg-neutral-950 border border-neutral-800 rounded-xl">
+          <div className="lg:hidden px-4 py-2 bg-ptb-card border-b border-ptb-border shrink-0">
+            <div className="grid grid-cols-2 gap-1 p-1 bg-ptb-bg border border-ptb-border rounded-xl">
               <button
                 type="button"
                 onClick={() => setMobileTab('scanner')}
                 className={`py-2 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
                   mobileTab === 'scanner'
-                    ? 'bg-neutral-800 text-amber-400'
-                    : 'text-neutral-400 hover:text-neutral-200'
+                    ? 'bg-ptb-surface text-ptb-gold-text'
+                    : 'text-ptb-text-secondary hover:text-ptb-text-soft'
                 }`}
               >
                 <ScanLine className="w-3.5 h-3.5" />
@@ -859,8 +859,8 @@ export const MemberQrScannerModal: React.FC<MemberQrScannerModalProps> = ({
                 onClick={() => setMobileTab('presentes')}
                 className={`py-2 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
                   mobileTab === 'presentes'
-                    ? 'bg-neutral-800 text-emerald-400'
-                    : 'text-neutral-400 hover:text-neutral-200'
+                    ? 'bg-ptb-surface text-emerald-700 dark:text-emerald-400'
+                    : 'text-ptb-text-secondary hover:text-ptb-text-soft'
                 }`}
               >
                 <UserCheck className="w-3.5 h-3.5" />
@@ -878,7 +878,7 @@ export const MemberQrScannerModal: React.FC<MemberQrScannerModalProps> = ({
               scanResult || mobileTab === 'presentes' ? 'hidden lg:block' : 'block'
             }`}
           >
-            <div className="bg-neutral-950 border border-neutral-800 rounded-2xl overflow-hidden">
+            <div className="bg-ptb-bg border border-ptb-border rounded-2xl overflow-hidden">
               <div className="relative h-64 sm:h-72 lg:h-auto lg:aspect-[4/3] bg-black flex items-center justify-center overflow-hidden">
                 <video
                   ref={videoRef}
@@ -897,10 +897,10 @@ export const MemberQrScannerModal: React.FC<MemberQrScannerModalProps> = ({
                     onClick={() =>
                       setFacingMode((m) => (m === 'environment' ? 'user' : 'environment'))
                     }
-                    className="min-h-[36px] px-2.5 py-1.5 bg-neutral-950/75 hover:bg-neutral-900 backdrop-blur-sm text-neutral-100 text-[11px] font-semibold rounded-xl border border-white/10 flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                    className="min-h-[36px] px-2.5 py-1.5 bg-ptb-bg/75 hover:bg-ptb-card backdrop-blur-sm text-ptb-text text-[11px] font-semibold rounded-xl border border-white/10 flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
                     title="Trocar câmera"
                   >
-                    <RefreshCw className="w-3.5 h-3.5 text-amber-400" />
+                    <RefreshCw className="w-3.5 h-3.5 text-ptb-gold-text" />
                     <span>Trocar</span>
                   </button>
 
@@ -909,8 +909,8 @@ export const MemberQrScannerModal: React.FC<MemberQrScannerModalProps> = ({
                     onClick={() => setCameraActive((v) => !v)}
                     className={`min-h-[36px] px-2.5 py-1.5 backdrop-blur-sm text-[11px] font-semibold rounded-xl border flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
                       cameraActive
-                        ? 'bg-neutral-950/75 hover:bg-neutral-900 text-neutral-100 border-white/10'
-                        : 'bg-amber-400 hover:bg-amber-300 text-neutral-950 border-amber-300'
+                        ? 'bg-ptb-bg/75 hover:bg-ptb-card text-ptb-text border-white/10'
+                        : 'bg-ptb-gold hover:bg-ptb-gold-hover text-ptb-on-gold border-ptb-gold-border'
                     }`}
                   >
                     {cameraActive ? (
@@ -930,12 +930,12 @@ export const MemberQrScannerModal: React.FC<MemberQrScannerModalProps> = ({
                 {cameraActive && !cameraError && (
                   <div className="absolute inset-0 pointer-events-none flex flex-col items-center justify-center p-4">
                     <div className="w-40 h-40 sm:w-48 sm:h-48 relative">
-                      <span className="absolute top-0 left-0 w-6 h-6 border-t-[3px] border-l-[3px] border-amber-400 rounded-tl-xl" />
-                      <span className="absolute top-0 right-0 w-6 h-6 border-t-[3px] border-r-[3px] border-amber-400 rounded-tr-xl" />
-                      <span className="absolute bottom-0 left-0 w-6 h-6 border-b-[3px] border-l-[3px] border-amber-400 rounded-bl-xl" />
-                      <span className="absolute bottom-0 right-0 w-6 h-6 border-b-[3px] border-r-[3px] border-amber-400 rounded-br-xl" />
+                      <span className="absolute top-0 left-0 w-6 h-6 border-t-[3px] border-l-[3px] border-ptb-gold rounded-tl-xl" />
+                      <span className="absolute top-0 right-0 w-6 h-6 border-t-[3px] border-r-[3px] border-ptb-gold rounded-tr-xl" />
+                      <span className="absolute bottom-0 left-0 w-6 h-6 border-b-[3px] border-l-[3px] border-ptb-gold rounded-bl-xl" />
+                      <span className="absolute bottom-0 right-0 w-6 h-6 border-b-[3px] border-r-[3px] border-ptb-gold rounded-br-xl" />
                     </div>
-                    <span className="mt-3 px-3 py-1 bg-black/70 backdrop-blur-xs text-[11px] font-medium text-neutral-200 rounded-lg">
+                    <span className="mt-3 px-3 py-1 bg-black/70 backdrop-blur-xs text-[11px] font-medium text-ptb-text-soft rounded-lg">
                       {cameraReady
                         ? 'Aponte para a credencial do membro'
                         : 'Iniciando câmera...'}
@@ -945,12 +945,12 @@ export const MemberQrScannerModal: React.FC<MemberQrScannerModalProps> = ({
 
                 {!cameraActive && (
                   <div className="p-6 text-center space-y-3">
-                    <CameraOff className="w-9 h-9 text-neutral-600 mx-auto" />
-                    <p className="text-xs text-neutral-400">Câmera pausada</p>
+                    <CameraOff className="w-9 h-9 text-ptb-text-muted mx-auto" />
+                    <p className="text-xs text-ptb-text-secondary">Câmera pausada</p>
                     <button
                       type="button"
                       onClick={() => setCameraActive(true)}
-                      className="px-4 py-2 bg-amber-400 hover:bg-amber-300 text-neutral-950 text-xs font-bold rounded-xl cursor-pointer"
+                      className="px-4 py-2 bg-ptb-gold hover:bg-ptb-gold-hover text-ptb-on-gold text-xs font-bold rounded-xl cursor-pointer"
                     >
                       Reativar Câmera
                     </button>
@@ -959,13 +959,13 @@ export const MemberQrScannerModal: React.FC<MemberQrScannerModalProps> = ({
 
                 {cameraActive && cameraError && (
                   <div className="p-4 text-center space-y-2.5 max-w-xs">
-                    <AlertTriangle className="w-8 h-8 text-amber-400 mx-auto" />
-                    <p className="text-xs text-neutral-300 leading-relaxed">{cameraError}</p>
+                    <AlertTriangle className="w-8 h-8 text-ptb-gold-text mx-auto" />
+                    <p className="text-xs text-ptb-text-mid leading-relaxed">{cameraError}</p>
                     <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
                       <button
                         type="button"
                         onClick={handleRequestCameraPermission}
-                        className="px-3.5 py-2 bg-amber-400 hover:bg-amber-300 text-neutral-950 text-xs font-bold rounded-xl flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                        className="px-3.5 py-2 bg-ptb-gold hover:bg-ptb-gold-hover text-ptb-on-gold text-xs font-bold rounded-xl flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                       >
                         <Camera className="w-3.5 h-3.5" />
                         <span>Permitir Câmera</span>
@@ -974,9 +974,9 @@ export const MemberQrScannerModal: React.FC<MemberQrScannerModalProps> = ({
                         href={typeof window !== 'undefined' ? window.location.href : '#'}
                         target="_blank"
                         rel="noreferrer"
-                        className="px-3.5 py-2 bg-neutral-800 hover:bg-neutral-700 text-neutral-200 text-xs font-semibold rounded-xl border border-neutral-700 flex items-center gap-1.5 whitespace-nowrap"
+                        className="px-3.5 py-2 bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-text-soft text-xs font-semibold rounded-xl border border-ptb-border-strong flex items-center gap-1.5 whitespace-nowrap"
                       >
-                        <ExternalLink className="w-3.5 h-3.5 text-amber-400" />
+                        <ExternalLink className="w-3.5 h-3.5 text-ptb-gold-text" />
                         <span>Nova Aba</span>
                       </a>
                     </div>
@@ -985,19 +985,19 @@ export const MemberQrScannerModal: React.FC<MemberQrScannerModalProps> = ({
               </div>
 
               {/* Manual Input + Photo Fallback */}
-              <div className="p-3 sm:p-3.5 space-y-2.5 border-t border-neutral-800 bg-neutral-950">
+              <div className="p-3 sm:p-3.5 space-y-2.5 border-t border-ptb-border bg-ptb-bg">
                 <form onSubmit={handleManualSubmit} className="flex items-center gap-2">
                   <input
                     type="text"
                     value={manualInput}
                     onChange={(e) => setManualInput(e.target.value)}
                     placeholder="Código PTB-MEM-... ou nome do membro"
-                    className="flex-1 min-w-0 px-3 py-2.5 bg-neutral-900 border border-neutral-800 rounded-xl text-xs text-neutral-100 placeholder-neutral-500 font-mono focus:outline-none focus:border-amber-400"
+                    className="flex-1 min-w-0 px-3 py-2.5 bg-ptb-card border border-ptb-border rounded-xl text-xs text-ptb-text placeholder:text-ptb-text-muted font-mono focus:outline-none focus:border-ptb-gold"
                   />
                   <button
                     type="submit"
                     disabled={!manualInput.trim() || isProcessingScan}
-                    className="min-h-[38px] px-4 py-2 bg-amber-400 hover:bg-amber-300 disabled:opacity-50 text-neutral-950 text-xs font-bold rounded-xl transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                    className="min-h-[38px] px-4 py-2 bg-ptb-gold hover:bg-ptb-gold-hover disabled:opacity-50 text-ptb-on-gold text-xs font-bold rounded-xl transition-colors cursor-pointer whitespace-nowrap shrink-0"
                   >
                     Confirmar
                   </button>
@@ -1015,9 +1015,9 @@ export const MemberQrScannerModal: React.FC<MemberQrScannerModalProps> = ({
                   <button
                     type="button"
                     onClick={() => captureInputRef.current?.click()}
-                    className="min-h-[40px] py-2 px-3 bg-neutral-900 hover:bg-neutral-800 border border-neutral-800 rounded-xl text-xs font-semibold text-neutral-200 flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                    className="min-h-[40px] py-2 px-3 bg-ptb-card hover:bg-ptb-surface border border-ptb-border rounded-xl text-xs font-semibold text-ptb-text-soft flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
                   >
-                    <Camera className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                    <Camera className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400 shrink-0" />
                     <span>Fotografar QR</span>
                   </button>
 
@@ -1031,17 +1031,17 @@ export const MemberQrScannerModal: React.FC<MemberQrScannerModalProps> = ({
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
-                    className="min-h-[40px] py-2 px-3 bg-neutral-900 hover:bg-neutral-800 border border-neutral-800 rounded-xl text-xs font-semibold text-neutral-200 flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                    className="min-h-[40px] py-2 px-3 bg-ptb-card hover:bg-ptb-surface border border-ptb-border rounded-xl text-xs font-semibold text-ptb-text-soft flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
                   >
-                    <Upload className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                    <Upload className="w-3.5 h-3.5 text-ptb-gold-text shrink-0" />
                     <span>Ler Foto / Print</span>
                   </button>
                 </div>
               </div>
             </div>
 
-            <div className="px-1 flex items-center gap-2 text-[11px] text-neutral-400">
-              <Calendar className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+            <div className="px-1 flex items-center gap-2 text-[11px] text-ptb-text-secondary">
+              <Calendar className="w-3.5 h-3.5 text-ptb-gold-text shrink-0" />
               <span className="truncate">
                 {formatAttendanceDateBR(selectedDate)} · {callTitle}
               </span>
@@ -1056,13 +1056,13 @@ export const MemberQrScannerModal: React.FC<MemberQrScannerModalProps> = ({
           >
             {scanResult ? (
               <div
-                className={`bg-neutral-950 border rounded-2xl overflow-hidden shadow-xl ${
+                className={`bg-ptb-bg border rounded-2xl overflow-hidden shadow-xl ${
                   scanResult.outcome === 'checked_in_now'
                     ? 'border-emerald-500/50'
                     : scanResult.outcome === 'already_present' || scanResult.outcome === 'inspected'
                     ? 'border-sky-500/40'
                     : scanResult.outcome === 'locked_by_other'
-                    ? 'border-amber-500/50'
+                    ? 'border-ptb-gold-border'
                     : 'border-red-500/50'
                 }`}
               >
@@ -1070,29 +1070,29 @@ export const MemberQrScannerModal: React.FC<MemberQrScannerModalProps> = ({
                 <div
                   className={`px-4 sm:px-5 py-3.5 flex flex-wrap items-center justify-between gap-2.5 ${
                     scanResult.outcome === 'checked_in_now'
-                      ? 'bg-emerald-500/15 text-emerald-300 border-b border-emerald-500/30'
+                      ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-b border-emerald-500/30'
                       : scanResult.outcome === 'already_present'
-                      ? 'bg-sky-500/15 text-sky-300 border-b border-sky-500/30'
+                      ? 'bg-sky-500/15 text-sky-700 dark:text-sky-300 border-b border-sky-500/30'
                       : scanResult.outcome === 'inspected'
-                      ? 'bg-emerald-500/10 text-emerald-300 border-b border-neutral-800'
+                      ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-b border-ptb-border'
                       : scanResult.outcome === 'locked_by_other'
-                      ? 'bg-amber-500/15 text-amber-300 border-b border-amber-500/30'
-                      : 'bg-red-500/15 text-red-300 border-b border-red-500/30'
+                      ? 'bg-ptb-gold-soft text-ptb-gold-text border-b border-ptb-gold-border'
+                      : 'bg-red-500/15 text-red-700 dark:text-red-300 border-b border-red-500/30'
                   }`}
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
                     {scanResult.outcome === 'checked_in_now' && (
-                      <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
+                      <CheckCircle2 className="w-5 h-5 text-emerald-700 dark:text-emerald-400 shrink-0" />
                     )}
                     {(scanResult.outcome === 'already_present' ||
                       scanResult.outcome === 'inspected') && (
-                      <UserCheck className="w-5 h-5 text-sky-400 shrink-0" />
+                      <UserCheck className="w-5 h-5 text-sky-700 dark:text-sky-400 shrink-0" />
                     )}
                     {scanResult.outcome === 'locked_by_other' && (
-                      <Lock className="w-5 h-5 text-amber-400 shrink-0" />
+                      <Lock className="w-5 h-5 text-ptb-gold-text shrink-0" />
                     )}
                     {scanResult.outcome === 'not_found' && (
-                      <AlertCircle className="w-5 h-5 text-red-400 shrink-0" />
+                      <AlertCircle className="w-5 h-5 text-red-700 dark:text-red-400 shrink-0" />
                     )}
 
                     <div className="min-w-0">
@@ -1132,7 +1132,7 @@ export const MemberQrScannerModal: React.FC<MemberQrScannerModalProps> = ({
                       setScanResult(null);
                       setMobileTab('scanner');
                     }}
-                    className="min-h-[38px] px-3.5 py-1.5 bg-amber-400 hover:bg-amber-300 text-neutral-950 text-xs font-bold rounded-xl cursor-pointer whitespace-nowrap shrink-0"
+                    className="min-h-[38px] px-3.5 py-1.5 bg-ptb-gold hover:bg-ptb-gold-hover text-ptb-on-gold text-xs font-bold rounded-xl cursor-pointer whitespace-nowrap shrink-0"
                   >
                     Ler Próxima
                   </button>
@@ -1140,17 +1140,17 @@ export const MemberQrScannerModal: React.FC<MemberQrScannerModalProps> = ({
 
                 {/* Member Info Body */}
                 <div className="p-4 sm:p-5 space-y-4">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-neutral-800">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-ptb-border">
                     <div className="flex items-center gap-3 min-w-0">
-                      <div className="w-11 h-11 rounded-xl bg-amber-400/15 border border-amber-400/30 text-amber-300 font-bold text-sm flex items-center justify-center shrink-0">
+                      <div className="w-11 h-11 rounded-xl bg-ptb-gold-soft border border-ptb-gold-border text-ptb-gold-text font-bold text-sm flex items-center justify-center shrink-0">
                         {initials || 'MB'}
                       </div>
                       <div className="min-w-0">
-                        <h3 className="text-base sm:text-lg font-bold text-neutral-100 truncate">
+                        <h3 className="text-base sm:text-lg font-bold text-ptb-text truncate">
                           {displayName}
                         </h3>
-                        <div className="flex items-center gap-2 text-xs text-neutral-400 mt-0.5 flex-wrap">
-                          <span className="font-mono tabular-nums text-amber-400 font-semibold">
+                        <div className="flex items-center gap-2 text-xs text-ptb-text-secondary mt-0.5 flex-wrap">
+                          <span className="font-mono tabular-nums text-ptb-gold-text font-semibold">
                             {currentMember
                               ? getMemberCredentialCode(currentMember)
                               : scanResult.decoded.code}
@@ -1165,8 +1165,8 @@ export const MemberQrScannerModal: React.FC<MemberQrScannerModalProps> = ({
 
                     {currentMember && (
                       <div className="text-left sm:text-right shrink-0">
-                        <div className="text-[11px] text-neutral-400">Categoria</div>
-                        <div className="text-xs font-bold text-emerald-400 mt-0.5">
+                        <div className="text-[11px] text-ptb-text-secondary">Categoria</div>
+                        <div className="text-xs font-bold text-emerald-700 dark:text-emerald-400 mt-0.5">
                           {currentDept ? KIND_LABELS[currentDept.kind] : 'Membro'}
                         </div>
                       </div>
@@ -1175,10 +1175,10 @@ export const MemberQrScannerModal: React.FC<MemberQrScannerModalProps> = ({
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3 text-xs">
                     <div className="flex items-start gap-2.5">
-                      <Shield className="w-4 h-4 text-neutral-500 mt-0.5 shrink-0" />
+                      <Shield className="w-4 h-4 text-ptb-text-muted mt-0.5 shrink-0" />
                       <div>
-                        <div className="text-[11px] text-neutral-400">Função / Cargo</div>
-                        <div className="font-semibold text-neutral-100 mt-0.5">
+                        <div className="text-[11px] text-ptb-text-secondary">Função / Cargo</div>
+                        <div className="font-semibold text-ptb-text mt-0.5">
                           {currentMember?.roleTitle ||
                             scanResult.decoded.roleTitle ||
                             currentDept?.name ||
@@ -1188,20 +1188,20 @@ export const MemberQrScannerModal: React.FC<MemberQrScannerModalProps> = ({
                     </div>
 
                     <div className="flex items-start gap-2.5">
-                      <Phone className="w-4 h-4 text-neutral-500 mt-0.5 shrink-0" />
+                      <Phone className="w-4 h-4 text-ptb-text-muted mt-0.5 shrink-0" />
                       <div>
-                        <div className="text-[11px] text-neutral-400">Telefone / WhatsApp</div>
-                        <div className="font-semibold font-mono tabular-nums text-neutral-100 mt-0.5">
+                        <div className="text-[11px] text-ptb-text-secondary">Telefone / WhatsApp</div>
+                        <div className="font-semibold font-mono tabular-nums text-ptb-text mt-0.5">
                           {currentMember?.phone || scanResult.decoded.phone || 'Não informado'}
                         </div>
                       </div>
                     </div>
 
                     <div className="flex items-start gap-2.5">
-                      <Building className="w-4 h-4 text-neutral-500 mt-0.5 shrink-0" />
+                      <Building className="w-4 h-4 text-ptb-text-muted mt-0.5 shrink-0" />
                       <div>
-                        <div className="text-[11px] text-neutral-400">Congregação</div>
-                        <div className="font-semibold text-neutral-100 mt-0.5">
+                        <div className="text-[11px] text-ptb-text-secondary">Congregação</div>
+                        <div className="font-semibold text-ptb-text mt-0.5">
                           {currentMember?.congregation ||
                             scanResult.decoded.congregation ||
                             'IEADAM Petrópolis B'}
@@ -1210,10 +1210,10 @@ export const MemberQrScannerModal: React.FC<MemberQrScannerModalProps> = ({
                     </div>
 
                     <div className="flex items-start gap-2.5">
-                      <MapPin className="w-4 h-4 text-neutral-500 mt-0.5 shrink-0" />
+                      <MapPin className="w-4 h-4 text-ptb-text-muted mt-0.5 shrink-0" />
                       <div>
-                        <div className="text-[11px] text-neutral-400">Área / Setor</div>
-                        <div className="font-semibold text-neutral-100 mt-0.5">
+                        <div className="text-[11px] text-ptb-text-secondary">Área / Setor</div>
+                        <div className="font-semibold text-ptb-text mt-0.5">
                           {currentMember?.area || scanResult.decoded.area || 'Sede / Geral'}
                         </div>
                       </div>
@@ -1221,10 +1221,10 @@ export const MemberQrScannerModal: React.FC<MemberQrScannerModalProps> = ({
 
                     {currentMember?.email && (
                       <div className="flex items-start gap-2.5 sm:col-span-2">
-                        <Mail className="w-4 h-4 text-neutral-500 mt-0.5 shrink-0" />
+                        <Mail className="w-4 h-4 text-ptb-text-muted mt-0.5 shrink-0" />
                         <div className="min-w-0">
-                          <div className="text-[11px] text-neutral-400">E-mail</div>
-                          <div className="font-semibold text-neutral-100 mt-0.5 truncate">
+                          <div className="text-[11px] text-ptb-text-secondary">E-mail</div>
+                          <div className="font-semibold text-ptb-text mt-0.5 truncate">
                             {currentMember.email}
                           </div>
                         </div>
@@ -1234,14 +1234,14 @@ export const MemberQrScannerModal: React.FC<MemberQrScannerModalProps> = ({
 
                   {/* Quick Actions */}
                   {currentMember && (
-                    <div className="pt-2 flex flex-wrap items-center gap-2 border-t border-neutral-800">
+                    <div className="pt-2 flex flex-wrap items-center gap-2 border-t border-ptb-border">
                       {!isLockedByOther &&
                         activeCall?.records?.[currentMember.id]?.status === 'presente' && (
                           <button
                             type="button"
                             disabled={isProcessingScan}
                             onClick={() => handleUndoPresence(currentMember)}
-                            className="min-h-[40px] px-3.5 py-2 bg-neutral-900 hover:bg-neutral-800 text-red-300 text-xs font-semibold rounded-xl border border-red-500/30 flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                            className="min-h-[40px] px-3.5 py-2 bg-ptb-card hover:bg-ptb-surface text-red-700 dark:text-red-300 text-xs font-semibold rounded-xl border border-red-500/30 flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                           >
                             <RotateCcw className="w-3.5 h-3.5" />
                             <span>Desfazer Presença</span>
@@ -1251,9 +1251,9 @@ export const MemberQrScannerModal: React.FC<MemberQrScannerModalProps> = ({
                       <button
                         type="button"
                         onClick={() => exportMemberCredentialPDF(currentMember, currentDept)}
-                        className="min-h-[40px] px-3.5 py-2 bg-neutral-800 hover:bg-neutral-700 text-neutral-200 text-xs font-semibold rounded-xl border border-neutral-700 flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                        className="min-h-[40px] px-3.5 py-2 bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-text-soft text-xs font-semibold rounded-xl border border-ptb-border-strong flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                       >
-                        <Download className="w-3.5 h-3.5 text-amber-400" />
+                        <Download className="w-3.5 h-3.5 text-ptb-gold-text" />
                         <span>Credencial PDF</span>
                       </button>
                     </div>
@@ -1261,15 +1261,15 @@ export const MemberQrScannerModal: React.FC<MemberQrScannerModalProps> = ({
                 </div>
               </div>
             ) : (
-              <div className="hidden lg:flex p-5 bg-neutral-950 border border-neutral-800 rounded-2xl items-center gap-4">
-                <div className="w-11 h-11 rounded-xl bg-amber-400/10 border border-amber-400/20 text-amber-400 flex items-center justify-center shrink-0">
+              <div className="hidden lg:flex p-5 bg-ptb-bg border border-ptb-border rounded-2xl items-center gap-4">
+                <div className="w-11 h-11 rounded-xl bg-ptb-gold-soft border border-ptb-gold-border text-ptb-gold-text flex items-center justify-center shrink-0">
                   <QrCode className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="text-sm font-bold text-neutral-100">
+                  <h3 className="text-sm font-bold text-ptb-text">
                     Aguardando Leitura de Credencial
                   </h3>
-                  <p className="text-xs text-neutral-400 mt-0.5 leading-relaxed">
+                  <p className="text-xs text-ptb-text-secondary mt-0.5 leading-relaxed">
                     Aponte a câmera para o QR Code da credencial do membro ou informe o código para confirmar a presença automaticamente nesta chamada.
                   </p>
                 </div>
@@ -1278,60 +1278,60 @@ export const MemberQrScannerModal: React.FC<MemberQrScannerModalProps> = ({
 
             {/* Live Presentes List */}
             <div
-              className={`bg-neutral-950 border border-neutral-800 rounded-2xl overflow-hidden ${
+              className={`bg-ptb-bg border border-ptb-border rounded-2xl overflow-hidden ${
                 scanResult && mobileTab !== 'presentes' ? 'hidden lg:block' : 'block'
               }`}
             >
-              <div className="px-4 py-3 border-b border-neutral-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+              <div className="px-4 py-3 border-b border-ptb-border flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                 <div className="flex items-center gap-2">
-                  <UserCheck className="w-4 h-4 text-emerald-400 shrink-0" />
-                  <h3 className="text-xs font-bold text-neutral-100">
+                  <UserCheck className="w-4 h-4 text-emerald-700 dark:text-emerald-400 shrink-0" />
+                  <h3 className="text-xs font-bold text-ptb-text">
                     Presentes na Chamada
                   </h3>
-                  <span className="text-xs font-mono tabular-nums font-bold text-emerald-400">
+                  <span className="text-xs font-mono tabular-nums font-bold text-emerald-700 dark:text-emerald-400">
                     {totalPresent} / {totalInCall}
                   </span>
                 </div>
 
                 <div className="relative w-full sm:w-52">
-                  <Search className="w-3.5 h-3.5 text-neutral-500 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                  <Search className="w-3.5 h-3.5 text-ptb-text-muted absolute left-2.5 top-1/2 -translate-y-1/2" />
                   <input
                     type="text"
                     value={presentSearch}
                     onChange={(e) => setPresentSearch(e.target.value)}
                     placeholder="Buscar presente..."
-                    className="w-full pl-8 pr-2.5 py-1.5 bg-neutral-900 border border-neutral-800 rounded-lg text-xs text-neutral-200 placeholder-neutral-500 focus:outline-none focus:border-amber-400"
+                    className="w-full pl-8 pr-2.5 py-1.5 bg-ptb-card border border-ptb-border rounded-lg text-xs text-ptb-text-soft placeholder:text-ptb-text-muted focus:outline-none focus:border-ptb-gold"
                   />
                 </div>
               </div>
 
               {filteredPresent.length === 0 ? (
-                <div className="p-8 text-center text-xs text-neutral-400">
+                <div className="p-8 text-center text-xs text-ptb-text-secondary">
                   {presentMembers.length === 0
                     ? 'Nenhum membro marcado como presente ainda. Leia um QR Code para registrar a primeira presença.'
                     : 'Nenhum membro presente encontrado nesta busca.'}
                 </div>
               ) : (
-                <div className="max-h-[340px] overflow-y-auto divide-y divide-neutral-800/70">
+                <div className="max-h-[340px] overflow-y-auto divide-y divide-ptb-border/70">
                   {filteredPresent.map((item, idx) => (
                     <div
                       key={item.member.id}
-                      className="px-4 py-2.5 flex items-center justify-between gap-3 hover:bg-neutral-900/70 transition-colors"
+                      className="px-4 py-2.5 flex items-center justify-between gap-3 hover:bg-ptb-card/70 transition-colors"
                     >
                       <button
                         type="button"
                         onClick={() => handleInspectPresent(item)}
                         className="flex items-center gap-3 min-w-0 flex-1 text-left cursor-pointer"
                       >
-                        <span className="text-[11px] font-mono tabular-nums text-emerald-400 font-bold w-7 shrink-0">
+                        <span className="text-[11px] font-mono tabular-nums text-emerald-700 dark:text-emerald-400 font-bold w-7 shrink-0">
                           #{String(filteredPresent.length - indexOrLength(idx)).padStart(2, '0')}
                         </span>
                         <div className="min-w-0">
-                          <div className="text-xs font-semibold text-neutral-100 truncate">
+                          <div className="text-xs font-semibold text-ptb-text truncate">
                             {item.member.name}
                           </div>
-                          <div className="text-[11px] text-neutral-400 truncate">
-                            <span className="font-mono text-amber-400/90">
+                          <div className="text-[11px] text-ptb-text-secondary truncate">
+                            <span className="font-mono text-ptb-gold-text/90">
                               {getMemberCredentialCode(item.member)}
                             </span>
                             {item.department ? ` · ${item.department.name}` : ''}
@@ -1340,7 +1340,7 @@ export const MemberQrScannerModal: React.FC<MemberQrScannerModalProps> = ({
                       </button>
 
                       <div className="flex items-center gap-1.5 shrink-0">
-                        <span className="text-[11px] font-mono tabular-nums text-emerald-400">
+                        <span className="text-[11px] font-mono tabular-nums text-emerald-700 dark:text-emerald-400">
                           {item.markedAt
                             ? new Date(item.markedAt).toLocaleTimeString('pt-BR', {
                                 hour: '2-digit',
@@ -1352,7 +1352,7 @@ export const MemberQrScannerModal: React.FC<MemberQrScannerModalProps> = ({
                           <button
                             type="button"
                             onClick={() => handleUndoPresence(item.member)}
-                            className="p-1.5 text-neutral-500 hover:text-red-400 rounded-lg cursor-pointer"
+                            className="p-1.5 text-ptb-text-muted hover:text-red-800 dark:hover:text-red-400 rounded-lg cursor-pointer"
                             title="Desfazer presença"
                           >
                             <RotateCcw className="w-3.5 h-3.5" />

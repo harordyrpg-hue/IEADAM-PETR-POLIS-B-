@@ -63,12 +63,12 @@ export const ArtsView: React.FC = () => {
   return (
     <div className="space-y-5 animate-in fade-in duration-200">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-neutral-800">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-ptb-border">
         <div>
-          <h1 className="text-xl font-bold text-neutral-100">
+          <h1 className="text-xl font-bold text-ptb-text">
             Artes Gráficas
           </h1>
-          <p className="text-xs text-neutral-400 mt-0.5">
+          <p className="text-xs text-ptb-text-secondary mt-0.5">
             Banners, posts, stories e artes de divulgação ({arts.length} arquivos).
           </p>
         </div>
@@ -78,7 +78,7 @@ export const ArtsView: React.FC = () => {
             type="button"
             onClick={() => ensureMediaLoaded(true)}
             disabled={loading}
-            className="flex items-center justify-center gap-1.5 px-3 min-h-[40px] bg-neutral-800 hover:bg-neutral-700 border border-neutral-700 text-neutral-200 rounded-xl text-xs font-medium transition-colors cursor-pointer disabled:opacity-50"
+            className="flex items-center justify-center gap-1.5 px-3 min-h-[40px] bg-ptb-surface hover:bg-ptb-surface-hover border border-ptb-border-strong text-ptb-text-soft rounded-xl text-xs font-medium transition-colors cursor-pointer disabled:opacity-50"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
             <span>Atualizar</span>
@@ -86,7 +86,7 @@ export const ArtsView: React.FC = () => {
 
           <button
             onClick={() => openUpload()}
-            className="flex items-center justify-center gap-2 px-4 min-h-[40px] bg-amber-400 hover:bg-amber-300 text-neutral-950 font-bold rounded-xl text-xs transition-all cursor-pointer"
+            className="flex items-center justify-center gap-2 px-4 min-h-[40px] bg-ptb-gold hover:bg-ptb-gold-hover text-ptb-on-gold font-bold rounded-xl text-xs transition-all cursor-pointer"
           >
             <Upload className="w-4 h-4" />
             <span>Enviar artes</span>
@@ -96,17 +96,17 @@ export const ArtsView: React.FC = () => {
 
       {/* Grid of Graphic Arts */}
       {loading ? (
-        <div className="py-16 text-center text-neutral-500 text-xs">Carregando acervo de artes...</div>
+        <div className="py-16 text-center text-ptb-text-muted text-xs">Carregando acervo de artes...</div>
       ) : arts.length === 0 ? (
-        <div className="p-12 text-center rounded-2xl bg-neutral-900 border border-neutral-800">
-          <Palette className="w-12 h-12 text-neutral-600 mx-auto mb-3" />
-          <h3 className="text-sm font-semibold text-neutral-200">Nenhuma arte gráfica encontrada</h3>
-          <p className="text-xs text-neutral-400 mt-1 max-w-sm mx-auto">
+        <div className="p-12 text-center rounded-2xl bg-ptb-card border border-ptb-border">
+          <Palette className="w-12 h-12 text-ptb-text-muted mx-auto mb-3" />
+          <h3 className="text-sm font-semibold text-ptb-text-soft">Nenhuma arte gráfica encontrada</h3>
+          <p className="text-xs text-ptb-text-secondary mt-1 max-w-sm mx-auto">
             Envie arquivos em PNG transparente, PSD, AI, ou JPG em 300 DPI para impressão.
           </p>
           <button
             onClick={() => openUpload()}
-            className="mt-4 px-4 py-2 bg-amber-400 hover:bg-amber-300 text-neutral-950 font-bold rounded-lg text-xs"
+            className="mt-4 px-4 py-2 bg-ptb-gold hover:bg-ptb-gold-hover text-ptb-on-gold font-bold rounded-lg text-xs"
           >
             Fazer upload de arte
           </button>
@@ -117,7 +117,7 @@ export const ArtsView: React.FC = () => {
             <div
               key={art.id}
               onClick={() => setLightboxFile(art)}
-              className="group rounded-xl overflow-hidden bg-neutral-900 border border-neutral-800 hover:border-neutral-700 cursor-pointer transition-all flex flex-col justify-between"
+              className="group rounded-xl overflow-hidden bg-ptb-card border border-ptb-border hover:border-ptb-border-strong cursor-pointer transition-all flex flex-col justify-between"
             >
               {/* Graphic Art Preview */}
               <div className="relative aspect-4/3 w-full overflow-hidden bg-black/60 flex items-center justify-center">
@@ -135,7 +135,7 @@ export const ArtsView: React.FC = () => {
                 </span>
 
                 {art.resolution && (
-                  <span className="absolute bottom-2 right-2 px-1.5 py-0.5 rounded bg-black/75 text-[10px] text-neutral-200 font-mono tabular-nums">
+                  <span className="absolute bottom-2 right-2 px-1.5 py-0.5 rounded bg-black/75 text-[10px] text-ptb-text-soft font-mono tabular-nums">
                     {art.resolution}
                   </span>
                 )}
@@ -145,21 +145,21 @@ export const ArtsView: React.FC = () => {
               <div className="p-3">
                 <h3
                   title={art.name}
-                  className="font-semibold text-neutral-200 text-xs truncate group-hover:text-amber-300 transition-colors"
+                  className="font-semibold text-ptb-text-soft text-xs truncate group-hover:text-ptb-gold-text transition-colors"
                 >
                   {art.name}
                 </h3>
 
-                <div className="flex items-center gap-1.5 text-[11px] text-neutral-400 font-mono tabular-nums mt-1 truncate">
+                <div className="flex items-center gap-1.5 text-[11px] text-ptb-text-secondary font-mono tabular-nums mt-1 truncate">
                   <span>{formatBytes(art.size)}</span>
                   <span aria-hidden="true">·</span>
                   <span>{formatDate(art.createdAt)}</span>
                 </div>
 
-                <div className="mt-3 pt-2 border-t border-neutral-800 flex items-center justify-between text-neutral-400">
+                <div className="mt-3 pt-2 border-t border-ptb-border flex items-center justify-between text-ptb-text-secondary">
                   <button
                     onClick={(e) => handleShare(e, art)}
-                    className="p-1 hover:text-white rounded"
+                    className="p-1 hover:text-ptb-text rounded"
                     title="Compartilhar"
                   >
                     <Share2 className="w-3.5 h-3.5" />
@@ -167,7 +167,7 @@ export const ArtsView: React.FC = () => {
 
                   <button
                     onClick={(e) => handleDownload(e, art)}
-                    className="flex items-center gap-1 text-[11px] text-amber-400 hover:text-amber-300 font-medium"
+                    className="flex items-center gap-1 text-[11px] text-ptb-gold-text hover:text-ptb-gold-text font-medium"
                     title="Baixar arte original em alta resolução"
                   >
                     <Download className="w-3.5 h-3.5" />
@@ -186,7 +186,7 @@ export const ArtsView: React.FC = () => {
             type="button"
             onClick={loadMoreFiles}
             disabled={loadingMoreFiles}
-            className="px-5 min-h-[38px] rounded-xl bg-neutral-900 hover:bg-neutral-800 border border-neutral-700 text-neutral-200 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
+            className="px-5 min-h-[38px] rounded-xl bg-ptb-card hover:bg-ptb-surface border border-ptb-border-strong text-ptb-text-soft text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
           >
             {loadingMoreFiles ? 'Carregando...' : 'Carregar mais'}
           </button>

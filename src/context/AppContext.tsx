@@ -216,19 +216,55 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [confirmState, setConfirmState] = useState<ConfirmDialogState | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
+  // Per-user theme persistence on this device (one user's choice never changes another's)
+  const getThemeStorageKey = useCallback((u: User | null | undefined): string | null => {
+    if (!u) return null;
+    const keyPart = (u.uid || '').trim() || (u.email || '').trim().toLowerCase();
+    return keyPart ? `ptb_theme_${keyPart}` : null;
+  }, []);
+
+  useEffect(() => {
+    const key = getThemeStorageKey(user);
+    if (!key) {
+      setTheme('dark');
+      return;
+    }
+    try {
+      const saved = localStorage.getItem(key);
+      if (saved === 'light' || saved === 'dark') {
+        setTheme(saved);
+      } else {
+        setTheme('dark');
+      }
+    } catch {
+      setTheme('dark');
+    }
+  }, [user?.uid, user?.email, getThemeStorageKey]);
+
   // Sync theme with html document element
   useEffect(() => {
     const root = document.documentElement;
     if (theme === 'dark') {
       root.classList.add('dark');
+      root.style.colorScheme = 'dark';
     } else {
       root.classList.remove('dark');
+      root.style.colorScheme = 'light';
     }
   }, [theme]);
 
-  const toggleTheme = () => {
-    setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
-  };
+  const toggleTheme = useCallback(() => {
+    setTheme((prev) => {
+      const next = prev === 'dark' ? 'light' : 'dark';
+      const key = getThemeStorageKey(user);
+      if (key) {
+        try {
+          localStorage.setItem(key, next);
+        } catch {}
+      }
+      return next;
+    });
+  }, [user, getThemeStorageKey]);
 
   const notify = useCallback((message: string, type: 'success' | 'error' | 'info' = 'info') => {
     const id = `toast_${Date.now()}_${Math.random()}`;

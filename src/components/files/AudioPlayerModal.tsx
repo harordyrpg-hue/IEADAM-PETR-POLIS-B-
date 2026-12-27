@@ -90,7 +90,7 @@ export const AudioPlayerModal: React.FC = () => {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-xs select-none">
-      <div className="relative w-full max-w-lg bg-neutral-900 border border-neutral-800 rounded-2xl shadow-2xl p-6 text-neutral-100 text-xs">
+      <div className="relative w-full max-w-lg bg-ptb-card border border-ptb-border rounded-2xl shadow-2xl p-6 text-ptb-text text-xs">
         {/* Audio Element */}
         <audio
           ref={audioRef}
@@ -100,37 +100,37 @@ export const AudioPlayerModal: React.FC = () => {
         />
 
         {/* Header */}
-        <div className="flex items-center justify-between pb-4 border-b border-neutral-800">
+        <div className="flex items-center justify-between pb-4 border-b border-ptb-border">
           <div className="flex items-center gap-2">
             <div className="p-2 rounded-lg bg-emerald-500/10 text-emerald-400">
               <Music className="w-5 h-5" />
             </div>
             <div>
-              <span className="font-semibold text-neutral-200 text-sm block truncate max-w-xs">
+              <span className="font-semibold text-ptb-text-soft text-sm block truncate max-w-xs">
                 {audioPlayerFile.name}
               </span>
-              <span className="text-[11px] text-neutral-400 font-mono-numbers">
+              <span className="text-[11px] text-ptb-text-secondary font-mono-numbers">
                 {formatBytes(audioPlayerFile.size)} · Master 24-bit PCM
               </span>
             </div>
           </div>
           <button
             onClick={() => setAudioPlayerFile(null)}
-            className="p-1.5 text-neutral-400 hover:text-white rounded-lg hover:bg-neutral-800"
+            className="p-1.5 text-ptb-text-secondary hover:text-ptb-text rounded-lg hover:bg-ptb-surface"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Waveform graphic visualization */}
-        <div className="my-6 p-4 rounded-xl bg-neutral-950 border border-neutral-800/80 flex items-center justify-center gap-1 h-24">
+        <div className="my-6 p-4 rounded-xl bg-ptb-bg border border-ptb-border/80 flex items-center justify-center gap-1 h-24">
           {[40, 65, 30, 85, 95, 45, 70, 60, 90, 100, 75, 50, 80, 65, 45, 90, 70, 55, 80, 60, 40, 75, 90, 60].map((h, i) => (
             <div
               key={i}
               className={`w-2 rounded-full transition-all duration-300 ${
                 (i / 24) * 100 <= progress
-                  ? 'bg-amber-400'
-                  : 'bg-neutral-800'
+                  ? 'bg-ptb-gold'
+                  : 'bg-ptb-surface'
               }`}
               style={{ height: `${isPlaying ? Math.max(15, (h * (0.8 + Math.random() * 0.4))) : h}%` }}
             />
@@ -145,9 +145,9 @@ export const AudioPlayerModal: React.FC = () => {
             max="100"
             value={progress}
             onChange={handleSeek}
-            className="w-full accent-amber-400 cursor-pointer h-1.5 bg-neutral-800 rounded-lg appearance-none"
+            className="w-full accent-ptb-gold cursor-pointer h-1.5 bg-ptb-surface rounded-lg appearance-none"
           />
-          <div className="flex items-center justify-between text-[11px] text-neutral-400 font-mono-numbers">
+          <div className="flex items-center justify-between text-[11px] text-ptb-text-secondary font-mono-numbers">
             <span>{currentTime}</span>
             <span>{audioPlayerFile.duration || '04:15'}</span>
           </div>
@@ -162,7 +162,7 @@ export const AudioPlayerModal: React.FC = () => {
                   audioRef.current.currentTime = Math.max(0, audioRef.current.currentTime - 10);
                 }
               }}
-              className="p-2 text-neutral-400 hover:text-white rounded-lg hover:bg-neutral-800"
+              className="p-2 text-ptb-text-secondary hover:text-ptb-text rounded-lg hover:bg-ptb-surface"
               title="Voltar 10s"
             >
               <Rewind className="w-4 h-4" />
@@ -170,7 +170,7 @@ export const AudioPlayerModal: React.FC = () => {
 
             <button
               onClick={togglePlay}
-              className="w-12 h-12 rounded-full bg-amber-400 hover:bg-amber-300 text-neutral-950 flex items-center justify-center shadow-lg transition-transform active:scale-95"
+              className="w-12 h-12 rounded-full bg-ptb-gold hover:bg-ptb-gold-hover text-ptb-on-gold flex items-center justify-center shadow-lg transition-transform active:scale-95"
             >
               {isPlaying ? <Pause className="w-5 h-5 fill-current" /> : <Play className="w-5 h-5 fill-current ml-0.5" />}
             </button>
@@ -184,7 +184,7 @@ export const AudioPlayerModal: React.FC = () => {
                   );
                 }
               }}
-              className="p-2 text-neutral-400 hover:text-white rounded-lg hover:bg-neutral-800"
+              className="p-2 text-ptb-text-secondary hover:text-ptb-text rounded-lg hover:bg-ptb-surface"
               title="Avançar 10s"
             >
               <FastForward className="w-4 h-4" />
@@ -194,7 +194,7 @@ export const AudioPlayerModal: React.FC = () => {
           <div className="flex items-center gap-2">
             <button
               onClick={handleShare}
-              className="p-2 text-neutral-400 hover:text-neutral-200 rounded-lg hover:bg-neutral-800"
+              className="p-2 text-ptb-text-secondary hover:text-ptb-text-soft rounded-lg hover:bg-ptb-surface"
               title="Compartilhar"
             >
               <Share2 className="w-4 h-4" />
@@ -202,7 +202,7 @@ export const AudioPlayerModal: React.FC = () => {
 
             <button
               onClick={handleDownload}
-              className="flex items-center gap-1.5 px-3 py-2 bg-neutral-800 hover:bg-neutral-700 text-neutral-200 font-medium rounded-lg transition-colors"
+              className="flex items-center gap-1.5 px-3 py-2 bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-text-soft font-medium rounded-lg transition-colors"
             >
               <Download className="w-3.5 h-3.5" />
               <span>Baixar Áudio</span>

@@ -1,678 +1,452 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   FolderOpen,
-  Image as ImageIcon,
-  Film,
-  Palette,
-  Music,
-  FileText,
-  Upload,
-  FolderPlus,
-  CalendarPlus,
   HardDrive,
-  Clock,
-  CheckCircle2,
-  Calendar,
   CalendarDays,
-  CheckSquare,
   Square,
-  StickyNote,
-  Pin,
-  ArrowRight,
-  FileDown,
-  Lock,
   Tv,
   ClipboardCheck,
   QrCode,
+  Briefcase,
+  DollarSign,
+  Images,
+  Camera,
+  ShoppingBag,
+  ClipboardList,
+  Church,
+  Users,
+  ShieldAlert,
+  Settings,
+  History,
+  User as UserIcon,
+  Sun,
+  Moon,
+  Menu,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext.js';
-import { formatBytes, formatDate } from '../../utils/formatters.js';
 import { ViewTab } from '../../types.js';
-import { EventModal } from '../events/EventModal.js';
-import { exportIndividualTaskPDF } from '../../utils/pdfGenerator.js';
+import { isTabAllowedForUser } from '../../utils/accessControl.js';
+import { formatLongDatePtBR } from '../ui/HubMenuRow.js';
 
 interface DashboardViewProps {
   onNewFolderClick: () => void;
+  onOpenMySchedule?: () => void;
 }
 
-export const DashboardView: React.FC<DashboardViewProps> = ({ onNewFolderClick }) => {
+interface AccessCardItem {
+  id: ViewTab;
+  title: string;
+  subtitle: string;
+  icon: React.ComponentType<{ className?: string }>;
+}
+
+const WEEKDAY_SHORT_PT = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+const MONTH_SHORT_PT = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+
+function isTaskOverdue(dueDate?: string, dueTime?: string): boolean {
+  if (!dueDate || !/^\d{4}-\d{2}-\d{2}/.test(dueDate)) return false;
+  const now = new Date();
+  const [y, m, d] = dueDate.slice(0, 10).split('-').map(Number);
+  const timeMatch = (dueTime || '').trim().match(/^(\d{1,2}):(\d{2})/);
+  const target = new Date(
+    y,
+    (m || 1) - 1,
+    d || 1,
+    timeMatch ? Number(timeMatch[1]) : 23,
+    timeMatch ? Number(timeMatch[2]) : 59,
+    59
+  );
+  return target.getTime() < now.getTime();
+}
+
+function formatCompactScheduleDate(dueDate?: string, dueTime?: string): string {
+  if (!dueDate || !/^\d{4}-\d{2}-\d{2}/.test(dueDate)) return dueTime || '';
+  const [y, m, d] = dueDate.slice(0, 10).split('-').map(Number);
+  const dateObj = new Date(y, (m || 1) - 1, d || 1);
+  const dayLabel = `${WEEKDAY_SHORT_PT[dateObj.getDay()]}, ${d} ${MONTH_SHORT_PT[dateObj.getMonth()]}`;
+  return dueTime ? `${dayLabel} · ${dueTime}` : dayLabel;
+}
+
+export const DashboardView: React.FC<DashboardViewProps> = ({
+  onOpenMySchedule,
+}) => {
   const {
     user,
     storageStats,
     setActiveTab,
-    openUpload,
     ensureMediaLoaded,
-    events,
+    ensureTasksAndNotesLoaded,
     teamTasks,
-    teamNotes,
-    toggleTaskComplete,
     isTransmitting,
     toggleTransmission,
+    canAccessFinances,
+    theme,
+    toggleTheme,
+    setMobileMenuOpen,
   } = useApp();
 
   useEffect(() => {
     ensureMediaLoaded();
-  }, [ensureMediaLoaded]);
+    ensureTasksAndNotesLoaded();
+  }, [ensureMediaLoaded, ensureTasksAndNotesLoaded]);
 
-  const [isEventModalOpen, setIsEventModalOpen] = useState(false);
-  const [taskFilter, setTaskFilter] = useState<'all' | 'mine'>('all');
+  const [avatarError, setAvatarError] = useState(false);
 
-  const usedBytes = storageStats?.totalBytesUsed || 0;
-  const quotaBytes = storageStats?.totalQuota || 2 * 1024 * 1024 * 1024 * 1024;
-  const availableBytes = storageStats?.availableBytes || Math.max(0, quotaBytes - usedBytes);
   const usedPercent = storageStats?.usedPercentage || 0;
-
   const firstName = user?.name?.split(' ')[0] || 'Membro';
+  const initials = (user?.name || 'PT')
+    .split(' ')
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase())
+    .join('');
 
-  const mediaCategories: {
-    id: ViewTab;
-    title: string;
-    icon: React.ComponentType<{ className?: string }>;
-    count: number;
-    bytes: number;
-    iconClass: string;
-  }[] = [
-    {
-      id: 'files',
-      title: 'Arquivos',
-      icon: FolderOpen,
-      count: storageStats?.counts.totalFiles || 0,
-      bytes: storageStats?.totalBytesUsed || 0,
-      iconClass: 'text-amber-400',
-    },
-    {
-      id: 'photos',
-      title: 'Fotos',
-      icon: ImageIcon,
-      count: storageStats?.breakdown.photos.count || 0,
-      bytes: storageStats?.breakdown.photos.bytes || 0,
-      iconClass: 'text-amber-400',
-    },
-    {
-      id: 'videos',
-      title: 'Vídeos',
-      icon: Film,
-      count: storageStats?.breakdown.videos.count || 0,
-      bytes: storageStats?.breakdown.videos.bytes || 0,
-      iconClass: 'text-sky-400',
-    },
-    {
-      id: 'arts',
-      title: 'Artes',
-      icon: Palette,
-      count: storageStats?.breakdown.arts.count || 0,
-      bytes: storageStats?.breakdown.arts.bytes || 0,
-      iconClass: 'text-purple-400',
-    },
-    {
-      id: 'audios',
-      title: 'Áudios',
-      icon: Music,
-      count: storageStats?.breakdown.audios.count || 0,
-      bytes: storageStats?.breakdown.audios.bytes || 0,
-      iconClass: 'text-emerald-400',
-    },
-    {
-      id: 'documents',
-      title: 'Documentos',
-      icon: FileText,
-      count: storageStats?.breakdown.documents.count || 0,
-      bytes: storageStats?.breakdown.documents.bytes || 0,
-      iconClass: 'text-rose-400',
-    },
-  ];
+  const todayLabel = useMemo(() => formatLongDatePtBR(new Date()), []);
 
-  const getCategoryLabel = (cat: string) => {
-    const map: Record<string, string> = {
-      transmissao: 'Transmissão',
-      som: 'Som',
-      projecao: 'Projeção',
-      fotografia: 'Fotografia',
-      video: 'Vídeo',
-      design_redes: 'Design & Redes',
-      iluminacao: 'Iluminação',
-      outro: 'Geral',
-    };
-    return map[cat] || cat;
+  const isSuperAdmin = user?.role === 'super_admin';
+  const canManageChurch = isSuperAdmin || user?.canManageChurchPage === true;
+
+  // Strictly the logged-in user's pending tasks, earliest first
+  const myPendingTasks = useMemo(() => {
+    if (!user) return [];
+    const uid = user.uid;
+    const id = user.id;
+    const emailLower = user.email?.trim().toLowerCase();
+    const nameLower = user.name?.trim().toLowerCase();
+
+    return teamTasks
+      .filter((t) => {
+        if (t.status === 'concluido') return false;
+        const uidMatch = Boolean(t.assignedToUid && (t.assignedToUid === uid || t.assignedToUid === id));
+        const emailMatch = Boolean(
+          emailLower && t.assignedToEmail && t.assignedToEmail.trim().toLowerCase() === emailLower
+        );
+        const nameMatch = Boolean(
+          nameLower && t.assignedToName && t.assignedToName.trim().toLowerCase() === nameLower
+        );
+        return uidMatch || emailMatch || nameMatch;
+      })
+      .sort((a, b) => {
+        const aKey = `${a.dueDate || '9999-99-99'} ${a.dueTime || '99:99'}`;
+        const bKey = `${b.dueDate || '9999-99-99'} ${b.dueTime || '99:99'}`;
+        return aKey.localeCompare(bKey);
+      });
+  }, [teamTasks, user]);
+
+  const nextTask = myPendingTasks[0] || null;
+  const nextTaskOverdue = nextTask ? isTaskOverdue(nextTask.dueDate, nextTask.dueTime) : false;
+
+  const handleGoMySchedule = () => {
+    if (onOpenMySchedule) {
+      onOpenMySchedule();
+    } else {
+      setActiveTab('schedule');
+    }
   };
 
-  const accessibleTasks = teamTasks.filter((t) => {
-    if (t.isPrivate) {
-      const isSuper = user?.role === 'super_admin';
-      const isAssignee =
-        t.assignedToUid === user?.uid ||
-        (user?.email && t.assignedToEmail?.toLowerCase() === user.email.toLowerCase());
-      const isCreator = t.createdByUid === user?.uid;
-      if (!isSuper && !isAssignee && !isCreator) return false;
-    }
-    return true;
-  });
-
-  const filteredTasks = accessibleTasks
-    .filter((t) =>
-      taskFilter === 'mine'
-        ? t.assignedToUid === user?.uid ||
-          (user?.email && t.assignedToEmail?.toLowerCase() === user.email.toLowerCase())
-        : true
-    )
-    .sort((a, b) => {
-      if (a.status === 'concluido' && b.status !== 'concluido') return 1;
-      if (a.status !== 'concluido' && b.status === 'concluido') return -1;
-      return (a.dueDate || '').localeCompare(b.dueDate || '');
-    });
-
-  const pendingCount = accessibleTasks.filter((t) => t.status !== 'concluido').length;
+  // All role-permitted access cards — existing icons, zero truncated names
+  const accessCards = useMemo<AccessCardItem[]>(() => {
+    const candidates: (AccessCardItem & { visible: boolean })[] = [
+      {
+        id: 'schedule',
+        title: 'Agenda',
+        subtitle: 'Escalas e cultos',
+        icon: CalendarDays,
+        visible: isTabAllowedForUser('schedule', user),
+      },
+      {
+        id: 'attendance',
+        title: 'Chamada',
+        subtitle: 'Presenças',
+        icon: ClipboardCheck,
+        visible: isTabAllowedForUser('attendance', user),
+      },
+      {
+        id: 'secretariat',
+        title: 'Secretaria',
+        subtitle: 'Membros',
+        icon: Briefcase,
+        visible: isTabAllowedForUser('secretariat', user),
+      },
+      {
+        id: 'finances',
+        title: 'Tesouraria',
+        subtitle: 'Caixa',
+        icon: DollarSign,
+        visible: isTabAllowedForUser('finances', user) && canAccessFinances,
+      },
+      {
+        id: 'files',
+        title: 'Arquivos',
+        subtitle: 'Fotos e vídeos',
+        icon: FolderOpen,
+        visible: isTabAllowedForUser('files', user),
+      },
+      {
+        id: 'registrations',
+        title: 'Eventos',
+        subtitle: 'Inscrições',
+        icon: QrCode,
+        visible: isTabAllowedForUser('registrations', user),
+      },
+      {
+        id: 'albums',
+        title: 'Álbuns',
+        subtitle: 'Galeria pública',
+        icon: Images,
+        visible: isTabAllowedForUser('albums', user),
+      },
+      {
+        id: 'transmission',
+        title: 'Transmissão',
+        subtitle: isTransmitting ? 'No ar agora' : 'Telão e projeção',
+        icon: Tv,
+        visible: isTabAllowedForUser('transmission', user),
+      },
+      {
+        id: 'photo_booth',
+        title: 'Cabine de Fotos',
+        subtitle: 'Fotos do evento',
+        icon: Camera,
+        visible: isTabAllowedForUser('photo_booth', user),
+      },
+      {
+        id: 'store',
+        title: 'Loja',
+        subtitle: 'MIDIA FIRE',
+        icon: ShoppingBag,
+        visible: isTabAllowedForUser('store', user),
+      },
+      {
+        id: 'survey',
+        title: 'Pesquisas',
+        subtitle: 'E projetos',
+        icon: ClipboardList,
+        visible: isTabAllowedForUser('survey', user),
+      },
+      {
+        id: 'church',
+        title: 'Página da Igreja',
+        subtitle: 'Site público',
+        icon: Church,
+        visible: isTabAllowedForUser('church', user) && canManageChurch,
+      },
+      {
+        id: 'storage',
+        title: 'Armazenamento',
+        subtitle: `${usedPercent.toFixed(0)}% usado`,
+        icon: HardDrive,
+        visible: isTabAllowedForUser('storage', user) && isSuperAdmin,
+      },
+      {
+        id: 'users',
+        title: 'Equipe',
+        subtitle: 'Cargos e acessos',
+        icon: Users,
+        visible: isTabAllowedForUser('users', user) && isSuperAdmin,
+      },
+      {
+        id: 'admin',
+        title: 'Painel Geral',
+        subtitle: 'Administração',
+        icon: ShieldAlert,
+        visible: isTabAllowedForUser('admin', user) && isSuperAdmin,
+      },
+      {
+        id: 'settings',
+        title: 'Configurações',
+        subtitle: 'Ajustes do app',
+        icon: Settings,
+        visible: isTabAllowedForUser('settings', user) && isSuperAdmin,
+      },
+      {
+        id: 'history',
+        title: 'Histórico',
+        subtitle: 'Ações recentes',
+        icon: History,
+        visible: isTabAllowedForUser('history', user) && isSuperAdmin,
+      },
+      {
+        id: 'profile',
+        title: 'Meu Perfil',
+        subtitle: 'Seus dados',
+        icon: UserIcon,
+        visible: isTabAllowedForUser('profile', user),
+      },
+    ];
+    return candidates
+      .filter((c) => c.visible)
+      .map(({ visible: _v, ...rest }) => rest);
+  }, [user, canAccessFinances, canManageChurch, isSuperAdmin, isTransmitting, usedPercent]);
 
   return (
-    <div className="space-y-5 animate-in fade-in duration-200">
-      {/* 1. Compact Header & Primary Actions */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 sm:p-5 rounded-2xl bg-neutral-900 border border-neutral-800">
-        <div className="min-w-0">
-          <h1 className="text-xl sm:text-2xl font-bold text-neutral-100 tracking-tight truncate">
-            Olá, {firstName}
-          </h1>
-          <p className="text-xs sm:text-sm text-neutral-400 mt-0.5">
-            PT-B Mídia · Arquivos em qualidade original, escalas e chamadas.
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2 shrink-0 flex-wrap">
+    <div className="space-y-6 animate-in fade-in duration-200 max-w-5xl mx-auto">
+      {/* 1. CABEÇALHO: Foto com anel dourado, data, saudação, sol/lua e menu */}
+      <header className="flex items-center justify-between gap-3 pt-1">
+        <div className="flex items-center gap-3.5 min-w-0 flex-1">
           <button
             type="button"
-            onClick={() => openUpload()}
-            className="min-h-[40px] flex items-center gap-2 px-4 py-2 bg-amber-400 hover:bg-amber-300 text-neutral-950 font-bold rounded-xl transition-colors active:scale-95 text-xs whitespace-nowrap cursor-pointer"
+            onClick={() => setActiveTab('profile')}
+            title="Abrir meu perfil"
+            aria-label="Abrir meu perfil"
+            className="w-13 h-13 sm:w-14 sm:h-14 rounded-full p-[2px] border-2 border-[#f5b50a] bg-ptb-card overflow-hidden shrink-0 cursor-pointer flex items-center justify-center transition-transform active:scale-95"
           >
-            <Upload className="w-4 h-4" />
-            <span>Enviar arquivos</span>
+            {user?.avatar && !avatarError ? (
+              <img
+                src={user.avatar}
+                alt={user?.name || 'Perfil'}
+                onError={() => setAvatarError(true)}
+                referrerPolicy="no-referrer"
+                className="w-full h-full rounded-full object-cover"
+              />
+            ) : (
+              <span className="text-sm sm:text-base font-extrabold text-ptb-text">{initials}</span>
+            )}
           </button>
+
+          <div className="min-w-0">
+            <p className="text-xs text-ptb-text-secondary font-medium leading-tight">
+              {todayLabel}
+            </p>
+            <h1 className="text-xl sm:text-2xl font-bold text-ptb-text tracking-tight leading-tight mt-0.5 break-words">
+              Olá, {firstName}
+            </h1>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={toggleTheme}
+            aria-label={theme === 'dark' ? 'Ativar modo claro' : 'Ativar modo escuro'}
+            title={theme === 'dark' ? 'Mudar para modo claro' : 'Mudar para modo escuro'}
+            className="w-10 h-10 rounded-full flex items-center justify-center ptb-card hover:bg-ptb-surface text-ptb-text transition-colors cursor-pointer shrink-0"
+          >
+            {theme === 'dark' ? <Sun className="w-4 h-4 text-[#f5b50a]" /> : <Moon className="w-4 h-4 text-ptb-gold-text" />}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen(true)}
+            aria-label="Abrir menu lateral"
+            title="Menu"
+            className="w-10 h-10 rounded-full flex items-center justify-center ptb-card hover:bg-ptb-surface text-ptb-text transition-colors cursor-pointer shrink-0 md:hidden"
+          >
+            <Menu className="w-4.5 h-4.5" />
+          </button>
+        </div>
+      </header>
+
+      {/* 2. PRÓXIMA ESCALA: aviso se atrasada + botão cheio "Ver minha escala" */}
+      <section className="ptb-highlight-card p-5 sm:p-6 space-y-4">
+        {nextTask ? (
+          <>
+            <div className="space-y-1">
+              <p
+                className={`text-xs sm:text-sm font-medium ${
+                  nextTaskOverdue ? 'text-[#f5b50a]' : 'ptb-highlight-muted'
+                }`}
+              >
+                {nextTaskOverdue ? 'Sua próxima escala · atrasada' : 'Sua próxima escala'}
+              </p>
+              <h2 className="text-lg sm:text-xl font-bold text-white leading-snug break-words">
+                {nextTask.title}
+              </h2>
+              <p className="text-xs sm:text-sm ptb-highlight-muted">
+                {formatCompactScheduleDate(nextTask.dueDate, nextTask.dueTime)}
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleGoMySchedule}
+              className="w-full min-h-[46px] rounded-[14px] bg-[#f5b50a] hover:bg-[#ffc31f] text-[#191b20] font-bold text-sm transition-colors active:scale-[0.99] cursor-pointer"
+            >
+              Ver minha escala
+            </button>
+          </>
+        ) : (
+          <div className="space-y-3">
+            <div className="space-y-1">
+              <p className="text-xs sm:text-sm font-medium ptb-highlight-muted">
+                Sua próxima escala
+              </p>
+              <h2 className="text-lg sm:text-xl font-bold text-white leading-snug">
+                Nenhuma escala marcada
+              </h2>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleGoMySchedule}
+              className="w-full min-h-[46px] rounded-[14px] bg-[#f5b50a] hover:bg-[#ffc31f] text-[#191b20] font-bold text-sm transition-colors active:scale-[0.99] cursor-pointer"
+            >
+              Ver minha escala
+            </button>
+          </div>
+        )}
+      </section>
+
+      {/* TELÃO: aparece no Início apenas quando estiver transmitindo, com botão para parar */}
+      {isTransmitting && (
+        <section className="rounded-[18px] bg-rose-500/12 border border-rose-500/40 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <span className="w-10 h-10 rounded-xl bg-rose-500/20 text-rose-500 flex items-center justify-center shrink-0">
+              <Tv className="w-5 h-5" />
+            </span>
+            <div className="min-w-0">
+              <p className="text-sm font-bold text-ptb-text leading-snug">
+                Telão transmitindo agora
+              </p>
+              <p className="text-xs text-ptb-text-secondary">
+                A projeção ao vivo está ativa.
+              </p>
+            </div>
+          </div>
 
           <button
             type="button"
             onClick={() => toggleTransmission()}
-            className={`min-h-[40px] flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
-              isTransmitting
-                ? 'bg-rose-600 hover:bg-rose-500 text-white border-rose-500'
-                : 'bg-neutral-800 hover:bg-neutral-700 text-neutral-200 border-neutral-700'
-            }`}
+            className="min-h-[42px] px-4 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer shrink-0"
           >
-            {isTransmitting ? (
-              <>
-                <Square className="w-3.5 h-3.5 fill-current" />
-                <span>Parar Telão</span>
-              </>
-            ) : (
-              <>
-                <Tv className="w-4 h-4 text-amber-400" />
-                <span>Telão</span>
-              </>
-            )}
+            <Square className="w-3.5 h-3.5 fill-current" />
+            <span>Parar transmissão</span>
           </button>
-        </div>
-      </div>
+        </section>
+      )}
 
-      {/* 2. Quick Shortcuts (Clean, Non-Duplicate, Single-Line) */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
-        <button
-          type="button"
-          onClick={() => setActiveTab('schedule')}
-          className="flex items-center gap-2.5 p-3 min-h-[48px] rounded-xl bg-neutral-900 border border-neutral-800 hover:border-amber-500/40 hover:bg-neutral-800/60 transition-colors text-left cursor-pointer"
-        >
-          <CalendarDays className="w-4 h-4 text-amber-400 shrink-0" />
-          <span className="text-xs font-semibold text-neutral-100 truncate">Agenda & Escalas</span>
-        </button>
+      {/* 3. SEUS ACESSOS: somente o que o cargo permite, ícones atuais, sem cortar nomes */}
+      <section className="space-y-3">
+        <h2 className="text-base sm:text-lg font-bold text-ptb-text tracking-tight">
+          Seus acessos
+        </h2>
 
-        <button
-          type="button"
-          onClick={() => setActiveTab('attendance')}
-          className="flex items-center gap-2.5 p-3 min-h-[48px] rounded-xl bg-neutral-900 border border-neutral-800 hover:border-amber-500/40 hover:bg-neutral-800/60 transition-colors text-left cursor-pointer"
-        >
-          <ClipboardCheck className="w-4 h-4 text-emerald-400 shrink-0" />
-          <span className="text-xs font-semibold text-neutral-100 truncate">Chamada</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab('registrations')}
-          className="flex items-center gap-2.5 p-3 min-h-[48px] rounded-xl bg-neutral-900 border border-neutral-800 hover:border-amber-500/40 hover:bg-neutral-800/60 transition-colors text-left cursor-pointer"
-        >
-          <QrCode className="w-4 h-4 text-sky-400 shrink-0" />
-          <span className="text-xs font-semibold text-neutral-100 truncate">Inscrições QR</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={onNewFolderClick}
-          className="flex items-center gap-2.5 p-3 min-h-[48px] rounded-xl bg-neutral-900 border border-neutral-800 hover:border-amber-500/40 hover:bg-neutral-800/60 transition-colors text-left cursor-pointer"
-        >
-          <FolderPlus className="w-4 h-4 text-amber-400 shrink-0" />
-          <span className="text-xs font-semibold text-neutral-100 truncate">Nova Pasta</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setIsEventModalOpen(true)}
-          className="flex items-center gap-2.5 p-3 min-h-[48px] rounded-xl bg-neutral-900 border border-neutral-800 hover:border-amber-500/40 hover:bg-neutral-800/60 transition-colors text-left cursor-pointer"
-        >
-          <CalendarPlus className="w-4 h-4 text-amber-400 shrink-0" />
-          <span className="text-xs font-semibold text-neutral-100 truncate">Novo Evento</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab('photos')}
-          className="flex items-center gap-2.5 p-3 min-h-[48px] rounded-xl bg-neutral-900 border border-neutral-800 hover:border-amber-500/40 hover:bg-neutral-800/60 transition-colors text-left cursor-pointer"
-        >
-          <ImageIcon className="w-4 h-4 text-amber-400 shrink-0" />
-          <span className="text-xs font-semibold text-neutral-100 truncate">Ver Fotos</span>
-        </button>
-      </div>
-
-      {/* 3. Team Schedule & Notes (Clean Hairline List, Zero Nested Box Clutter) */}
-      <div className="p-4 sm:p-5 rounded-2xl bg-neutral-900 border border-neutral-800 space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-neutral-800">
-          <div>
-            <h2 className="text-sm sm:text-base font-bold text-neutral-100">
-              Agenda & Escalas da Equipe
-            </h2>
-            <p className="text-xs text-neutral-400 mt-0.5">
-              {pendingCount} tarefa(s) pendente(s) · {teamNotes.length} aviso(s) no mural
-            </p>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab('schedule')}
-            className="self-start sm:self-auto flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-neutral-200 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
-          >
-            <span>Abrir Agenda</span>
-            <ArrowRight className="w-3.5 h-3.5 text-amber-400" />
-          </button>
-        </div>
-
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-          {/* Tasks List */}
-          <div className="lg:col-span-7 space-y-2.5">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-neutral-300">Próximos afazeres</span>
-              <div className="flex items-center bg-neutral-950 p-0.5 rounded-lg border border-neutral-800 text-[11px]">
-                <button
-                  type="button"
-                  onClick={() => setTaskFilter('all')}
-                  className={`px-2.5 py-1 rounded-md transition-colors cursor-pointer ${
-                    taskFilter === 'all'
-                      ? 'bg-amber-400 text-neutral-950 font-bold'
-                      : 'text-neutral-400 hover:text-neutral-200'
-                  }`}
-                >
-                  Todos ({accessibleTasks.length})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setTaskFilter('mine')}
-                  className={`px-2.5 py-1 rounded-md transition-colors cursor-pointer ${
-                    taskFilter === 'mine'
-                      ? 'bg-amber-400 text-neutral-950 font-bold'
-                      : 'text-neutral-400 hover:text-neutral-200'
-                  }`}
-                >
-                  Minhas (
-                  {
-                    accessibleTasks.filter(
-                      (t) =>
-                        t.assignedToUid === user?.uid ||
-                        (user?.email && t.assignedToEmail?.toLowerCase() === user.email.toLowerCase())
-                    ).length
-                  }
-                  )
-                </button>
-              </div>
-            </div>
-
-            {filteredTasks.length === 0 ? (
-              <div className="py-6 text-center border-t border-neutral-800">
-                <p className="text-xs text-neutral-400">
-                  {taskFilter === 'mine'
-                    ? 'Nenhuma escala atribuída a você no momento.'
-                    : 'Nenhum afazer cadastrado.'}
-                </p>
-              </div>
-            ) : (
-              <div className="divide-y divide-neutral-800 border-t border-neutral-800">
-                {filteredTasks.slice(0, 4).map((task) => {
-                  const isCompleted = task.status === 'concluido';
-                  return (
-                    <div
-                      key={task.id}
-                      className={`py-2.5 flex items-start justify-between gap-3 ${
-                        isCompleted ? 'opacity-60' : ''
-                      }`}
-                    >
-                      <div className="flex items-start gap-2.5 min-w-0 flex-1">
-                        <button
-                          type="button"
-                          onClick={() => toggleTaskComplete(task.id, task.status)}
-                          className="mt-0.5 text-neutral-400 hover:text-amber-400 transition-colors shrink-0 cursor-pointer"
-                          title={isCompleted ? 'Marcar como pendente' : 'Marcar como concluída'}
-                        >
-                          {isCompleted ? (
-                            <CheckSquare className="w-4 h-4 text-emerald-400" />
-                          ) : (
-                            <Square className="w-4 h-4" />
-                          )}
-                        </button>
-
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <span
-                              className={`text-xs font-semibold truncate ${
-                                isCompleted ? 'line-through text-neutral-500' : 'text-neutral-100'
-                              }`}
-                            >
-                              {task.title}
-                            </span>
-                            {task.isPrivate && (
-                              <Lock className="w-3 h-3 text-red-400 shrink-0" />
-                            )}
-                            {task.priority === 'urgente' && !isCompleted && (
-                              <span className="text-[10px] font-bold text-red-400">Urgente</span>
-                            )}
-                          </div>
-
-                          <div className="flex items-center gap-1.5 mt-0.5 text-[11px] text-neutral-400 flex-wrap">
-                            <span>{task.assignedToName || 'Equipe'}</span>
-                            <span aria-hidden="true">·</span>
-                            <span>{getCategoryLabel(task.category)}</span>
-                            {task.dueDate && (
-                              <>
-                                <span aria-hidden="true">·</span>
-                                <span className="font-mono tabular-nums">
-                                  {formatDate(task.dueDate)}
-                                  {task.dueTime ? ` ${task.dueTime}` : ''}
-                                </span>
-                              </>
-                            )}
-                            {task.eventName && (
-                              <>
-                                <span aria-hidden="true">·</span>
-                                <span className="text-amber-400/90 truncate max-w-[140px]">
-                                  {task.eventName}
-                                </span>
-                              </>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-2 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => exportIndividualTaskPDF(task)}
-                          className="p-1.5 hover:bg-neutral-800 text-neutral-400 hover:text-amber-400 rounded-lg transition-colors cursor-pointer"
-                          title="Baixar PDF desta tarefa"
-                        >
-                          <FileDown className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-
-          {/* Notes Column */}
-          <div className="lg:col-span-5 space-y-2.5 lg:border-l lg:border-neutral-800 lg:pl-5">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-1.5">
-                <StickyNote className="w-3.5 h-3.5 text-amber-400" />
-                <span className="text-xs font-semibold text-neutral-300">Anotações & Avisos</span>
-              </div>
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
+          {accessCards.map((item) => {
+            const Icon = item.icon;
+            return (
               <button
+                key={item.id}
                 type="button"
-                onClick={() => setActiveTab('schedule')}
-                className="text-[11px] text-amber-400 hover:underline font-medium cursor-pointer"
+                onClick={() => setActiveTab(item.id)}
+                className="p-4 ptb-card hover:bg-ptb-surface hover:border-ptb-gold-border transition-colors text-left cursor-pointer flex flex-col items-start gap-3 active:scale-[0.98]"
               >
-                Ver todas ({teamNotes.length})
-              </button>
-            </div>
-
-            {teamNotes.length === 0 ? (
-              <div className="py-6 text-center border-t border-neutral-800">
-                <p className="text-xs text-neutral-400">Nenhuma anotação registrada.</p>
-              </div>
-            ) : (
-              <div className="divide-y divide-neutral-800 border-t border-neutral-800">
-                {teamNotes.slice(0, 3).map((note) => (
-                  <button
-                    key={note.id}
-                    type="button"
-                    onClick={() => setActiveTab('schedule')}
-                    className="w-full py-2.5 text-left hover:bg-neutral-800/30 transition-colors cursor-pointer block"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-1.5 min-w-0">
-                        {note.isPinned && (
-                          <Pin className="w-3 h-3 text-amber-400 shrink-0 fill-amber-400" />
-                        )}
-                        <h3 className="text-xs font-semibold text-neutral-200 truncate">
-                          {note.title}
-                        </h3>
-                      </div>
-                      <span className="text-[10px] text-neutral-500 font-mono tabular-nums shrink-0">
-                        {formatDate(note.createdAt)}
-                      </span>
-                    </div>
-                    <p className="text-[11px] text-neutral-400 line-clamp-1 mt-0.5">
-                      {note.content}
-                    </p>
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
-
-      {/* 4. Media Summary Strip */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-px bg-neutral-800 rounded-2xl overflow-hidden border border-neutral-800">
-        {mediaCategories.map((cat) => {
-          const Icon = cat.icon;
-          return (
-            <button
-              key={cat.id}
-              type="button"
-              onClick={() => setActiveTab(cat.id)}
-              className="p-3.5 bg-neutral-900 hover:bg-neutral-800/80 transition-colors text-left cursor-pointer"
-            >
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-medium text-neutral-300">{cat.title}</span>
-                <Icon className={`w-4 h-4 ${cat.iconClass}`} />
-              </div>
-              <div className="mt-1.5 flex items-baseline gap-1.5 font-mono tabular-nums">
-                <span className="text-base font-bold text-neutral-100">{cat.count}</span>
-                <span className="text-[11px] text-neutral-400">{formatBytes(cat.bytes)}</span>
-              </div>
-            </button>
-          );
-        })}
-      </div>
-
-      {/* 5. Storage & Recent Activities */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-        <div className="p-4 sm:p-5 rounded-2xl bg-neutral-900 border border-neutral-800 flex flex-col justify-between space-y-4">
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <HardDrive className="w-4 h-4 text-amber-400" />
-                <h2 className="text-sm font-semibold text-neutral-100">Armazenamento</h2>
-              </div>
-              <span className="text-xs font-mono tabular-nums font-bold text-amber-400">
-                {usedPercent.toFixed(1)}%
-              </span>
-            </div>
-
-            <div className="w-full h-1.5 bg-neutral-800 rounded-full overflow-hidden">
-              <div
-                className="h-full bg-amber-400 rounded-full transition-all duration-500"
-                style={{ width: `${Math.min(100, Math.max(usedPercent, 1))}%` }}
-              />
-            </div>
-
-            <div className="divide-y divide-neutral-800/80 text-xs">
-              <div className="flex items-center justify-between py-2">
-                <span className="text-neutral-400">Utilizado</span>
-                <span className="font-semibold font-mono tabular-nums text-neutral-200">
-                  {formatBytes(usedBytes)}
+                <span className="w-10 h-10 rounded-xl ptb-icon-gold flex items-center justify-center shrink-0">
+                  <Icon className="w-5 h-5" />
                 </span>
-              </div>
-              <div className="flex items-center justify-between py-2">
-                <span className="text-neutral-400">Disponível</span>
-                <span className="font-semibold font-mono tabular-nums text-emerald-400">
-                  {formatBytes(availableBytes)}
-                </span>
-              </div>
-              <div className="flex items-center justify-between py-2">
-                <span className="text-neutral-400">Capacidade total</span>
-                <span className="font-semibold font-mono tabular-nums text-neutral-200">
-                  {formatBytes(quotaBytes)}
-                </span>
-              </div>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab('storage')}
-            className="text-xs text-amber-400 hover:underline text-left font-medium cursor-pointer"
-          >
-            Gerenciar armazenamento →
-          </button>
-        </div>
-
-        <div className="lg:col-span-2 p-4 sm:p-5 rounded-2xl bg-neutral-900 border border-neutral-800 flex flex-col justify-between space-y-3">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Clock className="w-4 h-4 text-amber-400" />
-              <h2 className="text-sm font-semibold text-neutral-100">Atividades recentes</h2>
-            </div>
-            {user?.role === 'super_admin' && (
-              <button
-                type="button"
-                onClick={() => setActiveTab('history')}
-                className="text-xs text-amber-400 hover:underline font-medium cursor-pointer"
-              >
-                Ver histórico
-              </button>
-            )}
-          </div>
-
-          {storageStats?.recentActivities && storageStats.recentActivities.length > 0 ? (
-            <div className="divide-y divide-neutral-800 border-t border-neutral-800">
-              {storageStats.recentActivities.slice(0, 5).map((act) => (
-                <div
-                  key={act.id}
-                  className="py-2.5 flex items-center justify-between gap-3 text-xs"
-                >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <CheckCircle2 className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                    <div className="min-w-0">
-                      <p className="font-medium text-neutral-200 truncate">
-                        <span className="text-neutral-400 font-normal">{act.userName} · </span>
-                        {act.actionLabel}
-                      </p>
-                      <p className="text-[11px] text-neutral-400 truncate">
-                        {act.targetName}
-                      </p>
-                    </div>
+                <div className="min-w-0 w-full">
+                  <div className="text-sm font-bold text-ptb-text leading-snug break-words">
+                    {item.title}
                   </div>
-                  <span className="text-[11px] text-neutral-500 font-mono tabular-nums shrink-0">
-                    {formatDate(act.createdAt)}
-                  </span>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <p className="text-neutral-500 text-xs py-6 text-center border-t border-neutral-800">
-              Nenhuma atividade recente registrada.
-            </p>
-          )}
-        </div>
-      </div>
-
-      {/* 6. Church Events Preview */}
-      <div className="p-4 sm:p-5 rounded-2xl bg-neutral-900 border border-neutral-800 space-y-3.5">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Calendar className="w-4 h-4 text-amber-400" />
-            <h2 className="text-sm font-semibold text-neutral-100">Coberturas de Eventos</h2>
-          </div>
-          <button
-            type="button"
-            onClick={() => setActiveTab('events')}
-            className="text-xs text-amber-400 hover:underline font-medium cursor-pointer"
-          >
-            Ver todos ({events.length})
-          </button>
-        </div>
-
-        {events.length === 0 ? (
-          <div className="py-6 text-center border-t border-neutral-800 space-y-2">
-            <p className="text-xs text-neutral-400">Nenhum evento cadastrado.</p>
-            <button
-              type="button"
-              onClick={() => setIsEventModalOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-400/10 text-amber-400 hover:bg-amber-400/20 text-xs font-semibold cursor-pointer"
-            >
-              <CalendarPlus className="w-3.5 h-3.5" />
-              <span>Criar primeiro evento</span>
-            </button>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
-            {events.slice(0, 3).map((evt) => (
-              <button
-                key={evt.id}
-                type="button"
-                onClick={() => setActiveTab('events')}
-                className="group rounded-xl overflow-hidden bg-neutral-950/60 border border-neutral-800 hover:border-neutral-700 cursor-pointer transition-colors flex flex-col text-left"
-              >
-                <div className="relative h-28 w-full overflow-hidden bg-neutral-900">
-                  {evt.coverUrl ? (
-                    <img
-                      src={evt.coverUrl}
-                      alt={evt.name}
-                      referrerPolicy="no-referrer"
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                    />
-                  ) : (
-                    <div className="w-full h-full flex items-center justify-center">
-                      <Calendar className="w-7 h-7 text-amber-400/35" />
-                    </div>
-                  )}
-                  <span className="absolute bottom-2 right-2 px-2 py-0.5 rounded bg-black/75 text-[10px] text-neutral-200 font-mono tabular-nums">
-                    {formatDate(evt.date)}
-                  </span>
-                </div>
-                <div className="p-3 w-full">
-                  <h3 className="font-semibold text-neutral-100 text-xs group-hover:text-amber-300 transition-colors truncate">
-                    {evt.name}
-                  </h3>
-                  <p className="text-[11px] text-neutral-400 mt-0.5 truncate">
-                    {evt.category}
-                  </p>
+                  <div className="text-xs text-ptb-text-secondary leading-snug mt-0.5 break-words">
+                    {item.subtitle}
+                  </div>
                 </div>
               </button>
-            ))}
-          </div>
-        )}
-      </div>
-
-      {/* New Event Modal */}
-      <EventModal
-        isOpen={isEventModalOpen}
-        onClose={() => setIsEventModalOpen(false)}
-        onSuccess={() => {}}
-      />
+            );
+          })}
+        </div>
+      </section>
     </div>
   );
 };
