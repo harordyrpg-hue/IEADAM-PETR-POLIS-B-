@@ -29,7 +29,11 @@ export const FullPageNoteForm: React.FC<FullPageNoteFormProps> = ({
   const [title, setTitle] = useState(note?.title || '');
   const [content, setContent] = useState(note?.content || '');
   const [category, setCategory] = useState(note?.category || 'Alinhamento');
-  const [isPrivate, setIsPrivate] = useState<boolean>(Boolean(note?.isPrivate));
+  const [visibility, setVisibility] = useState<'general' | 'private' | 'public_only'>(() => {
+    if (note?.isPrivate) return 'private';
+    if (note?.publicOnly) return 'public_only';
+    return 'general';
+  });
   const [selectedUids, setSelectedUids] = useState<string[]>(
     Array.isArray(note?.targetUids) ? note.targetUids : []
   );
@@ -68,6 +72,8 @@ export const FullPageNoteForm: React.FC<FullPageNoteFormProps> = ({
         .map((t) => t.trim().replace(/^#/, ''))
         .filter(Boolean);
 
+      const isPrivate = visibility === 'private';
+      const publicOnly = visibility === 'public_only';
       const targetUids = isPrivate ? selectedUids : [];
       const targetNames = isPrivate
         ? selectedUids
@@ -82,6 +88,7 @@ export const FullPageNoteForm: React.FC<FullPageNoteFormProps> = ({
         color,
         isPinned,
         isPrivate,
+        publicOnly,
         targetUids,
         targetNames,
         tags,
@@ -150,18 +157,18 @@ export const FullPageNoteForm: React.FC<FullPageNoteFormProps> = ({
         </div>
       </div>
 
-      {/* Visibilidade: Geral vs Privada */}
+      {/* Visibilidade: Geral vs Privada vs Somente painel público */}
       <div className="space-y-2.5">
         <label className="text-xs font-semibold text-ptb-text block">Quem pode ver?</label>
         <div className="grid grid-cols-2 gap-2.5">
           <button
             type="button"
             onClick={() => {
-              setIsPrivate(false);
+              setVisibility('general');
               setShowMemberPicker(false);
             }}
             className={`min-h-[44px] px-3 rounded-[12px] text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
-              !isPrivate
+              visibility === 'general'
                 ? 'bg-[#f5b50a] text-[#191b20]'
                 : 'ptb-card text-ptb-text hover:bg-ptb-surface'
             }`}
@@ -172,9 +179,9 @@ export const FullPageNoteForm: React.FC<FullPageNoteFormProps> = ({
 
           <button
             type="button"
-            onClick={() => setIsPrivate(true)}
+            onClick={() => setVisibility('private')}
             className={`min-h-[44px] px-3 rounded-[12px] text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
-              isPrivate
+              visibility === 'private'
                 ? 'bg-[#f5b50a] text-[#191b20]'
                 : 'ptb-card text-ptb-text hover:bg-ptb-surface'
             }`}
@@ -184,13 +191,31 @@ export const FullPageNoteForm: React.FC<FullPageNoteFormProps> = ({
           </button>
         </div>
 
+        <button
+          type="button"
+          onClick={() => {
+            setVisibility('public_only');
+            setShowMemberPicker(false);
+          }}
+          className={`w-full min-h-[44px] px-3.5 rounded-[12px] text-xs font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer ${
+            visibility === 'public_only'
+              ? 'bg-[#f5b50a] text-[#191b20]'
+              : 'ptb-card text-ptb-text hover:bg-ptb-surface'
+          }`}
+        >
+          <Globe className="w-3.5 h-3.5 shrink-0" />
+          <span>Postar somente no painel público da escala</span>
+        </button>
+
         <p className="text-[11px] text-ptb-text-secondary px-0.5 leading-snug">
-          {isPrivate
+          {visibility === 'private'
             ? 'Visível apenas para você e os usuários marcados abaixo. Nunca aparece no painel público.'
-            : 'Visível para todos os membros, na Minha escala, no Perfil e no painel público.'}
+            : visibility === 'public_only'
+            ? 'Aparece apenas no link público da escala (/?escala=1). Não aparece no Início, Perfil nem Minha escala.'
+            : 'Visível para todos os membros, no Início, no Perfil, na Minha escala e no painel público.'}
         </p>
 
-        {isPrivate && (
+        {visibility === 'private' && (
           <div className="ptb-card overflow-hidden">
             <button
               type="button"

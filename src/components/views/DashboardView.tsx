@@ -31,7 +31,7 @@ import { ViewTab } from '../../types.js';
 import { isTabAllowedForUser } from '../../utils/accessControl.js';
 import {
   formatShortNoteDate,
-  isNoteVisibleToUser,
+  isNoteVisibleOnPersonalScreens,
   sortNotesPinnedFirst,
 } from '../../utils/noteVisibility.js';
 import { formatLongDatePtBR } from '../ui/HubMenuRow.js';
@@ -103,7 +103,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const [expandedNoteId, setExpandedNoteId] = useState<string | null>(null);
 
   const visibleNotes = useMemo(
-    () => sortNotesPinnedFirst(teamNotes.filter((n) => isNoteVisibleToUser(n, user))),
+    () => sortNotesPinnedFirst(teamNotes.filter((n) => isNoteVisibleOnPersonalScreens(n, user))),
     [teamNotes, user]
   );
 

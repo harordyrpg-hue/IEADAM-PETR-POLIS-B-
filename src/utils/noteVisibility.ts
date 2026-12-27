@@ -1,11 +1,21 @@
 import { TeamNote, User } from '../types.js';
 
 /**
- * Checks if a note should be visible to a given authenticated user:
- * - General notes (isPrivate !== true): visible to everyone.
+ * Checks if a note should be visible in Agenda > Notas management list:
+ * - General notes (isPrivate !== true, publicOnly !== true): visible to everyone.
+ * - Public-only notes (publicOnly === true): visible to author and admins/leaders so they can edit/delete.
  * - Private notes (isPrivate === true): visible ONLY to the author and tagged users.
  */
 export function isNoteVisibleToUser(note: TeamNote, user?: User | null): boolean {
+  if (note.publicOnly) {
+    if (!user) return false;
+    const isLeader = user.role === 'super_admin' || user.role === 'media_admin';
+    const userIds = new Set<string>(
+      [user.uid, user.id].filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
+    );
+    return isLeader || Boolean(note.authorUid && userIds.has(note.authorUid));
+  }
+
   if (!note.isPrivate) return true;
   if (!user) return false;
 
@@ -28,6 +38,16 @@ export function isNoteVisibleToUser(note: TeamNote, user?: User | null): boolean
   }
 
   return false;
+}
+
+/**
+ * Checks if a note should appear on personal screens (Início, Perfil, Minha escala):
+ * - Excludes publicOnly notes ("Postar somente no painel público da escala").
+ * - Includes General notes and Private notes where the user is author or tagged.
+ */
+export function isNoteVisibleOnPersonalScreens(note: TeamNote, user?: User | null): boolean {
+  if (note.publicOnly) return false;
+  return isNoteVisibleToUser(note, user);
 }
 
 export function sortNotesPinnedFirst(notes: TeamNote[]): TeamNote[] {

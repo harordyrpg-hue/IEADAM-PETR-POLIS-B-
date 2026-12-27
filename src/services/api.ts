@@ -4747,6 +4747,7 @@ export const api = {
       color: data.color || 'amber',
       isPinned: !!data.isPinned,
       isPrivate: Boolean(data.isPrivate),
+      publicOnly: Boolean(data.publicOnly) && !data.isPrivate,
       targetUids: Array.isArray(data.targetUids) ? data.targetUids : [],
       targetNames: Array.isArray(data.targetNames) ? data.targetNames : [],
       authorUid: effective.uid,

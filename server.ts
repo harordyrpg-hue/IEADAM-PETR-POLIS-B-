@@ -3262,7 +3262,7 @@ app.get('/api/public/schedule', async (req, res) => {
       })
       .slice(0, 30);
 
-    res.setHeader('Cache-Control', req.query.refresh === '1' ? 'no-store' : 'public, max-age=30');
+    res.setHeader('Cache-Control', 'no-store');
     return res.json({
       updatedAt: new Date().toISOString(),
       services,

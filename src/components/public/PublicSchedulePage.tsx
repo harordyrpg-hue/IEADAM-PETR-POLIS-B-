@@ -127,7 +127,8 @@ export const PublicSchedulePage: React.FC = () => {
       try {
         setLoading(true);
         setError(null);
-        const res = await fetch('/api/public/schedule', {
+        const res = await fetch(`/api/public/schedule?t=${Date.now()}`, {
+          cache: 'no-store',
           headers: { Accept: 'application/json' },
         });
         if (!res.ok) throw new Error('Falha ao carregar escala');
@@ -389,6 +390,35 @@ export const PublicSchedulePage: React.FC = () => {
             </button>
           )}
         </section>
+
+        {/* Notas e avisos gerais / somente painel público (visíveis logo no topo!) */}
+        {notes.length > 0 && (
+          <section className="space-y-2.5">
+            <h2 className="text-[15px] font-bold text-[#f4f2ee] px-0.5">
+              Avisos e notas
+            </h2>
+            <div className="space-y-2.5">
+              {notes.map((note, idx) => (
+                <div
+                  key={`${note.title}-${idx}`}
+                  className="rounded-[18px] bg-[#1a1c21] border border-[#272a31] border-l-[3px] border-l-[#f5b50a] p-4 space-y-1.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="text-[14px] font-bold text-[#f4f2ee] leading-snug">
+                      {note.title}
+                    </h3>
+                    {note.isPinned && (
+                      <Pin className="w-3.5 h-3.5 text-[#f5b50a] shrink-0 fill-current" />
+                    )}
+                  </div>
+                  <p className="text-[12px] text-[#989aa3] leading-relaxed whitespace-pre-wrap">
+                    {note.content}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
 
         {/* Controls: Arrastar / Calendário inteiro + Filtrar */}
         <section className="space-y-3">
@@ -762,35 +792,6 @@ export const PublicSchedulePage: React.FC = () => {
             </div>
           )}
         </section>
-
-        {/* Notas e avisos gerais (somente notas públicas!) */}
-        {notes.length > 0 && (
-          <section className="space-y-3 pt-1">
-            <h2 className="text-[16px] font-bold text-[#f4f2ee] px-0.5">
-              Avisos e notas
-            </h2>
-            <div className="space-y-2.5">
-              {notes.map((note, idx) => (
-                <div
-                  key={`${note.title}-${idx}`}
-                  className="rounded-[18px] bg-[#1a1c21] border border-[#272a31] border-l-[3px] border-l-[#f5b50a] p-4 space-y-1.5"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <h3 className="text-[14px] font-bold text-[#f4f2ee] leading-snug">
-                      {note.title}
-                    </h3>
-                    {note.isPinned && (
-                      <Pin className="w-3.5 h-3.5 text-[#f5b50a] shrink-0 fill-current" />
-                    )}
-                  </div>
-                  <p className="text-[12px] text-[#989aa3] leading-relaxed whitespace-pre-wrap">
-                    {note.content}
-                  </p>
-                </div>
-              ))}
-            </div>
-          </section>
-        )}
       </main>
     </div>
   );

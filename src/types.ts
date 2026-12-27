@@ -424,6 +424,7 @@ export interface TeamNote {
   color?: 'amber' | 'emerald' | 'sky' | 'rose' | 'purple' | 'stone';
   isPinned: boolean;
   isPrivate?: boolean;
+  publicOnly?: boolean;
   targetUids?: string[];
   targetNames?: string[];
   authorUid: string;

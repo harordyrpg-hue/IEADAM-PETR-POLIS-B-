@@ -12,7 +12,11 @@ import {
   Search,
   Trash2,
 } from 'lucide-react';
-import { isNoteVisibleToUser, sortNotesPinnedFirst } from '../../utils/noteVisibility.js';
+import {
+  isNoteVisibleOnPersonalScreens,
+  isNoteVisibleToUser,
+  sortNotesPinnedFirst,
+} from '../../utils/noteVisibility.js';
 import { useApp } from '../../context/AppContext.js';
 import {
   ChurchEvent,
@@ -307,6 +311,11 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({ initialSubTab = 'men
         )
       ),
     [events]
+  );
+
+  const allPersonalNotes = useMemo(
+    () => sortNotesPinnedFirst(teamNotes.filter((n) => isNoteVisibleOnPersonalScreens(n, user))),
+    [teamNotes, user]
   );
 
   const allVisibleNotes = useMemo(
@@ -885,7 +894,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({ initialSubTab = 'men
               </section>
 
               {/* Notas e avisos visíveis na Minha escala */}
-              {allVisibleNotes.length > 0 && (
+              {allPersonalNotes.length > 0 && (
                 <section className="space-y-2.5 pt-1">
                   <div className="flex items-center justify-between px-0.5">
                     <h3 className="text-sm font-bold text-ptb-text">Notas</h3>
@@ -898,7 +907,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({ initialSubTab = 'men
                     </button>
                   </div>
                   <div className="space-y-2.5">
-                    {allVisibleNotes.slice(0, 5).map((note) => {
+                    {allPersonalNotes.slice(0, 5).map((note) => {
                       const isExpanded = expandedNoteId === note.id;
                       return (
                         <div
@@ -1268,6 +1277,11 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({ initialSubTab = 'men
                               <>
                                 <Lock className="w-2.5 h-2.5" />
                                 <span>Privada</span>
+                              </>
+                            ) : note.publicOnly ? (
+                              <>
+                                <Globe className="w-2.5 h-2.5" />
+                                <span>Só público</span>
                               </>
                             ) : (
                               <>

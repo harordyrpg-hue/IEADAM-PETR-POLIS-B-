@@ -15,7 +15,7 @@ import {
 import { useApp } from '../../context/AppContext.js';
 import { api } from '../../services/api.js';
 import { getDefaultTabForUser, isSecretariaRole } from '../../utils/accessControl.js';
-import { formatShortNoteDate, isNoteVisibleToUser, sortNotesPinnedFirst } from '../../utils/noteVisibility.js';
+import { formatShortNoteDate, isNoteVisibleOnPersonalScreens, sortNotesPinnedFirst } from '../../utils/noteVisibility.js';
 import { HubHeader } from '../ui/HubMenuRow.js';
 
 export const ProfileView: React.FC = () => {
@@ -41,7 +41,7 @@ export const ProfileView: React.FC = () => {
   const [expandedNoteId, setExpandedNoteId] = useState<string | null>(null);
 
   const visibleNotes = useMemo(
-    () => sortNotesPinnedFirst(teamNotes.filter((n) => isNoteVisibleToUser(n, user))),
+    () => sortNotesPinnedFirst(teamNotes.filter((n) => isNoteVisibleOnPersonalScreens(n, user))),
     [teamNotes, user]
   );
 
