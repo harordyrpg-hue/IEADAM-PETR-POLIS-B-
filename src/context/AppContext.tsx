@@ -438,9 +438,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const isFinanceAuthorized =
         user.role === 'super_admin' ||
         (user.role === 'media_admin' && user.canManageFinances !== false) ||
-        (user.role === 'secretaria' && user.canManageFinances !== false) ||
-        user.email?.toLowerCase().includes('pedro.martinss225') ||
-        user.email?.toLowerCase().includes('emillycampos308');
+        (user.role === 'secretaria' && user.canManageFinances !== false);
       if (!isFinanceAuthorized) return;
       if (!forceRefresh && financesLoadedRef.current) return;
       if (!forceRefresh && financesPromiseRef.current) {
@@ -611,21 +609,30 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (initialLocalSession.status === 'blocked') {
         api.logout();
         setUser(null);
+        setAuthLoading(false);
       } else {
         setUser(initialLocalSession);
         setAuthLoading(false);
-        api.refreshSessionUser(initialLocalSession.uid, initialLocalSession.email).then(async (fresh) => {
-          if (!fresh) return;
-          if (fresh.status === 'blocked') {
-            await api.logout();
-            notify('Sua conta foi suspensa temporariamente pelo Administrador.', 'error');
-            setUser(null);
-          } else {
-            setUser(fresh);
-          }
-        });
       }
     }
+
+    // Verify HttpOnly session cookie with server on page load/reload
+    api.getServerSessionUser().then(async (serverUser) => {
+      if (serverUser) {
+        if (serverUser.status === 'blocked') {
+          await api.logout();
+          notify('Sua conta foi suspensa temporariamente pelo Administrador.', 'error');
+          setUser(null);
+        } else {
+          setUser(serverUser);
+        }
+      } else if (initialLocalSession?.email) {
+        // Cookie missing/expired on server -> clear stale client session
+        await api.logout();
+        setUser(null);
+      }
+      setAuthLoading(false);
+    });
 
     const unsubscribe = api.onAuthStateChanged(async (sessionUser) => {
       if (sessionUser) {
@@ -983,9 +990,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     user &&
     (user.role === 'super_admin' ||
       (user.role === 'media_admin' && user.canManageFinances !== false) ||
-      (user.role === 'secretaria' && user.canManageFinances !== false) ||
-      user.email?.toLowerCase().includes('pedro.martinss225') ||
-      user.email?.toLowerCase().includes('emillycampos308'))
+      (user.role === 'secretaria' && user.canManageFinances !== false))
   );
 
   // Financial Actions (Livro Caixa & Contas - local update)

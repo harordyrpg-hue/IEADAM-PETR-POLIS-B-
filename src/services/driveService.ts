@@ -151,23 +151,8 @@ export async function clearSavedMigrationJob(): Promise<void> {
   } catch {}
 }
 
-export function buildCallerAuthHeaders(caller?: { uid?: string; email?: string | null }): Record<string, string> {
-  if (caller?.uid || caller?.email) {
-    return {
-      ...(caller.uid ? { 'x-ptb-uid': caller.uid } : {}),
-      ...(caller.email ? { 'x-ptb-email': caller.email } : {}),
-    };
-  }
-  try {
-    const raw = localStorage.getItem('ptb_auth_user');
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      return {
-        ...(parsed?.uid ? { 'x-ptb-uid': String(parsed.uid) } : {}),
-        ...(parsed?.email ? { 'x-ptb-email': String(parsed.email) } : {}),
-      };
-    }
-  } catch {}
+export function buildCallerAuthHeaders(_caller?: { uid?: string; email?: string | null }): Record<string, string> {
+  // Authentication is handled strictly by the server-signed HttpOnly cookie (ptb_session).
   return {};
 }
 

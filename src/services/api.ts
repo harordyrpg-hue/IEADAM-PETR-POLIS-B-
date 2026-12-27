@@ -578,7 +578,9 @@ const MIRRORED_COLLECTIONS = new Set([
 async function fetchServerCollection<T>(col: string): Promise<T[]> {
   if (!MIRRORED_COLLECTIONS.has(col)) return [];
   try {
-    const res = await fetch(`/api/db/${encodeURIComponent(col)}`);
+    const res = await fetch(`/api/db/${encodeURIComponent(col)}`, {
+      credentials: 'same-origin',
+    });
     if (!res.ok) return [];
     const data = await res.json();
     return Array.isArray(data?.items) ? (data.items as T[]) : [];
@@ -590,7 +592,9 @@ async function fetchServerCollection<T>(col: string): Promise<T[]> {
 async function fetchServerDoc<T>(col: string, id: string): Promise<T | null> {
   if (!MIRRORED_COLLECTIONS.has(col)) return null;
   try {
-    const res = await fetch(`/api/db/${encodeURIComponent(col)}/${encodeURIComponent(id)}`);
+    const res = await fetch(`/api/db/${encodeURIComponent(col)}/${encodeURIComponent(id)}`, {
+      credentials: 'same-origin',
+    });
     if (!res.ok) return null;
     const data = await res.json();
     return (data?.item as T) || null;
@@ -604,6 +608,7 @@ async function putServerDoc(col: string, id: string, data: any, merge = false): 
   try {
     await fetch(`/api/db/${encodeURIComponent(col)}/${encodeURIComponent(id)}?merge=${merge ? 'true' : 'false'}`, {
       method: 'PUT',
+      credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(data),
     });
@@ -615,6 +620,7 @@ async function patchServerDoc(col: string, id: string, updates: any): Promise<vo
   try {
     const res = await fetch(`/api/db/${encodeURIComponent(col)}/${encodeURIComponent(id)}`, {
       method: 'PATCH',
+      credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(updates),
     });
@@ -629,6 +635,7 @@ async function deleteServerDoc(col: string, id: string): Promise<void> {
   try {
     await fetch(`/api/db/${encodeURIComponent(col)}/${encodeURIComponent(id)}`, {
       method: 'DELETE',
+      credentials: 'same-origin',
     });
   } catch {}
 }
@@ -641,6 +648,7 @@ async function batchServerOps(
   try {
     await fetch('/api/db/batch', {
       method: 'POST',
+      credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ ops: mirroredOps }),
     });
@@ -651,6 +659,7 @@ function mirrorServerCollection(col: string, items: any[]): void {
   if (!MIRRORED_COLLECTIONS.has(col) || items.length === 0) return;
   fetch(`/api/db/${encodeURIComponent(col)}/mirror`, {
     method: 'POST',
+    credentials: 'same-origin',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ items }),
   }).catch(() => {});
@@ -1695,125 +1704,13 @@ async function resolveChunkedFirestoreBlob(chunkUri: string, fallbackMime = 'app
 }
 
 // ==========================================
-// PRE-CONFIGURED TEAM / SUPER ADMIN HELPERS
+// PRE-CONFIGURED TEAM / SESSION HELPERS
 // ==========================================
+// Authentication, password verification, password hashing, and super admin
+// allowlisting (SUPER_ADMIN_EMAILS) are enforced strictly on the server.
 const DEFAULT_INITIAL_PASSWORD = '12345';
 
-const SUPER_ADMIN_EMAILS = new Set([
-  'pedro.martinss225@gmail.com',
-  'emillycampos308@gmail.com',
-]);
-
 const ELINES_SECRETARIA_EMAIL = 'elinesaraujo46@gmail.com';
-
-function sha256HexFallback(input: string): string {
-  const bytes = new TextEncoder().encode(input);
-  const K = new Uint32Array([
-    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
-    0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
-    0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
-    0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
-    0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
-    0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
-    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
-    0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
-  ]);
-  const H = new Uint32Array([
-    0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
-    0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
-  ]);
-
-  const bitLen = bytes.length * 8;
-  const totalLen = Math.ceil((bytes.length + 9) / 64) * 64;
-  const padded = new Uint8Array(totalLen);
-  padded.set(bytes);
-  padded[bytes.length] = 0x80;
-  const view = new DataView(padded.buffer);
-  view.setUint32(totalLen - 8, Math.floor(bitLen / 0x100000000), false);
-  view.setUint32(totalLen - 4, bitLen >>> 0, false);
-
-  const w = new Uint32Array(64);
-  const rotr = (n: number, x: number) => (x >>> n) | (x << (32 - n));
-
-  for (let offset = 0; offset < totalLen; offset += 64) {
-    for (let i = 0; i < 16; i++) {
-      w[i] = view.getUint32(offset + i * 4, false);
-    }
-    for (let i = 16; i < 64; i++) {
-      const s0 = rotr(7, w[i - 15]) ^ rotr(18, w[i - 15]) ^ (w[i - 15] >>> 3);
-      const s1 = rotr(17, w[i - 2]) ^ rotr(19, w[i - 2]) ^ (w[i - 2] >>> 10);
-      w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
-    }
-
-    let a = H[0], b = H[1], c = H[2], d = H[3];
-    let e = H[4], f = H[5], g = H[6], h = H[7];
-
-    for (let i = 0; i < 64; i++) {
-      const S1 = rotr(6, e) ^ rotr(11, e) ^ rotr(25, e);
-      const ch = (e & f) ^ (~e & g);
-      const temp1 = (h + S1 + ch + K[i] + w[i]) >>> 0;
-      const S0 = rotr(2, a) ^ rotr(13, a) ^ rotr(22, a);
-      const maj = (a & b) ^ (a & c) ^ (b & c);
-      const temp2 = (S0 + maj) >>> 0;
-
-      h = g; g = f; f = e; e = (d + temp1) >>> 0;
-      d = c; c = b; b = a; a = (temp1 + temp2) >>> 0;
-    }
-
-    H[0] = (H[0] + a) >>> 0;
-    H[1] = (H[1] + b) >>> 0;
-    H[2] = (H[2] + c) >>> 0;
-    H[3] = (H[3] + d) >>> 0;
-    H[4] = (H[4] + e) >>> 0;
-    H[5] = (H[5] + f) >>> 0;
-    H[6] = (H[6] + g) >>> 0;
-    H[7] = (H[7] + h) >>> 0;
-  }
-
-  return Array.from(H)
-    .map((n) => n.toString(16).padStart(8, '0'))
-    .join('');
-}
-
-async function sha256Hex(input: string): Promise<string> {
-  try {
-    if (typeof globalThis !== 'undefined' && globalThis.crypto?.subtle) {
-      const data = new TextEncoder().encode(input);
-      const hashBuffer = await globalThis.crypto.subtle.digest('SHA-256', data);
-      return Array.from(new Uint8Array(hashBuffer))
-        .map((b) => b.toString(16).padStart(2, '0'))
-        .join('');
-    }
-  } catch {}
-  return sha256HexFallback(input);
-}
-
-function generateRandomSalt(): string {
-  try {
-    if (typeof globalThis !== 'undefined' && globalThis.crypto?.getRandomValues) {
-      const buf = new Uint8Array(16);
-      globalThis.crypto.getRandomValues(buf);
-      return Array.from(buf).map((b) => b.toString(16).padStart(2, '0')).join('');
-    }
-  } catch {}
-  return `${Date.now().toString(16)}${Math.random().toString(16).slice(2, 10)}`;
-}
-
-async function hashLocalCredential(password: string): Promise<string> {
-  const salt = generateRandomSalt();
-  const digest = await sha256Hex(`${salt}:${password}`);
-  return `v1:${salt}:${digest}`;
-}
-
-async function verifyLocalCredential(password: string, storedHash?: string | null): Promise<boolean> {
-  if (!storedHash || typeof storedHash !== 'string') return false;
-  const parts = storedHash.split(':');
-  if (parts.length !== 3 || parts[0] !== 'v1') return false;
-  const [, salt, expectedDigest] = parts;
-  if (!salt || !expectedDigest) return false;
-  const actualDigest = await sha256Hex(`${salt}:${password}`);
-  return actualDigest === expectedDigest;
-}
 
 type StoredUserRecord = User & {
   firestoreDocId?: string;
@@ -1898,100 +1795,8 @@ async function findUserDocsByEmail(cleanEmail: string): Promise<{ id: string; da
     .map((d) => ({ id: d.id, data: d.data() as StoredUserRecord }));
 }
 
-function getInitialAdminDefaults(email: string, uid: string, displayName?: string, photoUrl?: string): User | null {
-  const clean = email.trim().toLowerCase();
-  const now = new Date().toISOString();
-  if (clean === 'pedro.martinss225@gmail.com') {
-    return {
-      uid,
-      id: uid,
-      name: displayName || 'Pedro Martins',
-      email: clean,
-      role: 'super_admin',
-      roleLabel: 'Super Administrador',
-      avatar: photoUrl || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&h=200&q=80',
-      status: 'active',
-      canManageChurchPage: true,
-      canManageFinances: true,
-      mustChangePassword: true,
-      passwordSetOnce: false,
-      createdAt: '2026-01-01T00:00:00.000Z',
-      updatedAt: now,
-    };
-  }
-  if (clean === 'emillycampos308@gmail.com') {
-    return {
-      uid,
-      id: uid,
-      name: displayName || 'Emilly Campos',
-      email: clean,
-      role: 'super_admin',
-      roleLabel: 'Super Administrador',
-      avatar: photoUrl || 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=200&h=200&q=80',
-      status: 'active',
-      canManageChurchPage: true,
-      canManageFinances: true,
-      mustChangePassword: true,
-      passwordSetOnce: false,
-      createdAt: '2026-01-01T00:00:00.000Z',
-      updatedAt: now,
-    };
-  }
-  if (clean === 'menezesisabele505@gmail.com') {
-    return {
-      uid,
-      id: uid,
-      name: displayName || 'Isabele Menezes',
-      email: clean,
-      role: 'media_admin',
-      roleLabel: 'Administrador',
-      avatar: photoUrl || 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=200&h=200&q=80',
-      status: 'active',
-      canManageChurchPage: true,
-      canManageFinances: true,
-      mustChangePassword: true,
-      passwordSetOnce: false,
-      createdAt: '2026-01-01T00:00:00.000Z',
-      updatedAt: now,
-    };
-  }
-  if (clean === 'francielearaujopinheiro862@gmail.com') {
-    return {
-      uid,
-      id: uid,
-      name: displayName || 'Franciele Pinheiro',
-      email: clean,
-      role: 'media_admin',
-      roleLabel: 'Administrador',
-      avatar: photoUrl || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&h=200&q=80',
-      status: 'active',
-      canManageChurchPage: false,
-      mustChangePassword: true,
-      passwordSetOnce: false,
-      createdAt: '2026-01-01T00:00:00.000Z',
-      updatedAt: now,
-    };
-  }
-  if (clean === ELINES_SECRETARIA_EMAIL) {
-    return {
-      uid,
-      id: uid,
-      name: displayName || 'Elines Araujo',
-      email: clean,
-      role: 'secretaria',
-      roleLabel: 'Secretaria',
-      avatar: photoUrl || '',
-      status: 'active',
-      canManageChurchPage: false,
-      canManageFinances: true,
-      mustChangePassword: true,
-      passwordSetOnce: false,
-      createdAt: '2026-01-01T00:00:00.000Z',
-      updatedAt: now,
-    };
-  }
-  return null;
-}
+// Hardcoded super admin privilege grants were removed from client code.
+// Authoritative super admin emails come strictly from server env var SUPER_ADMIN_EMAILS.
 
 function buildInitialRoster(now: string) {
   const groups = [
@@ -2171,6 +1976,30 @@ export const api = {
     return null;
   },
 
+  async getServerSessionUser(): Promise<User | null> {
+    try {
+      const res = await fetch('/api/auth/session', {
+        method: 'GET',
+        credentials: 'same-origin',
+      });
+      if (!res.ok) {
+        if (res.status === 401) {
+          return null;
+        }
+        return null;
+      }
+      const data = await res.json().catch(() => ({}));
+      if (data?.user) {
+        const sanitized = sanitizeUserRecord(data.user as StoredUserRecord);
+        persistSessionUser(sanitized);
+        return sanitized;
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  },
+
   getEffectiveUser(): { uid: string; displayName: string; email: string; user?: User } {
     const fbUser = auth.currentUser;
     const session = api.getCurrentSessionUser();
@@ -2216,14 +2045,6 @@ export const api = {
         name: migratedDirect.name || displayName || cleanEmail || 'Membro',
         email: migratedDirect.email || cleanEmail,
         avatar: migratedDirect.avatar || photoUrl || '',
-        ...(SUPER_ADMIN_EMAILS.has(cleanEmail)
-          ? {
-              role: 'super_admin' as UserRole,
-              roleLabel: 'Super Administrador',
-              canManageChurchPage: true,
-              canManageFinances: true,
-            }
-          : {}),
       });
       persistSessionUser(normalized);
       return normalized;
@@ -2247,37 +2068,15 @@ export const api = {
             name: data.name || displayName || cleanEmail,
             email: cleanEmail,
             avatar: data.avatar || photoUrl || '',
-            ...(SUPER_ADMIN_EMAILS.has(cleanEmail)
-              ? {
-                  role: 'super_admin' as UserRole,
-                  roleLabel: 'Super Administrador',
-                  canManageChurchPage: true,
-                  canManageFinances: true,
-                }
-              : {}),
             updatedAt: new Date().toISOString(),
           });
           await setDocById('users', targetUid, { ...sanitized }, true).catch(() => {});
-          if (sanitized.role === 'super_admin') {
-            await setDocById('admins', targetUid, { uid: targetUid, email: cleanEmail, updatedAt: sanitized.updatedAt }, true).catch(() => {});
-          }
           persistSessionUser(sanitized);
           return sanitized;
         }
       } catch (err) {
         console.warn('Email lookup in users failed:', err);
       }
-    }
-
-    // 3. Provision pre-authorized seeded team accounts cleanly if missing in Firestore
-    const seedDefaults = cleanEmail ? getInitialAdminDefaults(cleanEmail, uid, displayName, photoUrl) : null;
-    if (seedDefaults) {
-      await setDocById('users', uid, seedDefaults, true).catch(() => {});
-      if (seedDefaults.role === 'super_admin') {
-        await setDocById('admins', uid, { uid, email: cleanEmail, createdAt: seedDefaults.createdAt }, true).catch(() => {});
-      }
-      persistSessionUser(seedDefaults);
-      return seedDefaults;
     }
 
     throw new Error('Conta não cadastrada na equipe PT-B Mídia. Solicite acesso ao Super Administrador.');
@@ -2320,15 +2119,14 @@ export const api = {
     try {
       const cred = await signInWithPopup(auth, googleProvider);
       const fbUser = cred.user;
-      const profile = await api.resolveOrProvisionUserProfile(
-        fbUser.uid,
-        fbUser.email || '',
-        fbUser.displayName || undefined,
-        fbUser.photoURL || undefined
-      );
+      const idToken = await fbUser.getIdToken();
+      const res = await apiFetchJson<{ user: User }>('/api/auth/google-session', {
+        method: 'POST',
+        body: JSON.stringify({ idToken }),
+      });
+      const profile = sanitizeUserRecord(res.user as StoredUserRecord);
       if (profile.status === 'blocked') {
-        await signOut(auth);
-        clearSessionUser();
+        await api.logout();
         throw new Error('Sua conta foi suspensa temporariamente pelo Administrador.');
       }
       persistSessionUser(profile);
@@ -2356,7 +2154,7 @@ export const api = {
         }
       }
 
-      throw new Error(translateAuthError(error));
+      throw new Error(error?.message ? String(error.message) : translateAuthError(error));
     }
   },
 
@@ -2364,13 +2162,12 @@ export const api = {
     try {
       const result = await getRedirectResult(auth);
       if (!result?.user) return null;
-      const fbUser = result.user;
-      const profile = await api.resolveOrProvisionUserProfile(
-        fbUser.uid,
-        fbUser.email || '',
-        fbUser.displayName || undefined,
-        fbUser.photoURL || undefined
-      );
+      const idToken = await result.user.getIdToken();
+      const res = await apiFetchJson<{ user: User }>('/api/auth/google-session', {
+        method: 'POST',
+        body: JSON.stringify({ idToken }),
+      });
+      const profile = sanitizeUserRecord(res.user as StoredUserRecord);
       persistSessionUser(profile);
       return profile;
     } catch (err) {
@@ -2387,101 +2184,16 @@ export const api = {
       throw new Error('Informe seu e-mail e sua senha.');
     }
 
-    try {
-      const matchedDocs = await withTimeout(findUserDocsByEmail(cleanEmail), 8000, 'firestore_users');
-      let canonical = pickCanonicalUserDoc(matchedDocs);
-
-      if (!canonical) {
-        const seedDefaults = getInitialAdminDefaults(
-          cleanEmail,
-          `user_${cleanEmail.replace(/[^a-z0-9]/g, '_')}`
-        );
-        if (!seedDefaults) {
-          throw new Error('Conta não cadastrada na equipe PT-B Mídia. Solicite acesso ao Super Administrador.');
-        }
-        await setDocById('users', seedDefaults.uid, seedDefaults, true);
-        if (seedDefaults.role === 'super_admin') {
-          await setDocById('admins', seedDefaults.uid, { uid: seedDefaults.uid, email: cleanEmail, createdAt: seedDefaults.createdAt }, true).catch(() => {});
-        }
-        canonical = { id: seedDefaults.uid, data: seedDefaults };
-      }
-
-      const record = canonical.data;
-      if (record.status === 'blocked') {
-        throw new Error('Sua conta foi suspensa temporariamente pelo Administrador.');
-      }
-
-      const passwordAlreadyDefinedOnce = Boolean(record.passwordSetOnce && record.passwordHash);
-
-      if (passwordAlreadyDefinedOnce) {
-        const valid = await verifyLocalCredential(cleanPass, record.passwordHash);
-        if (!valid) {
-          throw new Error('Senha incorreta. Após o primeiro acesso, utilize apenas a senha definitiva que você cadastrou.');
-        }
-      } else {
-        const hasCustomInitial = Boolean(record.initialPasswordHash);
-        const validInitial = hasCustomInitial
-          ? await verifyLocalCredential(cleanPass, record.initialPasswordHash)
-          : cleanPass === DEFAULT_INITIAL_PASSWORD;
-
-        if (!validInitial) {
-          throw new Error(
-            hasCustomInitial
-              ? 'Senha provisória incorreta. Use a senha inicial informada pelo Administrador ou 12345 se resetada.'
-              : 'No primeiro acesso, entre utilizando seu e-mail e a senha provisória 12345.'
-          );
-        }
-      }
-
-      const migratedRecord = await applyElinesSecretariaMigration(
-        record,
-        matchedDocs.map((m) => m.id)
-      );
-
-      const sanitized = sanitizeUserRecord({
-        ...migratedRecord,
-        uid: migratedRecord.uid || canonical.id,
-        id: migratedRecord.id || canonical.id,
-        email: cleanEmail,
-        ...(SUPER_ADMIN_EMAILS.has(cleanEmail)
-          ? {
-              role: 'super_admin' as UserRole,
-              roleLabel: 'Super Administrador',
-              canManageChurchPage: true,
-              canManageFinances: true,
-            }
-          : {}),
-        passwordSetOnce: passwordAlreadyDefinedOnce,
-        mustChangePassword: !passwordAlreadyDefinedOnce,
-      });
-
-      persistSessionUser(sanitized);
-      return sanitized;
-    } catch (err: any) {
-      const msg = String(err?.message || '');
-      const isAuthRejection =
-        msg.includes('Senha incorreta') ||
-        msg.includes('Senha provisória incorreta') ||
-        msg.includes('senha provisória 12345') ||
-        msg.includes('não cadastrada na equipe') ||
-        msg.includes('suspensa') ||
-        msg.includes('Informe seu e-mail');
-
-      if (isAuthRejection) {
-        throw err;
-      }
-
-      // Fallback via server Cloud Firestore proxy if browser Firestore WebChannel/network is blocked
-      const res = await apiFetchJson<{ user: User }>('/api/firestore-auth/login', {
-        method: 'POST',
-        body: JSON.stringify({ email: cleanEmail, password: cleanPass }),
-      });
-      if (res?.user) {
-        persistSessionUser(res.user);
-        return res.user;
-      }
-      throw err;
+    const res = await apiFetchJson<{ user: User }>('/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ email: cleanEmail, password: cleanPass }),
+    });
+    if (!res?.user) {
+      throw new Error('Não foi possível iniciar a sessão.');
     }
+    const sanitized = sanitizeUserRecord(res.user as StoredUserRecord);
+    persistSessionUser(sanitized);
+    return sanitized;
   },
 
   async completeFirstLoginPassword(newPassword: string, fallbackUser?: User): Promise<User> {
@@ -2498,110 +2210,50 @@ export const api = {
       throw new Error('Por segurança, escolha uma senha diferente da senha provisória 12345.');
     }
 
-    const cleanEmail = current.email.trim().toLowerCase();
-
-    try {
-      const matchedDocs = await withTimeout(findUserDocsByEmail(cleanEmail), 8000, 'firestore_users');
-      const canonical = pickCanonicalUserDoc(matchedDocs);
-
-      if (canonical?.data?.passwordSetOnce) {
-        const synced = sanitizeUserRecord({
-          ...canonical.data,
-          uid: canonical.data.uid || canonical.id,
-          id: canonical.data.id || canonical.id,
-        });
-        persistSessionUser(synced);
-        throw new Error('Sua senha definitiva já foi definida anteriormente e não pode ser alterada novamente.');
-      }
-
-      const now = new Date().toISOString();
-      const hashed = await hashLocalCredential(trimmed);
-
-      const targetIds = new Set<string>(matchedDocs.map((d) => d.id));
-      if (current.uid) targetIds.add(current.uid);
-
-      for (const targetId of targetIds) {
-        await setDoc(
-          doc(db, 'users', targetId),
-          {
-            passwordHash: hashed,
-            initialPasswordHash: deleteField(),
-            passwordSetOnce: true,
-            mustChangePassword: false,
-            passwordUpdatedAt: now,
-            updatedAt: now,
-          },
-          { merge: true }
-        );
-      }
-
-      const updatedUser: User = {
-        ...current,
-        passwordSetOnce: true,
-        mustChangePassword: false,
-        passwordUpdatedAt: now,
-        updatedAt: now,
-      };
-
-      persistSessionUser(updatedUser);
-
-      if (auth.currentUser && trimmed.length >= 6) {
-        try {
-          const hasPasswordProvider = auth.currentUser.providerData.some((p) => p.providerId === 'password');
-          if (!hasPasswordProvider && auth.currentUser.email) {
-            const cred = EmailAuthProvider.credential(auth.currentUser.email, trimmed);
-            await linkWithCredential(auth.currentUser, cred);
-          } else {
-            await updatePassword(auth.currentUser, trimmed);
-          }
-        } catch {}
-      }
-
-      return updatedUser;
-    } catch (err: any) {
-      const msg = String(err?.message || '');
-      if (
-        msg.includes('já foi definida anteriormente') ||
-        msg.includes('diferente da senha provisória') ||
-        msg.includes('mínimo 5 caracteres')
-      ) {
-        throw err;
-      }
-
-      // Server Cloud Firestore fallback if browser Firestore write timed out / was blocked
-      const res = await apiFetchJson<{ user: User }>('/api/firestore-auth/set-password', {
-        method: 'POST',
-        body: JSON.stringify({ email: cleanEmail, uid: current.uid, newPassword: trimmed }),
-      });
-      if (res?.user) {
-        const merged: User = { ...current, ...res.user };
-        persistSessionUser(merged);
-        return merged;
-      }
-      throw err;
+    const res = await apiFetchJson<{ user: User }>('/api/firestore-auth/set-password', {
+      method: 'POST',
+      body: JSON.stringify({ newPassword: trimmed }),
+    });
+    if (!res?.user) {
+      throw new Error('Não foi possível salvar a nova senha.');
     }
+    const merged: User = sanitizeUserRecord({ ...current, ...res.user } as StoredUserRecord);
+    persistSessionUser(merged);
+
+    if (auth.currentUser && trimmed.length >= 6) {
+      try {
+        const hasPasswordProvider = auth.currentUser.providerData.some((p) => p.providerId === 'password');
+        if (!hasPasswordProvider && auth.currentUser.email) {
+          const cred = EmailAuthProvider.credential(auth.currentUser.email, trimmed);
+          await linkWithCredential(auth.currentUser, cred);
+        } else {
+          await updatePassword(auth.currentUser, trimmed);
+        }
+      } catch {}
+    }
+
+    return merged;
   },
 
   async registerWithEmail(name: string, email: string, pass: string): Promise<User> {
     const cleanEmail = email.trim().toLowerCase();
-    if (!SUPER_ADMIN_EMAILS.has(cleanEmail)) {
-      throw new Error(
-        'Cadastro público desabilitado. Novos membros devem ser cadastrados pelo Super Administrador.'
-      );
+    const res = await apiFetchJson<{ user: User }>('/api/auth/register', {
+      method: 'POST',
+      body: JSON.stringify({ name: name.trim(), email: cleanEmail, password: pass }),
+    });
+    if (!res?.user) {
+      throw new Error('Não foi possível concluir o cadastro.');
     }
-    try {
-      const cred = await createUserWithEmailAndPassword(auth, cleanEmail, pass);
-      return await api.resolveOrProvisionUserProfile(
-        cred.user.uid,
-        cleanEmail,
-        name.trim()
-      );
-    } catch (error: any) {
-      throw new Error(translateAuthError(error));
-    }
+    const sanitized = sanitizeUserRecord(res.user as StoredUserRecord);
+    persistSessionUser(sanitized);
+    return sanitized;
   },
 
   async logout(): Promise<void> {
+    await fetch('/api/auth/logout', {
+      method: 'POST',
+      credentials: 'same-origin',
+    }).catch(() => {});
     clearSessionUser();
     await signOut(auth).catch(() => {});
   },
@@ -2669,40 +2321,27 @@ export const api = {
       }
 
       try {
-        const profile = await api.resolveOrProvisionUserProfile(
-          fbUser.uid,
-          fbUser.email || '',
-          fbUser.displayName || undefined,
-          fbUser.photoURL || undefined
-        );
-        callback(profile);
-      } catch (err) {
-        console.warn('Falha ao resolver perfil no Firestore:', err);
-        const seedFallback = fbUser.email
-          ? getInitialAdminDefaults(
-              fbUser.email,
-              fbUser.uid,
-              fbUser.displayName || undefined,
-              fbUser.photoURL || undefined
-            )
-          : null;
-        if (seedFallback) {
-          callback(seedFallback);
-        } else {
-          callback({
-            uid: fbUser.uid,
-            id: fbUser.uid,
-            name: fbUser.displayName || fbUser.email || 'Membro',
-            email: fbUser.email || '',
-            role: 'media_member',
-            roleLabel: 'Membro da Mídia',
-            avatar: fbUser.photoURL || '',
-            status: 'active',
-            mustChangePassword: true,
-            passwordSetOnce: false,
-            createdAt: new Date().toISOString(),
-          });
+        const serverUser = await api.getServerSessionUser();
+        if (serverUser) {
+          callback(serverUser);
+          return;
         }
+        const idToken = await fbUser.getIdToken();
+        const res = await apiFetchJson<{ user: User }>('/api/auth/google-session', {
+          method: 'POST',
+          body: JSON.stringify({ idToken }),
+        });
+        if (res?.user) {
+          const sanitized = sanitizeUserRecord(res.user as StoredUserRecord);
+          persistSessionUser(sanitized);
+          callback(sanitized);
+          return;
+        }
+        callback(null);
+      } catch (err) {
+        console.warn('Falha ao sincronizar sessão no servidor:', err);
+        const existing = api.getCurrentSessionUser();
+        callback(existing || null);
       }
     });
   },
@@ -2752,7 +2391,6 @@ export const api = {
     role: UserRole;
     avatar?: string;
   }): Promise<User> {
-    const currentUser = api.getEffectiveUser();
     const cleanEmail = data.email.trim().toLowerCase();
     const initialPass = (data.initialPassword || DEFAULT_INITIAL_PASSWORD).trim();
 
@@ -2763,51 +2401,30 @@ export const api = {
       throw new Error('A senha inicial precisa ter pelo menos 5 caracteres.');
     }
 
-    const existingDocs = await findUserDocsByEmail(cleanEmail);
-    if (existingDocs.length > 0) {
-      throw new Error('Este e-mail já está cadastrado na equipe PT-B Mídia.');
+    const res = await apiFetchJson<{ user: User }>('/api/auth/users', {
+      method: 'POST',
+      body: JSON.stringify({
+        name: data.name.trim(),
+        email: cleanEmail,
+        initialPassword: initialPass,
+        role: data.role,
+        avatar: data.avatar,
+      }),
+    });
+    if (!res?.user) {
+      throw new Error('Não foi possível criar o novo membro.');
     }
-
-    const roleLabels: Record<UserRole, string> = {
-      super_admin: 'Super Administrador',
-      media_admin: 'Administrador de Mídia',
-      media_member: 'Membro da Mídia',
-      secretaria: 'Secretaria',
-    };
-
-    const createdUid = `member_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-    const now = new Date().toISOString();
-    const initialPasswordHash =
-      initialPass !== DEFAULT_INITIAL_PASSWORD ? await hashLocalCredential(initialPass) : undefined;
-
-    const storedRecord: StoredUserRecord = {
-      uid: createdUid,
-      id: createdUid,
-      name: data.name.trim(),
-      email: cleanEmail,
-      role: data.role,
-      roleLabel: roleLabels[data.role],
-      avatar:
-        data.avatar ||
-        'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=200&h=200&q=80',
-      status: 'active',
-      canManageChurchPage: data.role === 'super_admin' || data.role === 'media_admin',
-      canManageFinances:
-        data.role === 'super_admin' || data.role === 'media_admin' || data.role === 'secretaria',
-      mustChangePassword: true,
-      passwordSetOnce: false,
-      ...(initialPasswordHash ? { initialPasswordHash } : {}),
-      createdAt: now,
-      updatedAt: now,
-    };
-
-    await setDocById('users', createdUid, storedRecord);
+    const createdUser = sanitizeUserRecord(res.user as StoredUserRecord);
+    await setDocById('users', createdUser.uid, createdUser, true).catch(() => {});
     if (data.role === 'super_admin') {
-      await setDocById('admins', createdUid, { uid: createdUid, email: cleanEmail, createdAt: now }, true);
+      await setDocById(
+        'admins',
+        createdUser.uid,
+        { uid: createdUser.uid, email: cleanEmail, createdAt: createdUser.createdAt },
+        true
+      ).catch(() => {});
     }
     invalidateCachedEntry('users_snapshot');
-
-    const createdUser = sanitizeUserRecord(storedRecord);
     return createdUser;
   },
 

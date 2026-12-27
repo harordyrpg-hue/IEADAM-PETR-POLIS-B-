@@ -54,6 +54,9 @@ export interface StoredUserRecord {
   canManageChurchPage?: boolean;
   canManageFinances?: boolean;
   passwordHash?: string;
+  initialPasswordHash?: string;
+  mustChangePassword?: boolean;
+  passwordSetOnce?: boolean;
   createdAt: string;
   updatedAt?: string;
 }
@@ -81,7 +84,12 @@ export function verifyPassword(password: string, storedHash: string): boolean {
 
 export function sanitizeUser(u: any) {
   if (!u) return u;
-  const { passwordHash: _removed, ...safe } = u;
+  const {
+    passwordHash: _removed,
+    initialPasswordHash: _removedInit,
+    secretariaRoleAssigned: _removedFlag,
+    ...safe
+  } = u;
   return safe;
 }
 

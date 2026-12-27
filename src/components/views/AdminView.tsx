@@ -170,12 +170,7 @@ export const AdminView: React.FC = () => {
     const handleMessage = (event: MessageEvent) => {
       if (!event?.data || typeof event.data !== 'object') return;
       const origin = event.origin || '';
-      const isTrustedOrigin =
-        origin === window.location.origin ||
-        origin.endsWith('.run.app') ||
-        origin.startsWith('http://localhost') ||
-        origin.startsWith('http://127.0.0.1');
-      if (!isTrustedOrigin) return;
+      if (origin !== window.location.origin) return;
 
       if (event.data.type === 'DRIVE_OAUTH_SUCCESS') {
         setIsConnectingDrive(false);

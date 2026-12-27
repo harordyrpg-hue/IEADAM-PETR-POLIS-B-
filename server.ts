@@ -27,6 +27,7 @@ import {
   clearDriveTokenRecord,
   createDriveResumableSession,
   ensureDriveFolderChain,
+  getAppBaseUrl,
   getDriveFileMetadata,
   getPublicDriveStatus,
   handleDriveOAuthCallback,
@@ -46,14 +47,40 @@ import {
   streamPublicDriveMedia,
   streamPublicDriveThumbnail,
 } from './server/publicDriveGallery.js';
+import {
+  PUBLIC_CREATE_COLLECTIONS,
+  SessionPayload,
+  checkCollectionPermission,
+  checkLoginRateLimit,
+  clearLoginFailures,
+  clearSessionCookie,
+  getClientIp,
+  hashScryptPassword,
+  isSuperAdminEmail,
+  readSessionFromRequest,
+  recordLoginFailure,
+  sanitizePublicUser,
+  setSessionCookie,
+  signSessionToken,
+  userIsAdmin,
+  userIsSuperAdmin,
+  verifyAnyPassword,
+} from './server/auth.js';
 
 dotenv.config();
+
+let serverFirebaseConfigCache: { apiKey?: string; projectId?: string; firestoreDatabaseId?: string } | null = null;
+function getServerFirebaseConfig() {
+  if (serverFirebaseConfigCache) return serverFirebaseConfigCache;
+  const cfgPath = path.resolve(process.cwd(), 'firebase-applet-config.json');
+  serverFirebaseConfigCache = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
+  return serverFirebaseConfigCache!;
+}
 
 let serverFirestoreDb: ReturnType<typeof getFbFirestore> | null = null;
 function getServerFirestore() {
   if (serverFirestoreDb) return serverFirestoreDb;
-  const cfgPath = path.resolve(process.cwd(), 'firebase-applet-config.json');
-  const cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
+  const cfg = getServerFirebaseConfig();
   const fbApp =
     getFbApps().find((a) => a.name === 'server-firestore') ||
     initializeFbApp(cfg, 'server-firestore');
@@ -63,46 +90,191 @@ function getServerFirestore() {
   return serverFirestoreDb;
 }
 
-const SUPER_ADMIN_EMAIL_SET = new Set([
-  'pedro.martinss225@gmail.com',
-  'emillycampos308@gmail.com',
-]);
-
-function hashV1Credential(password: string): string {
-  const salt = crypto.randomBytes(16).toString('hex');
-  const digest = crypto.createHash('sha256').update(`${salt}:${password}`).digest('hex');
-  return `v1:${salt}:${digest}`;
-}
-
-function verifyV1Credential(password: string, storedHash?: string | null): boolean {
-  if (!storedHash || typeof storedHash !== 'string') return false;
-  const parts = storedHash.split(':');
-  if (parts.length !== 3 || parts[0] !== 'v1') return false;
-  const [, salt, expectedDigest] = parts;
-  if (!salt || !expectedDigest) return false;
-  const actualDigest = crypto.createHash('sha256').update(`${salt}:${password}`).digest('hex');
-  return actualDigest === expectedDigest;
-}
-
 const ELINES_SECRETARIA_EMAIL = 'elinesaraujo46@gmail.com';
 
 function sanitizeFirestoreUser(raw: any, docId: string) {
-  const {
-    passwordHash: _ph,
-    initialPasswordHash: _iph,
-    secretariaRoleAssigned: _sra,
-    ...rest
-  } = raw || {};
+  const safe = sanitizePublicUser(raw, docId);
   const passwordSetOnce = Boolean(raw?.passwordSetOnce);
   const mustChangePassword =
     typeof raw?.mustChangePassword === 'boolean' ? raw.mustChangePassword : !passwordSetOnce;
   return {
-    ...rest,
-    uid: raw?.uid || raw?.id || docId,
-    id: raw?.id || raw?.uid || docId,
+    ...safe,
     passwordSetOnce,
     mustChangePassword: passwordSetOnce ? false : mustChangePassword,
   };
+}
+
+function withTimeoutPromise<T>(promise: Promise<T>, ms: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('timeout')), ms);
+    promise.then(
+      (val) => {
+        clearTimeout(timer);
+        resolve(val);
+      },
+      (err) => {
+        clearTimeout(timer);
+        reject(err);
+      }
+    );
+  });
+}
+
+function getAuthenticatedUser(req: express.Request): SessionPayload | null {
+  const session = readSessionFromRequest(req);
+  if (!session) return null;
+
+  // Refresh role/status from local store when the user record exists locally
+  const snap = localStore.readSnapshot();
+  const localUser =
+    snap.users?.[session.uid] ||
+    Object.values(snap.users || {}).find(
+      (u: any) => String(u?.email || '').toLowerCase().trim() === session.email
+    );
+
+  if (localUser) {
+    if (localUser.status === 'blocked') {
+      return null;
+    }
+    const envSuper = isSuperAdminEmail(session.email);
+    return {
+      ...session,
+      uid: String(localUser.uid || localUser.id || session.uid),
+      name: String(localUser.name || session.name),
+      role: envSuper ? 'super_admin' : localUser.role || session.role,
+      roleLabel: envSuper ? 'Super Administrador' : localUser.roleLabel || session.roleLabel,
+      canManageChurchPage: envSuper ? true : Boolean(localUser.canManageChurchPage),
+      canManageFinances: envSuper ? true : Boolean(localUser.canManageFinances),
+    };
+  }
+
+  return session;
+}
+
+const requireAuth: express.RequestHandler = (req, res, next) => {
+  const user = getAuthenticatedUser(req);
+  if (!user) {
+    return res.status(401).json({ error: 'Autenticação necessária. Faça login novamente.' });
+  }
+  (req as any).authUser = user;
+  next();
+};
+
+function recordMatchesPublicFlag(doc: any): boolean {
+  if (!doc || typeof doc !== 'object') return false;
+  return Boolean(
+    doc.isPublic === true ||
+      doc.public === true ||
+      doc.isChurchPublic === true ||
+      doc.publicChurch === true ||
+      doc.visibility === 'public'
+  );
+}
+
+function collectPublicAssetTokens(): Set<string> {
+  const snap = localStore.readSnapshot();
+  const tokens = new Set<string>();
+  const publicCols = [
+    'church_settings',
+    'church_announcements',
+    'church_events',
+    'church_articles',
+    'church_albums',
+    'church_downloads',
+    'public_events',
+    'confra_gallery_photos',
+    'confra_gallery_photo_files',
+    'christmas_animation_settings',
+  ];
+
+  const extractFromString = (val: string) => {
+    if (!val || val.length > 2000) return;
+    if (val.includes('/uploads/')) {
+      const base = path.basename(val.split('?')[0]);
+      if (base) tokens.add(`upload:${base}`);
+    }
+    const driveMatch = val.match(/\/api\/drive\/stream\/([a-zA-Z0-9_-]{8,120})/);
+    if (driveMatch?.[1]) tokens.add(`drive:${driveMatch[1]}`);
+    const fileMatch = val.match(/\/api\/files\/([^/?#]+)\/download/);
+    if (fileMatch?.[1]) tokens.add(`file:${decodeURIComponent(fileMatch[1])}`);
+    const idParam = val.match(/[?&]driveFileId=([a-zA-Z0-9_-]{8,120})/);
+    if (idParam?.[1]) tokens.add(`drive:${idParam[1]}`);
+  };
+
+  const scanValue = (v: any, depth = 0) => {
+    if (depth > 5 || v == null) return;
+    if (typeof v === 'string') {
+      extractFromString(v);
+      return;
+    }
+    if (Array.isArray(v)) {
+      for (const item of v) scanValue(item, depth + 1);
+      return;
+    }
+    if (typeof v === 'object') {
+      if (typeof v.driveFileId === 'string' && v.driveFileId) {
+        tokens.add(`drive:${v.driveFileId}`);
+      }
+      if (typeof v.thumbnailDriveFileId === 'string' && v.thumbnailDriveFileId) {
+        tokens.add(`drive:${v.thumbnailDriveFileId}`);
+      }
+      if (typeof v.fileId === 'string' && v.fileId) {
+        tokens.add(`file:${v.fileId}`);
+      }
+      for (const child of Object.values(v)) {
+        scanValue(child, depth + 1);
+      }
+    }
+  };
+
+  for (const col of publicCols) {
+    for (const doc of Object.values(snap[col] || {})) {
+      scanValue(doc);
+    }
+  }
+
+  // Also include any file record explicitly flagged public
+  for (const [id, fileDoc] of Object.entries(snap.files || {})) {
+    if (!recordMatchesPublicFlag(fileDoc)) continue;
+    tokens.add(`file:${id}`);
+    if ((fileDoc as any)?.driveFileId) tokens.add(`drive:${(fileDoc as any).driveFileId}`);
+    if ((fileDoc as any)?.thumbnailDriveFileId) {
+      tokens.add(`drive:${(fileDoc as any).thumbnailDriveFileId}`);
+    }
+    if (typeof (fileDoc as any)?.downloadUrl === 'string') {
+      extractFromString((fileDoc as any).downloadUrl);
+    }
+    if (typeof (fileDoc as any)?.legacyUrl === 'string') {
+      extractFromString((fileDoc as any).legacyUrl);
+    }
+  }
+
+  return tokens;
+}
+
+function isFilePubliclyAccessible(target: {
+  fileId?: string;
+  driveFileId?: string;
+  uploadFilename?: string;
+  fileDoc?: any;
+}): boolean {
+  if (recordMatchesPublicFlag(target.fileDoc)) return true;
+  const tokens = collectPublicAssetTokens();
+  if (target.fileId && tokens.has(`file:${target.fileId}`)) return true;
+  if (target.driveFileId && tokens.has(`drive:${target.driveFileId}`)) return true;
+  if (target.uploadFilename && tokens.has(`upload:${path.basename(target.uploadFilename)}`)) {
+    return true;
+  }
+  if (target.fileDoc?.driveFileId && tokens.has(`drive:${target.fileDoc.driveFileId}`)) {
+    return true;
+  }
+  if (
+    target.fileDoc?.downloadUrl?.startsWith('/uploads/') &&
+    tokens.has(`upload:${path.basename(target.fileDoc.downloadUrl)}`)
+  ) {
+    return true;
+  }
+  return false;
 }
 
 const app = express();
@@ -132,14 +304,18 @@ function sanitizeStoredFilename(rawName: string): { originalName: string; unique
   return { originalName: decoded, uniqueName };
 }
 
-// Serve uploaded media files directly (block internal .chunks folder; return 404 instead of SPA fallback when missing)
+// Serve uploaded media files only to authenticated users or when marked public (church page)
 app.use(
   '/uploads',
   (req, res, next) => {
     if (req.path.startsWith('/.chunks')) {
       return res.status(404).json({ error: 'Arquivo não encontrado.' });
     }
-    next();
+    const requestedFile = path.basename(safeDecodeURIComponent(req.path || ''));
+    if (getAuthenticatedUser(req) || isFilePubliclyAccessible({ uploadFilename: requestedFile })) {
+      return next();
+    }
+    return res.status(401).json({ error: 'Autenticação necessária para acessar este arquivo.' });
   },
   express.static(UPLOADS_DIR),
   (_req, res) => {
@@ -178,7 +354,7 @@ function resolveSafePath(baseDir: string, childName: string): string | null {
 }
 
 // Standard multipart/form-data upload endpoint (works cleanly across proxies & mobile browsers)
-app.post('/api/upload/multipart', (req, res) => {
+app.post('/api/upload/multipart', requireAuth, (req, res) => {
   multipartUpload.single('file')(req, res, (err: any) => {
     if (err) {
       console.error('[Upload Multipart API] Error:', err);
@@ -215,7 +391,7 @@ app.post('/api/upload/multipart', (req, res) => {
 });
 
 // Dedicated single-shot binary upload endpoint (registered before express.json so JSON files also upload as raw Buffer)
-app.post('/api/upload', express.raw({ type: '*/*', limit: '30mb' }), (req, res) => {
+app.post('/api/upload', requireAuth, express.raw({ type: '*/*', limit: '30mb' }), (req, res) => {
   const rawFileName = (req.headers['x-filename'] as string) || `file_${Date.now()}`;
   const { originalName, uniqueName } = sanitizeStoredFilename(rawFileName);
   const filePath = resolveSafePath(UPLOADS_DIR, uniqueName);
@@ -246,7 +422,7 @@ app.post('/api/upload', express.raw({ type: '*/*', limit: '30mb' }), (req, res) 
 });
 
 // Chunked binary upload endpoint (must be before express.json so every raw slice stays a Buffer)
-app.post('/api/upload/chunk', express.raw({ type: '*/*', limit: '16mb' }), async (req, res) => {
+app.post('/api/upload/chunk', requireAuth, express.raw({ type: '*/*', limit: '16mb' }), async (req, res) => {
   const uploadId = String(req.headers['x-upload-id'] || '').replace(/[^a-zA-Z0-9_\-]/g, '');
   const chunkIndex = Number(req.headers['x-chunk-index']);
 
@@ -278,7 +454,7 @@ app.post('/api/upload/chunk', express.raw({ type: '*/*', limit: '16mb' }), async
 app.use(express.json({ limit: '50mb' }));
 
 // JSON base64 single-file fallback upload (works even when raw binary or multipart is blocked by proxy)
-app.post('/api/upload/base64', async (req, res) => {
+app.post('/api/upload/base64', requireAuth, async (req, res) => {
   const rawFileName = String(req.body?.filename || `file_${Date.now()}`);
   const rawData = String(req.body?.dataBase64 || '');
   if (!rawData) {
@@ -319,7 +495,7 @@ app.post('/api/upload/base64', async (req, res) => {
 });
 
 // Initialize a chunked upload session (bypasses Cloud Run / nginx single-request body limits)
-app.post('/api/upload/init', async (req, res) => {
+app.post('/api/upload/init', requireAuth, async (req, res) => {
   const rawFilename = String(req.body?.filename || `file_${Date.now()}`);
   const decodedFilename = safeDecodeURIComponent(rawFilename);
   const uploadId = `up_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
@@ -338,7 +514,7 @@ app.post('/api/upload/init', async (req, res) => {
 });
 
 // JSON base64 chunk endpoint (sub-1MB JSON slices bypass strict nginx/iframe proxy limits)
-app.post('/api/upload/chunk-json', async (req, res) => {
+app.post('/api/upload/chunk-json', requireAuth, async (req, res) => {
   const uploadId = String(req.body?.uploadId || '').replace(/[^a-zA-Z0-9_\-]/g, '');
   const chunkIndex = Number(req.body?.chunkIndex);
   const rawData = String(req.body?.dataBase64 || '');
@@ -369,7 +545,7 @@ app.post('/api/upload/chunk-json', async (req, res) => {
 });
 
 // Assemble all uploaded chunks into a final file in UPLOADS_DIR
-app.post('/api/upload/complete', async (req, res) => {
+app.post('/api/upload/complete', requireAuth, async (req, res) => {
   const uploadId = String(req.body?.uploadId || '').replace(/[^a-zA-Z0-9_\-]/g, '');
   const rawFilename = String(req.body?.filename || `file_${Date.now()}`);
   const totalChunks = Number(req.body?.totalChunks || 0);
@@ -424,13 +600,13 @@ app.post('/api/upload/complete', async (req, res) => {
 });
 
 // Lightweight version check endpoint for instant multi-user diff synchronization
-app.get('/api/realtime/versions', (_req, res) => {
+app.get('/api/realtime/versions', requireAuth, (_req, res) => {
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
   res.json({ versions: localStore.getVersions(), ts: Date.now() });
 });
 
 // Real-time Server-Sent Events stream with proxy unbuffering headers
-app.get('/api/realtime', (req, res) => {
+app.get('/api/realtime', requireAuth, (req, res) => {
   res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
   res.setHeader('Cache-Control', 'no-cache, no-transform');
   res.setHeader('Connection', 'keep-alive');
@@ -456,49 +632,348 @@ app.get('/api/realtime', (req, res) => {
 });
 
 // ==========================================
-// AUTHENTICATION & USER ACCOUNTS (LOCAL DB)
+// AUTHENTICATION & USER ACCOUNTS (SERVER-VERIFIED COOKIE SESSIONS)
 // ==========================================
-app.post('/api/auth/login', async (req, res) => {
+async function lookupFirestoreUserByEmail(cleanEmail: string) {
+  const db = getServerFirestore();
+  const snap = await withTimeoutPromise(fbGetDocs(fbCollection(db, 'users')), 6000);
+  const matched = snap.docs
+    .filter((d) => ((d.data() as any)?.email || '').toLowerCase().trim() === cleanEmail)
+    .map((d) => ({ id: d.id, data: d.data() as any }));
+  const canonical =
+    matched.find((d) => !d.id.startsWith('admin_') && !d.id.startsWith('user_')) || matched[0] || null;
+  return { db, matched, canonical };
+}
+
+async function handleUnifiedServerLogin(req: express.Request, res: express.Response) {
   const cleanEmail = String(req.body?.email || '').trim().toLowerCase();
   const cleanPass = String(req.body?.password || '').trim();
+  const clientIp = getClientIp(req);
 
   if (!cleanEmail || !cleanPass) {
     return res.status(400).json({ error: 'Informe e-mail e senha.' });
   }
 
+  const rateCheck = checkLoginRateLimit(cleanEmail, clientIp);
+  if (!rateCheck.allowed) {
+    res.setHeader('Retry-After', String(rateCheck.retryAfterSec));
+    return res.status(429).json({ error: rateCheck.message });
+  }
+
   try {
-    const user = await localStore.withLock((db) => {
-      const usersList = Object.values(db.users) as StoredUserRecord[];
-      const found = usersList.find((u) => (u.email || '').toLowerCase().trim() === cleanEmail);
-      if (!found) {
-        return { error: 'E-mail ou senha incorretos.', status: 401 };
-      }
-      if (found.status === 'blocked') {
-        return { error: 'Sua conta foi suspensa temporariamente pelo Administrador.', status: 403 };
-      }
+    // 1. Check localStore first for users that already have a local hash (fast, zero Firestore quota)
+    const snap = localStore.readSnapshot();
+    const localFound = Object.values(snap.users || {}).find(
+      (u: any) => (u?.email || '').toLowerCase().trim() === cleanEmail
+    ) as StoredUserRecord | undefined;
 
-      if (!found.passwordHash) {
-        // First password login for pre-configured admin account without password hash yet
-        found.passwordHash = hashPassword(cleanPass);
-        found.updatedAt = new Date().toISOString();
-        db.users[found.uid] = found;
-        return { user: sanitizeUser(found), status: 200 };
+    if (localFound && localFound.passwordHash) {
+      if (localFound.status === 'blocked') {
+        return res.status(403).json({
+          error: 'Sua conta foi suspensa temporariamente pelo Administrador.',
+        });
       }
 
-      if (!verifyPassword(cleanPass, found.passwordHash)) {
-        return { error: 'E-mail ou senha incorretos.', status: 401 };
+      const check = verifyAnyPassword(cleanPass, localFound.passwordHash);
+      if (!check.valid) {
+        recordLoginFailure(cleanEmail, clientIp);
+        return res.status(401).json({ error: 'E-mail ou senha incorretos.' });
       }
 
-      return { user: sanitizeUser(found), status: 200 };
-    });
+      clearLoginFailures(cleanEmail);
+      const safeUser = await localStore.withLock((db) => {
+        const current = db.users[localFound.uid] || localFound;
+        if (check.needsUpgrade) {
+          current.passwordHash = hashScryptPassword(cleanPass);
+          current.updatedAt = new Date().toISOString();
+          db.users[current.uid] = current;
+        }
+        return sanitizePublicUser(current, current.uid);
+      });
 
-    if ('error' in user) {
-      return res.status(user.status).json({ error: user.error });
+      const token = signSessionToken(safeUser);
+      setSessionCookie(req, res, token);
+      return res.json({ user: safeUser });
     }
-    return res.json({ user: user.user });
+
+    // 2. Check Cloud Firestore (supports legacy v1 SHA-256 hashes, scrypt hashes, and first-login initial passwords)
+    let firestoreResult: Awaited<ReturnType<typeof lookupFirestoreUserByEmail>> | null = null;
+    try {
+      firestoreResult = await lookupFirestoreUserByEmail(cleanEmail);
+    } catch {
+      firestoreResult = null;
+    }
+
+    if (firestoreResult?.canonical) {
+      const { db, matched, canonical } = firestoreResult;
+      const record = canonical.data;
+
+      if (record.status === 'blocked') {
+        return res.status(403).json({
+          error: 'Sua conta foi suspensa temporariamente pelo Administrador.',
+        });
+      }
+
+      const passwordAlreadyDefinedOnce = Boolean(record.passwordSetOnce && record.passwordHash);
+      let needsUpgrade = false;
+
+      if (passwordAlreadyDefinedOnce) {
+        const check = verifyAnyPassword(cleanPass, record.passwordHash);
+        if (!check.valid) {
+          recordLoginFailure(cleanEmail, clientIp);
+          return res.status(401).json({
+            error:
+              'Senha incorreta. Após o primeiro acesso, utilize apenas a senha definitiva que você cadastrou.',
+          });
+        }
+        needsUpgrade = check.needsUpgrade;
+      } else {
+        const hasCustomInitial = Boolean(record.initialPasswordHash);
+        const validInitial = hasCustomInitial
+          ? verifyAnyPassword(cleanPass, record.initialPasswordHash).valid
+          : cleanPass === '12345';
+
+        if (!validInitial) {
+          recordLoginFailure(cleanEmail, clientIp);
+          return res.status(401).json({
+            error: hasCustomInitial
+              ? 'Senha provisória incorreta. Use a senha inicial informada pelo Administrador ou 12345 se resetada.'
+              : 'No primeiro acesso, entre utilizando seu e-mail e a senha provisória 12345.',
+          });
+        }
+      }
+
+      clearLoginFailures(cleanEmail);
+
+      // Automatically upgrade legacy browser hash (v1: SHA-256) to server scrypt
+      if (needsUpgrade) {
+        const upgradedHash = hashScryptPassword(cleanPass);
+        const now = new Date().toISOString();
+        for (const m of matched) {
+          await fbSetDoc(
+            fbDoc(db, 'users', m.id),
+            { passwordHash: upgradedHash, updatedAt: now },
+            { merge: true }
+          ).catch(() => {});
+        }
+      }
+
+      let effectiveRecord = record;
+      if (
+        cleanEmail === ELINES_SECRETARIA_EMAIL &&
+        !record.secretariaRoleAssigned &&
+        record.role !== 'secretaria'
+      ) {
+        const now = new Date().toISOString();
+        const migrationPatch = {
+          role: 'secretaria',
+          roleLabel: 'Secretaria',
+          canManageChurchPage: false,
+          canManageFinances: true,
+          secretariaRoleAssigned: true,
+          updatedAt: now,
+        };
+        effectiveRecord = { ...record, ...migrationPatch };
+        for (const m of matched) {
+          await fbSetDoc(fbDoc(db, 'users', m.id), migrationPatch, { merge: true }).catch(() => {});
+        }
+      }
+
+      const envSuper = isSuperAdminEmail(cleanEmail);
+      const safeUser = sanitizeFirestoreUser(
+        {
+          ...effectiveRecord,
+          email: cleanEmail,
+          ...(envSuper
+            ? {
+                role: 'super_admin',
+                roleLabel: 'Super Administrador',
+                canManageChurchPage: true,
+                canManageFinances: true,
+              }
+            : {}),
+          passwordSetOnce: passwordAlreadyDefinedOnce,
+          mustChangePassword: !passwordAlreadyDefinedOnce,
+        },
+        canonical.id
+      );
+
+      // Sync verified scrypt hash to localStore only if user exists locally without a hash
+      if (localFound && !localFound.passwordHash && passwordAlreadyDefinedOnce) {
+        await localStore.withLock((ldb) => {
+          const cur = ldb.users[localFound.uid];
+          if (cur && !cur.passwordHash) {
+            cur.passwordHash = hashScryptPassword(cleanPass);
+            cur.updatedAt = new Date().toISOString();
+            ldb.users[localFound.uid] = cur;
+          }
+        }).catch(() => {});
+      }
+
+      const token = signSessionToken(safeUser);
+      setSessionCookie(req, res, token);
+      return res.json({ user: safeUser });
+    }
+
+    // 3. Local pre-configured account with no password hash anywhere yet (e.g., first local setup)
+    if (localFound && !localFound.passwordHash) {
+      if (localFound.status === 'blocked') {
+        return res.status(403).json({
+          error: 'Sua conta foi suspensa temporariamente pelo Administrador.',
+        });
+      }
+      if (cleanPass.length < 5) {
+        recordLoginFailure(cleanEmail, clientIp);
+        return res.status(401).json({ error: 'E-mail ou senha incorretos.' });
+      }
+      clearLoginFailures(cleanEmail);
+      const safeUser = await localStore.withLock((db) => {
+        const cur = db.users[localFound.uid] || localFound;
+        if (!cur.passwordHash) {
+          cur.passwordHash = hashScryptPassword(cleanPass);
+          cur.updatedAt = new Date().toISOString();
+          db.users[cur.uid] = cur;
+        }
+        return sanitizePublicUser(cur, cur.uid);
+      });
+      const token = signSessionToken(safeUser);
+      setSessionCookie(req, res, token);
+      return res.json({ user: safeUser });
+    }
+
+    recordLoginFailure(cleanEmail, clientIp);
+    return res.status(401).json({ error: 'E-mail ou senha incorretos.' });
   } catch (err: any) {
     console.error('[Auth Login Error]', err);
-    return res.status(500).json({ error: err?.message || 'Falha na autenticação.' });
+    return res.status(500).json({ error: 'Falha na autenticação. Tente novamente.' });
+  }
+}
+
+app.post('/api/auth/login', handleUnifiedServerLogin);
+app.post('/api/firestore-auth/login', handleUnifiedServerLogin);
+
+app.post('/api/auth/logout', (req, res) => {
+  clearSessionCookie(req, res);
+  return res.json({ success: true });
+});
+
+app.get('/api/auth/session', (req, res) => {
+  const session = getAuthenticatedUser(req);
+  if (!session) {
+    return res.status(401).json({ error: 'Sessão inválida ou expirada.' });
+  }
+  const snap = localStore.readSnapshot();
+  const localUser =
+    snap.users?.[session.uid] ||
+    Object.values(snap.users || {}).find(
+      (u: any) => String(u?.email || '').toLowerCase().trim() === session.email
+    );
+  const safeUser = localUser
+    ? sanitizePublicUser(localUser, localUser.uid || session.uid)
+    : sanitizePublicUser(
+        {
+          uid: session.uid,
+          id: session.uid,
+          email: session.email,
+          name: session.name,
+          role: session.role,
+          roleLabel: session.roleLabel,
+          canManageChurchPage: session.canManageChurchPage,
+          canManageFinances: session.canManageFinances,
+          mustChangePassword: Boolean(session.mustChangePassword),
+          status: 'active',
+        },
+        session.uid
+      );
+  return res.json({ user: safeUser });
+});
+
+// Exchange a verified Firebase Google Auth ID token for a server-signed HttpOnly session cookie
+app.post('/api/auth/google-session', async (req, res) => {
+  const idToken = String(req.body?.idToken || '').trim();
+  if (!idToken) {
+    return res.status(400).json({ error: 'Token do Google ausente.' });
+  }
+  try {
+    const cfg = getServerFirebaseConfig();
+    if (!cfg?.apiKey) {
+      return res.status(500).json({ error: 'Configuração de autenticação indisponível.' });
+    }
+    const verifyRes = await fetch(
+      `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(cfg.apiKey)}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ idToken }),
+        signal: AbortSignal.timeout(8000),
+      }
+    );
+    if (!verifyRes.ok) {
+      return res.status(401).json({ error: 'Token do Google inválido ou expirado.' });
+    }
+    const lookup = (await verifyRes.json()) as any;
+    const fbUser = lookup?.users?.[0];
+    const cleanEmail = String(fbUser?.email || '').trim().toLowerCase();
+    const fbUid = String(fbUser?.localId || '').trim();
+    if (!cleanEmail || !fbUid || fbUser?.emailVerified === false) {
+      return res.status(401).json({ error: 'Conta Google não verificada.' });
+    }
+
+    const snap = localStore.readSnapshot();
+    let matchedUser: any =
+      snap.users?.[fbUid] ||
+      Object.values(snap.users || {}).find(
+        (u: any) => String(u?.email || '').toLowerCase().trim() === cleanEmail
+      ) ||
+      null;
+
+    if (!matchedUser) {
+      try {
+        const fsRes = await lookupFirestoreUserByEmail(cleanEmail);
+        if (fsRes.canonical) {
+          matchedUser = sanitizeFirestoreUser(fsRes.canonical.data, fsRes.canonical.id);
+        }
+      } catch {}
+    }
+
+    if (!matchedUser && isSuperAdminEmail(cleanEmail)) {
+      const now = new Date().toISOString();
+      matchedUser = {
+        uid: fbUid,
+        id: fbUid,
+        name: String(fbUser.displayName || cleanEmail),
+        email: cleanEmail,
+        role: 'super_admin',
+        roleLabel: 'Super Administrador',
+        avatar: String(fbUser.photoUrl || ''),
+        status: 'active',
+        canManageChurchPage: true,
+        canManageFinances: true,
+        passwordSetOnce: true,
+        mustChangePassword: false,
+        createdAt: now,
+        updatedAt: now,
+      };
+    }
+
+    if (!matchedUser) {
+      return res.status(403).json({
+        error: 'Conta não cadastrada na equipe PT-B Mídia. Solicite acesso ao Super Administrador.',
+      });
+    }
+    if (matchedUser.status === 'blocked') {
+      return res.status(403).json({
+        error: 'Sua conta foi suspensa temporariamente pelo Administrador.',
+      });
+    }
+
+    const safeUser = sanitizePublicUser(matchedUser, matchedUser.uid || fbUid);
+    const token = signSessionToken(safeUser);
+    setSessionCookie(req, res, token);
+    return res.json({ user: safeUser });
+  } catch (err: any) {
+    console.error('[Google Session Error]', err);
+    return res.status(500).json({ error: 'Erro ao validar sessão do Google.' });
   }
 });
 
@@ -507,9 +982,7 @@ app.post('/api/auth/register', async (req, res) => {
   const cleanPass = String(req.body?.password || '').trim();
   const name = String(req.body?.name || '').trim();
 
-  const isInitialAdmin =
-    cleanEmail === 'pedro.martinss225@gmail.com' || cleanEmail === 'emillycampos308@gmail.com';
-  if (!isInitialAdmin) {
+  if (!isSuperAdminEmail(cleanEmail)) {
     return res.status(403).json({
       error:
         'Cadastro público desabilitado. Novos membros devem ser cadastrados pelo Super Administrador no painel de equipe.',
@@ -541,25 +1014,31 @@ app.post('/api/auth/register', async (req, res) => {
         status: 'active',
         canManageChurchPage: true,
         canManageFinances: true,
-        passwordHash: hashPassword(cleanPass),
+        passwordHash: hashScryptPassword(cleanPass),
         createdAt: now,
         updatedAt: now,
       };
       db.users[uid] = profile;
-      return { user: sanitizeUser(profile), status: 201 };
+      return { user: sanitizePublicUser(profile, uid), status: 201 };
     });
 
     if ('error' in result) {
       return res.status(result.status).json({ error: result.error });
     }
     localStore.broadcastChange('users');
+    const token = signSessionToken(result.user);
+    setSessionCookie(req, res, token);
     return res.status(201).json({ user: result.user });
   } catch (err: any) {
     return res.status(500).json({ error: err?.message || 'Falha ao registrar conta.' });
   }
 });
 
-app.post('/api/auth/reset-password', async (req, res) => {
+app.post('/api/auth/reset-password', requireAuth, async (req, res) => {
+  const session = (req as any).authUser as SessionPayload;
+  if (!userIsAdmin(session)) {
+    return res.status(403).json({ error: 'Apenas administradores podem redefinir senhas.' });
+  }
   const cleanEmail = String(req.body?.email || '').trim().toLowerCase();
   const newPassword = String(req.body?.newPassword || '').trim();
   if (!cleanEmail) {
@@ -579,12 +1058,11 @@ app.post('/api/auth/reset-password', async (req, res) => {
         if (newPassword.length < 6) {
           return { error: 'A nova senha deve ter pelo menos 6 caracteres.', status: 400 };
         }
-        found.passwordHash = hashPassword(newPassword);
+        found.passwordHash = hashScryptPassword(newPassword);
         found.updatedAt = new Date().toISOString();
         db.users[found.uid] = found;
         return { ok: true, message: 'Senha atualizada com sucesso.' };
       }
-      // Reset back so next login sets password cleanly
       delete found.passwordHash;
       found.updatedAt = new Date().toISOString();
       db.users[found.uid] = found;
@@ -603,15 +1081,19 @@ app.post('/api/auth/reset-password', async (req, res) => {
   }
 });
 
-app.post('/api/auth/users', async (req, res) => {
+app.post('/api/auth/users', requireAuth, async (req, res) => {
+  const session = (req as any).authUser as SessionPayload;
+  if (!userIsAdmin(session)) {
+    return res.status(403).json({ error: 'Apenas administradores podem cadastrar membros.' });
+  }
   const { name, email, initialPassword, role, avatar } = req.body || {};
   const cleanEmail = String(email || '').trim().toLowerCase();
   if (!cleanEmail || !name) {
     return res.status(400).json({ error: 'Nome e e-mail são obrigatórios.' });
   }
-  const pass = String(initialPassword || 'MidiaPTB2026!#');
-  if (pass.length < 6) {
-    return res.status(400).json({ error: 'A senha inicial deve ter pelo menos 6 caracteres.' });
+  const pass = String(initialPassword || '12345').trim();
+  if (pass.length < 5) {
+    return res.status(400).json({ error: 'A senha inicial deve ter pelo menos 5 caracteres.' });
   }
 
   const resolvedRole =
@@ -621,6 +1103,12 @@ app.post('/api/auth/users', async (req, res) => {
     role === 'secretaria'
       ? role
       : 'media_member';
+
+  if (resolvedRole === 'super_admin' && !userIsSuperAdmin(session)) {
+    return res.status(403).json({
+      error: 'Apenas o Super Administrador pode criar outro Super Administrador.',
+    });
+  }
 
   const roleLabels: Record<string, string> = {
     super_admin: 'Super Administrador',
@@ -640,6 +1128,7 @@ app.post('/api/auth/users', async (req, res) => {
 
       const uid = `usr_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
       const now = new Date().toISOString();
+      const hashedInitial = hashScryptPassword(pass);
       const newUser: StoredUserRecord = {
         uid,
         id: uid,
@@ -656,7 +1145,10 @@ app.post('/api/auth/users', async (req, res) => {
           resolvedRole === 'super_admin' ||
           resolvedRole === 'media_admin' ||
           resolvedRole === 'secretaria',
-        passwordHash: hashPassword(pass),
+        passwordHash: hashedInitial,
+        initialPasswordHash: hashedInitial,
+        mustChangePassword: true,
+        passwordSetOnce: false,
         createdAt: now,
         updatedAt: now,
       };
@@ -664,7 +1156,7 @@ app.post('/api/auth/users', async (req, res) => {
       if (resolvedRole === 'super_admin') {
         db.admins[uid] = { uid, email: cleanEmail, createdAt: now };
       }
-      return { user: sanitizeUser(newUser), status: 201 };
+      return { user: sanitizePublicUser(newUser, uid), status: 201 };
     });
 
     if ('error' in result) {
@@ -677,9 +1169,15 @@ app.post('/api/auth/users', async (req, res) => {
   }
 });
 
-app.get('/api/auth/profile/:uid', (req, res) => {
+app.get('/api/auth/profile/:uid', requireAuth, (req, res) => {
+  const session = (req as any).authUser as SessionPayload;
   const { uid } = req.params;
   const fallbackEmail = String(req.query.email || '').trim().toLowerCase();
+
+  if (!userIsAdmin(session) && session.uid !== uid && (!fallbackEmail || session.email !== fallbackEmail)) {
+    return res.status(403).json({ error: 'Sem permissão para consultar este perfil.' });
+  }
+
   const snap = localStore.readSnapshot();
   let found = snap.users[uid];
   if (!found && fallbackEmail) {
@@ -690,120 +1188,15 @@ app.get('/api/auth/profile/:uid', (req, res) => {
   if (!found) {
     return res.status(404).json({ error: 'Perfil não encontrado.' });
   }
-  return res.json({ user: sanitizeUser(found) });
+  return res.json({ user: sanitizePublicUser(found, uid) });
 });
 
-// ==========================================
-// CLOUD FIRESTORE AUTH FALLBACK (EMAIL + 12345 / ONE-TIME PASSWORD)
-// ==========================================
-app.post('/api/firestore-auth/login', async (req, res) => {
-  const cleanEmail = String(req.body?.email || '').trim().toLowerCase();
-  const cleanPass = String(req.body?.password || '').trim();
-
-  if (!cleanEmail || !cleanPass) {
-    return res.status(400).json({ error: 'Informe seu e-mail e sua senha.' });
-  }
-
-  try {
-    const db = getServerFirestore();
-    const snap = await fbGetDocs(fbCollection(db, 'users'));
-    const matched = snap.docs
-      .filter((d) => ((d.data() as any)?.email || '').toLowerCase().trim() === cleanEmail)
-      .map((d) => ({ id: d.id, data: d.data() as any }));
-
-    const canonical =
-      matched.find((d) => !d.id.startsWith('admin_') && !d.id.startsWith('user_')) || matched[0];
-
-    if (!canonical) {
-      return res.status(404).json({
-        error: 'Conta não cadastrada na equipe PT-B Mídia. Solicite acesso ao Super Administrador.',
-      });
-    }
-
-    const record = canonical.data;
-    if (record.status === 'blocked') {
-      return res.status(403).json({
-        error: 'Sua conta foi suspensa temporariamente pelo Administrador.',
-      });
-    }
-
-    const passwordAlreadyDefinedOnce = Boolean(record.passwordSetOnce && record.passwordHash);
-    if (passwordAlreadyDefinedOnce) {
-      if (!verifyV1Credential(cleanPass, record.passwordHash)) {
-        return res.status(401).json({
-          error:
-            'Senha incorreta. Após o primeiro acesso, utilize apenas a senha definitiva que você cadastrou.',
-        });
-      }
-    } else {
-      const hasCustomInitial = Boolean(record.initialPasswordHash);
-      const validInitial = hasCustomInitial
-        ? verifyV1Credential(cleanPass, record.initialPasswordHash)
-        : cleanPass === '12345';
-
-      if (!validInitial) {
-        return res.status(401).json({
-          error: hasCustomInitial
-            ? 'Senha provisória incorreta. Use a senha inicial informada pelo Administrador ou 12345 se resetada.'
-            : 'No primeiro acesso, entre utilizando seu e-mail e a senha provisória 12345.',
-        });
-      }
-    }
-
-    let effectiveRecord = record;
-    if (
-      cleanEmail === ELINES_SECRETARIA_EMAIL &&
-      !record.secretariaRoleAssigned &&
-      record.role !== 'secretaria'
-    ) {
-      const now = new Date().toISOString();
-      const migrationPatch = {
-        role: 'secretaria',
-        roleLabel: 'Secretaria',
-        canManageChurchPage: false,
-        canManageFinances: true,
-        secretariaRoleAssigned: true,
-        updatedAt: now,
-      };
-      effectiveRecord = { ...record, ...migrationPatch };
-      for (const m of matched) {
-        await fbSetDoc(fbDoc(db, 'users', m.id), migrationPatch, { merge: true }).catch(() => {});
-      }
-    }
-
-    const user = sanitizeFirestoreUser(
-      {
-        ...effectiveRecord,
-        email: cleanEmail,
-        ...(SUPER_ADMIN_EMAIL_SET.has(cleanEmail)
-          ? {
-              role: 'super_admin',
-              roleLabel: 'Super Administrador',
-              canManageChurchPage: true,
-              canManageFinances: true,
-            }
-          : {}),
-        passwordSetOnce: passwordAlreadyDefinedOnce,
-        mustChangePassword: !passwordAlreadyDefinedOnce,
-      },
-      canonical.id
-    );
-
-    return res.json({ user });
-  } catch (err: any) {
-    console.error('[Firestore Auth Login Fallback Error]', err);
-    return res.status(500).json({ error: err?.message || 'Erro ao autenticar no Firestore.' });
-  }
-});
-
-app.post('/api/firestore-auth/set-password', async (req, res) => {
-  const cleanEmail = String(req.body?.email || '').trim().toLowerCase();
-  const uid = String(req.body?.uid || '').trim();
+app.post('/api/firestore-auth/set-password', requireAuth, async (req, res) => {
+  const session = (req as any).authUser as SessionPayload;
+  const cleanEmail = session.email;
+  const uid = session.uid;
   const newPassword = String(req.body?.newPassword || '').trim();
 
-  if (!cleanEmail) {
-    return res.status(400).json({ error: 'Sessão inválida. Entre novamente.' });
-  }
   if (newPassword.length < 5) {
     return res.status(400).json({ error: 'A senha definitiva deve ter no mínimo 5 caracteres.' });
   }
@@ -814,14 +1207,7 @@ app.post('/api/firestore-auth/set-password', async (req, res) => {
   }
 
   try {
-    const db = getServerFirestore();
-    const snap = await fbGetDocs(fbCollection(db, 'users'));
-    const matched = snap.docs
-      .filter((d) => ((d.data() as any)?.email || '').toLowerCase().trim() === cleanEmail)
-      .map((d) => ({ id: d.id, data: d.data() as any }));
-
-    const canonical =
-      matched.find((d) => !d.id.startsWith('admin_') && !d.id.startsWith('user_')) || matched[0];
+    const { db, matched, canonical } = await lookupFirestoreUserByEmail(cleanEmail);
 
     if (canonical?.data?.passwordSetOnce) {
       return res.status(409).json({
@@ -830,7 +1216,7 @@ app.post('/api/firestore-auth/set-password', async (req, res) => {
     }
 
     const now = new Date().toISOString();
-    const hashed = hashV1Credential(newPassword);
+    const hashed = hashScryptPassword(newPassword);
     const targetIds = new Set<string>(matched.map((m) => m.id));
     if (uid) targetIds.add(uid);
 
@@ -849,32 +1235,52 @@ app.post('/api/firestore-auth/set-password', async (req, res) => {
       );
     }
 
+    // Mirror upgraded scrypt hash to localStore if user exists there
+    await localStore.withLock((ldb) => {
+      const localFound = Object.values(ldb.users || {}).find(
+        (u: any) => String(u?.email || '').toLowerCase().trim() === cleanEmail
+      ) as StoredUserRecord | undefined;
+      if (localFound) {
+        localFound.passwordHash = hashed;
+        delete (localFound as any).initialPasswordHash;
+        localFound.updatedAt = now;
+        ldb.users[localFound.uid] = localFound;
+      }
+    }).catch(() => {});
+
     const baseUser = canonical
       ? sanitizeFirestoreUser(canonical.data, canonical.id)
-      : { uid, id: uid, email: cleanEmail };
+      : { uid, id: uid, email: cleanEmail, name: session.name, role: session.role, roleLabel: session.roleLabel, canManageChurchPage: session.canManageChurchPage, canManageFinances: session.canManageFinances };
 
-    return res.json({
-      user: {
-        ...baseUser,
-        passwordSetOnce: true,
-        mustChangePassword: false,
-        passwordUpdatedAt: now,
-        updatedAt: now,
-      },
-    });
+    const updatedUser = {
+      ...baseUser,
+      passwordSetOnce: true,
+      mustChangePassword: false,
+      passwordUpdatedAt: now,
+      updatedAt: now,
+    };
+
+    const nextToken = signSessionToken(updatedUser);
+    setSessionCookie(req, res, nextToken);
+    return res.json({ user: updatedUser });
   } catch (err: any) {
-    console.error('[Firestore Set Password Fallback Error]', err);
+    console.error('[Firestore Set Password Error]', err);
     return res.status(500).json({ error: err?.message || 'Erro ao salvar senha definitiva.' });
   }
 });
 
 // ==========================================
-// GENERIC PERSISTENT DATABASE ENDPOINTS
+// GENERIC PERSISTENT DATABASE ENDPOINTS (WITH RBAC)
 // ==========================================
 app.get('/api/db/:col', (req, res) => {
   const { col } = req.params;
   if (!ALLOWED_COLLECTIONS.has(col)) {
     return res.status(400).json({ error: `Coleção inválida: ${col}` });
+  }
+  const user = getAuthenticatedUser(req);
+  const perm = checkCollectionPermission(col, 'read', user);
+  if (!perm.ok) {
+    return res.status(perm.status).json({ error: perm.error });
   }
   const snap = localStore.readSnapshot();
   let items = Object.entries(snap[col] || {}).map(([id, doc]) => ({
@@ -882,7 +1288,7 @@ app.get('/api/db/:col', (req, res) => {
     id: doc?.id || id,
   }));
   if (col === 'users') {
-    items = items.map(sanitizeUser);
+    items = items.map((u) => sanitizePublicUser(u));
   }
   res.json({ items });
 });
@@ -892,12 +1298,17 @@ app.get('/api/db/:col/:id', (req, res) => {
   if (!ALLOWED_COLLECTIONS.has(col)) {
     return res.status(400).json({ error: `Coleção inválida: ${col}` });
   }
+  const user = getAuthenticatedUser(req);
+  const perm = checkCollectionPermission(col, 'read', user);
+  if (!perm.ok) {
+    return res.status(perm.status).json({ error: perm.error });
+  }
   const snap = localStore.readSnapshot();
   const doc = snap[col]?.[id];
   if (!doc) {
     return res.status(404).json({ error: 'Registro não encontrado.' });
   }
-  res.json({ item: col === 'users' ? sanitizeUser(doc) : doc });
+  res.json({ item: col === 'users' ? sanitizePublicUser(doc, id) : doc });
 });
 
 app.put('/api/db/:col/:id', async (req, res) => {
@@ -905,36 +1316,68 @@ app.put('/api/db/:col/:id', async (req, res) => {
   if (!ALLOWED_COLLECTIONS.has(col)) {
     return res.status(400).json({ error: `Coleção inválida: ${col}` });
   }
+  const user = getAuthenticatedUser(req);
+  const isPublicCreateAllowed = !user && PUBLIC_CREATE_COLLECTIONS.has(col);
+  if (!isPublicCreateAllowed) {
+    const perm = checkCollectionPermission(col, 'write', user);
+    if (!perm.ok) {
+      return res.status(perm.status).json({ error: perm.error });
+    }
+  }
   const merge = req.query.merge === 'true';
-  const payload = req.body || {};
+  const payload = req.body && typeof req.body === 'object' ? { ...req.body } : {};
 
   try {
-    const saved = await localStore.withLock((db) => {
-      const existing = db[col][id] || {};
-      const next = merge ? { ...existing, ...payload } : { ...payload };
+    const result = await localStore.withLock((db) => {
+      const existing = db[col][id];
+      if (isPublicCreateAllowed && existing) {
+        return { error: 'Autenticação necessária para alterar este registro.', status: 401 };
+      }
+
+      if (col === 'users') {
+        delete payload.passwordHash;
+        delete payload.initialPasswordHash;
+        if (payload.role === 'super_admin' && !userIsSuperAdmin(user)) {
+          return {
+            error: 'Apenas o Super Administrador pode conceder permissão de Super Administrador.',
+            status: 403,
+          };
+        }
+      }
+
+      const next = merge && existing ? { ...existing, ...payload } : { ...payload };
       if (!next.id && col !== 'settings') {
         next.id = id;
       }
-      if (col === 'users' && existing.passwordHash && !next.passwordHash) {
-        next.passwordHash = existing.passwordHash;
+      if (col === 'users' && existing) {
+        if (existing.passwordHash) next.passwordHash = existing.passwordHash;
+        if (existing.initialPasswordHash) next.initialPasswordHash = existing.initialPasswordHash;
       }
       db[col][id] = next;
-      return col === 'users' ? sanitizeUser(next) : next;
+      return { item: col === 'users' ? sanitizePublicUser(next, id) : next, status: 200 };
     });
 
+    if ('error' in result) {
+      return res.status(result.status).json({ error: result.error });
+    }
     localStore.broadcastChange(col);
-    res.json({ item: saved });
+    res.json({ item: result.item });
   } catch (err: any) {
     res.status(500).json({ error: err?.message || 'Erro ao gravar registro.' });
   }
 });
 
-app.patch('/api/db/:col/:id', async (req, res) => {
+app.patch('/api/db/:col/:id', requireAuth, async (req, res) => {
   const { col, id } = req.params;
   if (!ALLOWED_COLLECTIONS.has(col)) {
     return res.status(400).json({ error: `Coleção inválida: ${col}` });
   }
-  const updates = req.body || {};
+  const user = (req as any).authUser as SessionPayload;
+  const perm = checkCollectionPermission(col, 'write', user);
+  if (!perm.ok) {
+    return res.status(perm.status).json({ error: perm.error });
+  }
+  const updates = req.body && typeof req.body === 'object' ? { ...req.body } : {};
 
   try {
     const result = await localStore.withLock((db) => {
@@ -942,12 +1385,23 @@ app.patch('/api/db/:col/:id', async (req, res) => {
       if (!existing) {
         return { error: 'Registro não encontrado.', status: 404 };
       }
+      if (col === 'users') {
+        delete updates.passwordHash;
+        delete updates.initialPasswordHash;
+        if (updates.role === 'super_admin' && !userIsSuperAdmin(user)) {
+          return {
+            error: 'Apenas o Super Administrador pode conceder permissão de Super Administrador.',
+            status: 403,
+          };
+        }
+      }
       const next = { ...existing, ...updates };
-      if (col === 'users' && existing.passwordHash && !updates.passwordHash) {
-        next.passwordHash = existing.passwordHash;
+      if (col === 'users') {
+        if (existing.passwordHash) next.passwordHash = existing.passwordHash;
+        if (existing.initialPasswordHash) next.initialPasswordHash = existing.initialPasswordHash;
       }
       db[col][id] = next;
-      return { item: col === 'users' ? sanitizeUser(next) : next, status: 200 };
+      return { item: col === 'users' ? sanitizePublicUser(next, id) : next, status: 200 };
     });
 
     if ('error' in result) {
@@ -960,10 +1414,15 @@ app.patch('/api/db/:col/:id', async (req, res) => {
   }
 });
 
-app.delete('/api/db/:col/:id', async (req, res) => {
+app.delete('/api/db/:col/:id', requireAuth, async (req, res) => {
   const { col, id } = req.params;
   if (!ALLOWED_COLLECTIONS.has(col)) {
     return res.status(400).json({ error: `Coleção inválida: ${col}` });
+  }
+  const user = (req as any).authUser as SessionPayload;
+  const perm = checkCollectionPermission(col, 'write', user);
+  if (!perm.ok) {
+    return res.status(perm.status).json({ error: perm.error });
   }
 
   try {
@@ -988,7 +1447,8 @@ app.delete('/api/db/:col/:id', async (req, res) => {
   }
 });
 
-app.post('/api/db/batch', async (req, res) => {
+app.post('/api/db/batch', requireAuth, async (req, res) => {
+  const user = (req as any).authUser as SessionPayload;
   const ops = Array.isArray(req.body?.ops) ? req.body.ops : [];
   if (ops.length === 0) {
     return res.json({ success: true });
@@ -997,6 +1457,15 @@ app.post('/api/db/batch', async (req, res) => {
   for (const op of ops) {
     if (!ALLOWED_COLLECTIONS.has(op?.col)) {
       return res.status(400).json({ error: `Coleção inválida no batch: ${op?.col}` });
+    }
+    const perm = checkCollectionPermission(op.col, 'write', user);
+    if (!perm.ok) {
+      return res.status(perm.status).json({ error: perm.error });
+    }
+    if (op.col === 'users' && op.data?.role === 'super_admin' && !userIsSuperAdmin(user)) {
+      return res.status(403).json({
+        error: 'Apenas o Super Administrador pode conceder permissão de Super Administrador.',
+      });
     }
   }
 
@@ -1008,12 +1477,28 @@ app.post('/api/db/batch', async (req, res) => {
       for (const op of ops) {
         const { type, col, id, data, merge } = op;
         touched.add(col);
+        const safeData = data && typeof data === 'object' ? { ...data } : {};
+        if (col === 'users') {
+          delete safeData.passwordHash;
+          delete safeData.initialPasswordHash;
+        }
         if (type === 'set') {
           const existing = db[col][id] || {};
-          db[col][id] = merge ? { ...existing, ...data } : { ...data };
+          const next = merge ? { ...existing, ...safeData } : { ...safeData };
+          if (col === 'users') {
+            if (existing.passwordHash) next.passwordHash = existing.passwordHash;
+            if (existing.initialPasswordHash) next.initialPasswordHash = existing.initialPasswordHash;
+          }
+          db[col][id] = next;
         } else if (type === 'update') {
           if (db[col][id]) {
-            db[col][id] = { ...db[col][id], ...data };
+            const existing = db[col][id];
+            const next = { ...existing, ...safeData };
+            if (col === 'users') {
+              if (existing.passwordHash) next.passwordHash = existing.passwordHash;
+              if (existing.initialPasswordHash) next.initialPasswordHash = existing.initialPasswordHash;
+            }
+            db[col][id] = next;
           }
         } else if (type === 'delete') {
           const existing = db[col][id];
@@ -1037,10 +1522,15 @@ app.post('/api/db/batch', async (req, res) => {
   }
 });
 
-app.post('/api/db/:col/mirror', async (req, res) => {
+app.post('/api/db/:col/mirror', requireAuth, async (req, res) => {
   const { col } = req.params;
   if (!ALLOWED_COLLECTIONS.has(col) || col === 'users' || col === 'admins') {
     return res.status(400).json({ error: `Coleção não espelhável: ${col}` });
+  }
+  const user = (req as any).authUser as SessionPayload;
+  const perm = checkCollectionPermission(col, 'write', user);
+  if (!perm.ok) {
+    return res.status(perm.status).json({ error: perm.error });
   }
   const items = Array.isArray(req.body?.items) ? req.body.items : [];
   if (items.length === 0) {
@@ -1072,7 +1562,7 @@ app.post('/api/db/:col/mirror', async (req, res) => {
 // ==========================================
 // ATOMIC ATTENDANCE TRANSACTIONS & ROSTER
 // ==========================================
-app.post('/api/attendance/seed', async (req, res) => {
+app.post('/api/attendance/seed', requireAuth, async (req, res) => {
   try {
     await localStore.seedAttendanceRoster(Boolean(req.body?.forceRestore));
     res.json({ success: true });
@@ -1081,9 +1571,11 @@ app.post('/api/attendance/seed', async (req, res) => {
   }
 });
 
-app.post('/api/attendance/claim', async (req, res) => {
-  const { callBase, operator } = req.body || {};
-  if (!callBase?.id || !operator?.uid) {
+app.post('/api/attendance/claim', requireAuth, async (req, res) => {
+  const session = (req as any).authUser as SessionPayload;
+  const { callBase } = req.body || {};
+  const operator = { uid: session.uid, name: session.name, email: session.email };
+  if (!callBase?.id) {
     return res.status(400).json({ error: 'Dados inválidos para assumir chamada.' });
   }
   const now = new Date().toISOString();
@@ -1130,9 +1622,11 @@ app.post('/api/attendance/claim', async (req, res) => {
   }
 });
 
-app.post('/api/attendance/release', async (req, res) => {
-  const { callId, operator, markFinished } = req.body || {};
-  if (!callId || !operator?.uid) {
+app.post('/api/attendance/release', requireAuth, async (req, res) => {
+  const session = (req as any).authUser as SessionPayload;
+  const { callId, markFinished } = req.body || {};
+  const operator = { uid: session.uid, name: session.name, email: session.email };
+  if (!callId) {
     return res.status(400).json({ error: 'Dados inválidos.' });
   }
   const now = new Date().toISOString();
@@ -1175,9 +1669,11 @@ app.post('/api/attendance/release', async (req, res) => {
   }
 });
 
-app.post('/api/attendance/save', async (req, res) => {
-  const { call, options, operator } = req.body || {};
-  if (!call?.id || !operator?.uid) {
+app.post('/api/attendance/save', requireAuth, async (req, res) => {
+  const session = (req as any).authUser as SessionPayload;
+  const { call, options } = req.body || {};
+  const operator = { uid: session.uid, name: session.name, email: session.email };
+  if (!call?.id) {
     return res.status(400).json({ error: 'Dados inválidos ao salvar chamada.' });
   }
   const now = new Date().toISOString();
@@ -1246,9 +1742,11 @@ app.post('/api/attendance/save', async (req, res) => {
   }
 });
 
-app.post('/api/attendance/qr-checkin', async (req, res) => {
-  const { callBase, member, department, operator } = req.body || {};
-  if (!callBase?.id || !member?.id || !operator?.uid) {
+app.post('/api/attendance/qr-checkin', requireAuth, async (req, res) => {
+  const session = (req as any).authUser as SessionPayload;
+  const { callBase, member, department } = req.body || {};
+  const operator = { uid: session.uid, name: session.name, email: session.email };
+  if (!callBase?.id || !member?.id) {
     return res.status(400).json({ error: 'Dados inválidos no check-in QR.' });
   }
   const now = new Date().toISOString();
@@ -1342,74 +1840,24 @@ app.post('/api/attendance/qr-checkin', async (req, res) => {
 // ==========================================
 // GOOGLE DRIVE OAUTH, RESUMABLE UPLOAD & RANGE STREAMING
 // ==========================================
+// Identity comes STRICTLY from the server-signed HttpOnly session cookie (x-ptb-uid / x-ptb-email are NEVER trusted).
 function isCallerSuperAdmin(req: express.Request): { ok: boolean; uid: string; email: string } {
-  const uid = String(req.headers['x-ptb-uid'] || '').trim();
-  const email = String(req.headers['x-ptb-email'] || '').trim().toLowerCase();
-  if (!uid && !email) return { ok: false, uid: '', email: '' };
-  if (email && SUPER_ADMIN_EMAIL_SET.has(email)) {
-    return { ok: true, uid, email };
-  }
-  const snap = localStore.readSnapshot();
-  const matched = Object.values(snap.users || {}).find(
-    (u: any) =>
-      ((uid && (u.uid === uid || u.id === uid)) ||
-        (email && (u.email || '').toLowerCase().trim() === email)) &&
-      u.role === 'super_admin' &&
-      u.status !== 'blocked'
-  ) as any;
-  return { ok: Boolean(matched), uid, email };
+  const user = getAuthenticatedUser(req);
+  if (!user) return { ok: false, uid: '', email: '' };
+  return { ok: userIsSuperAdmin(user), uid: user.uid, email: user.email };
 }
 
 function isCallerTeamMember(req: express.Request): { ok: boolean; uid: string; email: string } {
-  const uid = String(req.headers['x-ptb-uid'] || '').trim();
-  const email = String(req.headers['x-ptb-email'] || '').trim().toLowerCase();
-  if (!uid && !email) return { ok: false, uid: '', email: '' };
-  if (email && SUPER_ADMIN_EMAIL_SET.has(email)) {
-    return { ok: true, uid, email };
-  }
-  const snap = localStore.readSnapshot();
-  const matched = Object.values(snap.users || {}).find(
-    (u: any) =>
-      ((uid && (u.uid === uid || u.id === uid)) ||
-        (email && (u.email || '').toLowerCase().trim() === email)) &&
-      u.status !== 'blocked'
-  ) as any;
-  return { ok: Boolean(matched), uid, email };
+  const user = getAuthenticatedUser(req);
+  if (!user) return { ok: false, uid: '', email: '' };
+  return { ok: true, uid: user.uid, email: user.email };
 }
 
 async function verifyCallerAuth(
   req: express.Request,
   requireSuperAdmin: boolean
 ): Promise<{ ok: boolean; uid: string; email: string }> {
-  const fast = requireSuperAdmin ? isCallerSuperAdmin(req) : isCallerTeamMember(req);
-  if (fast.ok) return fast;
-  if (!fast.uid && !fast.email) return fast;
-
-  try {
-    const db = getServerFirestore();
-    if (fast.uid) {
-      const byUid = await fbGetDoc(fbDoc(db, 'users', fast.uid));
-      if (byUid.exists()) {
-        const u = byUid.data() as any;
-        const ok =
-          u?.status !== 'blocked' && (!requireSuperAdmin || u?.role === 'super_admin');
-        if (ok) return { ok: true, uid: fast.uid, email: fast.email };
-      }
-    }
-    const usersSnap = await fbGetDocs(fbCollection(db, 'users'));
-    for (const d of usersSnap.docs) {
-      const u = d.data() as any;
-      const matchesUid = fast.uid && (u?.uid === fast.uid || u?.id === fast.uid || d.id === fast.uid);
-      const matchesEmail =
-        fast.email && String(u?.email || '').toLowerCase().trim() === fast.email;
-      if (matchesUid || matchesEmail) {
-        const ok =
-          u?.status !== 'blocked' && (!requireSuperAdmin || u?.role === 'super_admin');
-        return { ok, uid: fast.uid, email: fast.email };
-      }
-    }
-  } catch {}
-  return fast;
+  return requireSuperAdmin ? isCallerSuperAdmin(req) : isCallerTeamMember(req);
 }
 
 function encodeInlineOrAttach(filename: string, inline: boolean): string {
@@ -1468,7 +1916,7 @@ async function streamRemoteFirebaseUrl(
   Readable.fromWeb(upstreamRes.body as any).pipe(res);
 }
 
-app.get('/api/drive/status', async (req, res) => {
+app.get('/api/drive/status', requireAuth, async (req, res) => {
   try {
     const status = await getPublicDriveStatus(req);
     res.json(status);
@@ -1477,7 +1925,7 @@ app.get('/api/drive/status', async (req, res) => {
   }
 });
 
-app.get('/api/drive/oauth/url', (req, res) => {
+app.get('/api/drive/oauth/url', requireAuth, (req, res) => {
   const caller = isCallerSuperAdmin(req);
   if (!caller.ok) {
     return res.status(403).json({
@@ -1492,7 +1940,18 @@ app.get('/api/drive/oauth/url', (req, res) => {
   }
 });
 
+function resolveAppOriginForPostMessage(req: express.Request): string {
+  try {
+    return new URL(getAppBaseUrl(req)).origin;
+  } catch {
+    return '';
+  }
+}
+
 const driveOAuthCallbackHandler: express.RequestHandler = async (req, res) => {
+  const appOrigin = resolveAppOriginForPostMessage(req);
+  const safeOriginJson = JSON.stringify(appOrigin).replace(/</g, '\\u003c');
+
   try {
     const status = await handleDriveOAuthCallback(req);
     const safePayload = JSON.stringify({
@@ -1513,8 +1972,9 @@ const driveOAuthCallbackHandler: express.RequestHandler = async (req, res) => {
       <p style="font-size:14px;color:#a3a3a3;margin:0 0 16px;">Pasta configurada: <strong>PT-B Mídia</strong>. Esta janela fechará automaticamente.</p>
       <script>
         try {
-          if (window.opener) {
-            window.opener.postMessage(${safePayload}, '*');
+          var targetOrigin = ${safeOriginJson};
+          if (window.opener && targetOrigin) {
+            window.opener.postMessage(${safePayload}, targetOrigin);
             setTimeout(function() { window.close(); }, 350);
           } else {
             window.location.href = '/';
@@ -1540,8 +2000,9 @@ const driveOAuthCallbackHandler: express.RequestHandler = async (req, res) => {
       <p style="font-size:13px;color:#d4d4d4;margin:0 0 16px;">${String(err?.message || 'Erro desconhecido').replace(/[<>&"]/g, '')}</p>
       <script>
         try {
-          if (window.opener) {
-            window.opener.postMessage(${safeError}, '*');
+          var targetOrigin = ${safeOriginJson};
+          if (window.opener && targetOrigin) {
+            window.opener.postMessage(${safeError}, targetOrigin);
           }
         } catch (e) {}
       </script>
@@ -1843,6 +2304,10 @@ app.get('/api/drive/stream/:driveFileId', async (req, res) => {
   if (!driveFileId) {
     return res.status(400).json({ error: 'driveFileId inválido.' });
   }
+  const user = getAuthenticatedUser(req);
+  if (!user && !isFilePubliclyAccessible({ driveFileId })) {
+    return res.status(401).json({ error: 'Autenticação necessária para acessar este arquivo.' });
+  }
   const inline = req.query.download !== '1';
   const filename = String(req.query.name || driveFileId);
   try {
@@ -1910,7 +2375,9 @@ async function resolveFileDocForServing(id: string): Promise<any | null> {
 }
 
 // Streaming + Range + Attachment Download endpoint (/api/download)
+// Requires login; only files explicitly marked public / linked on the public church page can be read without login.
 app.get('/api/download', async (req, res) => {
+  const user = getAuthenticatedUser(req);
   const fileId = String(req.query.id || '').trim();
   const driveFileIdParam = String(req.query.driveFileId || '').trim();
   const fileUrl = String(req.query.url || '').trim();
@@ -1919,6 +2386,9 @@ app.get('/api/download', async (req, res) => {
 
   try {
     if (driveFileIdParam) {
+      if (!user && !isFilePubliclyAccessible({ driveFileId: driveFileIdParam })) {
+        return res.status(401).json({ error: 'Autenticação necessária para acessar este arquivo.' });
+      }
       return await streamDriveFileToResponse(driveFileIdParam, req, res, {
         inline,
         filename: customName || driveFileIdParam,
@@ -1927,6 +2397,9 @@ app.get('/api/download', async (req, res) => {
 
     if (fileId) {
       const docRecord = await resolveFileDocForServing(fileId);
+      if (!user && !isFilePubliclyAccessible({ fileId, fileDoc: docRecord })) {
+        return res.status(401).json({ error: 'Autenticação necessária para acessar este arquivo.' });
+      }
       if (docRecord?.driveFileId) {
         return await streamDriveFileToResponse(docRecord.driveFileId, req, res, {
           inline,
@@ -1940,6 +2413,9 @@ app.get('/api/download', async (req, res) => {
       const match = fileUrl.match(/\/api\/files\/([^/?]+)\/download/);
       if (match?.[1]) {
         const docRecord = await resolveFileDocForServing(match[1]);
+        if (!user && !isFilePubliclyAccessible({ fileId: match[1], fileDoc: docRecord })) {
+          return res.status(401).json({ error: 'Autenticação necessária para acessar este arquivo.' });
+        }
         if (docRecord?.driveFileId) {
           return await streamDriveFileToResponse(docRecord.driveFileId, req, res, {
             inline,
@@ -1953,6 +2429,9 @@ app.get('/api/download', async (req, res) => {
     if (fileUrl.startsWith('/api/drive/stream/')) {
       const idPart = fileUrl.replace('/api/drive/stream/', '').split('?')[0];
       if (idPart) {
+        if (!user && !isFilePubliclyAccessible({ driveFileId: idPart })) {
+          return res.status(401).json({ error: 'Autenticação necessária para acessar este arquivo.' });
+        }
         return await streamDriveFileToResponse(idPart, req, res, {
           inline,
           filename: customName || idPart,
@@ -1961,13 +2440,21 @@ app.get('/api/download', async (req, res) => {
     }
 
     if (fileUrl.startsWith('/uploads/')) {
-      const diskPath = path.resolve(UPLOADS_DIR, path.basename(fileUrl));
+      const uploadName = path.basename(fileUrl);
+      if (!user && !isFilePubliclyAccessible({ uploadFilename: uploadName })) {
+        return res.status(401).json({ error: 'Autenticação necessária para acessar este arquivo.' });
+      }
+      const diskPath = path.resolve(UPLOADS_DIR, uploadName);
       if (diskPath.startsWith(UPLOADS_DIR + path.sep) && fs.existsSync(diskPath)) {
         return streamDiskFileWithRange(diskPath, req, res, {
           inline,
           filename: customName || path.basename(diskPath),
         });
       }
+    }
+
+    if (!user) {
+      return res.status(401).json({ error: 'Autenticação necessária para acessar este arquivo.' });
     }
 
     if (isAllowedLegacyFirebaseUrl(fileUrl)) {
@@ -1991,6 +2478,7 @@ app.get('/api/download', async (req, res) => {
 
 // Unified File Download & Range Streaming endpoint (/api/files/:id/download)
 app.get('/api/files/:id/download', async (req, res) => {
+  const user = getAuthenticatedUser(req);
   const { id } = req.params;
   const customName = String(req.query.name || '').trim();
   const inline =
@@ -2000,6 +2488,9 @@ app.get('/api/files/:id/download', async (req, res) => {
 
   try {
     const fileDoc = await resolveFileDocForServing(id);
+    if (!user && !isFilePubliclyAccessible({ fileId: id, fileDoc })) {
+      return res.status(401).json({ error: 'Autenticação necessária para acessar este arquivo.' });
+    }
 
     // 1. Se já migrado ou enviado ao Google Drive, faz streaming com Range direto do Drive
     if (fileDoc?.driveFileId) {
