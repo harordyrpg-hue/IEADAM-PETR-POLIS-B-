@@ -289,6 +289,8 @@ export interface PublicGalleryAlbum {
   slug: string;
   title: string;
   subtitle: string;
+  responsible?: string;
+  themeColor?: 'default' | 'soft-yellow';
   isDefault?: boolean;
   createdAt: string;
   driveFolders: GalleryDriveFolder[];
@@ -312,14 +314,30 @@ export const STATIC_PUBLIC_GALLERY_ALBUMS: PublicGalleryAlbum[] = [
     slug: CULTO_FAMILIA_ALBUM_SLUG,
     title: 'CULTO DA FAMÍLIA 27/12',
     subtitle: 'Fotos e vídeos oficiais do Culto da Família · 27/12',
+    responsible: 'Kamily Uchôa',
+    themeColor: 'soft-yellow',
     createdAt: '2026-12-27T22:42:00.000Z',
     driveFolders: [
       {
-        id: 'drv_culto_familia_27_12',
-        name: 'FOTOS E VIDEOS',
-        folderId: '1rPfGHg0XWpmuOtEInH1C11HIFib25cqT',
-        url: 'https://drive.google.com/drive/folders/1rPfGHg0XWpmuOtEInH1C11HIFib25cqT?usp=sharing',
-        createdAt: '2026-12-27T23:07:00.000Z',
+        id: 'drv_cf_fotos_gerais',
+        name: 'FOTOS GERAIS',
+        folderId: '1zwfSyqvYPWqkBmfLMMgcp78yFFBJi3mw',
+        url: 'https://drive.google.com/drive/folders/1zwfSyqvYPWqkBmfLMMgcp78yFFBJi3mw?usp=sharing',
+        createdAt: '2026-12-27T23:10:00.000Z',
+      },
+      {
+        id: 'drv_cf_painel_fotos',
+        name: 'PAINEL DE FOTOS',
+        folderId: '1MO8_AwAoT_sOZOtYkDUA84SYwo9GweQ4',
+        url: 'https://drive.google.com/drive/folders/1MO8_AwAoT_sOZOtYkDUA84SYwo9GweQ4?usp=sharing',
+        createdAt: '2026-12-27T23:10:01.000Z',
+      },
+      {
+        id: 'drv_cf_videos',
+        name: 'VIDEOS',
+        folderId: '1nVeBfz7XOQul09hGkgciw6zrmVIOhiUb',
+        url: 'https://drive.google.com/drive/folders/1nVeBfz7XOQul09hGkgciw6zrmVIOhiUb?usp=sharing',
+        createdAt: '2026-12-27T23:10:02.000Z',
       },
     ],
   },
@@ -354,11 +372,16 @@ function sanitizeAlbums(raw: unknown): PublicGalleryAlbum[] {
     const title = String((item as any).title || '').trim().slice(0, 120);
     if (!title) continue;
     seen.add(rawSlug);
+    const responsible = String((item as any).responsible || '').trim().slice(0, 120);
+    const themeColor =
+      (item as any).themeColor === 'soft-yellow' ? ('soft-yellow' as const) : undefined;
     out.push({
       id: rawSlug,
       slug: rawSlug,
       title,
       subtitle: String((item as any).subtitle || '').trim().slice(0, 220),
+      ...(responsible ? { responsible } : {}),
+      ...(themeColor ? { themeColor } : {}),
       ...(Boolean((item as any).isDefault) ? { isDefault: true } : {}),
       createdAt: String((item as any).createdAt || new Date().toISOString()),
       driveFolders: sanitizeFolders((item as any).driveFolders),
@@ -381,12 +404,13 @@ function mergeStaticAndServerAlbums(serverAlbums: PublicGalleryAlbum[]): PublicG
   for (const srv of serverAlbums) {
     const existing = bySlug.get(srv.slug);
     if (existing) {
-      // Preserve static folders on default album while appending any extra saved folders
+      // Preserve static folders on built-in albums while appending any extra saved folders
       const seenFolders = new Set<string>();
       const mergedFolders: GalleryDriveFolder[] = [];
-      const baseList = existing.isDefault
-        ? [...existing.driveFolders, ...srv.driveFolders]
-        : [...srv.driveFolders];
+      const baseList =
+        existing.isDefault || existing.slug === CULTO_FAMILIA_ALBUM_SLUG
+          ? [...existing.driveFolders, ...srv.driveFolders]
+          : [...srv.driveFolders];
       for (const f of baseList) {
         if (!SAFE_DRIVE_ID_RE.test(f.folderId) || seenFolders.has(f.folderId)) continue;
         seenFolders.add(f.folderId);
@@ -401,6 +425,8 @@ function mergeStaticAndServerAlbums(serverAlbums: PublicGalleryAlbum[]): PublicG
         ...existing,
         title: normalizedServerTitle || existing.title,
         subtitle: srv.subtitle || existing.subtitle,
+        responsible: srv.responsible || existing.responsible,
+        themeColor: srv.themeColor || existing.themeColor,
         driveFolders: mergedFolders,
       });
     } else {

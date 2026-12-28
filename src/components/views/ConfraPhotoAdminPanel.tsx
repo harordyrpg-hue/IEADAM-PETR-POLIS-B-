@@ -100,6 +100,7 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
   const [editingAlbum, setEditingAlbum] = useState(false);
   const [editAlbumTitle, setEditAlbumTitle] = useState('');
   const [editAlbumSubtitle, setEditAlbumSubtitle] = useState('');
+  const [editAlbumResponsible, setEditAlbumResponsible] = useState('');
 
   const [driveFolderName, setDriveFolderName] = useState('');
   const [driveFolderLink, setDriveFolderLink] = useState('');
@@ -209,6 +210,7 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
   const handleStartEditAlbum = () => {
     setEditAlbumTitle(activeAlbum.title);
     setEditAlbumSubtitle(activeAlbum.subtitle || '');
+    setEditAlbumResponsible(activeAlbum.responsible || '');
     setEditingAlbum(true);
   };
 
@@ -218,12 +220,14 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
       notify('Informe o nome do álbum.', 'error');
       return;
     }
+    const resp = editAlbumResponsible.trim().slice(0, 120);
     const nextAlbums = albums.map((a) =>
       a.slug === activeAlbum.slug
         ? {
             ...a,
             title: title.slice(0, 120),
             subtitle: editAlbumSubtitle.trim().slice(0, 220),
+            ...(resp ? { responsible: resp } : { responsible: undefined }),
           }
         : a
     );
@@ -765,6 +769,14 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
                   placeholder="Descrição curta (opcional)"
                   className="w-full min-h-[38px] px-3 bg-white/10 border border-white/20 focus:border-[#f5b50a] rounded-xl text-xs text-white placeholder:text-zinc-400 focus:outline-none"
                 />
+                <input
+                  type="text"
+                  value={editAlbumResponsible}
+                  onChange={(e) => setEditAlbumResponsible(e.target.value)}
+                  disabled={savingAlbum}
+                  placeholder="Responsável pelo álbum (opcional)"
+                  className="w-full min-h-[38px] px-3 bg-white/10 border border-white/20 focus:border-[#f5b50a] rounded-xl text-xs text-white placeholder:text-zinc-400 focus:outline-none"
+                />
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
@@ -790,6 +802,11 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
                   <h2 className="text-lg sm:text-xl font-bold text-white leading-snug">
                     {activeAlbum.title}
                   </h2>
+                  {activeAlbum.responsible && (
+                    <p className="text-xs text-[#fef08a] mt-0.5">
+                      Responsável: {activeAlbum.responsible}
+                    </p>
+                  )}
                   <p className="text-xs sm:text-sm ptb-highlight-muted font-mono tabular-nums mt-0.5">
                     {isDefaultAlbumSelected
                       ? countLabel

@@ -3307,6 +3307,8 @@ function sanitizeServerGalleryAlbums(raw: unknown) {
     slug: string;
     title: string;
     subtitle: string;
+    responsible?: string;
+    themeColor?: 'default' | 'soft-yellow';
     isDefault?: boolean;
     createdAt: string;
     driveFolders: Array<{ id: string; name: string; folderId: string; url: string; createdAt: string }>;
@@ -3320,11 +3322,16 @@ function sanitizeServerGalleryAlbums(raw: unknown) {
     seen.add(slug);
     const title = String((item as any).title || '').trim().slice(0, 120);
     if (!title) continue;
+    const responsible = String((item as any).responsible || '').trim().slice(0, 120);
+    const themeColor =
+      (item as any).themeColor === 'soft-yellow' ? ('soft-yellow' as const) : undefined;
     out.push({
       id: slug,
       slug,
       title,
       subtitle: String((item as any).subtitle || '').trim().slice(0, 220),
+      ...(responsible ? { responsible } : {}),
+      ...(themeColor ? { themeColor } : {}),
       ...(Boolean((item as any).isDefault) ? { isDefault: true } : {}),
       createdAt: String((item as any).createdAt || new Date().toISOString()),
       driveFolders: sanitizeServerGalleryFolders((item as any).driveFolders),
