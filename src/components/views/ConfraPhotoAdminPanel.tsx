@@ -672,6 +672,30 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
       {/* MENU HUB: ÁLBUNS */}
       {activeSection === 'menu' && (
         <div className="space-y-4">
+          {/* Acesso único à Central de álbuns acima dos álbuns individuais */}
+          <a
+            href={buildPublicUrl('/?galeria=1')}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="ptb-card p-3.5 sm:px-4 flex items-center justify-between gap-3 hover:bg-ptb-surface transition-colors"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-10 h-10 rounded-xl ptb-icon-gold flex items-center justify-center shrink-0">
+                <Images className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <div className="text-sm font-bold text-ptb-text">Central de álbuns</div>
+                <div className="text-xs text-ptb-text-secondary truncate">
+                  Página pública com todos os álbuns por data
+                </div>
+              </div>
+            </div>
+            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-ptb-surface border border-ptb-border text-xs font-semibold text-ptb-text shrink-0 whitespace-nowrap">
+              <span>Abrir</span>
+              <ExternalLink className="w-3.5 h-3.5" />
+            </span>
+          </a>
+
           {/* Seletor de álbuns (preserva o álbum oficial e permite alternar/criar novos) */}
           <div className="space-y-2.5">
             <div className="flex items-center justify-between gap-2 px-0.5">
@@ -829,26 +853,15 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
               </div>
             )}
 
-            <div className="flex flex-col sm:flex-row gap-2">
-              <a
-                href={galleryLink}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex-1 min-h-[46px] rounded-xl bg-[#f5b50a] hover:bg-[#e0a500] text-[#191b20] font-bold text-sm flex items-center justify-center gap-2 transition-colors"
-              >
-                <span>Abrir álbum</span>
-                <ExternalLink className="w-4 h-4" />
-              </a>
-              <a
-                href={buildPublicUrl('/?galeria=1')}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="sm:w-auto px-4 min-h-[46px] rounded-xl bg-white/10 hover:bg-white/15 text-white font-semibold text-xs flex items-center justify-center gap-2 transition-colors"
-              >
-                <span>Central de álbuns</span>
-                <ExternalLink className="w-3.5 h-3.5" />
-              </a>
-            </div>
+            <a
+              href={galleryLink}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="w-full min-h-[46px] rounded-xl bg-[#f5b50a] hover:bg-[#e0a500] text-[#191b20] font-bold text-sm flex items-center justify-center gap-2 transition-colors"
+            >
+              <span>Abrir álbum</span>
+              <ExternalLink className="w-4 h-4" />
+            </a>
           </div>
 
           {/* Menu Rows: All Required Album Options */}

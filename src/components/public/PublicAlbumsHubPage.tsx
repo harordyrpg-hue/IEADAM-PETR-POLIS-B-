@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowRight,
-  Calendar as CalendarIcon,
+  CalendarDays,
   ChevronLeft,
   ChevronRight,
   Images,
@@ -10,7 +9,9 @@ import {
 } from 'lucide-react';
 import {
   PublicGalleryAlbum,
+  buildAlbumPublicPath,
   buildDirectDriveThumbUrl,
+  fetchDriveFolderMedia,
   formatAlbumDatePtBr,
   resolveAlbumEventDate,
 } from '../../utils/driveFolderUtils.js';
@@ -30,20 +31,40 @@ const MONTH_NAMES_PT = [
   'Dezembro',
 ];
 
+const SHORT_MONTHS_PT = [
+  'jan',
+  'fev',
+  'mar',
+  'abr',
+  'mai',
+  'jun',
+  'jul',
+  'ago',
+  'set',
+  'out',
+  'nov',
+  'dez',
+];
+
 const WEEKDAYS_PT = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 
-const KNOWN_ALBUM_COVERS: Record<string, string[]> = {
-  'fire-midia': [
-    buildDirectDriveThumbUrl('1ymu12QVKI1opscZpBazRL5jNvWyr86pl', 'photo'),
-    buildDirectDriveThumbUrl('1apBHmFtuUVQoK_vCaKYVbV_CHYZxpFF1', 'photo'),
-    buildDirectDriveThumbUrl('13w-aSR9K0rnXz9AiEigm4i_KHXztleNe', 'photo'),
-  ],
-  'culto-da-familia-27-12': [
-    buildDirectDriveThumbUrl('1ya2z-g3GbAa3XHGjifXqYYMroKcztCFG', 'photo'),
-    buildDirectDriveThumbUrl('1RqhabAGic7EvoXtJJYk-g79syj5ya4Cn', 'photo'),
-    buildDirectDriveThumbUrl('1MNQOAeOOTstaIvHNqCnmknduFCguhpb4', 'photo'),
-  ],
+// Instant first-paint covers for known built-in albums (new albums auto-load from Drive)
+const KNOWN_ALBUM_COVERS: Record<string, string> = {
+  'fire-midia': buildDirectDriveThumbUrl('1ymu12QVKI1opscZpBazRL5jNvWyr86pl', 'photo'),
+  'culto-da-familia-27-12': buildDirectDriveThumbUrl(
+    '1ya2z-g3GbAa3XHGjifXqYYMroKcztCFG',
+    'photo'
+  ),
 };
+
+function formatShortDayPtBr(isoDate: string): string {
+  const m = String(isoDate || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return isoDate;
+  const day = Number(m[3]);
+  const monthIdx = Number(m[2]) - 1;
+  const shortMonth = SHORT_MONTHS_PT[monthIdx] || m[2];
+  return `${day} ${shortMonth}`;
+}
 
 function extractDriveId(src: string): string | null {
   if (!src) return null;
@@ -56,11 +77,12 @@ function extractDriveId(src: string): string | null {
   return null;
 }
 
-const HubCoverImage: React.FC<{ src: string; alt: string; className?: string }> = ({
-  src,
-  alt,
-  className = '',
-}) => {
+const HubCoverImage: React.FC<{
+  src: string;
+  alt: string;
+  variant?: 'featured' | 'card';
+  className?: string;
+}> = ({ src, alt, variant = 'card', className = '' }) => {
   const candidates = useMemo(() => {
     const list: string[] = [];
     if (src) list.push(src);
@@ -79,9 +101,22 @@ const HubCoverImage: React.FC<{ src: string; alt: string; className?: string }> 
   const url = candidates[idx] || '';
 
   if (!url) {
+    if (variant === 'featured') {
+      return (
+        <div
+          aria-label={alt}
+          className="w-full h-full bg-[linear-gradient(145deg,#9f5f72_0%,#8c2444_52%,#541529_100%)] flex items-center justify-center"
+        >
+          <Images className="w-10 h-10 text-white/25 -translate-y-4" />
+        </div>
+      );
+    }
     return (
-      <div className="w-full h-full bg-gradient-to-br from-[#0d1f3d] via-[#091224] to-[#04070e] flex items-center justify-center text-sky-300/40">
-        <Images className="w-8 h-8" />
+      <div
+        aria-label={alt}
+        className="w-full h-full bg-[linear-gradient(145deg,#9b868b_0%,#7d656c_55%,#5a444b_100%)] flex items-center justify-center"
+      >
+        <Images className="w-7 h-7 text-white/35" />
       </div>
     );
   }
@@ -90,7 +125,7 @@ const HubCoverImage: React.FC<{ src: string; alt: string; className?: string }> 
     <img
       src={url}
       alt={alt}
-      loading="lazy"
+      loading={variant === 'featured' ? 'eager' : 'lazy'}
       decoding="async"
       referrerPolicy="no-referrer"
       onError={() => setIdx((i) => i + 1)}
@@ -108,8 +143,14 @@ export const PublicAlbumsHubPage: React.FC<PublicAlbumsHubPageProps> = ({
   albums,
   onSelectAlbum,
 }) => {
-  const calendarSectionRef = useRef<HTMLElement | null>(null);
-  const recentSectionRef = useRef<HTMLElement | null>(null);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const fetchedCoversRef = useRef<Set<string>>(new Set());
+
+  const [dynamicCovers, setDynamicCovers] = useState<Record<string, string>>({});
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [calendarOpen, setCalendarOpen] = useState(false);
+  const [selectedDate, setSelectedDate] = useState<string | null>(null);
 
   const sortedAlbums = useMemo(() => {
     return [...albums]
@@ -117,7 +158,11 @@ export const PublicAlbumsHubPage: React.FC<PublicAlbumsHubPageProps> = ({
         album,
         isoDate: resolveAlbumEventDate(album),
       }))
-      .sort((a, b) => b.isoDate.localeCompare(a.isoDate));
+      .sort((a, b) => {
+        const byDate = b.isoDate.localeCompare(a.isoDate);
+        if (byDate !== 0) return byDate;
+        return (b.album.createdAt || '').localeCompare(a.album.createdAt || '');
+      });
   }, [albums]);
 
   const newestEntry = sortedAlbums[0];
@@ -130,17 +175,92 @@ export const PublicAlbumsHubPage: React.FC<PublicAlbumsHubPageProps> = ({
     return { year: now.getFullYear(), month: now.getMonth() };
   });
 
-  const [selectedDate, setSelectedDate] = useState<string | null>(
-    newestEntry?.isoDate || null
-  );
-  const [searchQuery, setSearchQuery] = useState('');
+  // Update calendar initial month when albums load asynchronously
+  useEffect(() => {
+    if (!newestEntry?.isoDate) return;
+    const m = newestEntry.isoDate.match(/^(\d{4})-(\d{2})-/);
+    if (m) {
+      setCalendarMonth((prev) => {
+        if (prev.year === Number(m[1]) && prev.month === Number(m[2]) - 1) return prev;
+        return { year: Number(m[1]), month: Number(m[2]) - 1 };
+      });
+    }
+  }, [newestEntry?.isoDate]);
 
+  // Enforce page title & isolate from app dark mode (overscroll & root background)
   useEffect(() => {
     if (typeof document === 'undefined') return;
-    document.title = 'PTB MÍDIA - ÁLBUNS';
+    const prevTitle = document.title;
+    document.title = 'Álbuns · PTB Mídia';
+
+    const html = document.documentElement;
+    const body = document.body;
+    const prevHtmlBg = html.style.backgroundColor;
+    const prevHtmlScheme = html.style.colorScheme;
+    const prevBodyBg = body.style.backgroundColor;
+    const prevBodyColor = body.style.color;
+
+    html.style.backgroundColor = '#faf9f8';
+    html.style.colorScheme = 'light';
+    body.style.backgroundColor = '#faf9f8';
+    body.style.color = '#211a1d';
+
+    return () => {
+      document.title = prevTitle;
+      html.style.backgroundColor = prevHtmlBg;
+      html.style.colorScheme = prevHtmlScheme;
+      body.style.backgroundColor = prevBodyBg;
+      body.style.color = prevBodyColor;
+    };
   }, []);
 
-  // Group albums by YYYY-MM-DD for calendar highlighting
+  // Automatically fetch covers for newly created albums that don't have a static cover yet
+  useEffect(() => {
+    let active = true;
+    for (const { album } of sortedAlbums) {
+      if (KNOWN_ALBUM_COVERS[album.slug] || fetchedCoversRef.current.has(album.slug)) {
+        continue;
+      }
+      if (!album.driveFolders || album.driveFolders.length === 0) continue;
+      fetchedCoversRef.current.add(album.slug);
+
+      (async () => {
+        for (const folder of album.driveFolders) {
+          try {
+            const res = await fetchDriveFolderMedia(folder.folderId);
+            const firstPhoto =
+              res.items.find((item) => item.mediaType !== 'video') || res.items[0];
+            if (firstPhoto?.thumbnailUrl && active) {
+              setDynamicCovers((prev) => ({
+                ...prev,
+                [album.slug]: firstPhoto.thumbnailUrl,
+              }));
+              break;
+            }
+          } catch {
+            // Keep checking next folder; fallback gradient displays if unavailable
+          }
+        }
+      })();
+    }
+    return () => {
+      active = false;
+    };
+  }, [sortedAlbums]);
+
+  // Unique days that have at least one album (for horizontal chips & calendar dots)
+  const availableDates = useMemo(() => {
+    const seen = new Set<string>();
+    const list: string[] = [];
+    for (const entry of sortedAlbums) {
+      if (!seen.has(entry.isoDate)) {
+        seen.add(entry.isoDate);
+        list.push(entry.isoDate);
+      }
+    }
+    return list;
+  }, [sortedAlbums]);
+
   const albumsByDate = useMemo(() => {
     const map = new Map<string, typeof sortedAlbums>();
     for (const entry of sortedAlbums) {
@@ -172,22 +292,31 @@ export const PublicAlbumsHubPage: React.FC<PublicAlbumsHubPageProps> = ({
     return cells;
   }, [calendarMonth]);
 
-  const filteredRecentAlbums = useMemo(() => {
+  const isFiltering = Boolean(selectedDate || searchQuery.trim());
+
+  const filteredAlbums = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return sortedAlbums;
-    return sortedAlbums.filter(
-      ({ album, isoDate }) =>
+    return sortedAlbums.filter(({ album, isoDate }) => {
+      if (selectedDate && isoDate !== selectedDate) return false;
+      if (!q) return true;
+      const brDate = formatAlbumDatePtBr(isoDate).toLowerCase();
+      const shortDate = formatShortDayPtBr(isoDate).toLowerCase();
+      const brDayMonth = brDate.slice(0, 5);
+      return (
         album.title.toLowerCase().includes(q) ||
         (album.subtitle || '').toLowerCase().includes(q) ||
         (album.responsible || '').toLowerCase().includes(q) ||
-        formatAlbumDatePtBr(isoDate).includes(q)
-    );
-  }, [sortedAlbums, searchQuery]);
+        brDate.includes(q) ||
+        brDayMonth.includes(q) ||
+        shortDate.includes(q) ||
+        isoDate.includes(q)
+      );
+    });
+  }, [sortedAlbums, selectedDate, searchQuery]);
 
-  const selectedDayAlbums = useMemo(() => {
-    if (!selectedDate) return sortedAlbums;
-    return albumsByDate.get(selectedDate) || [];
-  }, [selectedDate, albumsByDate, sortedAlbums]);
+  const getAlbumCover = (slug: string): string => {
+    return KNOWN_ALBUM_COVERS[slug] || dynamicCovers[slug] || '';
+  };
 
   const shiftMonth = (delta: number) => {
     setCalendarMonth((prev) => {
@@ -196,429 +325,405 @@ export const PublicAlbumsHubPage: React.FC<PublicAlbumsHubPageProps> = ({
     });
   };
 
+  const toggleSearch = () => {
+    setSearchOpen((prev) => {
+      const next = !prev;
+      if (next) {
+        window.setTimeout(() => searchInputRef.current?.focus(), 40);
+      } else {
+        setSearchQuery('');
+      }
+      return next;
+    });
+  };
+
+  const toggleCalendar = () => {
+    setCalendarOpen((prev) => !prev);
+  };
+
+  const handleOpenAlbum = (
+    e: React.MouseEvent<HTMLAnchorElement>,
+    slug: string
+  ) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    onSelectAlbum(slug);
+  };
+
+  const featuredEntry = !isFiltering ? sortedAlbums[0] : undefined;
+  const moreAlbums = !isFiltering ? sortedAlbums.slice(1) : [];
+
   return (
-    <div className="min-h-screen min-h-[100dvh] bg-[#02050c] bg-[linear-gradient(158deg,#0a2147_0%,#07152e_36%,#040914_72%,#020307_100%)] text-slate-100 flex flex-col">
-      {/* 3-Zone Top Bar */}
-      <header className="sticky top-0 z-30 bg-[#050d1d]/85 backdrop-blur-md border-b border-sky-300/15">
-        <div className="max-w-6xl mx-auto px-5 sm:px-8 h-14 flex items-center justify-between gap-8">
+    <div
+      className="min-h-screen min-h-[100dvh] bg-[#faf9f8] text-[#211a1d] flex flex-col"
+      style={{
+        fontFamily: "'Poppins', system-ui, -apple-system, sans-serif",
+        colorScheme: 'light',
+      }}
+    >
+      <div className="w-full max-w-3xl mx-auto px-4 sm:px-6 pt-5 pb-12 sm:pt-7 sm:pb-16 flex-1 space-y-5">
+        {/* 1. Topo: "Álbuns", "PTB Mídia · Petrópolis B" + ícones de busca e calendário */}
+        <header className="flex items-center justify-between gap-4">
+          <div className="min-w-0">
+            <h1 className="text-[28px] sm:text-[32px] font-bold tracking-tight text-[#211a1d] leading-tight">
+              Álbuns
+            </h1>
+            <p className="text-xs sm:text-sm text-[#776c70] mt-0.5 truncate">
+              PTB Mídia · Petrópolis B
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2.5 shrink-0">
+            <button
+              type="button"
+              onClick={toggleSearch}
+              aria-label="Buscar álbum por nome ou data"
+              aria-expanded={searchOpen}
+              className={`w-10 h-10 sm:w-11 sm:h-11 rounded-full border flex items-center justify-center transition-colors cursor-pointer ${
+                searchOpen || searchQuery.trim()
+                  ? 'bg-[#8c2444] border-[#8c2444] text-white'
+                  : 'bg-[#ffffff] border-[#e9e4e5] text-[#211a1d] hover:border-[#8c2444]/40'
+              }`}
+            >
+              <Search className="w-4 h-4" />
+            </button>
+
+            <button
+              type="button"
+              onClick={toggleCalendar}
+              aria-label="Abrir calendário de datas"
+              aria-expanded={calendarOpen}
+              className={`w-10 h-10 sm:w-11 sm:h-11 rounded-full border flex items-center justify-center transition-colors cursor-pointer ${
+                calendarOpen || selectedDate
+                  ? 'bg-[#8c2444] border-[#8c2444] text-white'
+                  : 'bg-[#ffffff] border-[#e9e4e5] text-[#211a1d] hover:border-[#8c2444]/40'
+              }`}
+            >
+              <CalendarDays className="w-4 h-4" />
+            </button>
+          </div>
+        </header>
+
+        {/* Barra de busca expansível */}
+        {searchOpen && (
+          <div className="relative">
+            <Search className="w-4 h-4 text-[#776c70] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              ref={searchInputRef}
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Buscar por nome ou data (ex: 27 dez, 26/12)..."
+              className="w-full h-11 pl-10 pr-10 rounded-full bg-[#ffffff] border border-[#e9e4e5] focus:border-[#8c2444] text-sm text-[#211a1d] placeholder:text-[#776c70] focus:outline-none transition-colors"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                aria-label="Limpar busca"
+                className="absolute right-3 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full flex items-center justify-center text-[#776c70] hover:text-[#211a1d] hover:bg-[#faf9f8] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* 2. Datas em botões que rolam para os lados, começando por "Todos", só com dias que têm álbum */}
+        <div
+          className="flex items-center gap-2 overflow-x-auto pb-1 -mx-1 px-1"
+          style={{ scrollbarWidth: 'none' }}
+          role="tablist"
+          aria-label="Filtrar álbuns por data"
+        >
           <button
             type="button"
-            onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
-            className="text-base font-bold tracking-tight text-white whitespace-nowrap shrink-0 cursor-pointer"
-            style={{ fontFamily: "'Outfit', sans-serif" }}
+            role="tab"
+            aria-selected={selectedDate === null}
+            onClick={() => setSelectedDate(null)}
+            className={`shrink-0 px-4 py-2 rounded-full text-xs sm:text-sm font-medium border transition-colors whitespace-nowrap cursor-pointer ${
+              selectedDate === null
+                ? 'bg-[#8c2444] border-[#8c2444] text-white'
+                : 'bg-[#ffffff] border-[#e9e4e5] text-[#211a1d] hover:border-[#8c2444]/40'
+            }`}
           >
-            PTB MÍDIA - ÁLBUNS
+            Todos
           </button>
 
-          <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-300">
-            <button
-              type="button"
-              onClick={() =>
-                recentSectionRef.current?.scrollIntoView({ behavior: 'smooth' })
-              }
-              className="hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              Álbuns recentes
-            </button>
-            <button
-              type="button"
-              onClick={() =>
-                calendarSectionRef.current?.scrollIntoView({ behavior: 'smooth' })
-              }
-              className="hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              Por data
-            </button>
-          </nav>
-
-          {newestEntry && (
-            <button
-              type="button"
-              onClick={() => onSelectAlbum(newestEntry.album.slug)}
-              className="py-2 px-4 rounded-lg bg-sky-400 hover:bg-sky-300 text-slate-950 text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              Último álbum
-            </button>
-          )}
-        </div>
-      </header>
-
-      <main className="flex-1">
-        {/* Hero */}
-        <section className="max-w-6xl mx-auto px-5 sm:px-8 pt-10 pb-8 sm:pt-14 sm:pb-10">
-          <div className="max-w-3xl space-y-4">
-            <h1
-              className="text-3xl sm:text-5xl font-extrabold tracking-tight text-white leading-[1.08]"
-              style={{ fontFamily: "'Outfit', sans-serif", textWrap: 'balance' }}
-            >
-              PTB MÍDIA - ÁLBUNS
-            </h1>
-            <p className="text-base sm:text-lg text-slate-300 leading-relaxed">
-              Central oficial de fotos e vídeos do Ministério de Mídia do Petrópolis B. Escolha uma data no calendário ou acesse os álbuns recentes.
-            </p>
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs sm:text-sm text-slate-400 font-mono tabular-nums">
-              <span>
-                {albums.length} {albums.length === 1 ? 'álbum publicado' : 'álbuns publicados'}
-              </span>
-              {newestEntry && (
-                <>
-                  <span aria-hidden="true" className="text-slate-600">·</span>
-                  <span>Atualizado em {formatAlbumDatePtBr(newestEntry.isoDate)}</span>
-                </>
-              )}
-            </div>
-          </div>
-        </section>
-
-        {/* Calendar + Selected Date Albums */}
-        <section
-          ref={calendarSectionRef}
-          id="calendario"
-          className="max-w-6xl mx-auto px-5 sm:px-8 pb-12 sm:pb-16"
-        >
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-            {/* Monthly Calendar */}
-            <div className="lg:col-span-5 bg-[#09152b]/90 border border-sky-300/15 rounded-2xl p-5 sm:p-6 flex flex-col justify-between">
-              <div className="space-y-4">
-                <div className="flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-2">
-                    <CalendarIcon className="w-4 h-4 text-sky-400" />
-                    <h2
-                      className="text-base sm:text-lg font-bold text-white"
-                      style={{ fontFamily: "'Outfit', sans-serif" }}
-                    >
-                      Escolher por data
-                    </h2>
-                  </div>
-
-                  <div className="flex items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() => shiftMonth(-1)}
-                      aria-label="Mês anterior"
-                      className="w-8 h-8 rounded-lg bg-white/5 hover:bg-white/10 text-slate-200 flex items-center justify-center cursor-pointer transition-colors"
-                    >
-                      <ChevronLeft className="w-4 h-4" />
-                    </button>
-                    <span className="text-xs font-semibold text-slate-200 px-2 min-w-[110px] text-center">
-                      {MONTH_NAMES_PT[calendarMonth.month]} {calendarMonth.year}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => shiftMonth(1)}
-                      aria-label="Próximo mês"
-                      className="w-8 h-8 rounded-lg bg-white/5 hover:bg-white/10 text-slate-200 flex items-center justify-center cursor-pointer transition-colors"
-                    >
-                      <ChevronRight className="w-4 h-4" />
-                    </button>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-7 gap-1 text-center">
-                  {WEEKDAYS_PT.map((wd) => (
-                    <div
-                      key={wd}
-                      className="text-[11px] font-semibold text-slate-400 py-1.5"
-                    >
-                      {wd}
-                    </div>
-                  ))}
-                  {calendarDays.map((cell, idx) => {
-                    if (!cell.day || !cell.iso) {
-                      return <div key={`empty-${idx}`} className="h-10" />;
-                    }
-                    const dayAlbums = albumsByDate.get(cell.iso) || [];
-                    const hasAlbum = dayAlbums.length > 0;
-                    const isSelected = selectedDate === cell.iso;
-
-                    return (
-                      <button
-                        key={cell.iso}
-                        type="button"
-                        onClick={() => setSelectedDate(cell.iso)}
-                        className={`relative h-10 rounded-xl text-xs font-semibold font-mono tabular-nums transition-all flex flex-col items-center justify-center cursor-pointer ${
-                          isSelected
-                            ? 'bg-sky-400 text-slate-950 font-bold shadow-lg shadow-sky-500/20'
-                            : hasAlbum
-                            ? 'bg-sky-400/15 border border-sky-300/35 text-white hover:bg-sky-400/25'
-                            : 'text-slate-400 hover:bg-white/5 hover:text-slate-200'
-                        }`}
-                      >
-                        <span>{cell.day}</span>
-                        {hasAlbum && (
-                          <span
-                            className={`text-[9px] leading-none mt-0.5 ${
-                              isSelected ? 'text-slate-950/80' : 'text-sky-300'
-                            }`}
-                          >
-                            {dayAlbums.length} {dayAlbums.length === 1 ? 'álbum' : 'álbuns'}
-                          </span>
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div className="pt-4 mt-4 border-t border-white/10 flex items-center justify-between gap-2 text-xs">
-                <span className="text-slate-400">
-                  {selectedDate
-                    ? `Dia selecionado: ${formatAlbumDatePtBr(selectedDate)}`
-                    : 'Mostrando todas as datas'}
-                </span>
-                {selectedDate && (
-                  <button
-                    type="button"
-                    onClick={() => setSelectedDate(null)}
-                    className="text-sky-300 hover:text-sky-200 font-semibold cursor-pointer whitespace-nowrap"
-                  >
-                    Ver todos
-                  </button>
-                )}
-              </div>
-            </div>
-
-            {/* Selected Day Albums Detail Panel */}
-            <div className="lg:col-span-7 bg-[#071022]/85 border border-sky-300/15 rounded-2xl p-5 sm:p-6 flex flex-col">
-              <div className="flex items-center justify-between gap-3 mb-4">
-                <div>
-                  <h2
-                    className="text-lg font-bold text-white"
-                    style={{ fontFamily: "'Outfit', sans-serif" }}
-                  >
-                    {selectedDate
-                      ? `Álbuns de ${formatAlbumDatePtBr(selectedDate)}`
-                      : 'Todos os álbuns por data'}
-                  </h2>
-                  <p className="text-xs text-slate-400 mt-0.5">
-                    Toque em qualquer álbum para visualizar fotos e vídeos em qualidade original.
-                  </p>
-                </div>
-              </div>
-
-              {selectedDayAlbums.length === 0 ? (
-                <div className="flex-1 min-h-[200px] flex flex-col items-center justify-center text-center p-6 border border-dashed border-sky-300/15 rounded-xl space-y-2.5">
-                  <CalendarIcon className="w-7 h-7 text-slate-500" />
-                  <p className="text-sm font-semibold text-slate-200">
-                    Nenhum álbum nesta data
-                  </p>
-                  <p className="text-xs text-slate-400 max-w-xs">
-                    Escolha uma das datas destacadas no calendário ao lado ou veja os álbuns recentes abaixo.
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => setSelectedDate(null)}
-                    className="mt-1 h-9 px-4 rounded-lg bg-sky-400 hover:bg-sky-300 text-slate-950 text-xs font-bold cursor-pointer"
-                  >
-                    Mostrar todos os álbuns
-                  </button>
-                </div>
-              ) : (
-                <div className="grid grid-cols-1 gap-3.5 flex-1">
-                  {selectedDayAlbums.map(({ album, isoDate }) => {
-                    const coverUrl =
-                      KNOWN_ALBUM_COVERS[album.slug]?.[0] || '';
-                    const isSoftYellow = album.themeColor === 'soft-yellow';
-
-                    return (
-                      <button
-                        key={album.slug}
-                        type="button"
-                        onClick={() => onSelectAlbum(album.slug)}
-                        className={`group text-left rounded-xl overflow-hidden border transition-all flex flex-col sm:flex-row items-stretch cursor-pointer ${
-                          isSoftYellow
-                            ? 'bg-[#FEFBEB]/95 border-[#EAB308]/35 hover:border-[#CA8A04] text-stone-900'
-                            : 'bg-[#0b1830] border-sky-300/20 hover:border-sky-300/55 text-white'
-                        }`}
-                      >
-                        <div className="sm:w-44 aspect-[16/10] sm:aspect-auto shrink-0 bg-slate-900 overflow-hidden">
-                          <HubCoverImage
-                            src={coverUrl}
-                            alt={album.title}
-                            className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
-                          />
-                        </div>
-                        <div className="flex-1 p-4 sm:p-5 flex items-center justify-between gap-4 min-w-0">
-                          <div className="min-w-0 space-y-1.5">
-                            <div
-                              className={`text-xs font-mono tabular-nums ${
-                                isSoftYellow ? 'text-stone-600' : 'text-sky-300/90'
-                              }`}
-                            >
-                              {formatAlbumDatePtBr(isoDate)}
-                              {album.responsible ? ` · Por ${album.responsible}` : ''}
-                            </div>
-                            <h3
-                              className={`text-base sm:text-lg font-bold truncate ${
-                                isSoftYellow ? 'text-stone-900' : 'text-white'
-                              }`}
-                            >
-                              {album.title}
-                            </h3>
-                            <p
-                              className={`text-xs line-clamp-2 ${
-                                isSoftYellow ? 'text-stone-600' : 'text-slate-300'
-                              }`}
-                            >
-                              {album.subtitle || 'Fotos e vídeos oficiais'}
-                            </p>
-                            <div
-                              className={`text-xs font-mono tabular-nums pt-0.5 ${
-                                isSoftYellow ? 'text-stone-500' : 'text-slate-400'
-                              }`}
-                            >
-                              {album.driveFolders.length}{' '}
-                              {album.driveFolders.length === 1 ? 'pasta' : 'pastas'}
-                            </div>
-                          </div>
-                          <span
-                            className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 transition-colors ${
-                              isSoftYellow
-                                ? 'bg-amber-200/80 text-stone-900 group-hover:bg-amber-300'
-                                : 'bg-white/10 text-white group-hover:bg-sky-400 group-hover:text-slate-950'
-                            }`}
-                          >
-                            <ArrowRight className="w-4 h-4" />
-                          </span>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          </div>
-        </section>
-
-        {/* Recent Albums Section */}
-        <section
-          ref={recentSectionRef}
-          id="recentes"
-          className="max-w-6xl mx-auto px-5 sm:px-8 py-12 sm:py-16 border-t border-sky-300/15"
-        >
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
-            <div className="space-y-1">
-              <h2
-                className="text-2xl sm:text-3xl font-bold tracking-tight text-white"
-                style={{ fontFamily: "'Outfit', sans-serif" }}
+          {availableDates.map((isoDate) => {
+            const isActive = selectedDate === isoDate;
+            return (
+              <button
+                key={isoDate}
+                type="button"
+                role="tab"
+                aria-selected={isActive}
+                onClick={() => setSelectedDate(isActive ? null : isoDate)}
+                className={`shrink-0 px-4 py-2 rounded-full text-xs sm:text-sm font-medium border transition-colors whitespace-nowrap cursor-pointer ${
+                  isActive
+                    ? 'bg-[#8c2444] border-[#8c2444] text-white'
+                    : 'bg-[#ffffff] border-[#e9e4e5] text-[#211a1d] hover:border-[#8c2444]/40'
+                }`}
               >
-                Álbuns recentes
-              </h2>
-              <p className="text-sm text-slate-300">
-                Todos os álbuns publicados em ordem cronológica dos cultos e eventos.
-              </p>
-            </div>
+                {formatShortDayPtBr(isoDate)}
+              </button>
+            );
+          })}
+        </div>
 
-            <div className="relative w-full sm:w-64">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Buscar álbum ou data..."
-                className="w-full h-10 pl-9 pr-8 rounded-xl bg-[#09152b] border border-sky-300/20 text-xs text-white placeholder:text-slate-400 focus:outline-none focus:border-sky-400"
-              />
-              {searchQuery && (
+        {/* Calendário mensal (fechado por padrão, abre ao tocar no ícone do topo) */}
+        {calendarOpen && (
+          <section
+            aria-label="Calendário de álbuns"
+            className="bg-[#ffffff] border border-[#e9e4e5] rounded-[22px] p-4 sm:p-5 space-y-3.5"
+          >
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="text-sm font-semibold text-[#211a1d]">
+                {MONTH_NAMES_PT[calendarMonth.month]} {calendarMonth.year}
+              </h2>
+              <div className="flex items-center gap-1.5">
                 <button
                   type="button"
-                  onClick={() => setSearchQuery('')}
-                  aria-label="Limpar busca"
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white cursor-pointer"
+                  onClick={() => shiftMonth(-1)}
+                  aria-label="Mês anterior"
+                  className="w-8 h-8 rounded-full border border-[#e9e4e5] bg-[#faf9f8] hover:border-[#8c2444]/40 text-[#211a1d] flex items-center justify-center cursor-pointer transition-colors"
                 >
-                  <X className="w-3.5 h-3.5" />
+                  <ChevronLeft className="w-4 h-4" />
                 </button>
-              )}
+                <button
+                  type="button"
+                  onClick={() => shiftMonth(1)}
+                  aria-label="Próximo mês"
+                  className="w-8 h-8 rounded-full border border-[#e9e4e5] bg-[#faf9f8] hover:border-[#8c2444]/40 text-[#211a1d] flex items-center justify-center cursor-pointer transition-colors"
+                >
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+              </div>
             </div>
-          </div>
 
-          {filteredRecentAlbums.length === 0 ? (
-            <div className="rounded-2xl bg-[#081326] border border-sky-300/15 p-10 text-center space-y-2">
-              <p className="text-sm font-semibold text-white">Nenhum álbum encontrado</p>
-              <p className="text-xs text-slate-400">Tente buscar por outro nome ou data.</p>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              {filteredRecentAlbums.map(({ album, isoDate }) => {
-                const covers = KNOWN_ALBUM_COVERS[album.slug] || [];
-                const isSoftYellow = album.themeColor === 'soft-yellow';
+            <div className="grid grid-cols-7 gap-1 text-center">
+              {WEEKDAYS_PT.map((wd) => (
+                <div
+                  key={wd}
+                  className="text-[11px] font-medium text-[#776c70] py-1"
+                >
+                  {wd}
+                </div>
+              ))}
+
+              {calendarDays.map((cell, idx) => {
+                if (!cell.day || !cell.iso) {
+                  return <div key={`empty-${idx}`} className="h-9" />;
+                }
+                const dayAlbums = albumsByDate.get(cell.iso) || [];
+                const hasAlbum = dayAlbums.length > 0;
+                const isSelected = selectedDate === cell.iso;
 
                 return (
                   <button
-                    key={album.slug}
+                    key={cell.iso}
                     type="button"
-                    onClick={() => onSelectAlbum(album.slug)}
-                    className={`group text-left rounded-2xl overflow-hidden border transition-all flex flex-col cursor-pointer ${
-                      isSoftYellow
-                        ? 'bg-[#FEFBEB] border-[#EAB308]/40 hover:border-[#CA8A04] text-stone-900'
-                        : 'bg-[#09152b] border-sky-300/20 hover:border-sky-300/55 text-white'
+                    onClick={() => {
+                      setSelectedDate(isSelected ? null : cell.iso);
+                    }}
+                    className={`relative h-9 rounded-xl text-xs font-medium tabular-nums transition-colors flex flex-col items-center justify-center cursor-pointer ${
+                      isSelected
+                        ? 'bg-[#8c2444] text-white font-semibold'
+                        : hasAlbum
+                        ? 'bg-[#8c2444]/10 text-[#8c2444] border border-[#8c2444]/25 font-semibold hover:bg-[#8c2444]/15'
+                        : 'text-[#776c70] hover:bg-[#faf9f8]'
                     }`}
                   >
-                    <div className="relative aspect-[16/9] w-full bg-slate-900 overflow-hidden">
-                      <HubCoverImage
-                        src={covers[0] || ''}
-                        alt={album.title}
-                        className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-                      />
-                      <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/15 to-transparent" />
-                      <div className="absolute bottom-3 left-4 right-4 flex items-end justify-between gap-3">
-                        <span className="text-xs font-mono tabular-nums text-white/90">
-                          {formatAlbumDatePtBr(isoDate)}
-                          {album.responsible ? ` · Por ${album.responsible}` : ''}
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="p-5 sm:p-6 flex items-center justify-between gap-4">
-                      <div className="min-w-0 space-y-1">
-                        <h3
-                          className={`text-lg sm:text-xl font-bold truncate ${
-                            isSoftYellow ? 'text-stone-900' : 'text-white'
-                          }`}
-                        >
-                          {album.title}
-                        </h3>
-                        <p
-                          className={`text-xs sm:text-sm line-clamp-2 ${
-                            isSoftYellow ? 'text-stone-600' : 'text-slate-300'
-                          }`}
-                        >
-                          {album.subtitle || 'Fotos e vídeos oficiais'}
-                        </p>
-                        <p
-                          className={`text-xs font-mono tabular-nums pt-1 ${
-                            isSoftYellow ? 'text-stone-500' : 'text-slate-400'
-                          }`}
-                        >
-                          {album.driveFolders.length}{' '}
-                          {album.driveFolders.length === 1 ? 'pasta' : 'pastas'}
-                          {album.responsible ? ` · Por ${album.responsible}` : ''}
-                        </p>
-                      </div>
-
-                      <span
-                        className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 transition-colors ${
-                          isSoftYellow
-                            ? 'bg-amber-200 text-stone-900 group-hover:bg-amber-300'
-                            : 'bg-white/10 text-white group-hover:bg-sky-400 group-hover:text-slate-950'
-                        }`}
-                      >
-                        <ChevronRight className="w-5 h-5" />
-                      </span>
-                    </div>
+                    <span>{cell.day}</span>
+                    {hasAlbum && !isSelected && (
+                      <span className="w-1 h-1 rounded-full bg-[#8c2444] mt-0.5" />
+                    )}
                   </button>
                 );
               })}
             </div>
-          )}
-        </section>
-      </main>
 
-      <footer className="border-t border-sky-300/15 py-8 px-5 sm:px-8">
-        <div className="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-400">
-          <span>PTB MÍDIA - ÁLBUNS · Ministério de Mídia do Petrópolis B</span>
-          <span>IEADAM Petrópolis B</span>
-        </div>
-      </footer>
+            <div className="pt-2.5 border-t border-[#e9e4e5] flex items-center justify-between gap-2 text-xs">
+              <span className="text-[#776c70]">
+                {selectedDate
+                  ? `Filtrando: ${formatShortDayPtBr(selectedDate)}`
+                  : 'Dias destacados têm álbum'}
+              </span>
+              {selectedDate && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedDate(null)}
+                  className="text-[#8c2444] font-semibold hover:underline cursor-pointer"
+                >
+                  Ver todos
+                </button>
+              )}
+            </div>
+          </section>
+        )}
+
+        {/* MODO PADRÃO: Último álbum em capa grande + Mais álbuns em 2 colunas */}
+        {!isFiltering ? (
+          <>
+            {featuredEntry ? (
+              <a
+                href={buildAlbumPublicPath(featuredEntry.album.slug)}
+                onClick={(e) => handleOpenAlbum(e, featuredEntry.album.slug)}
+                className="group relative block w-full aspect-[4/3] sm:aspect-[16/10] rounded-[24px] overflow-hidden border border-[#e9e4e5] bg-[#ffffff] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8c2444]"
+              >
+                <HubCoverImage
+                  src={getAlbumCover(featuredEntry.album.slug)}
+                  alt={featuredEntry.album.title}
+                  variant="featured"
+                  className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
+                />
+
+                {/* Escurecimento suave na parte inferior para leitura */}
+                <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent" />
+
+                <div className="absolute inset-x-0 bottom-0 p-4 sm:p-6 flex items-end justify-between gap-3">
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <p className="text-[11px] sm:text-xs font-medium tracking-wider uppercase text-white/85 truncate">
+                      ÚLTIMO ÁLBUM · {formatShortDayPtBr(featuredEntry.isoDate).toUpperCase()}
+                    </p>
+                    <h2 className="text-xl sm:text-2xl font-bold text-white leading-tight line-clamp-2">
+                      {featuredEntry.album.title}
+                    </h2>
+                    <p className="text-xs sm:text-sm text-white/85 truncate">
+                      {featuredEntry.album.driveFolders.length}{' '}
+                      {featuredEntry.album.driveFolders.length === 1 ? 'pasta' : 'pastas'}
+                      {featuredEntry.album.responsible
+                        ? ` · ${featuredEntry.album.responsible}`
+                        : ''}
+                    </p>
+                  </div>
+
+                  <span className="shrink-0 inline-flex items-center gap-1 px-4 py-2 rounded-full bg-[#8c2444] group-hover:bg-[#751d38] text-white text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap">
+                    <span>Abrir</span>
+                    <ChevronRight className="w-4 h-4" />
+                  </span>
+                </div>
+              </a>
+            ) : (
+              <div className="bg-[#ffffff] border border-[#e9e4e5] rounded-[22px] p-10 text-center">
+                <p className="text-sm font-semibold text-[#211a1d]">
+                  Nenhum álbum encontrado
+                </p>
+              </div>
+            )}
+
+            {moreAlbums.length > 0 && (
+              <section className="space-y-3 pt-1">
+                <div className="flex items-center justify-between gap-3">
+                  <h2 className="text-lg sm:text-xl font-bold text-[#211a1d]">
+                    Mais álbuns
+                  </h2>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3 sm:gap-4">
+                  {moreAlbums.map(({ album, isoDate }) => (
+                    <a
+                      key={album.slug}
+                      href={buildAlbumPublicPath(album.slug)}
+                      onClick={(e) => handleOpenAlbum(e, album.slug)}
+                      className="group bg-[#ffffff] border border-[#e9e4e5] hover:border-[#8c2444]/40 rounded-[20px] p-2 sm:p-2.5 flex flex-col text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8c2444]"
+                    >
+                      <div className="aspect-[4/3] w-full rounded-[14px] overflow-hidden bg-[#f2eff0] mb-2.5">
+                        <HubCoverImage
+                          src={getAlbumCover(album.slug)}
+                          alt={album.title}
+                          variant="card"
+                          className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                        />
+                      </div>
+
+                      <div className="px-1 pb-1 space-y-1 min-w-0">
+                        <h3 className="text-xs sm:text-sm font-semibold text-[#211a1d] leading-snug line-clamp-2">
+                          {album.title}
+                        </h3>
+                        <p className="text-[11px] sm:text-xs text-[#776c70] truncate tabular-nums">
+                          {formatShortDayPtBr(isoDate)} · {album.driveFolders.length}{' '}
+                          {album.driveFolders.length === 1 ? 'pasta' : 'pastas'}
+                        </p>
+                      </div>
+                    </a>
+                  ))}
+                </div>
+              </section>
+            )}
+          </>
+        ) : (
+          /* MODO FILTRADO / BUSCA: Resultados sem duplicar destaque */
+          <section className="space-y-3">
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="text-base sm:text-lg font-bold text-[#211a1d]">
+                {selectedDate
+                  ? `Álbuns de ${formatShortDayPtBr(selectedDate)}`
+                  : 'Resultados da busca'}
+              </h2>
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedDate(null);
+                  setSearchQuery('');
+                }}
+                className="text-xs font-semibold text-[#8c2444] hover:underline cursor-pointer whitespace-nowrap"
+              >
+                Limpar filtros
+              </button>
+            </div>
+
+            {filteredAlbums.length === 0 ? (
+              <div className="bg-[#ffffff] border border-[#e9e4e5] rounded-[22px] p-10 text-center space-y-3">
+                <p className="text-sm font-semibold text-[#211a1d]">
+                  Nenhum álbum encontrado
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedDate(null);
+                    setSearchQuery('');
+                  }}
+                  className="px-4 py-2 rounded-full bg-[#8c2444] text-white text-xs font-semibold hover:bg-[#751d38] transition-colors cursor-pointer"
+                >
+                  Ver todos os álbuns
+                </button>
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 gap-3 sm:gap-4">
+                {filteredAlbums.map(({ album, isoDate }) => (
+                  <a
+                    key={album.slug}
+                    href={buildAlbumPublicPath(album.slug)}
+                    onClick={(e) => handleOpenAlbum(e, album.slug)}
+                    className="group bg-[#ffffff] border border-[#e9e4e5] hover:border-[#8c2444]/40 rounded-[20px] p-2 sm:p-2.5 flex flex-col text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8c2444]"
+                  >
+                    <div className="aspect-[4/3] w-full rounded-[14px] overflow-hidden bg-[#f2eff0] mb-2.5">
+                      <HubCoverImage
+                        src={getAlbumCover(album.slug)}
+                        alt={album.title}
+                        variant="card"
+                        className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                      />
+                    </div>
+
+                    <div className="px-1 pb-1 space-y-1 min-w-0">
+                      <h3 className="text-xs sm:text-sm font-semibold text-[#211a1d] leading-snug line-clamp-2">
+                        {album.title}
+                      </h3>
+                      <p className="text-[11px] sm:text-xs text-[#776c70] truncate tabular-nums">
+                        {formatShortDayPtBr(isoDate)} · {album.driveFolders.length}{' '}
+                        {album.driveFolders.length === 1 ? 'pasta' : 'pastas'}
+                        {album.responsible ? ` · ${album.responsible}` : ''}
+                      </p>
+                    </div>
+                  </a>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
+      </div>
     </div>
   );
 };
