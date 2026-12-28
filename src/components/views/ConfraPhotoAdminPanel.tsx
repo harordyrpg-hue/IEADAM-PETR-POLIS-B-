@@ -804,7 +804,7 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
                   </h2>
                   {activeAlbum.responsible && (
                     <p className="text-xs text-[#fef08a] mt-0.5">
-                      Responsável: {activeAlbum.responsible}
+                      Por {activeAlbum.responsible}
                     </p>
                   )}
                   <p className="text-xs sm:text-sm ptb-highlight-muted font-mono tabular-nums mt-0.5">
@@ -829,15 +829,26 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
               </div>
             )}
 
-            <a
-              href={galleryLink}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="w-full min-h-[46px] rounded-xl bg-[#f5b50a] hover:bg-[#e0a500] text-[#191b20] font-bold text-sm flex items-center justify-center gap-2 transition-colors"
-            >
-              <span>Abrir galeria</span>
-              <ExternalLink className="w-4 h-4" />
-            </a>
+            <div className="flex flex-col sm:flex-row gap-2">
+              <a
+                href={galleryLink}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex-1 min-h-[46px] rounded-xl bg-[#f5b50a] hover:bg-[#e0a500] text-[#191b20] font-bold text-sm flex items-center justify-center gap-2 transition-colors"
+              >
+                <span>Abrir álbum</span>
+                <ExternalLink className="w-4 h-4" />
+              </a>
+              <a
+                href={buildPublicUrl('/?galeria=1')}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="sm:w-auto px-4 min-h-[46px] rounded-xl bg-white/10 hover:bg-white/15 text-white font-semibold text-xs flex items-center justify-center gap-2 transition-colors"
+              >
+                <span>Central de álbuns</span>
+                <ExternalLink className="w-3.5 h-3.5" />
+              </a>
+            </div>
           </div>
 
           {/* Menu Rows: All Required Album Options */}

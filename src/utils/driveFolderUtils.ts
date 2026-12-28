@@ -290,6 +290,7 @@ export interface PublicGalleryAlbum {
   title: string;
   subtitle: string;
   responsible?: string;
+  eventDate?: string; // ISO YYYY-MM-DD
   themeColor?: 'default' | 'soft-yellow';
   isDefault?: boolean;
   createdAt: string;
@@ -305,6 +306,7 @@ export const STATIC_PUBLIC_GALLERY_ALBUMS: PublicGalleryAlbum[] = [
     slug: DEFAULT_ALBUM_SLUG,
     title: 'PTB MÍDIA - ÁLBUM DE FOTOS',
     subtitle: 'Fotos Oficiais do Ministério de Mídia do Petrópolis B',
+    eventDate: '2026-12-26',
     isDefault: true,
     createdAt: '2026-12-26T00:00:00.000Z',
     driveFolders: STATIC_GALLERY_DRIVE_FOLDERS,
@@ -315,6 +317,7 @@ export const STATIC_PUBLIC_GALLERY_ALBUMS: PublicGalleryAlbum[] = [
     title: 'CULTO DA FAMÍLIA 27/12',
     subtitle: 'Fotos e vídeos oficiais do Culto da Família · 27/12',
     responsible: 'Kamily Uchôa',
+    eventDate: '2026-12-27',
     themeColor: 'soft-yellow',
     createdAt: '2026-12-27T22:42:00.000Z',
     driveFolders: [
@@ -354,9 +357,40 @@ export function slugifyAlbumTitle(title: string): string {
   return base || `album-${Date.now().toString(36)}`;
 }
 
+export function buildAlbumsHubPublicPath(): string {
+  return '/?galeria=1';
+}
+
 export function buildAlbumPublicPath(slug: string): string {
-  if (!slug || slug === DEFAULT_ALBUM_SLUG) return '/?galeria=1';
+  if (!slug) return buildAlbumsHubPublicPath();
   return `/?galeria=1&album=${encodeURIComponent(slug)}`;
+}
+
+export function resolveAlbumEventDate(album: PublicGalleryAlbum): string {
+  if (album.eventDate && /^\d{4}-\d{2}-\d{2}$/.test(album.eventDate)) {
+    return album.eventDate;
+  }
+  const titleMatch = album.title.match(/\b(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?\b/);
+  if (titleMatch) {
+    const day = Number(titleMatch[1]);
+    const month = Number(titleMatch[2]);
+    let year = titleMatch[3]
+      ? Number(titleMatch[3].length === 2 ? `20${titleMatch[3]}` : titleMatch[3])
+      : new Date(album.createdAt || Date.now()).getFullYear();
+    if (!Number.isFinite(year) || year < 2020) year = 2026;
+    if (month >= 1 && month <= 12 && day >= 1 && day <= 31) {
+      return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+    }
+  }
+  const created = String(album.createdAt || '').slice(0, 10);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(created)) return created;
+  return '2026-12-27';
+}
+
+export function formatAlbumDatePtBr(isoDate: string): string {
+  const m = String(isoDate || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return isoDate;
+  return `${m[3]}/${m[2]}/${m[1]}`;
 }
 
 function sanitizeAlbums(raw: unknown): PublicGalleryAlbum[] {
@@ -373,6 +407,8 @@ function sanitizeAlbums(raw: unknown): PublicGalleryAlbum[] {
     if (!title) continue;
     seen.add(rawSlug);
     const responsible = String((item as any).responsible || '').trim().slice(0, 120);
+    const eventDateRaw = String((item as any).eventDate || '').trim();
+    const eventDate = /^\d{4}-\d{2}-\d{2}$/.test(eventDateRaw) ? eventDateRaw : undefined;
     const themeColor =
       (item as any).themeColor === 'soft-yellow' ? ('soft-yellow' as const) : undefined;
     out.push({
@@ -381,6 +417,7 @@ function sanitizeAlbums(raw: unknown): PublicGalleryAlbum[] {
       title,
       subtitle: String((item as any).subtitle || '').trim().slice(0, 220),
       ...(responsible ? { responsible } : {}),
+      ...(eventDate ? { eventDate } : {}),
       ...(themeColor ? { themeColor } : {}),
       ...(Boolean((item as any).isDefault) ? { isDefault: true } : {}),
       createdAt: String((item as any).createdAt || new Date().toISOString()),
@@ -426,6 +463,7 @@ function mergeStaticAndServerAlbums(serverAlbums: PublicGalleryAlbum[]): PublicG
         title: normalizedServerTitle || existing.title,
         subtitle: srv.subtitle || existing.subtitle,
         responsible: srv.responsible || existing.responsible,
+        eventDate: srv.eventDate || existing.eventDate,
         themeColor: srv.themeColor || existing.themeColor,
         driveFolders: mergedFolders,
       });

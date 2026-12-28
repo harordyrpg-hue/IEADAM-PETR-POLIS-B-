@@ -37,6 +37,7 @@ import {
   PublicGalleryAlbum,
   STATIC_PUBLIC_GALLERY_ALBUMS,
   buildAlbumPublicPath,
+  buildAlbumsHubPublicPath,
   buildDirectDriveDownloadUrl,
   buildDirectDriveThumbUrl,
   buildProxyDriveMediaUrl,
@@ -46,9 +47,10 @@ import {
   loadPublicGalleryAlbums,
 } from '../../utils/driveFolderUtils.js';
 import { NativeDriveVideoPlayer } from './NativeDriveVideoPlayer.js';
+import { PublicAlbumsHubPage } from './PublicAlbumsHubPage.js';
 
-function resolveRequestedAlbumSlug(): string {
-  if (typeof window === 'undefined') return DEFAULT_ALBUM_SLUG;
+function resolveRequestedAlbumSlug(): string | null {
+  if (typeof window === 'undefined') return null;
   try {
     const sp = new URLSearchParams(window.location.search);
     const q = (sp.get('album') || '').trim().toLowerCase();
@@ -59,7 +61,7 @@ function resolveRequestedAlbumSlug(): string {
       if (slug) return slug;
     }
   } catch {}
-  return DEFAULT_ALBUM_SLUG;
+  return null;
 }
 
 type GalleryViewMode = 'compact' | 'grid' | 'large' | 'masonry' | 'list';
@@ -264,13 +266,20 @@ const GalleryThumbImage: React.FC<{
 
 export const PublicConfraGalleryPage: React.FC = () => {
   const [albums, setAlbums] = useState<PublicGalleryAlbum[]>(STATIC_PUBLIC_GALLERY_ALBUMS);
-  const [requestedAlbumSlug, setRequestedAlbumSlug] = useState<string>(resolveRequestedAlbumSlug);
+  const [requestedAlbumSlug, setRequestedAlbumSlug] = useState<string | null>(
+    resolveRequestedAlbumSlug
+  );
   const [driveMediaByFolder, setDriveMediaByFolder] = useState<
     Record<string, ConfraGalleryPhoto[]>
   >({});
 
   const activeAlbum = useMemo(
-    () => albums.find((a) => a.slug === requestedAlbumSlug) || albums[0] || STATIC_PUBLIC_GALLERY_ALBUMS[0],
+    () =>
+      (requestedAlbumSlug
+        ? albums.find((a) => a.slug === requestedAlbumSlug)
+        : albums[0]) ||
+      albums[0] ||
+      STATIC_PUBLIC_GALLERY_ALBUMS[0],
     [albums, requestedAlbumSlug]
   );
   const isDefaultAlbum = activeAlbum.slug === DEFAULT_ALBUM_SLUG;
@@ -398,7 +407,7 @@ export const PublicConfraGalleryPage: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    if (typeof document === 'undefined') return;
+    if (typeof document === 'undefined' || !requestedAlbumSlug) return;
     const prevTitle = document.title;
     document.title = activeAlbum.title.toUpperCase().includes('PTB')
       ? activeAlbum.title
@@ -406,7 +415,7 @@ export const PublicConfraGalleryPage: React.FC = () => {
     return () => {
       document.title = prevTitle;
     };
-  }, [activeAlbum.title]);
+  }, [activeAlbum.title, requestedAlbumSlug]);
 
   const switchAlbum = useCallback((slug: string) => {
     setRequestedAlbumSlug(slug);
@@ -415,6 +424,16 @@ export const PublicConfraGalleryPage: React.FC = () => {
     try {
       const nextPath = buildAlbumPublicPath(slug);
       window.history.pushState({}, '', nextPath);
+    } catch {}
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
+
+  const goToAlbumsHub = useCallback(() => {
+    setRequestedAlbumSlug(null);
+    setActiveFolderId(null);
+    setMediaTypeFilter('all');
+    try {
+      window.history.pushState({}, '', buildAlbumsHubPublicPath());
     } catch {}
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
@@ -1306,17 +1325,25 @@ export const PublicConfraGalleryPage: React.FC = () => {
     getFolderCoverUrl(folder1, 1) ||
     heroCover1;
 
+  if (!requestedAlbumSlug) {
+    return <PublicAlbumsHubPage albums={albums} onSelectAlbum={switchAlbum} />;
+  }
+
   return (
     <div
-      className={`min-h-screen min-h-[100dvh] text-zinc-100 flex flex-col ${
+      className={`min-h-screen min-h-[100dvh] flex flex-col ${
         isSoftYellowAlbum
-          ? 'bg-[#070709] bg-[radial-gradient(ellipse_at_top,_rgba(254,240,138,0.08),_transparent_56%)]'
-          : 'bg-[#070709]'
+          ? 'bg-[#FEFBEB] bg-[linear-gradient(180deg,#FEFDF6_0%,#FEF9D8_55%,#FDF4C7_100%)] text-stone-900'
+          : 'bg-[#070709] text-zinc-100'
       }`}
     >
       {/* Subtle status toast */}
       {statusNotice && (
-        <div className="fixed top-20 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full bg-zinc-100 text-zinc-950 text-xs font-semibold shadow-xl whitespace-nowrap">
+        <div
+          className={`fixed top-20 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full text-xs font-semibold shadow-xl whitespace-nowrap ${
+            isSoftYellowAlbum ? 'bg-stone-900 text-white' : 'bg-zinc-100 text-zinc-950'
+          }`}
+        >
           {statusNotice}
         </div>
       )}
@@ -1330,41 +1357,40 @@ export const PublicConfraGalleryPage: React.FC = () => {
           <header
             className={`sticky top-0 z-30 backdrop-blur-md border-b ${
               isSoftYellowAlbum
-                ? 'bg-[#070709]/85 border-[#fef08a]/15'
+                ? 'bg-[#FEFDF6]/90 border-[#EAB308]/20'
                 : 'bg-[#070709]/85 border-zinc-800/70'
             }`}
           >
             <div className="max-w-6xl mx-auto px-5 sm:px-8 h-14 flex items-center justify-between gap-4 sm:gap-8">
               <div className="flex items-center gap-3 min-w-0">
-                {!isDefaultAlbum ? (
-                  <button
-                    type="button"
-                    onClick={() => switchAlbum(DEFAULT_ALBUM_SLUG)}
-                    className="inline-flex items-center gap-1.5 text-sm font-semibold text-zinc-300 hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                  >
-                    <ArrowLeft className="w-4 h-4" />
-                    <span className="hidden sm:inline">Todos os álbuns</span>
-                    <span className="sm:hidden">Álbuns</span>
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
-                    className="text-base font-bold tracking-tight text-white whitespace-nowrap shrink-0 cursor-pointer"
-                    style={{ fontFamily: "'Outfit', sans-serif" }}
-                  >
-                    PTB MÍDIA
-                  </button>
-                )}
+                <button
+                  type="button"
+                  onClick={goToAlbumsHub}
+                  className={`inline-flex items-center gap-1.5 text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    isSoftYellowAlbum
+                      ? 'text-stone-700 hover:text-stone-950'
+                      : 'text-zinc-300 hover:text-white'
+                  }`}
+                >
+                  <ArrowLeft className="w-4 h-4" />
+                  <span className="hidden sm:inline">Todos os álbuns</span>
+                  <span className="sm:hidden">Álbuns</span>
+                </button>
               </div>
 
-              <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-zinc-400">
+              <nav
+                className={`hidden md:flex items-center gap-6 text-sm font-medium ${
+                  isSoftYellowAlbum ? 'text-stone-600' : 'text-zinc-400'
+                }`}
+              >
                 <button
                   type="button"
                   onClick={() =>
                     folderSectionRef.current?.scrollIntoView({ behavior: 'smooth' })
                   }
-                  className="hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  className={`transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    isSoftYellowAlbum ? 'hover:text-stone-950' : 'hover:text-white'
+                  }`}
                 >
                   Álbum
                 </button>
@@ -1374,7 +1400,9 @@ export const PublicConfraGalleryPage: React.FC = () => {
                     onClick={() =>
                       otherAlbumsSectionRef.current?.scrollIntoView({ behavior: 'smooth' })
                     }
-                    className="hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    className={`transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      isSoftYellowAlbum ? 'hover:text-stone-950' : 'hover:text-white'
+                    }`}
                   >
                     Outros álbuns
                   </button>
@@ -1395,11 +1423,11 @@ export const PublicConfraGalleryPage: React.FC = () => {
               <div className="flex items-center gap-3 shrink-0">
                 {activeAlbum.responsible && (
                   <span
-                    className={`hidden sm:inline text-xs font-medium truncate max-w-[200px] ${
-                      isSoftYellowAlbum ? 'text-[#fef08a]/90' : 'text-zinc-300'
+                    className={`hidden sm:inline text-xs font-semibold truncate max-w-[200px] ${
+                      isSoftYellowAlbum ? 'text-stone-700' : 'text-zinc-300'
                     }`}
                   >
-                    Resp.: {activeAlbum.responsible}
+                    Por {activeAlbum.responsible}
                   </span>
                 )}
                 <button
@@ -1408,10 +1436,10 @@ export const PublicConfraGalleryPage: React.FC = () => {
                     const first = driveFolders[0];
                     if (first) openFolder(first.folderId);
                   }}
-                  className={`py-2 px-4 rounded-lg text-zinc-950 text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  className={`py-2 px-4 rounded-lg text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     isSoftYellowAlbum
-                      ? 'bg-[#fde68a] hover:bg-[#fef08a]'
-                      : 'bg-amber-400 hover:bg-amber-300'
+                      ? 'bg-[#FDE047] hover:bg-[#FACC15] text-stone-950'
+                      : 'bg-amber-400 hover:bg-amber-300 text-zinc-950'
                   }`}
                 >
                   Ver fotos
@@ -1428,7 +1456,9 @@ export const PublicConfraGalleryPage: React.FC = () => {
                 <div className="lg:col-span-6 flex flex-col justify-center space-y-6">
                   <div className="space-y-4">
                     <h1
-                      className="text-3xl sm:text-5xl font-extrabold tracking-tight text-white leading-[1.08]"
+                      className={`text-3xl sm:text-5xl font-extrabold tracking-tight leading-[1.08] ${
+                        isSoftYellowAlbum ? 'text-stone-900' : 'text-white'
+                      }`}
                       style={{
                         fontFamily: "'Outfit', sans-serif",
                         textWrap: 'balance',
@@ -1436,23 +1466,30 @@ export const PublicConfraGalleryPage: React.FC = () => {
                     >
                       {activeAlbum.title}
                     </h1>
-                    <p className="text-base sm:text-lg text-zinc-300 leading-relaxed max-w-xl">
+                    <p
+                      className={`text-base sm:text-lg leading-relaxed max-w-xl ${
+                        isSoftYellowAlbum ? 'text-stone-700' : 'text-zinc-300'
+                      }`}
+                    >
                       {activeAlbum.subtitle || 'Fotos Oficiais do Ministério de Mídia do Petrópolis B'}
                     </p>
                     {activeAlbum.responsible && (
                       <p
-                        className={`text-sm font-medium ${
-                          isSoftYellowAlbum ? 'text-[#fef08a]' : 'text-amber-300'
+                        className={`text-sm font-semibold ${
+                          isSoftYellowAlbum ? 'text-amber-900' : 'text-amber-300'
                         }`}
                       >
-                        Responsável pelo álbum:{' '}
-                        <span className="font-bold text-white">{activeAlbum.responsible}</span>
+                        Por {activeAlbum.responsible}
                       </p>
                     )}
                   </div>
 
                   {/* Clean unboxed metadata row */}
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs sm:text-sm text-zinc-400 tabular-nums font-mono">
+                  <div
+                    className={`flex flex-wrap items-center gap-x-3 gap-y-1 text-xs sm:text-sm tabular-nums font-mono ${
+                      isSoftYellowAlbum ? 'text-stone-600' : 'text-zinc-400'
+                    }`}
+                  >
                     {activeAlbumLoading && totalCounts.total === 0 ? (
                       <span>Carregando arquivos...</span>
                     ) : (
@@ -1464,7 +1501,12 @@ export const PublicConfraGalleryPage: React.FC = () => {
                             ? '433 fotos'
                             : '0 fotos'}
                         </span>
-                        <span aria-hidden="true" className="text-zinc-600">·</span>
+                        <span
+                          aria-hidden="true"
+                          className={isSoftYellowAlbum ? 'text-stone-400' : 'text-zinc-600'}
+                        >
+                          ·
+                        </span>
                         <span>
                           {totalCounts.videos > 0
                             ? `${totalCounts.videos} ${totalCounts.videos === 1 ? 'vídeo' : 'vídeos'}`
@@ -1472,7 +1514,12 @@ export const PublicConfraGalleryPage: React.FC = () => {
                             ? '78 vídeos'
                             : '0 vídeos'}
                         </span>
-                        <span aria-hidden="true" className="text-zinc-600">·</span>
+                        <span
+                          aria-hidden="true"
+                          className={isSoftYellowAlbum ? 'text-stone-400' : 'text-zinc-600'}
+                        >
+                          ·
+                        </span>
                         <span>
                           {driveFolders.length} {driveFolders.length === 1 ? 'pasta' : 'pastas'}
                         </span>
@@ -1486,10 +1533,10 @@ export const PublicConfraGalleryPage: React.FC = () => {
                       onClick={() =>
                         folderSectionRef.current?.scrollIntoView({ behavior: 'smooth' })
                       }
-                      className={`h-11 px-6 rounded-xl text-zinc-950 text-sm font-bold inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
+                      className={`h-11 px-6 rounded-xl text-sm font-bold inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
                         isSoftYellowAlbum
-                          ? 'bg-[#fde68a] hover:bg-[#fef08a]'
-                          : 'bg-amber-400 hover:bg-amber-300'
+                          ? 'bg-[#FDE047] hover:bg-[#FACC15] text-stone-950 shadow-sm'
+                          : 'bg-amber-400 hover:bg-amber-300 text-zinc-950'
                       }`}
                     >
                       <span>{isDefaultAlbum ? 'Abrir álbum oficial' : 'Abrir álbum'}</span>
@@ -1511,11 +1558,15 @@ export const PublicConfraGalleryPage: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => openFolder(ALL_ALBUM_MEDIA_ID, 'photo')}
-                        className="h-11 px-5 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-200 text-sm font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+                        className={`h-11 px-5 rounded-xl border text-sm font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
+                          isSoftYellowAlbum
+                            ? 'bg-white/90 hover:bg-white border-[#EAB308]/30 text-stone-800 shadow-sm'
+                            : 'bg-zinc-900 hover:bg-zinc-800 border-zinc-800 text-zinc-200'
+                        }`}
                       >
                         <Images
                           className={`w-4 h-4 ${
-                            isSoftYellowAlbum ? 'text-[#fef08a]' : 'text-amber-400'
+                            isSoftYellowAlbum ? 'text-amber-700' : 'text-amber-400'
                           }`}
                         />
                         <span>Todas as fotos</span>
@@ -1531,10 +1582,10 @@ export const PublicConfraGalleryPage: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => openFolder(folder1.folderId)}
-                        className={`group relative col-span-1 row-span-2 rounded-2xl overflow-hidden bg-zinc-900 border cursor-pointer focus:outline-none focus-visible:ring-2 ${
+                        className={`group relative col-span-1 row-span-2 rounded-2xl overflow-hidden border cursor-pointer focus:outline-none focus-visible:ring-2 ${
                           isSoftYellowAlbum
-                            ? 'border-[#fef08a]/20 focus-visible:ring-[#fef08a]'
-                            : 'border-zinc-800/80 focus-visible:ring-amber-400'
+                            ? 'bg-amber-100/60 border-[#EAB308]/25 shadow-sm focus-visible:ring-amber-600'
+                            : 'bg-zinc-900 border-zinc-800/80 focus-visible:ring-amber-400'
                         }`}
                       >
                         <GalleryThumbImage
@@ -1554,10 +1605,10 @@ export const PublicConfraGalleryPage: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => openFolder(folder2.folderId)}
-                        className={`group relative rounded-2xl overflow-hidden bg-zinc-900 border cursor-pointer focus:outline-none focus-visible:ring-2 ${
+                        className={`group relative rounded-2xl overflow-hidden border cursor-pointer focus:outline-none focus-visible:ring-2 ${
                           isSoftYellowAlbum
-                            ? 'border-[#fef08a]/20 focus-visible:ring-[#fef08a]'
-                            : 'border-zinc-800/80 focus-visible:ring-amber-400'
+                            ? 'bg-amber-100/60 border-[#EAB308]/25 shadow-sm focus-visible:ring-amber-600'
+                            : 'bg-zinc-900 border-zinc-800/80 focus-visible:ring-amber-400'
                         }`}
                       >
                         <GalleryThumbImage
@@ -1577,10 +1628,10 @@ export const PublicConfraGalleryPage: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => openFolder(folder3.folderId)}
-                        className={`group relative rounded-2xl overflow-hidden bg-zinc-900 border cursor-pointer focus:outline-none focus-visible:ring-2 ${
+                        className={`group relative rounded-2xl overflow-hidden border cursor-pointer focus:outline-none focus-visible:ring-2 ${
                           isSoftYellowAlbum
-                            ? 'border-[#fef08a]/20 focus-visible:ring-[#fef08a]'
-                            : 'border-zinc-800/80 focus-visible:ring-amber-400'
+                            ? 'bg-amber-100/60 border-[#EAB308]/25 shadow-sm focus-visible:ring-amber-600'
+                            : 'bg-zinc-900 border-zinc-800/80 focus-visible:ring-amber-400'
                         }`}
                       >
                         <GalleryThumbImage
@@ -1597,7 +1648,7 @@ export const PublicConfraGalleryPage: React.FC = () => {
                         <span className="absolute bottom-3 left-3 text-xs font-semibold text-white inline-flex items-center gap-1.5">
                           <Play
                             className={`w-3 h-3 fill-current ${
-                              isSoftYellowAlbum ? 'text-[#fef08a]' : 'text-amber-400'
+                              isSoftYellowAlbum ? 'text-[#FEF08A]' : 'text-amber-400'
                             }`}
                           />
                           <span>{folder3.name}</span>
@@ -1614,58 +1665,92 @@ export const PublicConfraGalleryPage: React.FC = () => {
               ref={folderSectionRef}
               id="album"
               className={`max-w-6xl mx-auto px-5 sm:px-8 py-12 sm:py-16 border-t ${
-                isSoftYellowAlbum ? 'border-[#fef08a]/15' : 'border-zinc-800/70'
+                isSoftYellowAlbum ? 'border-[#EAB308]/20' : 'border-zinc-800/70'
               }`}
             >
               <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2 mb-8">
                 <div className="space-y-1">
                   <h2
-                    className="text-2xl sm:text-3xl font-bold tracking-tight text-white"
+                    className={`text-2xl sm:text-3xl font-bold tracking-tight ${
+                      isSoftYellowAlbum ? 'text-stone-900' : 'text-white'
+                    }`}
                     style={{ fontFamily: "'Outfit', sans-serif" }}
                   >
                     {isDefaultAlbum ? 'Pastas do álbum oficial' : 'Pastas do álbum'}
                   </h2>
-                  <p className="text-sm text-zinc-400">
+                  <p
+                    className={`text-sm ${
+                      isSoftYellowAlbum ? 'text-stone-600' : 'text-zinc-400'
+                    }`}
+                  >
                     Escolha uma pasta para visualizar em tela cheia e baixar em qualidade original.
                   </p>
                 </div>
               </div>
 
               {driveFolders.length === 0 ? (
-                <div className="rounded-2xl bg-[#111114] border border-zinc-800/80 p-10 sm:p-14 text-center space-y-3">
+                <div
+                  className={`rounded-2xl border p-10 sm:p-14 text-center space-y-3 ${
+                    isSoftYellowAlbum
+                      ? 'bg-white/85 border-[#EAB308]/25'
+                      : 'bg-[#111114] border-zinc-800/80'
+                  }`}
+                >
                   <div
                     className={`w-12 h-12 rounded-2xl flex items-center justify-center mx-auto ${
                       isSoftYellowAlbum
-                        ? 'bg-[#fef08a]/15 text-[#fef08a]'
+                        ? 'bg-[#FEF08A] text-amber-900'
                         : 'bg-amber-400/15 text-amber-400'
                     }`}
                   >
                     <Images className="w-6 h-6" />
                   </div>
-                  <h3 className="text-lg font-bold text-white">
+                  <h3
+                    className={`text-lg font-bold ${
+                      isSoftYellowAlbum ? 'text-stone-900' : 'text-white'
+                    }`}
+                  >
                     Álbum pronto para receber fotos
                   </h3>
-                  <p className="text-sm text-zinc-400 max-w-md mx-auto leading-relaxed">
+                  <p
+                    className={`text-sm max-w-md mx-auto leading-relaxed ${
+                      isSoftYellowAlbum ? 'text-stone-600' : 'text-zinc-400'
+                    }`}
+                  >
                     As fotos e vídeos deste culto serão disponibilizados aqui em breve.
                   </p>
                 </div>
               ) : activeAlbumError && totalCounts.total === 0 ? (
-                <div className="rounded-2xl bg-[#111114] border border-zinc-800/80 p-10 sm:p-14 text-center space-y-3">
+                <div
+                  className={`rounded-2xl border p-10 sm:p-14 text-center space-y-3 ${
+                    isSoftYellowAlbum
+                      ? 'bg-white/85 border-[#EAB308]/25'
+                      : 'bg-[#111114] border-zinc-800/80'
+                  }`}
+                >
                   <div
                     className={`w-12 h-12 rounded-2xl flex items-center justify-center mx-auto ${
                       isSoftYellowAlbum
-                        ? 'bg-[#fef08a]/15 text-[#fef08a]'
+                        ? 'bg-[#FEF08A] text-amber-900'
                         : 'bg-amber-400/15 text-amber-400'
                     }`}
                   >
                     <Images className="w-6 h-6" />
                   </div>
-                  <h3 className="text-lg font-bold text-white">
+                  <h3
+                    className={`text-lg font-bold ${
+                      isSoftYellowAlbum ? 'text-stone-900' : 'text-white'
+                    }`}
+                  >
                     {activeAlbumError.toLowerCase().includes('privad')
                       ? 'Aguardando liberação pública das fotos'
                       : 'Não foi possível carregar as pastas agora'}
                   </h3>
-                  <p className="text-sm text-zinc-400 max-w-md mx-auto leading-relaxed">
+                  <p
+                    className={`text-sm max-w-md mx-auto leading-relaxed ${
+                      isSoftYellowAlbum ? 'text-stone-600' : 'text-zinc-400'
+                    }`}
+                  >
                     {activeAlbumError}
                   </p>
                   <button
@@ -1683,10 +1768,10 @@ export const PublicConfraGalleryPage: React.FC = () => {
                       });
                       setRetryNonce((n) => n + 1);
                     }}
-                    className={`mt-2 h-10 px-5 rounded-xl text-zinc-950 text-xs font-bold cursor-pointer transition-colors ${
+                    className={`mt-2 h-10 px-5 rounded-xl text-xs font-bold cursor-pointer transition-colors ${
                       isSoftYellowAlbum
-                        ? 'bg-[#fde68a] hover:bg-[#fef08a]'
-                        : 'bg-amber-400 hover:bg-amber-300'
+                        ? 'bg-[#FDE047] hover:bg-[#FACC15] text-stone-950'
+                        : 'bg-amber-400 hover:bg-amber-300 text-zinc-950'
                     }`}
                   >
                     Tentar novamente
@@ -1709,13 +1794,17 @@ export const PublicConfraGalleryPage: React.FC = () => {
                         key={folder.folderId}
                         type="button"
                         onClick={() => openFolder(folder.folderId)}
-                        className={`group text-left bg-[#111114] border rounded-2xl overflow-hidden transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 ${
+                        className={`group text-left border rounded-2xl overflow-hidden transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 ${
                           isSoftYellowAlbum
-                            ? 'border-[#fef08a]/20 hover:border-[#fef08a]/55 focus-visible:ring-[#fef08a]'
-                            : 'border-zinc-800/80 hover:border-amber-400/50 focus-visible:ring-amber-400'
+                            ? 'bg-white/95 border-[#EAB308]/25 hover:border-[#CA8A04]/60 shadow-sm focus-visible:ring-amber-600'
+                            : 'bg-[#111114] border-zinc-800/80 hover:border-amber-400/50 focus-visible:ring-amber-400'
                         }`}
                       >
-                        <div className="relative aspect-[4/3] w-full bg-zinc-900 overflow-hidden">
+                        <div
+                          className={`relative aspect-[4/3] w-full overflow-hidden ${
+                            isSoftYellowAlbum ? 'bg-amber-100/50' : 'bg-zinc-900'
+                          }`}
+                        >
                           {coverSrc ? (
                             <GalleryThumbImage
                               src={coverSrc}
@@ -1736,7 +1825,7 @@ export const PublicConfraGalleryPage: React.FC = () => {
                           {isVideoFolder && (
                             <span
                               className={`absolute top-3 right-3 w-9 h-9 rounded-full bg-black/65 backdrop-blur-sm border border-white/15 flex items-center justify-center ${
-                                isSoftYellowAlbum ? 'text-[#fef08a]' : 'text-amber-400'
+                                isSoftYellowAlbum ? 'text-[#FEF08A]' : 'text-amber-400'
                               }`}
                             >
                               <Play className="w-4 h-4 fill-current ml-0.5" />
@@ -1747,23 +1836,27 @@ export const PublicConfraGalleryPage: React.FC = () => {
                         <div className="p-5 flex items-center justify-between gap-3">
                           <div className="min-w-0">
                             <h3
-                              className={`text-base font-bold text-white truncate transition-colors ${
+                              className={`text-base font-bold truncate transition-colors ${
                                 isSoftYellowAlbum
-                                  ? 'group-hover:text-[#fef08a]'
-                                  : 'group-hover:text-amber-300'
+                                  ? 'text-stone-900 group-hover:text-amber-800'
+                                  : 'text-white group-hover:text-amber-300'
                               }`}
                             >
                               {folder.name}
                             </h3>
-                            <p className="text-xs text-zinc-400 mt-0.5 font-mono tabular-nums">
+                            <p
+                              className={`text-xs mt-0.5 font-mono tabular-nums ${
+                                isSoftYellowAlbum ? 'text-stone-500' : 'text-zinc-400'
+                              }`}
+                            >
                               {formatFolderCount(items, isVideoFolder)}
                             </p>
                           </div>
                           <span
-                            className={`w-9 h-9 rounded-full bg-zinc-900 border border-zinc-800 text-zinc-300 flex items-center justify-center transition-colors shrink-0 ${
+                            className={`w-9 h-9 rounded-full border flex items-center justify-center transition-colors shrink-0 ${
                               isSoftYellowAlbum
-                                ? 'group-hover:bg-[#fde68a] group-hover:border-[#fde68a] group-hover:text-zinc-950'
-                                : 'group-hover:bg-amber-400 group-hover:border-amber-400 group-hover:text-zinc-950'
+                                ? 'bg-[#FEF3C7] border-[#FDE68A] text-stone-800 group-hover:bg-[#FDE047] group-hover:border-[#FDE047] group-hover:text-stone-950'
+                                : 'bg-zinc-900 border-zinc-800 text-zinc-300 group-hover:bg-amber-400 group-hover:border-amber-400 group-hover:text-zinc-950'
                             }`}
                           >
                             <ChevronRight className="w-4 h-4" />
@@ -1780,60 +1873,82 @@ export const PublicConfraGalleryPage: React.FC = () => {
             {otherAlbums.length > 0 && (
               <section
                 ref={otherAlbumsSectionRef}
-                className="max-w-6xl mx-auto px-5 sm:px-8 py-12 sm:py-16 border-t border-zinc-800/70"
+                className={`max-w-6xl mx-auto px-5 sm:px-8 py-12 sm:py-16 border-t ${
+                  isSoftYellowAlbum ? 'border-[#EAB308]/20' : 'border-zinc-800/70'
+                }`}
               >
                 <div className="space-y-1 mb-6">
                   <h2
-                    className="text-2xl sm:text-3xl font-bold tracking-tight text-white"
+                    className={`text-2xl sm:text-3xl font-bold tracking-tight ${
+                      isSoftYellowAlbum ? 'text-stone-900' : 'text-white'
+                    }`}
                     style={{ fontFamily: "'Outfit', sans-serif" }}
                   >
                     Outros álbuns
                   </h2>
-                  <p className="text-sm text-zinc-400">
+                  <p
+                    className={`text-sm ${
+                      isSoftYellowAlbum ? 'text-stone-600' : 'text-zinc-400'
+                    }`}
+                  >
                     Acesse outros eventos e cultos registrados pela equipe de mídia.
                   </p>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
                   {otherAlbums.map((alb) => {
-                    const isSoftYellow = alb.themeColor === 'soft-yellow';
+                    const cardYellow = alb.themeColor === 'soft-yellow';
                     return (
                       <button
                         key={alb.slug}
                         type="button"
                         onClick={() => switchAlbum(alb.slug)}
-                        className={`group text-left bg-[#111114] border rounded-2xl p-5 flex items-center justify-between gap-4 transition-colors cursor-pointer ${
-                          isSoftYellow
-                            ? 'border-[#fef08a]/25 hover:border-[#fef08a]/60'
-                            : 'border-zinc-800/80 hover:border-amber-400/50'
+                        className={`group text-left border rounded-2xl p-5 flex items-center justify-between gap-4 transition-colors cursor-pointer ${
+                          cardYellow
+                            ? 'bg-[#FEFBEB] border-[#EAB308]/35 hover:border-[#CA8A04] text-stone-900'
+                            : isSoftYellowAlbum
+                            ? 'bg-white/95 border-[#EAB308]/25 hover:border-[#CA8A04]/60 text-stone-900 shadow-sm'
+                            : 'bg-[#111114] border-zinc-800/80 hover:border-amber-400/50 text-white'
                         }`}
                       >
                         <div className="min-w-0 space-y-1">
                           <h3
-                            className={`text-base font-bold text-white truncate transition-colors ${
-                              isSoftYellow
-                                ? 'group-hover:text-[#fef08a]'
-                                : 'group-hover:text-amber-300'
+                            className={`text-base font-bold truncate transition-colors ${
+                              cardYellow || isSoftYellowAlbum
+                                ? 'text-stone-900 group-hover:text-amber-800'
+                                : 'text-white group-hover:text-amber-300'
                             }`}
                           >
                             {alb.title}
                           </h3>
                           {alb.responsible && (
-                            <p className="text-xs text-[#fef08a]/90 truncate">
-                              Resp.: {alb.responsible}
+                            <p
+                              className={`text-xs truncate font-medium ${
+                                cardYellow || isSoftYellowAlbum
+                                  ? 'text-amber-800'
+                                  : 'text-[#fef08a]'
+                              }`}
+                            >
+                              Por {alb.responsible}
                             </p>
                           )}
-                          <p className="text-xs text-zinc-400 line-clamp-2">
+                          <p
+                            className={`text-xs line-clamp-2 ${
+                              cardYellow || isSoftYellowAlbum
+                                ? 'text-stone-600'
+                                : 'text-zinc-400'
+                            }`}
+                          >
                             {alb.driveFolders.length > 0
                               ? `${alb.driveFolders.length} ${alb.driveFolders.length === 1 ? 'pasta disponível' : 'pastas disponíveis'}`
                               : 'Em breve · aguardando fotos'}
                           </p>
                         </div>
                         <span
-                          className={`w-9 h-9 rounded-full bg-zinc-900 border border-zinc-800 text-zinc-300 flex items-center justify-center transition-colors shrink-0 ${
-                            isSoftYellow
-                              ? 'group-hover:bg-[#fde68a] group-hover:border-[#fde68a] group-hover:text-zinc-950'
-                              : 'group-hover:bg-amber-400 group-hover:border-amber-400 group-hover:text-zinc-950'
+                          className={`w-9 h-9 rounded-full border flex items-center justify-center transition-colors shrink-0 ${
+                            cardYellow || isSoftYellowAlbum
+                              ? 'bg-[#FEF3C7] border-[#FDE68A] text-stone-800 group-hover:bg-[#FDE047] group-hover:text-stone-950'
+                              : 'bg-zinc-900 border-zinc-800 text-zinc-300 group-hover:bg-amber-400 group-hover:border-amber-400 group-hover:text-zinc-950'
                           }`}
                         >
                           <ChevronRight className="w-4 h-4" />
@@ -1941,8 +2056,16 @@ export const PublicConfraGalleryPage: React.FC = () => {
             )}
           </main>
 
-          <footer className="border-t border-zinc-800/70 py-8 px-5 sm:px-8">
-            <div className="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-zinc-500">
+          <footer
+            className={`border-t py-8 px-5 sm:px-8 ${
+              isSoftYellowAlbum ? 'border-[#EAB308]/20' : 'border-zinc-800/70'
+            }`}
+          >
+            <div
+              className={`max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 text-xs ${
+                isSoftYellowAlbum ? 'text-stone-600' : 'text-zinc-500'
+              }`}
+            >
               <span>PTB MÍDIA · Ministério de Mídia do Petrópolis B</span>
               <span>IEADAM Petrópolis B</span>
             </div>
@@ -1956,7 +2079,7 @@ export const PublicConfraGalleryPage: React.FC = () => {
           <header
             className={`sticky top-0 z-30 backdrop-blur-md border-b ${
               isSoftYellowAlbum
-                ? 'bg-[#0d0c09]/92 border-[#fef08a]/20'
+                ? 'bg-[#FEFDF6]/92 border-[#EAB308]/20'
                 : 'bg-[#070709]/92 border-zinc-800/80'
             }`}
           >
@@ -1966,13 +2089,21 @@ export const PublicConfraGalleryPage: React.FC = () => {
                   type="button"
                   onClick={goHome}
                   aria-label="Voltar para a tela inicial do álbum"
-                  className="h-9 px-2.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-200 text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 cursor-pointer whitespace-nowrap"
+                  className={`h-9 px-2.5 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 cursor-pointer whitespace-nowrap ${
+                    isSoftYellowAlbum
+                      ? 'bg-white/90 hover:bg-white border-[#EAB308]/25 text-stone-800'
+                      : 'bg-zinc-900 hover:bg-zinc-800 border-zinc-800 text-zinc-200'
+                  }`}
                 >
                   <ArrowLeft className="w-4 h-4" />
                   <span className="hidden sm:inline">Início</span>
                 </button>
                 <div className="min-w-0">
-                  <h1 className="text-sm font-bold text-white truncate">
+                  <h1
+                    className={`text-sm font-bold truncate ${
+                      isSoftYellowAlbum ? 'text-stone-900' : 'text-white'
+                    }`}
+                  >
                     {activeFolderId === ALL_ALBUM_MEDIA_ID
                       ? mediaTypeFilter === 'photo'
                         ? 'Fotos'
@@ -1981,7 +2112,11 @@ export const PublicConfraGalleryPage: React.FC = () => {
                         : activeAlbum.title
                       : activeFolder?.name || activeAlbum.title}
                   </h1>
-                  <p className="text-[11px] text-zinc-400 leading-none mt-0.5 tabular-nums font-mono truncate">
+                  <p
+                    className={`text-[11px] leading-none mt-0.5 tabular-nums font-mono truncate ${
+                      isSoftYellowAlbum ? 'text-stone-500' : 'text-zinc-400'
+                    }`}
+                  >
                     {driveLoadingFolderId === activeFolderId && activeSourcePhotos.length === 0
                       ? 'Carregando...'
                       : formatFolderCount(
@@ -1989,7 +2124,7 @@ export const PublicConfraGalleryPage: React.FC = () => {
                           mediaTypeFilter === 'video' ||
                             activeFolder?.name.toLowerCase().includes('vídeo')
                         )}
-                    {activeAlbum.responsible ? ` · Resp.: ${activeAlbum.responsible}` : ''}
+                    {activeAlbum.responsible ? ` · Por ${activeAlbum.responsible}` : ''}
                   </p>
                 </div>
               </div>
@@ -2004,7 +2139,11 @@ export const PublicConfraGalleryPage: React.FC = () => {
                   aria-label="Buscar"
                   className={`h-9 w-9 rounded-lg border flex items-center justify-center transition-colors cursor-pointer ${
                     searchOpen
-                      ? 'bg-zinc-100 text-zinc-950 border-zinc-100'
+                      ? isSoftYellowAlbum
+                        ? 'bg-stone-900 text-white border-stone-900'
+                        : 'bg-zinc-100 text-zinc-950 border-zinc-100'
+                      : isSoftYellowAlbum
+                      ? 'bg-white/90 border-[#EAB308]/25 text-stone-700 hover:bg-white'
                       : 'bg-zinc-900 border-zinc-800 text-zinc-300 hover:text-white hover:bg-zinc-800'
                   }`}
                 >
@@ -2020,7 +2159,11 @@ export const PublicConfraGalleryPage: React.FC = () => {
                     }}
                     className={`h-9 px-3 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
                       selectionMode
-                        ? 'bg-amber-400 text-zinc-950'
+                        ? isSoftYellowAlbum
+                          ? 'bg-[#FDE047] text-stone-950'
+                          : 'bg-amber-400 text-zinc-950'
+                        : isSoftYellowAlbum
+                        ? 'bg-white/90 border border-[#EAB308]/25 text-stone-800 hover:bg-white'
                         : 'bg-zinc-900 border border-zinc-800 text-zinc-200 hover:bg-zinc-800'
                     }`}
                   >
@@ -2040,14 +2183,18 @@ export const PublicConfraGalleryPage: React.FC = () => {
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="Buscar por nome do arquivo..."
-                    className="w-full h-9 pl-9 pr-8 rounded-lg bg-zinc-900 border border-zinc-700 text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:border-amber-400"
+                    className={`w-full h-9 pl-9 pr-8 rounded-lg border text-xs focus:outline-none ${
+                      isSoftYellowAlbum
+                        ? 'bg-white border-[#EAB308]/35 text-stone-900 placeholder:text-stone-400 focus:border-amber-600'
+                        : 'bg-zinc-900 border-zinc-700 text-white placeholder:text-zinc-500 focus:border-amber-400'
+                    }`}
                   />
                   {searchQuery && (
                     <button
                       type="button"
                       onClick={() => setSearchQuery('')}
                       aria-label="Limpar busca"
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-white cursor-pointer"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-700 cursor-pointer"
                     >
                       <X className="w-3.5 h-3.5" />
                     </button>
@@ -2058,7 +2205,11 @@ export const PublicConfraGalleryPage: React.FC = () => {
           </header>
 
           {/* Non-sticky clean folder tabs + view mode controls (keeps mobile sticky header compact!) */}
-          <div className="max-w-[1600px] w-full mx-auto px-3 sm:px-6 pt-3 pb-2 space-y-2.5 border-b border-zinc-800/50">
+          <div
+            className={`max-w-[1600px] w-full mx-auto px-3 sm:px-6 pt-3 pb-2 space-y-2.5 border-b ${
+              isSoftYellowAlbum ? 'border-[#EAB308]/20' : 'border-zinc-800/50'
+            }`}
+          >
             <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
               {!isDefaultAlbum && (
                 <>
@@ -2068,7 +2219,11 @@ export const PublicConfraGalleryPage: React.FC = () => {
                       onClick={() => openFolder(ALL_ALBUM_MEDIA_ID, 'photo')}
                       className={`h-8 px-3.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors whitespace-nowrap ${
                         activeFolderId === ALL_ALBUM_MEDIA_ID && mediaTypeFilter === 'photo'
-                          ? 'bg-amber-400 text-zinc-950'
+                          ? isSoftYellowAlbum
+                            ? 'bg-[#FDE047] text-stone-950'
+                            : 'bg-amber-400 text-zinc-950'
+                          : isSoftYellowAlbum
+                          ? 'bg-white/90 text-stone-700 border border-[#EAB308]/25 hover:bg-white'
                           : 'bg-zinc-900 text-zinc-300 border border-zinc-800 hover:bg-zinc-800'
                       }`}
                     >
@@ -2077,7 +2232,9 @@ export const PublicConfraGalleryPage: React.FC = () => {
                       <span
                         className={`font-mono tabular-nums ${
                           activeFolderId === ALL_ALBUM_MEDIA_ID && mediaTypeFilter === 'photo'
-                            ? 'text-zinc-900/75'
+                            ? 'text-stone-900/75'
+                            : isSoftYellowAlbum
+                            ? 'text-stone-500'
                             : 'text-zinc-500'
                         }`}
                       >
@@ -2091,7 +2248,11 @@ export const PublicConfraGalleryPage: React.FC = () => {
                       onClick={() => openFolder(ALL_ALBUM_MEDIA_ID, 'video')}
                       className={`h-8 px-3.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors whitespace-nowrap ${
                         activeFolderId === ALL_ALBUM_MEDIA_ID && mediaTypeFilter === 'video'
-                          ? 'bg-amber-400 text-zinc-950'
+                          ? isSoftYellowAlbum
+                            ? 'bg-[#FDE047] text-stone-950'
+                            : 'bg-amber-400 text-zinc-950'
+                          : isSoftYellowAlbum
+                          ? 'bg-white/90 text-stone-700 border border-[#EAB308]/25 hover:bg-white'
                           : 'bg-zinc-900 text-zinc-300 border border-zinc-800 hover:bg-zinc-800'
                       }`}
                     >
@@ -2100,7 +2261,9 @@ export const PublicConfraGalleryPage: React.FC = () => {
                       <span
                         className={`font-mono tabular-nums ${
                           activeFolderId === ALL_ALBUM_MEDIA_ID && mediaTypeFilter === 'video'
-                            ? 'text-zinc-900/75'
+                            ? 'text-stone-900/75'
+                            : isSoftYellowAlbum
+                            ? 'text-stone-500'
                             : 'text-zinc-500'
                         }`}
                       >
@@ -2114,7 +2277,11 @@ export const PublicConfraGalleryPage: React.FC = () => {
                       onClick={() => openFolder(ALL_ALBUM_MEDIA_ID, 'all')}
                       className={`h-8 px-3.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors whitespace-nowrap ${
                         activeFolderId === ALL_ALBUM_MEDIA_ID && mediaTypeFilter === 'all'
-                          ? 'bg-amber-400 text-zinc-950'
+                          ? isSoftYellowAlbum
+                            ? 'bg-[#FDE047] text-stone-950'
+                            : 'bg-amber-400 text-zinc-950'
+                          : isSoftYellowAlbum
+                          ? 'bg-white/90 text-stone-700 border border-[#EAB308]/25 hover:bg-white'
                           : 'bg-zinc-900 text-zinc-300 border border-zinc-800 hover:bg-zinc-800'
                       }`}
                     >
@@ -2122,7 +2289,9 @@ export const PublicConfraGalleryPage: React.FC = () => {
                       <span
                         className={`font-mono tabular-nums ${
                           activeFolderId === ALL_ALBUM_MEDIA_ID && mediaTypeFilter === 'all'
-                            ? 'text-zinc-900/75'
+                            ? 'text-stone-900/75'
+                            : isSoftYellowAlbum
+                            ? 'text-stone-500'
                             : 'text-zinc-500'
                         }`}
                       >
@@ -2143,13 +2312,25 @@ export const PublicConfraGalleryPage: React.FC = () => {
                       onClick={() => openFolder(folder.folderId)}
                       className={`h-8 px-3.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors whitespace-nowrap ${
                         active
-                          ? 'bg-amber-400 text-zinc-950'
+                          ? isSoftYellowAlbum
+                            ? 'bg-[#FDE047] text-stone-950'
+                            : 'bg-amber-400 text-zinc-950'
+                          : isSoftYellowAlbum
+                          ? 'bg-white/90 text-stone-700 border border-[#EAB308]/25 hover:bg-white'
                           : 'bg-zinc-900 text-zinc-300 border border-zinc-800 hover:bg-zinc-800'
                       }`}
                     >
                       <span>{folder.name}</span>
                       {list && (
-                        <span className={`font-mono tabular-nums ${active ? 'text-zinc-900/75' : 'text-zinc-500'}`}>
+                        <span
+                          className={`font-mono tabular-nums ${
+                            active
+                              ? 'text-stone-900/75'
+                              : isSoftYellowAlbum
+                              ? 'text-stone-500'
+                              : 'text-zinc-500'
+                          }`}
+                        >
                           {list.length}
                         </span>
                       )}
@@ -2171,7 +2352,11 @@ export const PublicConfraGalleryPage: React.FC = () => {
                       onClick={() => setViewMode(opt.id)}
                       className={`h-8 px-2.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
                         active
-                          ? 'bg-zinc-100 text-zinc-950 font-semibold'
+                          ? isSoftYellowAlbum
+                            ? 'bg-stone-900 text-white font-semibold'
+                            : 'bg-zinc-100 text-zinc-950 font-semibold'
+                          : isSoftYellowAlbum
+                          ? 'text-stone-600 hover:text-stone-950 hover:bg-white/70'
                           : 'text-zinc-400 hover:text-zinc-100 hover:bg-zinc-900'
                       }`}
                     >
@@ -2193,7 +2378,11 @@ export const PublicConfraGalleryPage: React.FC = () => {
                           : displayedPhotos.map((p) => p.id)
                       )
                     }
-                    className="text-xs font-semibold text-amber-300 hover:text-amber-200 cursor-pointer whitespace-nowrap"
+                    className={`text-xs font-semibold cursor-pointer whitespace-nowrap ${
+                      isSoftYellowAlbum
+                        ? 'text-amber-800 hover:text-amber-950'
+                        : 'text-amber-300 hover:text-amber-200'
+                    }`}
                   >
                     {selectedIds.length === displayedPhotos.length
                       ? 'Desmarcar'
@@ -2205,7 +2394,11 @@ export const PublicConfraGalleryPage: React.FC = () => {
                   value={sortOrder}
                   onChange={(e) => setSortOrder(e.target.value as 'newest' | 'oldest')}
                   aria-label="Ordenar arquivos"
-                  className="h-8 px-2 rounded-lg bg-zinc-900 border border-zinc-800 text-xs text-zinc-300 focus:outline-none cursor-pointer"
+                  className={`h-8 px-2 rounded-lg border text-xs focus:outline-none cursor-pointer ${
+                    isSoftYellowAlbum
+                      ? 'bg-white border-[#EAB308]/25 text-stone-700'
+                      : 'bg-zinc-900 border-zinc-800 text-zinc-300'
+                  }`}
                 >
                   <option value="newest">Mais recentes</option>
                   <option value="oldest">Mais antigas</option>
@@ -2217,13 +2410,23 @@ export const PublicConfraGalleryPage: React.FC = () => {
           <main className="flex-1 max-w-[1600px] w-full mx-auto px-2 sm:px-6 py-4 sm:py-6 pb-28">
             {driveError ? (
               <div className="min-h-[45vh] flex flex-col items-center justify-center text-center px-6 space-y-3">
-                <div className="w-12 h-12 rounded-2xl bg-rose-500/10 border border-rose-500/30 flex items-center justify-center text-rose-400">
+                <div className="w-12 h-12 rounded-2xl bg-rose-500/10 border border-rose-500/30 flex items-center justify-center text-rose-500">
                   <Images className="w-5 h-5" />
                 </div>
-                <h2 className="text-base font-semibold text-zinc-200">
+                <h2
+                  className={`text-base font-semibold ${
+                    isSoftYellowAlbum ? 'text-stone-800' : 'text-zinc-200'
+                  }`}
+                >
                   Não foi possível abrir esta pasta
                 </h2>
-                <p className="text-xs sm:text-sm text-zinc-400 max-w-md">{driveError}</p>
+                <p
+                  className={`text-xs sm:text-sm max-w-md ${
+                    isSoftYellowAlbum ? 'text-stone-600' : 'text-zinc-400'
+                  }`}
+                >
+                  {driveError}
+                </p>
                 <button
                   type="button"
                   onClick={() => {
@@ -2248,7 +2451,11 @@ export const PublicConfraGalleryPage: React.FC = () => {
                     }
                     setRetryNonce((n) => n + 1);
                   }}
-                  className="h-9 px-4 rounded-xl bg-amber-400 hover:bg-amber-300 text-zinc-950 text-xs font-bold cursor-pointer"
+                  className={`h-9 px-4 rounded-xl text-xs font-bold cursor-pointer ${
+                    isSoftYellowAlbum
+                      ? 'bg-[#FDE047] hover:bg-[#FACC15] text-stone-950'
+                      : 'bg-amber-400 hover:bg-amber-300 text-zinc-950'
+                  }`}
                 >
                   Tentar novamente
                 </button>
@@ -2258,17 +2465,27 @@ export const PublicConfraGalleryPage: React.FC = () => {
                 {Array.from({ length: 15 }).map((_, i) => (
                   <div
                     key={i}
-                    className="aspect-square rounded-lg bg-zinc-900 animate-pulse"
+                    className={`aspect-square rounded-lg animate-pulse ${
+                      isSoftYellowAlbum ? 'bg-amber-200/50' : 'bg-zinc-900'
+                    }`}
                   />
                 ))}
               </div>
             ) : displayedPhotos.length === 0 ? (
               <div className="min-h-[45vh] flex flex-col items-center justify-center text-center px-6 space-y-2">
-                <Images className="w-8 h-8 text-zinc-600" />
-                <h2 className="text-base font-semibold text-zinc-300">
+                <Images
+                  className={`w-8 h-8 ${isSoftYellowAlbum ? 'text-stone-400' : 'text-zinc-600'}`}
+                />
+                <h2
+                  className={`text-base font-semibold ${
+                    isSoftYellowAlbum ? 'text-stone-700' : 'text-zinc-300'
+                  }`}
+                >
                   {searchQuery ? 'Nenhum arquivo encontrado' : 'Pasta vazia'}
                 </h2>
-                <p className="text-xs text-zinc-500">
+                <p
+                  className={`text-xs ${isSoftYellowAlbum ? 'text-stone-500' : 'text-zinc-500'}`}
+                >
                   {searchQuery ? 'Tente buscar por outro nome.' : 'Nenhum arquivo disponível nesta pasta.'}
                 </p>
               </div>
@@ -2282,7 +2499,9 @@ export const PublicConfraGalleryPage: React.FC = () => {
                       key={photo.id}
                       type="button"
                       onClick={() => handlePhotoClick(idx, photo)}
-                      className="group relative aspect-square bg-zinc-900 overflow-hidden cursor-pointer focus:outline-none"
+                      className={`group relative aspect-square overflow-hidden cursor-pointer focus:outline-none ${
+                        isSoftYellowAlbum ? 'bg-amber-100/60' : 'bg-zinc-900'
+                      }`}
                     >
                       <GalleryThumbImage
                         src={photo.thumbnailDataUrl}
@@ -2322,7 +2541,9 @@ export const PublicConfraGalleryPage: React.FC = () => {
                     <div
                       key={photo.id}
                       onClick={() => handlePhotoClick(idx, photo)}
-                      className="group relative aspect-square rounded-md sm:rounded-xl bg-zinc-900 overflow-hidden cursor-pointer"
+                      className={`group relative aspect-square rounded-md sm:rounded-xl overflow-hidden cursor-pointer ${
+                        isSoftYellowAlbum ? 'bg-amber-100/60' : 'bg-zinc-900'
+                      }`}
                     >
                       <GalleryThumbImage
                         src={photo.thumbnailDataUrl}
@@ -2376,9 +2597,17 @@ export const PublicConfraGalleryPage: React.FC = () => {
                     <article
                       key={photo.id}
                       onClick={() => handlePhotoClick(idx, photo)}
-                      className="group bg-[#111114] border border-zinc-800/80 rounded-2xl overflow-hidden cursor-pointer hover:border-zinc-700 transition-colors"
+                      className={`group border rounded-2xl overflow-hidden cursor-pointer transition-colors ${
+                        isSoftYellowAlbum
+                          ? 'bg-white/95 border-[#EAB308]/25 hover:border-[#CA8A04]/50 shadow-sm'
+                          : 'bg-[#111114] border-zinc-800/80 hover:border-zinc-700'
+                      }`}
                     >
-                      <div className="relative aspect-[4/3] bg-zinc-900 overflow-hidden">
+                      <div
+                        className={`relative aspect-[4/3] overflow-hidden ${
+                          isSoftYellowAlbum ? 'bg-amber-100/60' : 'bg-zinc-900'
+                        }`}
+                      >
                         <GalleryThumbImage
                           src={
                             isVid
@@ -2411,10 +2640,18 @@ export const PublicConfraGalleryPage: React.FC = () => {
                       </div>
                       <div className="px-4 py-3 flex items-center justify-between gap-2">
                         <div className="min-w-0">
-                          <p className="text-xs font-semibold text-zinc-100 truncate">
+                          <p
+                            className={`text-xs font-semibold truncate ${
+                              isSoftYellowAlbum ? 'text-stone-900' : 'text-zinc-100'
+                            }`}
+                          >
                             {photo.title}
                           </p>
-                          <p className="text-[11px] text-zinc-500 truncate mt-0.5 font-mono tabular-nums">
+                          <p
+                            className={`text-[11px] truncate mt-0.5 font-mono tabular-nums ${
+                              isSoftYellowAlbum ? 'text-stone-500' : 'text-zinc-500'
+                            }`}
+                          >
                             {idx + 1} de {displayedPhotos.length}
                           </p>
                         </div>
@@ -2423,7 +2660,11 @@ export const PublicConfraGalleryPage: React.FC = () => {
                             type="button"
                             onClick={(e) => void handleDownloadSingle(photo, e)}
                             aria-label={`Baixar ${photo.title}`}
-                            className="h-8 px-3 rounded-lg bg-zinc-900 hover:bg-amber-400 hover:text-zinc-950 border border-zinc-800 text-zinc-200 text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors"
+                            className={`h-8 px-3 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors ${
+                              isSoftYellowAlbum
+                                ? 'bg-[#FEF3C7] hover:bg-[#FDE047] border-[#FDE68A] text-stone-900'
+                                : 'bg-zinc-900 hover:bg-amber-400 hover:text-zinc-950 border-zinc-800 text-zinc-200'
+                            }`}
                           >
                             {downloadingId === photo.id ? (
                               <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -2447,7 +2688,9 @@ export const PublicConfraGalleryPage: React.FC = () => {
                     <div
                       key={photo.id}
                       onClick={() => handlePhotoClick(idx, photo)}
-                      className="break-inside-avoid group relative rounded-xl bg-zinc-900 overflow-hidden cursor-pointer"
+                      className={`break-inside-avoid group relative rounded-xl overflow-hidden cursor-pointer ${
+                        isSoftYellowAlbum ? 'bg-amber-100/60' : 'bg-zinc-900'
+                      }`}
                     >
                       <GalleryThumbImage
                         src={photo.thumbnailDataUrl}
@@ -2494,7 +2737,13 @@ export const PublicConfraGalleryPage: React.FC = () => {
                 })}
               </div>
             ) : (
-              <div className="bg-[#111114] border border-zinc-800/80 rounded-2xl divide-y divide-zinc-800/80 overflow-hidden mx-1 sm:mx-0">
+              <div
+                className={`border rounded-2xl divide-y overflow-hidden mx-1 sm:mx-0 ${
+                  isSoftYellowAlbum
+                    ? 'bg-white/95 border-[#EAB308]/25 divide-[#EAB308]/15 shadow-sm'
+                    : 'bg-[#111114] border-zinc-800/80 divide-zinc-800/80'
+                }`}
+              >
                 {displayedPhotos.map((photo, idx) => {
                   const selected = selectedIds.includes(photo.id);
                   const isVid = isGalleryVideoRecord(photo);
@@ -2502,18 +2751,24 @@ export const PublicConfraGalleryPage: React.FC = () => {
                     <div
                       key={photo.id}
                       onClick={() => handlePhotoClick(idx, photo)}
-                      className="p-2.5 sm:p-3 flex items-center gap-3 hover:bg-zinc-900/70 transition-colors cursor-pointer"
+                      className={`p-2.5 sm:p-3 flex items-center gap-3 transition-colors cursor-pointer ${
+                        isSoftYellowAlbum ? 'hover:bg-amber-50/70' : 'hover:bg-zinc-900/70'
+                      }`}
                     >
                       {selectionMode && (
                         <div className="text-zinc-400 shrink-0">
                           {selected ? (
-                            <CheckSquare className="w-4 h-4 text-amber-400" />
+                            <CheckSquare className="w-4 h-4 text-amber-500" />
                           ) : (
                             <Square className="w-4 h-4" />
                           )}
                         </div>
                       )}
-                      <div className="relative w-14 h-14 sm:w-16 sm:h-16 rounded-xl overflow-hidden bg-zinc-900 shrink-0">
+                      <div
+                        className={`relative w-14 h-14 sm:w-16 sm:h-16 rounded-xl overflow-hidden shrink-0 ${
+                          isSoftYellowAlbum ? 'bg-amber-100/60' : 'bg-zinc-900'
+                        }`}
+                      >
                         <GalleryThumbImage
                           src={photo.thumbnailDataUrl}
                           alt={photo.title}
@@ -2527,10 +2782,18 @@ export const PublicConfraGalleryPage: React.FC = () => {
                         )}
                       </div>
                       <div className="min-w-0 flex-1">
-                        <p className="text-sm font-medium text-zinc-100 truncate">
+                        <p
+                          className={`text-sm font-medium truncate ${
+                            isSoftYellowAlbum ? 'text-stone-900' : 'text-zinc-100'
+                          }`}
+                        >
                           {photo.title}
                         </p>
-                        <p className="text-xs text-zinc-500 truncate mt-0.5 font-mono tabular-nums">
+                        <p
+                          className={`text-xs truncate mt-0.5 font-mono tabular-nums ${
+                            isSoftYellowAlbum ? 'text-stone-500' : 'text-zinc-500'
+                          }`}
+                        >
                           {isVid ? 'Vídeo' : 'Foto'} · {idx + 1}/{displayedPhotos.length}
                         </p>
                       </div>
@@ -2538,7 +2801,11 @@ export const PublicConfraGalleryPage: React.FC = () => {
                         <button
                           type="button"
                           onClick={(e) => void handleDownloadSingle(photo, e)}
-                          className="h-9 px-3 rounded-lg bg-zinc-900 hover:bg-amber-400 hover:text-zinc-950 border border-zinc-800 text-zinc-100 text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors"
+                          className={`h-9 px-3 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors ${
+                            isSoftYellowAlbum
+                              ? 'bg-[#FEF3C7] hover:bg-[#FDE047] border-[#FDE68A] text-stone-900'
+                              : 'bg-zinc-900 hover:bg-amber-400 hover:text-zinc-950 border-zinc-800 text-zinc-100'
+                          }`}
                         >
                           {downloadingId === photo.id ? (
                             <Loader2 className="w-3.5 h-3.5 animate-spin" />

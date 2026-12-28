@@ -3308,6 +3308,7 @@ function sanitizeServerGalleryAlbums(raw: unknown) {
     title: string;
     subtitle: string;
     responsible?: string;
+    eventDate?: string;
     themeColor?: 'default' | 'soft-yellow';
     isDefault?: boolean;
     createdAt: string;
@@ -3323,6 +3324,8 @@ function sanitizeServerGalleryAlbums(raw: unknown) {
     const title = String((item as any).title || '').trim().slice(0, 120);
     if (!title) continue;
     const responsible = String((item as any).responsible || '').trim().slice(0, 120);
+    const eventDateRaw = String((item as any).eventDate || '').trim();
+    const eventDate = /^\d{4}-\d{2}-\d{2}$/.test(eventDateRaw) ? eventDateRaw : undefined;
     const themeColor =
       (item as any).themeColor === 'soft-yellow' ? ('soft-yellow' as const) : undefined;
     out.push({
@@ -3331,6 +3334,7 @@ function sanitizeServerGalleryAlbums(raw: unknown) {
       title,
       subtitle: String((item as any).subtitle || '').trim().slice(0, 220),
       ...(responsible ? { responsible } : {}),
+      ...(eventDate ? { eventDate } : {}),
       ...(themeColor ? { themeColor } : {}),
       ...(Boolean((item as any).isDefault) ? { isDefault: true } : {}),
       createdAt: String((item as any).createdAt || new Date().toISOString()),

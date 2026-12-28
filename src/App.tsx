@@ -155,7 +155,12 @@ function resolvePublicRoute(): ActiveRouteState {
       if (hash === '#escala' || hash.startsWith('#escala')) {
         return { kind: 'public_schedule' };
       }
-      if (hash === '#galeria' || hash.startsWith('#galeria')) {
+      if (
+        hash === '#galeria' ||
+        hash.startsWith('#galeria') ||
+        hash === '#albuns' ||
+        hash.startsWith('#albuns')
+      ) {
         return { kind: 'confra_gallery' };
       }
       if (
@@ -214,6 +219,7 @@ function resolvePublicRoute(): ActiveRouteState {
     }
     if (
       sp.has('galeria') ||
+      sp.has('albuns') ||
       sp.get('tab') === 'galeria' ||
       sp.get('view') === 'galeria' ||
       sp.get('page') === 'galeria'
@@ -280,7 +286,12 @@ function resolvePublicRoute(): ActiveRouteState {
     if (path === '/escala' || path.startsWith('/escala')) {
       return { kind: 'public_schedule' };
     }
-    if (path === '/galeria' || path.startsWith('/galeria')) {
+    if (
+      path === '/galeria' ||
+      path.startsWith('/galeria') ||
+      path === '/albuns' ||
+      path.startsWith('/albuns')
+    ) {
       return { kind: 'confra_gallery' };
     }
     if (
