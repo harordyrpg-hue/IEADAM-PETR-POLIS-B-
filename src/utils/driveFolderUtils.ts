@@ -674,7 +674,7 @@ export async function fetchDriveFolderMedia(
       if (String(err?.message || '').includes('privada')) {
         throw err;
       }
-      serverApiUnavailable = true;
+      // Do not mark serverApiUnavailable permanently on transient network/API errors
     }
   }
 
