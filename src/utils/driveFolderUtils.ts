@@ -484,80 +484,221 @@ function mergeStaticAndServerAlbums(serverAlbums: PublicGalleryAlbum[]): PublicG
   return Array.from(bySlug.values());
 }
 
-export async function loadPublicGalleryAlbums(): Promise<PublicGalleryAlbum[]> {
-  // 1. Try server public endpoint first (no auth required, no stale cache)
-  try {
-    const res = await fetch(`/api/gallery/albums?t=${Date.now()}`, {
-      cache: 'no-store',
-      credentials: 'same-origin',
-      headers: { Accept: 'application/json' },
-    });
-    const ct = (res.headers.get('content-type') || '').toLowerCase();
-    if (res.ok && ct.includes('application/json')) {
-      const data = await res.json();
-      return mergeStaticAndServerAlbums(sanitizeAlbums(data?.albums));
-    }
-  } catch {
-    // Fall through to direct Firestore read
-  }
+const ALBUMS_CACHE_KEY = 'ptb_public_gallery_albums_v1';
+const ALBUMS_BROADCAST_CHANNEL = 'ptb_public_gallery_albums_sync';
 
-  // 2. Fallback directly to Firestore (works on static/proxied hosts)
+function writeAlbumsCache(albums: PublicGalleryAlbum[], updatedAt: string): void {
+  if (typeof window === 'undefined') return;
   try {
-    const { doc, getDoc } = await import('firebase/firestore');
-    const { db } = await import('../services/firebase.js');
-    const snap = await getDoc(doc(db, 'settings', 'public_gallery_albums'));
-    if (snap.exists()) {
-      return mergeStaticAndServerAlbums(sanitizeAlbums((snap.data() as any)?.albums));
-    }
+    window.localStorage.setItem(
+      ALBUMS_CACHE_KEY,
+      JSON.stringify({ albums, updatedAt })
+    );
+  } catch {}
+}
+
+function readAlbumsCache(): { albums: PublicGalleryAlbum[]; updatedAt: string } | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(ALBUMS_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    const list = sanitizeAlbums(parsed?.albums);
+    if (list.length === 0) return null;
+    return {
+      albums: mergeStaticAndServerAlbums(list),
+      updatedAt: String(parsed?.updatedAt || ''),
+    };
   } catch {
-    // Fall back to static defaults
+    return null;
+  }
+}
+
+function broadcastAlbumsUpdate(albums: PublicGalleryAlbum[], updatedAt: string): void {
+  if (typeof window === 'undefined') return;
+  try {
+    if ('BroadcastChannel' in window) {
+      const ch = new BroadcastChannel(ALBUMS_BROADCAST_CHANNEL);
+      ch.postMessage({ albums, updatedAt });
+      ch.close();
+    }
+  } catch {}
+}
+
+export function getCachedPublicGalleryAlbums(): PublicGalleryAlbum[] {
+  return readAlbumsCache()?.albums || mergeStaticAndServerAlbums([]);
+}
+
+export async function loadPublicGalleryAlbums(): Promise<PublicGalleryAlbum[]> {
+  const [serverRes, firestoreRes] = await Promise.allSettled([
+    (async () => {
+      const res = await fetch(`/api/gallery/albums?t=${Date.now()}`, {
+        cache: 'no-store',
+        credentials: 'same-origin',
+        headers: { Accept: 'application/json' },
+      });
+      const ct = (res.headers.get('content-type') || '').toLowerCase();
+      if (!res.ok || !ct.includes('application/json')) return null;
+      const data = await res.json();
+      const list = sanitizeAlbums(data?.albums);
+      if (list.length === 0) return null;
+      return {
+        albums: list,
+        updatedAt: String(data?.updatedAt || ''),
+      };
+    })(),
+    (async () => {
+      const { doc, getDoc } = await import('firebase/firestore');
+      const { db } = await import('../services/firebase.js');
+      const snap = await getDoc(doc(db, 'settings', 'public_gallery_albums'));
+      if (!snap.exists()) return null;
+      const fbData = snap.data() as any;
+      const list = sanitizeAlbums(fbData?.albums);
+      if (list.length === 0) return null;
+      return {
+        albums: list,
+        updatedAt: String(fbData?.updatedAt || ''),
+      };
+    })(),
+  ]);
+
+  const srv = serverRes.status === 'fulfilled' ? serverRes.value : null;
+  const fb = firestoreRes.status === 'fulfilled' ? firestoreRes.value : null;
+  const cached = readAlbumsCache();
+
+  const candidates: Array<{ albums: PublicGalleryAlbum[]; updatedAt: string; priority: number }> = [];
+  if (fb) candidates.push({ ...fb, priority: 3 });
+  if (srv) candidates.push({ ...srv, priority: 2 });
+  if (cached) candidates.push({ ...cached, priority: 1 });
+
+  candidates.sort((a, b) => {
+    const cmp = b.updatedAt.localeCompare(a.updatedAt);
+    if (cmp !== 0) return cmp;
+    return b.priority - a.priority;
+  });
+
+  const winner = candidates[0];
+  if (winner) {
+    const merged = mergeStaticAndServerAlbums(winner.albums);
+    writeAlbumsCache(merged, winner.updatedAt);
+    return merged;
   }
 
   return mergeStaticAndServerAlbums([]);
+}
+
+export function subscribePublicGalleryAlbums(
+  onUpdate: (albums: PublicGalleryAlbum[]) => void
+): () => void {
+  let active = true;
+  let unsubscribeFirestore: (() => void) | null = null;
+  let channel: BroadcastChannel | null = null;
+
+  (async () => {
+    try {
+      const { doc, onSnapshot } = await import('firebase/firestore');
+      const { db } = await import('../services/firebase.js');
+      if (!active) return;
+      unsubscribeFirestore = onSnapshot(
+        doc(db, 'settings', 'public_gallery_albums'),
+        (snap) => {
+          if (!active || !snap.exists()) return;
+          const fbData = snap.data() as any;
+          const list = sanitizeAlbums(fbData?.albums);
+          if (list.length === 0) return;
+          const merged = mergeStaticAndServerAlbums(list);
+          writeAlbumsCache(merged, String(fbData?.updatedAt || ''));
+          onUpdate(merged);
+        },
+        () => {}
+      );
+    } catch {}
+  })();
+
+  if (typeof window !== 'undefined') {
+    try {
+      if ('BroadcastChannel' in window) {
+        channel = new BroadcastChannel(ALBUMS_BROADCAST_CHANNEL);
+        channel.onmessage = (event) => {
+          if (!active) return;
+          const list = sanitizeAlbums(event.data?.albums);
+          if (list.length === 0) return;
+          const merged = mergeStaticAndServerAlbums(list);
+          writeAlbumsCache(merged, String(event.data?.updatedAt || ''));
+          onUpdate(merged);
+        };
+      }
+    } catch {}
+
+    const handleStorage = (e: StorageEvent) => {
+      if (!active || e.key !== ALBUMS_CACHE_KEY || !e.newValue) return;
+      const cached = readAlbumsCache();
+      if (cached) onUpdate(cached.albums);
+    };
+    window.addEventListener('storage', handleStorage);
+
+    return () => {
+      active = false;
+      unsubscribeFirestore?.();
+      try {
+        channel?.close();
+      } catch {}
+      window.removeEventListener('storage', handleStorage);
+    };
+  }
+
+  return () => {
+    active = false;
+    unsubscribeFirestore?.();
+  };
 }
 
 export async function savePublicGalleryAlbums(
   albums: PublicGalleryAlbum[]
 ): Promise<PublicGalleryAlbum[]> {
   const clean = mergeStaticAndServerAlbums(sanitizeAlbums(albums));
+  const updatedAt = new Date().toISOString();
+  writeAlbumsCache(clean, updatedAt);
+  broadcastAlbumsUpdate(clean, updatedAt);
+
   let savedServer = false;
   let savedFirestore = false;
   let serverError = '';
 
-  try {
-    const res = await fetch('/api/gallery/albums', {
-      method: 'PUT',
-      credentials: 'same-origin',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ albums: clean }),
-    });
-    const ct = (res.headers.get('content-type') || '').toLowerCase();
-    if (res.ok && ct.includes('application/json')) {
-      savedServer = true;
-    } else if (ct.includes('application/json')) {
-      const errData = await res.json().catch(() => ({}));
-      serverError = String(errData?.error || '');
-    }
-  } catch {
-    savedServer = false;
-  }
+  const [srvResult, fbResult] = await Promise.allSettled([
+    (async () => {
+      const res = await fetch('/api/gallery/albums', {
+        method: 'PUT',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ albums: clean, updatedAt }),
+      });
+      const ct = (res.headers.get('content-type') || '').toLowerCase();
+      if (res.ok && ct.includes('application/json')) {
+        savedServer = true;
+      } else if (ct.includes('application/json')) {
+        const errData = await res.json().catch(() => ({}));
+        serverError = String(errData?.error || '');
+      }
+    })(),
+    (async () => {
+      const { doc, setDoc } = await import('firebase/firestore');
+      const { db } = await import('../services/firebase.js');
+      await setDoc(
+        doc(db, 'settings', 'public_gallery_albums'),
+        {
+          id: 'public_gallery_albums',
+          albums: clean,
+          updatedAt,
+        },
+        { merge: false }
+      );
+      savedFirestore = true;
+    })(),
+  ]);
 
-  try {
-    const { doc, setDoc } = await import('firebase/firestore');
-    const { db } = await import('../services/firebase.js');
-    await setDoc(
-      doc(db, 'settings', 'public_gallery_albums'),
-      {
-        id: 'public_gallery_albums',
-        albums: clean,
-        updatedAt: new Date().toISOString(),
-      },
-      { merge: false }
-    );
-    savedFirestore = true;
-  } catch {
-    savedFirestore = false;
-  }
+  void srvResult;
+  void fbResult;
 
   if (!savedServer && !savedFirestore) {
     throw new Error(

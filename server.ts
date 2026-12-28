@@ -3365,7 +3365,7 @@ app.get('/api/gallery/albums', async (_req, res) => {
       const db = getServerFirestore();
       const docSnap = await withTimeoutPromise(
         fbGetDoc(fbDoc(db, 'settings', 'public_gallery_albums')),
-        5000
+        12000
       );
       if (docSnap.exists()) {
         const fbData = docSnap.data() as any;
@@ -3380,9 +3380,10 @@ app.get('/api/gallery/albums', async (_req, res) => {
       localAlbums.length > 0 &&
       (firestoreAlbums.length === 0 || localUpdatedAt > firestoreUpdatedAt);
     const albums = useLocal ? localAlbums : firestoreAlbums;
+    const updatedAt = useLocal ? localUpdatedAt : firestoreUpdatedAt;
 
     res.setHeader('Cache-Control', 'no-store');
-    return res.json({ albums });
+    return res.json({ albums, updatedAt });
   } catch {
     return res.status(500).json({ error: 'Não foi possível carregar os álbuns.' });
   }
@@ -3399,16 +3400,17 @@ app.put('/api/gallery/albums', requireAuth, async (req, res) => {
   if (cleanAlbums.length === 0) {
     return res.status(400).json({ error: 'Informe ao menos um álbum válido.' });
   }
+  const rawUpdatedAt = String(req.body?.updatedAt || '').trim();
   const payload = {
     id: 'public_gallery_albums',
     albums: cleanAlbums,
-    updatedAt: new Date().toISOString(),
+    updatedAt: rawUpdatedAt || new Date().toISOString(),
   };
   try {
     const db = getServerFirestore();
     await withTimeoutPromise(
       fbSetDoc(fbDoc(db, 'settings', 'public_gallery_albums'), payload, { merge: false }),
-      6000
+      10000
     );
   } catch {
     // Continue and persist in localStore fallback

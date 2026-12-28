@@ -44,7 +44,9 @@ import {
   extractDriveFileIdFromRecordId,
   fetchCompleteVideoBlob,
   fetchDriveFolderMedia,
+  getCachedPublicGalleryAlbums,
   loadPublicGalleryAlbums,
+  subscribePublicGalleryAlbums,
 } from '../../utils/driveFolderUtils.js';
 import { NativeDriveVideoPlayer } from './NativeDriveVideoPlayer.js';
 import { PublicAlbumsHubPage } from './PublicAlbumsHubPage.js';
@@ -265,7 +267,7 @@ const GalleryThumbImage: React.FC<{
 };
 
 export const PublicConfraGalleryPage: React.FC = () => {
-  const [albums, setAlbums] = useState<PublicGalleryAlbum[]>(STATIC_PUBLIC_GALLERY_ALBUMS);
+  const [albums, setAlbums] = useState<PublicGalleryAlbum[]>(getCachedPublicGalleryAlbums);
   const [requestedAlbumSlug, setRequestedAlbumSlug] = useState<string | null>(
     resolveRequestedAlbumSlug
   );
@@ -391,18 +393,39 @@ export const PublicConfraGalleryPage: React.FC = () => {
     };
   }, []);
 
-  // Load all public albums (default album with its 3 static folders + CULTO DA FAMÍLIA 27/12 + extras)
+  // Load and live-sync all public albums across tabs and Firestore updates
   useEffect(() => {
     let active = true;
-    loadPublicGalleryAlbums()
-      .then((loaded) => {
-        if (active && loaded.length > 0) {
-          setAlbums(loaded);
-        }
-      })
-      .catch(() => {});
+    const syncAlbums = () => {
+      loadPublicGalleryAlbums()
+        .then((loaded) => {
+          if (active && loaded.length > 0) {
+            setAlbums(loaded);
+          }
+        })
+        .catch(() => {});
+    };
+
+    syncAlbums();
+    const unsub = subscribePublicGalleryAlbums((updated) => {
+      if (active && updated.length > 0) {
+        setAlbums(updated);
+      }
+    });
+
+    const handleVisibilityOrFocus = () => {
+      if (document.visibilityState === 'visible') {
+        syncAlbums();
+      }
+    };
+    window.addEventListener('focus', syncAlbums);
+    document.addEventListener('visibilitychange', handleVisibilityOrFocus);
+
     return () => {
       active = false;
+      unsub();
+      window.removeEventListener('focus', syncAlbums);
+      document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
     };
   }, []);
 

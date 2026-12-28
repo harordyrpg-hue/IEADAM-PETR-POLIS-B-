@@ -40,10 +40,12 @@ import {
   extractGoogleDriveFolderId,
   fetchDriveFolderMedia,
   formatAlbumDatePtBr,
+  getCachedPublicGalleryAlbums,
   loadPublicGalleryAlbums,
   resolveAlbumEventDate,
   savePublicGalleryAlbums,
   slugifyAlbumTitle,
+  subscribePublicGalleryAlbums,
 } from '../../utils/driveFolderUtils.js';
 import { FolderPlus, Plus } from 'lucide-react';
 import { HubHeader, HubMenuRow } from '../ui/HubMenuRow.js';
@@ -93,7 +95,7 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
     dataUrl: string;
   } | null>(null);
 
-  const [albums, setAlbums] = useState<PublicGalleryAlbum[]>(STATIC_PUBLIC_GALLERY_ALBUMS);
+  const [albums, setAlbums] = useState<PublicGalleryAlbum[]>(getCachedPublicGalleryAlbums);
   const [selectedAlbumSlug, setSelectedAlbumSlug] = useState<string>(DEFAULT_ALBUM_SLUG);
   const [creatingAlbum, setCreatingAlbum] = useState(false);
   const [newAlbumTitle, setNewAlbumTitle] = useState('');
@@ -168,7 +170,11 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
         });
       })
       .catch(() => {});
+    const unsubAlbums = subscribePublicGalleryAlbums((updated) => {
+      if (updated.length > 0) setAlbums(updated);
+    });
     return () => {
+      unsubAlbums();
       queuedGalleryRef.current.forEach((item) => {
         try {
           if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
