@@ -406,17 +406,25 @@ function sanitizeAlbums(raw: unknown): PublicGalleryAlbum[] {
     const title = String((item as any).title || '').trim().slice(0, 120);
     if (!title) continue;
     seen.add(rawSlug);
-    const responsible = String((item as any).responsible || '').trim().slice(0, 120);
+    const hasResponsibleKey = 'responsible' in (item as any);
+    const responsible = hasResponsibleKey
+      ? String((item as any).responsible ?? '').trim().slice(0, 120)
+      : undefined;
     const eventDateRaw = String((item as any).eventDate || '').trim();
     const eventDate = /^\d{4}-\d{2}-\d{2}$/.test(eventDateRaw) ? eventDateRaw : undefined;
+    const rawTheme = (item as any).themeColor;
     const themeColor =
-      (item as any).themeColor === 'soft-yellow' ? ('soft-yellow' as const) : undefined;
+      rawTheme === 'soft-yellow'
+        ? ('soft-yellow' as const)
+        : rawTheme === 'default'
+        ? ('default' as const)
+        : undefined;
     out.push({
       id: rawSlug,
       slug: rawSlug,
       title,
-      subtitle: String((item as any).subtitle || '').trim().slice(0, 220),
-      ...(responsible ? { responsible } : {}),
+      subtitle: String((item as any).subtitle ?? '').trim().slice(0, 220),
+      ...(responsible !== undefined ? { responsible } : {}),
       ...(eventDate ? { eventDate } : {}),
       ...(themeColor ? { themeColor } : {}),
       ...(Boolean((item as any).isDefault) ? { isDefault: true } : {}),
@@ -461,8 +469,9 @@ function mergeStaticAndServerAlbums(serverAlbums: PublicGalleryAlbum[]): PublicG
       bySlug.set(srv.slug, {
         ...existing,
         title: normalizedServerTitle || existing.title,
-        subtitle: srv.subtitle || existing.subtitle,
-        responsible: srv.responsible || existing.responsible,
+        subtitle: typeof srv.subtitle === 'string' ? srv.subtitle : existing.subtitle,
+        responsible:
+          srv.responsible !== undefined ? srv.responsible : existing.responsible,
         eventDate: srv.eventDate || existing.eventDate,
         themeColor: srv.themeColor || existing.themeColor,
         driveFolders: mergedFolders,
@@ -513,6 +522,7 @@ export async function savePublicGalleryAlbums(
   const clean = mergeStaticAndServerAlbums(sanitizeAlbums(albums));
   let savedServer = false;
   let savedFirestore = false;
+  let serverError = '';
 
   try {
     const res = await fetch('/api/gallery/albums', {
@@ -524,6 +534,9 @@ export async function savePublicGalleryAlbums(
     const ct = (res.headers.get('content-type') || '').toLowerCase();
     if (res.ok && ct.includes('application/json')) {
       savedServer = true;
+    } else if (ct.includes('application/json')) {
+      const errData = await res.json().catch(() => ({}));
+      serverError = String(errData?.error || '');
     }
   } catch {
     savedServer = false;
@@ -547,7 +560,9 @@ export async function savePublicGalleryAlbums(
   }
 
   if (!savedServer && !savedFirestore) {
-    throw new Error('Não foi possível salvar os álbuns. Verifique sua permissão e conexão.');
+    throw new Error(
+      serverError || 'Não foi possível salvar os álbuns. Verifique sua permissão e conexão.'
+    );
   }
 
   return clean;

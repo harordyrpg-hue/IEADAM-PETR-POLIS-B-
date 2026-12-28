@@ -3323,17 +3323,25 @@ function sanitizeServerGalleryAlbums(raw: unknown) {
     seen.add(slug);
     const title = String((item as any).title || '').trim().slice(0, 120);
     if (!title) continue;
-    const responsible = String((item as any).responsible || '').trim().slice(0, 120);
+    const hasResponsibleKey = 'responsible' in (item as any);
+    const responsible = hasResponsibleKey
+      ? String((item as any).responsible ?? '').trim().slice(0, 120)
+      : undefined;
     const eventDateRaw = String((item as any).eventDate || '').trim();
     const eventDate = /^\d{4}-\d{2}-\d{2}$/.test(eventDateRaw) ? eventDateRaw : undefined;
+    const rawTheme = (item as any).themeColor;
     const themeColor =
-      (item as any).themeColor === 'soft-yellow' ? ('soft-yellow' as const) : undefined;
+      rawTheme === 'soft-yellow'
+        ? ('soft-yellow' as const)
+        : rawTheme === 'default'
+        ? ('default' as const)
+        : undefined;
     out.push({
       id: slug,
       slug,
       title,
-      subtitle: String((item as any).subtitle || '').trim().slice(0, 220),
-      ...(responsible ? { responsible } : {}),
+      subtitle: String((item as any).subtitle ?? '').trim().slice(0, 220),
+      ...(responsible !== undefined ? { responsible } : {}),
       ...(eventDate ? { eventDate } : {}),
       ...(themeColor ? { themeColor } : {}),
       ...(Boolean((item as any).isDefault) ? { isDefault: true } : {}),
@@ -3346,7 +3354,13 @@ function sanitizeServerGalleryAlbums(raw: unknown) {
 
 app.get('/api/gallery/albums', async (_req, res) => {
   try {
-    let albums: ReturnType<typeof sanitizeServerGalleryAlbums> = [];
+    const snap = localStore.readSnapshot();
+    const localDoc = snap.settings?.public_gallery_albums as any;
+    const localAlbums = sanitizeServerGalleryAlbums(localDoc?.albums);
+    const localUpdatedAt = String(localDoc?.updatedAt || '');
+
+    let firestoreAlbums: ReturnType<typeof sanitizeServerGalleryAlbums> = [];
+    let firestoreUpdatedAt = '';
     try {
       const db = getServerFirestore();
       const docSnap = await withTimeoutPromise(
@@ -3354,12 +3368,19 @@ app.get('/api/gallery/albums', async (_req, res) => {
         5000
       );
       if (docSnap.exists()) {
-        albums = sanitizeServerGalleryAlbums((docSnap.data() as any)?.albums);
+        const fbData = docSnap.data() as any;
+        firestoreAlbums = sanitizeServerGalleryAlbums(fbData?.albums);
+        firestoreUpdatedAt = String(fbData?.updatedAt || '');
       }
     } catch {
-      const snap = localStore.readSnapshot();
-      albums = sanitizeServerGalleryAlbums((snap.settings?.public_gallery_albums as any)?.albums);
+      // Fall back to localStore snapshot below
     }
+
+    const useLocal =
+      localAlbums.length > 0 &&
+      (firestoreAlbums.length === 0 || localUpdatedAt > firestoreUpdatedAt);
+    const albums = useLocal ? localAlbums : firestoreAlbums;
+
     res.setHeader('Cache-Control', 'no-store');
     return res.json({ albums });
   } catch {
@@ -3369,9 +3390,9 @@ app.get('/api/gallery/albums', async (_req, res) => {
 
 app.put('/api/gallery/albums', requireAuth, async (req, res) => {
   const session = (req as any).authUser as SessionPayload;
-  if (!userIsAdmin(session)) {
+  if (session.role === 'secretaria') {
     return res.status(403).json({
-      error: 'Apenas administradores podem gerenciar os álbuns públicos.',
+      error: 'Apenas integrantes da equipe de mídia podem gerenciar os álbuns públicos.',
     });
   }
   const cleanAlbums = sanitizeServerGalleryAlbums(req.body?.albums);

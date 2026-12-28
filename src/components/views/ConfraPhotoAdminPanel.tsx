@@ -39,7 +39,9 @@ import {
   buildDriveOpenUrl,
   extractGoogleDriveFolderId,
   fetchDriveFolderMedia,
+  formatAlbumDatePtBr,
   loadPublicGalleryAlbums,
+  resolveAlbumEventDate,
   savePublicGalleryAlbums,
   slugifyAlbumTitle,
 } from '../../utils/driveFolderUtils.js';
@@ -96,11 +98,16 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
   const [creatingAlbum, setCreatingAlbum] = useState(false);
   const [newAlbumTitle, setNewAlbumTitle] = useState('');
   const [newAlbumSubtitle, setNewAlbumSubtitle] = useState('');
+  const [newAlbumResponsible, setNewAlbumResponsible] = useState('');
+  const [newAlbumDate, setNewAlbumDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [newAlbumTheme, setNewAlbumTheme] = useState<'default' | 'soft-yellow'>('default');
   const [savingAlbum, setSavingAlbum] = useState(false);
   const [editingAlbum, setEditingAlbum] = useState(false);
   const [editAlbumTitle, setEditAlbumTitle] = useState('');
   const [editAlbumSubtitle, setEditAlbumSubtitle] = useState('');
   const [editAlbumResponsible, setEditAlbumResponsible] = useState('');
+  const [editAlbumDate, setEditAlbumDate] = useState('');
+  const [editAlbumTheme, setEditAlbumTheme] = useState<'default' | 'soft-yellow'>('default');
 
   const [driveFolderName, setDriveFolderName] = useState('');
   const [driveFolderLink, setDriveFolderLink] = useState('');
@@ -182,11 +189,15 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
     while (albums.some((a) => a.slug === slug)) {
       slug = `${baseSlug}-${suffix++}`;
     }
+    const resp = newAlbumResponsible.trim().slice(0, 120);
     const created: PublicGalleryAlbum = {
       id: slug,
       slug,
       title: title.slice(0, 120),
       subtitle: newAlbumSubtitle.trim().slice(0, 220),
+      ...(resp ? { responsible: resp } : {}),
+      ...(newAlbumDate ? { eventDate: newAlbumDate } : {}),
+      themeColor: newAlbumTheme,
       createdAt: new Date().toISOString(),
       driveFolders: [],
     };
@@ -198,6 +209,9 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
       setSelectedAlbumSlug(slug);
       setNewAlbumTitle('');
       setNewAlbumSubtitle('');
+      setNewAlbumResponsible('');
+      setNewAlbumDate(new Date().toISOString().slice(0, 10));
+      setNewAlbumTheme('default');
       setCreatingAlbum(false);
       notify(`Álbum "${created.title}" criado! Agora você pode adicionar as pastas do Drive.`, 'success');
     } catch (err: any) {
@@ -211,6 +225,8 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
     setEditAlbumTitle(activeAlbum.title);
     setEditAlbumSubtitle(activeAlbum.subtitle || '');
     setEditAlbumResponsible(activeAlbum.responsible || '');
+    setEditAlbumDate(resolveAlbumEventDate(activeAlbum));
+    setEditAlbumTheme(activeAlbum.themeColor === 'soft-yellow' ? 'soft-yellow' : 'default');
     setEditingAlbum(true);
   };
 
@@ -221,13 +237,18 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
       return;
     }
     const resp = editAlbumResponsible.trim().slice(0, 120);
+    const cleanDate = /^\d{4}-\d{2}-\d{2}$/.test(editAlbumDate)
+      ? editAlbumDate
+      : resolveAlbumEventDate(activeAlbum);
     const nextAlbums = albums.map((a) =>
       a.slug === activeAlbum.slug
         ? {
             ...a,
             title: title.slice(0, 120),
             subtitle: editAlbumSubtitle.trim().slice(0, 220),
-            ...(resp ? { responsible: resp } : { responsible: undefined }),
+            responsible: resp,
+            eventDate: cleanDate,
+            themeColor: editAlbumTheme,
           }
         : a
     );
@@ -236,9 +257,9 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
       const saved = await savePublicGalleryAlbums(nextAlbums);
       setAlbums(saved);
       setEditingAlbum(false);
-      notify(`Nome do álbum atualizado para "${title}"!`, 'success');
+      notify(`Álbum "${title}" atualizado com sucesso!`, 'success');
     } catch (err: any) {
-      notify(err?.message || 'Erro ao atualizar nome do álbum.', 'error');
+      notify(err?.message || 'Erro ao atualizar informações do álbum.', 'error');
     } finally {
       setSavingAlbum(false);
     }
@@ -730,6 +751,49 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
                   placeholder="Descrição curta (opcional)"
                   className="w-full min-h-[42px] px-3 bg-ptb-bg border border-ptb-border focus:border-[#f5b50a] rounded-xl text-xs text-ptb-text placeholder:text-ptb-text-muted focus:outline-none"
                 />
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <input
+                    type="text"
+                    value={newAlbumResponsible}
+                    onChange={(e) => setNewAlbumResponsible(e.target.value)}
+                    disabled={savingAlbum}
+                    placeholder="Responsável / Autor (opcional)"
+                    className="w-full min-h-[42px] px-3 bg-ptb-bg border border-ptb-border focus:border-[#f5b50a] rounded-xl text-xs text-ptb-text placeholder:text-ptb-text-muted focus:outline-none"
+                  />
+                  <input
+                    type="date"
+                    value={newAlbumDate}
+                    onChange={(e) => setNewAlbumDate(e.target.value)}
+                    disabled={savingAlbum}
+                    className="w-full min-h-[42px] px-3 bg-ptb-bg border border-ptb-border focus:border-[#f5b50a] rounded-xl text-xs text-ptb-text focus:outline-none"
+                  />
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={savingAlbum}
+                    onClick={() => setNewAlbumTheme('default')}
+                    className={`flex-1 min-h-[38px] rounded-xl border text-xs font-semibold cursor-pointer ${
+                      newAlbumTheme === 'default'
+                        ? 'bg-[#1d1f25] border-[#f5b50a] text-white'
+                        : 'bg-ptb-bg border-ptb-border text-ptb-text-secondary'
+                    }`}
+                  >
+                    Cor padrão (escuro)
+                  </button>
+                  <button
+                    type="button"
+                    disabled={savingAlbum}
+                    onClick={() => setNewAlbumTheme('soft-yellow')}
+                    className={`flex-1 min-h-[38px] rounded-xl border text-xs font-semibold cursor-pointer ${
+                      newAlbumTheme === 'soft-yellow'
+                        ? 'bg-[#FEF9D8] border-[#CA8A04] text-stone-900'
+                        : 'bg-ptb-bg border-ptb-border text-ptb-text-secondary'
+                    }`}
+                  >
+                    Amarelo leve
+                  </button>
+                </div>
                 <button
                   type="button"
                   disabled={savingAlbum || !newAlbumTitle.trim()}
@@ -776,62 +840,147 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
           {/* Dark Highlight Card: Álbum selecionado */}
           <div className="ptb-highlight-card p-5 sm:p-6 space-y-4">
             {editingAlbum ? (
-              <div className="space-y-2.5">
-                <input
-                  type="text"
-                  value={editAlbumTitle}
-                  onChange={(e) => setEditAlbumTitle(e.target.value)}
-                  disabled={savingAlbum}
-                  placeholder="Nome do álbum"
-                  className="w-full min-h-[40px] px-3 bg-white/10 border border-white/20 focus:border-[#f5b50a] rounded-xl text-sm font-semibold text-white placeholder:text-zinc-400 focus:outline-none"
-                />
-                <input
-                  type="text"
-                  value={editAlbumSubtitle}
-                  onChange={(e) => setEditAlbumSubtitle(e.target.value)}
-                  disabled={savingAlbum}
-                  placeholder="Descrição curta (opcional)"
-                  className="w-full min-h-[38px] px-3 bg-white/10 border border-white/20 focus:border-[#f5b50a] rounded-xl text-xs text-white placeholder:text-zinc-400 focus:outline-none"
-                />
-                <input
-                  type="text"
-                  value={editAlbumResponsible}
-                  onChange={(e) => setEditAlbumResponsible(e.target.value)}
-                  disabled={savingAlbum}
-                  placeholder="Responsável pelo álbum (opcional)"
-                  className="w-full min-h-[38px] px-3 bg-white/10 border border-white/20 focus:border-[#f5b50a] rounded-xl text-xs text-white placeholder:text-zinc-400 focus:outline-none"
-                />
-                <div className="flex items-center gap-2">
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void handleSaveAlbumRename();
+                }}
+                className="space-y-3"
+              >
+                <div className="space-y-1">
+                  <label className="text-[11px] font-semibold text-zinc-300 block">
+                    Nome / Título do álbum
+                  </label>
+                  <input
+                    type="text"
+                    value={editAlbumTitle}
+                    onChange={(e) => setEditAlbumTitle(e.target.value)}
+                    disabled={savingAlbum}
+                    placeholder="Nome do álbum"
+                    className="w-full min-h-[40px] px-3 bg-white/10 border border-white/20 focus:border-[#f5b50a] rounded-xl text-sm font-semibold text-white placeholder:text-zinc-400 focus:outline-none"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[11px] font-semibold text-zinc-300 block">
+                    Descrição / Subtítulo
+                  </label>
+                  <input
+                    type="text"
+                    value={editAlbumSubtitle}
+                    onChange={(e) => setEditAlbumSubtitle(e.target.value)}
+                    disabled={savingAlbum}
+                    placeholder="Descrição curta (opcional)"
+                    className="w-full min-h-[38px] px-3 bg-white/10 border border-white/20 focus:border-[#f5b50a] rounded-xl text-xs text-white placeholder:text-zinc-400 focus:outline-none"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-semibold text-zinc-300 block">
+                      Autor / Responsável
+                    </label>
+                    <input
+                      type="text"
+                      value={editAlbumResponsible}
+                      onChange={(e) => setEditAlbumResponsible(e.target.value)}
+                      disabled={savingAlbum}
+                      placeholder="Ex: Kamily Uchôa (opcional)"
+                      className="w-full min-h-[38px] px-3 bg-white/10 border border-white/20 focus:border-[#f5b50a] rounded-xl text-xs text-white placeholder:text-zinc-400 focus:outline-none"
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-semibold text-zinc-300 block">
+                      Data do evento
+                    </label>
+                    <input
+                      type="date"
+                      value={editAlbumDate}
+                      onChange={(e) => setEditAlbumDate(e.target.value)}
+                      disabled={savingAlbum}
+                      className="w-full min-h-[38px] px-3 bg-white/10 border border-white/20 focus:border-[#f5b50a] rounded-xl text-xs text-white focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[11px] font-semibold text-zinc-300 block">
+                    Cor da página do álbum
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={savingAlbum}
+                      onClick={() => setEditAlbumTheme('default')}
+                      className={`flex-1 min-h-[36px] rounded-xl border text-xs font-semibold cursor-pointer transition-colors ${
+                        editAlbumTheme === 'default'
+                          ? 'bg-zinc-900 border-[#f5b50a] text-white'
+                          : 'bg-white/5 border-white/15 text-zinc-300 hover:bg-white/10'
+                      }`}
+                    >
+                      Padrão escuro
+                    </button>
+                    <button
+                      type="button"
+                      disabled={savingAlbum}
+                      onClick={() => setEditAlbumTheme('soft-yellow')}
+                      className={`flex-1 min-h-[36px] rounded-xl border text-xs font-semibold cursor-pointer transition-colors ${
+                        editAlbumTheme === 'soft-yellow'
+                          ? 'bg-[#FEF9D8] border-[#f5b50a] text-stone-900'
+                          : 'bg-white/5 border-white/15 text-zinc-300 hover:bg-white/10'
+                      }`}
+                    >
+                      Amarelo leve
+                    </button>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 pt-1">
                   <button
-                    type="button"
+                    type="submit"
                     disabled={savingAlbum || !editAlbumTitle.trim()}
-                    onClick={() => void handleSaveAlbumRename()}
-                    className="flex-1 min-h-[38px] rounded-xl bg-[#f5b50a] hover:bg-[#e0a500] text-[#191b20] font-bold text-xs cursor-pointer disabled:opacity-50"
+                    className="flex-1 min-h-[40px] rounded-xl bg-[#f5b50a] hover:bg-[#e0a500] text-[#191b20] font-bold text-xs cursor-pointer disabled:opacity-50"
                   >
-                    {savingAlbum ? 'Salvando...' : 'Salvar nome'}
+                    {savingAlbum ? 'Salvando...' : 'Salvar alterações'}
                   </button>
                   <button
                     type="button"
                     disabled={savingAlbum}
                     onClick={() => setEditingAlbum(false)}
-                    className="px-4 min-h-[38px] rounded-xl bg-white/10 hover:bg-white/15 text-zinc-200 font-semibold text-xs cursor-pointer"
+                    className="px-4 min-h-[40px] rounded-xl bg-white/10 hover:bg-white/15 text-zinc-200 font-semibold text-xs cursor-pointer"
                   >
                     Cancelar
                   </button>
                 </div>
-              </div>
+              </form>
             ) : (
               <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
+                <div className="min-w-0 space-y-1">
                   <h2 className="text-lg sm:text-xl font-bold text-white leading-snug">
                     {activeAlbum.title}
                   </h2>
-                  {activeAlbum.responsible && (
-                    <p className="text-xs text-[#fef08a] mt-0.5">
-                      Por {activeAlbum.responsible}
+                  {activeAlbum.subtitle && (
+                    <p className="text-xs text-zinc-300 leading-relaxed line-clamp-2">
+                      {activeAlbum.subtitle}
                     </p>
                   )}
-                  <p className="text-xs sm:text-sm ptb-highlight-muted font-mono tabular-nums mt-0.5">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs pt-0.5">
+                    <span className="text-zinc-300 font-mono tabular-nums">
+                      {formatAlbumDatePtBr(resolveAlbumEventDate(activeAlbum))}
+                    </span>
+                    {activeAlbum.responsible && (
+                      <>
+                        <span aria-hidden="true" className="text-zinc-500">·</span>
+                        <span className="text-[#fef08a]">Por {activeAlbum.responsible}</span>
+                      </>
+                    )}
+                    <span aria-hidden="true" className="text-zinc-500">·</span>
+                    <span className="text-zinc-300">
+                      {activeAlbum.themeColor === 'soft-yellow' ? 'Amarelo leve' : 'Padrão escuro'}
+                    </span>
+                  </div>
+                  <p className="text-xs sm:text-sm ptb-highlight-muted font-mono tabular-nums pt-0.5">
                     {isDefaultAlbumSelected
                       ? countLabel
                       : driveFolders.length === 0
@@ -844,11 +993,11 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
                 <button
                   type="button"
                   onClick={handleStartEditAlbum}
-                  title="Editar nome do álbum"
-                  className="h-8 px-2.5 rounded-lg bg-white/10 hover:bg-white/20 text-zinc-200 text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors"
+                  title="Editar título, descrição, autor, data e cor"
+                  className="h-9 px-3 rounded-lg bg-white/15 hover:bg-white/25 text-white text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors"
                 >
                   <Pencil className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline">Renomear</span>
+                  <span>Editar</span>
                 </button>
               </div>
             )}
