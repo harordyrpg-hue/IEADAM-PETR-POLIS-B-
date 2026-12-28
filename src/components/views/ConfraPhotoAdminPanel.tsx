@@ -7,6 +7,7 @@ import {
   Images,
   LayoutGrid,
   List,
+  Pencil,
   Play,
   QrCode,
   RefreshCw,
@@ -66,7 +67,7 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
   const [galleryPhotos, setGalleryPhotos] = useState<ConfraGalleryPhoto[]>([]);
   const [galleryLoading, setGalleryLoading] = useState(true);
   const [galleryUploadPhotographer, setGalleryUploadPhotographer] =
-    useState('Mídia Fire');
+    useState('PTB Mídia');
   const [galleryUploading, setGalleryUploading] = useState(false);
   const [galleryUploadProgress, setGalleryUploadProgress] = useState<{
     current: number;
@@ -96,6 +97,9 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
   const [newAlbumTitle, setNewAlbumTitle] = useState('');
   const [newAlbumSubtitle, setNewAlbumSubtitle] = useState('');
   const [savingAlbum, setSavingAlbum] = useState(false);
+  const [editingAlbum, setEditingAlbum] = useState(false);
+  const [editAlbumTitle, setEditAlbumTitle] = useState('');
+  const [editAlbumSubtitle, setEditAlbumSubtitle] = useState('');
 
   const [driveFolderName, setDriveFolderName] = useState('');
   const [driveFolderLink, setDriveFolderLink] = useState('');
@@ -202,6 +206,40 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
     }
   };
 
+  const handleStartEditAlbum = () => {
+    setEditAlbumTitle(activeAlbum.title);
+    setEditAlbumSubtitle(activeAlbum.subtitle || '');
+    setEditingAlbum(true);
+  };
+
+  const handleSaveAlbumRename = async () => {
+    const title = editAlbumTitle.trim();
+    if (!title) {
+      notify('Informe o nome do álbum.', 'error');
+      return;
+    }
+    const nextAlbums = albums.map((a) =>
+      a.slug === activeAlbum.slug
+        ? {
+            ...a,
+            title: title.slice(0, 120),
+            subtitle: editAlbumSubtitle.trim().slice(0, 220),
+          }
+        : a
+    );
+    setSavingAlbum(true);
+    try {
+      const saved = await savePublicGalleryAlbums(nextAlbums);
+      setAlbums(saved);
+      setEditingAlbum(false);
+      notify(`Nome do álbum atualizado para "${title}"!`, 'success');
+    } catch (err: any) {
+      notify(err?.message || 'Erro ao atualizar nome do álbum.', 'error');
+    } finally {
+      setSavingAlbum(false);
+    }
+  };
+
   const handleAddDriveFolder = async () => {
     const folderId = extractGoogleDriveFolderId(driveFolderLink);
     if (!folderId) {
@@ -209,7 +247,9 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
       return;
     }
     if (driveFolders.some((f) => f.folderId === folderId)) {
-      notify('Essa pasta do Google Drive já foi adicionada neste álbum.', 'info');
+      notify(`Esta pasta já está cadastrada em "${activeAlbum.title}". Reescaneando fotos e vídeos...`, 'info');
+      setDriveFolderLink('');
+      await refreshDriveFolderStats(folderId, true);
       return;
     }
     const name =
@@ -362,7 +402,7 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
         previewUrl: URL.createObjectURL(file),
         title: cleanMediaTitle(
           file.name,
-          isVideo ? 'Vídeo Midia Fire' : 'Foto Midia Fire'
+          isVideo ? 'Vídeo PTB Mídia' : 'Foto PTB Mídia'
         ),
         status: 'pending',
         progress: 0,
@@ -447,7 +487,7 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
         const { photo, savedMode } = await api.uploadConfraGalleryPhoto({
           title: item.title.trim() || assets.title,
           moment: 'Geral',
-          photographer: galleryUploadPhotographer.trim() || 'Mídia Fire',
+          photographer: galleryUploadPhotographer.trim() || 'PTB Mídia',
           filename: assets.filename,
           thumbnailDataUrl: assets.thumbnailDataUrl,
           thumbnailBlob: assets.thumbnailBlob,
@@ -567,7 +607,7 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
     if (galleryPhotos.length === 0 || clearingAll) return;
     const ok = await requestConfirm({
       title: 'Limpar toda a galeria',
-      message: `Deseja apagar todos os ${galleryPhotos.length} item(ns) publicados na Galeria Midia Fire?`,
+      message: `Deseja apagar todos os ${galleryPhotos.length} item(ns) publicados na Galeria PTB Mídia?`,
       confirmLabel: 'Apagar tudo',
       danger: true,
     });
@@ -680,7 +720,10 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
                   <button
                     key={album.slug}
                     type="button"
-                    onClick={() => setSelectedAlbumSlug(album.slug)}
+                    onClick={() => {
+                      setSelectedAlbumSlug(album.slug);
+                      setEditingAlbum(false);
+                    }}
                     className={`shrink-0 px-3.5 py-2.5 rounded-[14px] border text-left transition-colors cursor-pointer ${
                       isSelected
                         ? 'bg-[#f5b50a] border-[#f5b50a] text-[#191b20]'
@@ -704,20 +747,70 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
 
           {/* Dark Highlight Card: Álbum selecionado */}
           <div className="ptb-highlight-card p-5 sm:p-6 space-y-4">
-            <div>
-              <h2 className="text-lg sm:text-xl font-bold text-white leading-snug">
-                {activeAlbum.title}
-              </h2>
-              <p className="text-xs sm:text-sm ptb-highlight-muted font-mono tabular-nums mt-0.5">
-                {isDefaultAlbumSelected
-                  ? countLabel
-                  : driveFolders.length === 0
-                  ? 'Pronto para receber pastas do Google Drive'
-                  : driveFolders.length === 1
-                  ? '1 pasta do Drive'
-                  : `${driveFolders.length} pastas do Drive`}
-              </p>
-            </div>
+            {editingAlbum ? (
+              <div className="space-y-2.5">
+                <input
+                  type="text"
+                  value={editAlbumTitle}
+                  onChange={(e) => setEditAlbumTitle(e.target.value)}
+                  disabled={savingAlbum}
+                  placeholder="Nome do álbum"
+                  className="w-full min-h-[40px] px-3 bg-white/10 border border-white/20 focus:border-[#f5b50a] rounded-xl text-sm font-semibold text-white placeholder:text-zinc-400 focus:outline-none"
+                />
+                <input
+                  type="text"
+                  value={editAlbumSubtitle}
+                  onChange={(e) => setEditAlbumSubtitle(e.target.value)}
+                  disabled={savingAlbum}
+                  placeholder="Descrição curta (opcional)"
+                  className="w-full min-h-[38px] px-3 bg-white/10 border border-white/20 focus:border-[#f5b50a] rounded-xl text-xs text-white placeholder:text-zinc-400 focus:outline-none"
+                />
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={savingAlbum || !editAlbumTitle.trim()}
+                    onClick={() => void handleSaveAlbumRename()}
+                    className="flex-1 min-h-[38px] rounded-xl bg-[#f5b50a] hover:bg-[#e0a500] text-[#191b20] font-bold text-xs cursor-pointer disabled:opacity-50"
+                  >
+                    {savingAlbum ? 'Salvando...' : 'Salvar nome'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={savingAlbum}
+                    onClick={() => setEditingAlbum(false)}
+                    className="px-4 min-h-[38px] rounded-xl bg-white/10 hover:bg-white/15 text-zinc-200 font-semibold text-xs cursor-pointer"
+                  >
+                    Cancelar
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <h2 className="text-lg sm:text-xl font-bold text-white leading-snug">
+                    {activeAlbum.title}
+                  </h2>
+                  <p className="text-xs sm:text-sm ptb-highlight-muted font-mono tabular-nums mt-0.5">
+                    {isDefaultAlbumSelected
+                      ? countLabel
+                      : driveFolders.length === 0
+                      ? 'Pronto para receber pastas do Google Drive'
+                      : driveFolders.length === 1
+                      ? '1 pasta do Drive'
+                      : `${driveFolders.length} pastas do Drive`}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleStartEditAlbum}
+                  title="Editar nome do álbum"
+                  className="h-8 px-2.5 rounded-lg bg-white/10 hover:bg-white/20 text-zinc-200 text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors"
+                >
+                  <Pencil className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Renomear</span>
+                </button>
+              </div>
+            )}
 
             <a
               href={galleryLink}
@@ -820,11 +913,14 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
               className="sm:col-span-4 min-h-[40px] px-3 bg-ptb-bg border border-ptb-border focus:border-emerald-400 rounded-xl text-xs text-ptb-text placeholder:text-ptb-text-muted focus:outline-none"
             />
             <input
-              type="url"
+              type="text"
+              inputMode="url"
+              autoCapitalize="none"
+              autoCorrect="off"
               value={driveFolderLink}
               onChange={(e) => setDriveFolderLink(e.target.value)}
               disabled={savingDriveFolders}
-              placeholder="Cole o link da pasta do Google Drive"
+              placeholder="Cole o link da pasta do Google Drive (ex: drive.google.com/...)"
               className="sm:col-span-6 min-h-[40px] px-3 bg-ptb-bg border border-ptb-border focus:border-emerald-400 rounded-xl text-xs text-ptb-text placeholder:text-ptb-text-muted focus:outline-none"
             />
             <button
@@ -890,6 +986,22 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
                   </div>
                 );
               })}
+
+              {driveFolders.some((f) => driveFolderStats[f.folderId]?.error?.includes('privada')) && (
+                <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 space-y-2 text-xs">
+                  <div className="font-bold text-amber-700 dark:text-amber-400 flex items-center gap-1.5">
+                    <AlertCircle className="w-4 h-4 shrink-0" />
+                    <span>Como liberar o acesso público (Sem risco de alteração):</span>
+                  </div>
+                  <ol className="list-decimal list-inside space-y-1 text-ptb-text-secondary leading-relaxed pl-1">
+                    <li>Abra a pasta no aplicativo do Google Drive ou pelo navegador.</li>
+                    <li>Toque nos <strong>3 pontinhos</strong> da pasta e escolha <strong>Compartilhar</strong>.</li>
+                    <li>Em <strong>Acesso geral</strong>, mude de <em>Restrito</em> para <strong>&ldquo;Qualquer pessoa com o link&rdquo;</strong>.</li>
+                    <li>Deixe a função selecionada como <strong>&ldquo;Leitor&rdquo;</strong> (assim as pessoas só veem as fotos e ninguém pode editar ou apagar seus arquivos).</li>
+                    <li>Depois de salvar no Drive, toque no botão <strong>Atualizar</strong> na pasta aqui nesta tela.</li>
+                  </ol>
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -908,7 +1020,7 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
               value={galleryUploadPhotographer}
               onChange={(e) => setGalleryUploadPhotographer(e.target.value)}
               disabled={galleryUploading}
-              placeholder="Mídia Fire"
+              placeholder="PTB Mídia"
               className="w-full min-h-[40px] px-3 bg-ptb-card border border-ptb-border-strong focus:border-ptb-gold rounded-xl text-xs text-ptb-text placeholder:text-ptb-text-muted focus:outline-none"
             />
           </div>
@@ -1210,7 +1322,7 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
               {galleryPhotos.length === 0 ? 'Álbum vazio' : 'Nenhum arquivo encontrado'}
             </div>
             <p className="text-xs text-ptb-text-muted max-w-md mx-auto">
-              Carregue fotos e vídeos acima para montar a GALERIA DE FOTOS MIDIA FIRE.
+              Carregue fotos e vídeos acima para montar a GALERIA DE FOTOS PTB MÍDIA.
             </p>
           </div>
         ) : adminViewMode === 'grid' ? (
@@ -1243,7 +1355,7 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
                         {photo.title}
                       </div>
                       <div className="text-[11px] text-ptb-text-muted truncate">
-                        {photo.photographer || 'Mídia Fire'}
+                        {photo.photographer || 'PTB Mídia'}
                       </div>
                     </div>
                     <button
@@ -1288,7 +1400,7 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
                     </div>
                     <div className="text-[11px] text-ptb-text-muted truncate">
                       {isVid ? `Vídeo${dur ? ` · ${dur}` : ''}` : 'Foto'} ·{' '}
-                      {photo.photographer || 'Mídia Fire'} · {photo.width}×{photo.height}
+                      {photo.photographer || 'PTB Mídia'} · {photo.width}×{photo.height}
                     </div>
                   </div>
                   <button
@@ -1320,7 +1432,7 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
             <div className="flex items-center justify-between p-4 border-b border-ptb-border">
               <h3 className="font-bold text-ptb-text text-sm flex items-center gap-2">
                 <QrCode className="w-4 h-4 text-ptb-gold-text" />
-                <span>QR Code — Galeria Midia Fire</span>
+                <span className="truncate">QR Code — {activeAlbum.title}</span>
               </h3>
               <button
                 type="button"
@@ -1335,7 +1447,7 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
               <div className="p-3 bg-white rounded-2xl inline-block">
                 <img
                   src={qrModal.dataUrl}
-                  alt="QR Code Galeria Midia Fire"
+                  alt={`QR Code — ${activeAlbum.title}`}
                   className="w-52 h-52 object-contain"
                 />
               </div>

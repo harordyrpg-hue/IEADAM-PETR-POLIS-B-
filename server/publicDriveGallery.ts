@@ -72,7 +72,7 @@ function cleanMediaTitle(rawName: string): string {
       .replace(/[_-]+/g, ' ')
       .replace(/\s+/g, ' ')
       .trim()
-      .slice(0, 120) || 'Mídia Fire'
+      .slice(0, 120) || 'PTB Mídia'
   );
 }
 

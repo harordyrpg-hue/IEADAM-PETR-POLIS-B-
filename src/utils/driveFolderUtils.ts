@@ -41,36 +41,40 @@ export function extractGoogleDriveFolderId(rawInput: string): string | null {
   const input = (rawInput || '').trim();
   if (!input) return null;
 
+  // 1. Direct raw ID
   if (SAFE_DRIVE_ID_RE.test(input)) {
     return input;
   }
 
+  // 2. Folder pattern (/folders/<id>)
+  const folderMatch = input.match(/\/folders\/([a-zA-Z0-9_-]{10,120})/i);
+  if (folderMatch && SAFE_DRIVE_ID_RE.test(folderMatch[1])) {
+    return folderMatch[1];
+  }
+
+  // 3. Query param id= (<id>)
+  const queryParamMatch = input.match(/[?&]id=([a-zA-Z0-9_-]{10,120})/i);
+  if (queryParamMatch && SAFE_DRIVE_ID_RE.test(queryParamMatch[1])) {
+    return queryParamMatch[1];
+  }
+
+  // 4. File / item pattern (/d/<id> or /file/d/<id>)
+  const fileMatch = input.match(/\/(?:file\/)?d\/([a-zA-Z0-9_-]{10,120})/i);
+  if (fileMatch && SAFE_DRIVE_ID_RE.test(fileMatch[1])) {
+    return fileMatch[1];
+  }
+
+  // 5. Try URL object if protocol is present
   try {
-    const parsed = new URL(input);
-    const host = parsed.hostname.toLowerCase();
-    if (
-      host !== 'drive.google.com' &&
-      host !== 'www.drive.google.com' &&
-      host !== 'docs.google.com'
-    ) {
-      return null;
-    }
-
-    const folderMatch = parsed.pathname.match(/\/folders\/([a-zA-Z0-9_-]{10,120})/);
-    if (folderMatch && SAFE_DRIVE_ID_RE.test(folderMatch[1])) {
-      return folderMatch[1];
-    }
-
+    const candidateUrl = input.startsWith('http://') || input.startsWith('https://')
+      ? input
+      : `https://${input}`;
+    const parsed = new URL(candidateUrl);
     const idParam = parsed.searchParams.get('id');
     if (idParam && SAFE_DRIVE_ID_RE.test(idParam)) {
       return idParam;
     }
-  } catch {
-    const fallbackMatch = input.match(/\/folders\/([a-zA-Z0-9_-]{10,120})/);
-    if (fallbackMatch && SAFE_DRIVE_ID_RE.test(fallbackMatch[1])) {
-      return fallbackMatch[1];
-    }
-  }
+  } catch {}
 
   return null;
 }
@@ -187,7 +191,7 @@ function cleanMediaTitle(rawName: string): string {
       .replace(/[_-]+/g, ' ')
       .replace(/\s+/g, ' ')
       .trim()
-      .slice(0, 120) || 'Mídia Fire'
+      .slice(0, 120) || 'PTB Mídia'
   );
 }
 
@@ -219,7 +223,7 @@ function sanitizeFolders(raw: unknown): GalleryDriveFolder[] {
     seen.add(rawId);
     out.push({
       id: String((item as any).id || `drv_${rawId.slice(0, 12)}`),
-      name: String((item as any).name || 'Pasta Midia Fire').trim().slice(0, 80) || 'Pasta Midia Fire',
+      name: String((item as any).name || 'Pasta PTB Mídia').trim().slice(0, 80) || 'Pasta PTB Mídia',
       folderId: rawId,
       url: buildDriveOpenUrl(rawId),
       createdAt: String((item as any).createdAt || new Date().toISOString()),
@@ -297,7 +301,7 @@ export const STATIC_PUBLIC_GALLERY_ALBUMS: PublicGalleryAlbum[] = [
   {
     id: DEFAULT_ALBUM_SLUG,
     slug: DEFAULT_ALBUM_SLUG,
-    title: 'FIRE MIDIA - ÁLBUM DE FOTOS',
+    title: 'PTB MÍDIA - ÁLBUM DE FOTOS',
     subtitle: 'Fotos Oficiais do Ministério de Mídia do Petrópolis B',
     isDefault: true,
     createdAt: '2026-12-26T00:00:00.000Z',
@@ -388,9 +392,14 @@ function mergeStaticAndServerAlbums(serverAlbums: PublicGalleryAlbum[]): PublicG
         seenFolders.add(f.folderId);
         mergedFolders.push(f);
       }
+      const normalizedServerTitle =
+        srv.slug === DEFAULT_ALBUM_SLUG &&
+        srv.title?.trim().toUpperCase() === 'FIRE MIDIA - ÁLBUM DE FOTOS'
+          ? 'PTB MÍDIA - ÁLBUM DE FOTOS'
+          : srv.title;
       bySlug.set(srv.slug, {
         ...existing,
-        title: srv.title || existing.title,
+        title: normalizedServerTitle || existing.title,
         subtitle: srv.subtitle || existing.subtitle,
         driveFolders: mergedFolders,
       });
@@ -609,7 +618,7 @@ export async function fetchDriveFolderMedia(
           return {
             id: String(item.id || `drv_${fileId}`),
             fileId,
-            title: String(item.title || 'Mídia Fire'),
+            title: String(item.title || 'PTB Mídia'),
             filename: String(item.filename || `${fileId}.${isVid ? 'mp4' : 'jpg'}`),
             mediaType,
             mimeType: String(item.mimeType || guessMimeType(item.filename || '', mediaType)),

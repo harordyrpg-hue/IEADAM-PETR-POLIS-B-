@@ -124,7 +124,7 @@ function sanitizeDownloadBase(title: string, fallbackId: string): string {
     .replace(/[^a-z0-9]+/g, '_')
     .replace(/^_+|_+$/g, '')
     .slice(0, 48);
-  return slug ? `midia_fire_${slug}` : `midia_fire_${fallbackId.slice(-6)}`;
+  return slug ? `ptb_midia_${slug}` : `ptb_midia_${fallbackId.slice(-6)}`;
 }
 
 function loadStoredViewMode(): GalleryViewMode {
@@ -150,10 +150,10 @@ function mapDriveItems(
   const now = Date.now();
   return items.map((item, idx) => ({
     id: item.id,
-    albumName: 'FIRE MIDIA - ÁLBUM DE FOTOS',
+    albumName: 'PTB MÍDIA - ÁLBUM DE FOTOS',
     title: item.title,
     moment: 'Geral',
-    photographer: folderName || 'Fire Midia',
+    photographer: folderName || 'PTB Mídia',
     thumbnailDataUrl: item.thumbnailUrl,
     mediaUrl: item.mediaUrl,
     filename: item.filename,
@@ -166,7 +166,7 @@ function mapDriveItems(
     faceCount: 0,
     faces: [],
     uploadedByUid: 'drive',
-    uploadedByName: folderName || 'Fire Midia',
+    uploadedByName: folderName || 'PTB Mídia',
     createdAt: new Date(now - idx * 1000).toISOString(),
     updatedAt: new Date(now).toISOString(),
   }));
@@ -354,6 +354,17 @@ export const PublicConfraGalleryPage: React.FC = () => {
       active = false;
     };
   }, []);
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const prevTitle = document.title;
+    document.title = activeAlbum.title.toUpperCase().includes('PTB')
+      ? activeAlbum.title
+      : `${activeAlbum.title} · PTB MÍDIA`;
+    return () => {
+      document.title = prevTitle;
+    };
+  }, [activeAlbum.title]);
 
   const switchAlbum = useCallback((slug: string) => {
     setRequestedAlbumSlug(slug);
@@ -1274,7 +1285,7 @@ export const PublicConfraGalleryPage: React.FC = () => {
                 className="text-sm font-bold tracking-tight text-amber-400 whitespace-nowrap shrink-0"
                 style={{ fontFamily: "'Outfit', sans-serif" }}
               >
-                FIRE MIDIA
+                PTB MÍDIA
               </span>
             </div>
           </header>
@@ -1474,6 +1485,13 @@ export const PublicConfraGalleryPage: React.FC = () => {
               )}
             </section>
           </main>
+
+          <footer className="border-t border-zinc-800/70 py-8 px-5 sm:px-8">
+            <div className="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-zinc-500">
+              <span>PTB MÍDIA · Ministério de Mídia do Petrópolis B</span>
+              <span>IEADAM Petrópolis B</span>
+            </div>
+          </footer>
         </>
       ) : !activeFolderId ? (
         <>
@@ -1486,7 +1504,7 @@ export const PublicConfraGalleryPage: React.FC = () => {
                 className="text-base font-bold tracking-tight text-white whitespace-nowrap shrink-0 cursor-pointer"
                 style={{ fontFamily: "'Outfit', sans-serif" }}
               >
-                FIRE MIDIA
+                PTB MÍDIA
               </button>
 
               <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-zinc-400">
@@ -1539,10 +1557,10 @@ export const PublicConfraGalleryPage: React.FC = () => {
                         textWrap: 'balance',
                       }}
                     >
-                      FIRE MIDIA - ÁLBUM DE FOTOS
+                      {activeAlbum.title}
                     </h1>
                     <p className="text-base sm:text-lg text-zinc-300 leading-relaxed max-w-xl">
-                      Fotos Oficiais do Ministério de Mídia do Petrópolis B
+                      {activeAlbum.subtitle || 'Fotos Oficiais do Ministério de Mídia do Petrópolis B'}
                     </p>
                   </div>
 
@@ -1876,7 +1894,7 @@ export const PublicConfraGalleryPage: React.FC = () => {
 
           <footer className="border-t border-zinc-800/70 py-8 px-5 sm:px-8">
             <div className="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-zinc-500">
-              <span>FIRE MIDIA · Ministério de Mídia do Petrópolis B</span>
+              <span>PTB MÍDIA · Ministério de Mídia do Petrópolis B</span>
               <span>IEADAM Petrópolis B</span>
             </div>
           </footer>

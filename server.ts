@@ -3290,7 +3290,7 @@ function sanitizeServerGalleryFolders(raw: unknown) {
     seen.add(rawId);
     out.push({
       id: String((item as any).id || `drv_${rawId.slice(0, 12)}`).slice(0, 80),
-      name: String((item as any).name || 'Pasta Mídia Fire').trim().slice(0, 80) || 'Pasta Mídia Fire',
+      name: String((item as any).name || 'Pasta PTB Mídia').trim().slice(0, 80) || 'Pasta PTB Mídia',
       folderId: rawId,
       url: `https://drive.google.com/drive/folders/${encodeURIComponent(rawId)}?usp=sharing`,
       createdAt: String((item as any).createdAt || new Date().toISOString()),
