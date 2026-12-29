@@ -116,6 +116,7 @@ export const Sidebar: React.FC = () => {
       items: [
         { id: 'files', label: 'Drive da Mídia', icon: FolderOpen },
         { id: 'albums', label: 'Álbuns de Fotos e Arquivos', icon: Images },
+        { id: 'album_studio', label: 'Estúdio de Álbuns', icon: Palette },
         {
           id: 'transmission',
           label: 'Transmissão',

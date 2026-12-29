@@ -1,3 +1,11 @@
+import type { AlbumFontFamily, AlbumStatus, AlbumStudioConfig, AlbumTemplateId } from '../types.js';
+import {
+  cloneTemplateStudio,
+  containsForbiddenCode,
+  normalizeHexColor,
+  sanitizeStudioExtraButtons,
+} from './albumStudioPresets.js';
+
 export interface GalleryDriveFolder {
   id: string;
   name: string;
@@ -295,6 +303,9 @@ export interface PublicGalleryAlbum {
   eventDate?: string; // ISO YYYY-MM-DD
   themeColor?: 'default' | 'soft-yellow';
   isDefault?: boolean;
+  isStudioAlbum?: boolean;
+  status?: AlbumStatus;
+  studio?: AlbumStudioConfig;
   createdAt: string;
   driveFolders: GalleryDriveFolder[];
 }
@@ -363,9 +374,17 @@ export function buildAlbumsHubPublicPath(): string {
   return '/?galeria=1';
 }
 
-export function buildAlbumPublicPath(slug: string): string {
+export function buildAlbumPublicPath(slug: string, isStudioAlbum?: boolean): string {
   if (!slug) return buildAlbumsHubPublicPath();
+  if (isStudioAlbum) {
+    return `/album/${encodeURIComponent(slug)}`;
+  }
   return `/?galeria=1&album=${encodeURIComponent(slug)}`;
+}
+
+export function buildStudioAlbumPublicPath(slug: string): string {
+  if (!slug) return buildAlbumsHubPublicPath();
+  return `/album/${encodeURIComponent(slug)}`;
 }
 
 export function resolveAlbumEventDate(album: PublicGalleryAlbum): string {
@@ -393,6 +412,73 @@ export function formatAlbumDatePtBr(isoDate: string): string {
   const m = String(isoDate || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
   if (!m) return isoDate;
   return `${m[3]}/${m[2]}/${m[1]}`;
+}
+
+function sanitizeStudioPayload(raw: unknown): AlbumStudioConfig | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const r = raw as any;
+  const base = cloneTemplateStudio(r.templateId);
+  const validFonts: AlbumFontFamily[] = ['Poppins', 'Lora', 'Work Sans', 'Caladea'];
+  const fontFamily: AlbumFontFamily = validFonts.includes(r.fontFamily)
+    ? r.fontFamily
+    : base.fontFamily;
+  const validTemplates: AlbumTemplateId[] = [
+    'claro',
+    'escuro',
+    'ano-novo-2027',
+    'jovens',
+    'ceia',
+    'congresso',
+  ];
+  const templateId: AlbumTemplateId = validTemplates.includes(r.templateId)
+    ? r.templateId
+    : base.templateId;
+
+  const sanitizeColor = (c: any, fallback: { mode: 'solid' | 'gradient'; primary: string; secondary?: string }) => {
+    if (!c || typeof c !== 'object') return { ...fallback };
+    return {
+      mode: c.mode === 'gradient' ? ('gradient' as const) : ('solid' as const),
+      primary: normalizeHexColor(c.primary, fallback.primary),
+      secondary: normalizeHexColor(c.secondary || c.primary, fallback.secondary || fallback.primary),
+    };
+  };
+
+  const coverImages = Array.isArray(r.coverImages)
+    ? r.coverImages
+        .filter(
+          (img: unknown) =>
+            typeof img === 'string' &&
+            (/^data:image\/(jpeg|jpg|png|webp);base64,/i.test(img) ||
+              /^https:\/\/[a-z0-9.-]+/i.test(img)) &&
+            img.length <= 600_000
+        )
+        .slice(0, 4)
+    : [];
+
+  const primaryButtonRaw = String(r.primaryButtonLabel || base.primaryButtonLabel).trim().slice(0, 60);
+  const primaryButtonLabel =
+    primaryButtonRaw && !containsForbiddenCode(primaryButtonRaw)
+      ? primaryButtonRaw
+      : base.primaryButtonLabel;
+
+  const extraTexts = Array.isArray(r.extraTexts)
+    ? r.extraTexts
+        .filter((t: unknown) => typeof t === 'string' && t.trim().length > 0 && !containsForbiddenCode(t))
+        .map((t: string) => t.trim().slice(0, 220))
+        .slice(0, 4)
+    : [];
+
+  return {
+    templateId,
+    fontFamily,
+    background: sanitizeColor(r.background, base.background),
+    buttonColor: sanitizeColor(r.buttonColor, base.buttonColor),
+    textColor: sanitizeColor(r.textColor, base.textColor),
+    coverImages,
+    primaryButtonLabel,
+    extraTexts,
+    extraButtons: sanitizeStudioExtraButtons(r.extraButtons),
+  };
 }
 
 function sanitizeAlbums(raw: unknown): PublicGalleryAlbum[] {
@@ -433,6 +519,17 @@ function sanitizeAlbums(raw: unknown): PublicGalleryAlbum[] {
         : rawTheme === 'default'
         ? ('default' as const)
         : undefined;
+    const studio = sanitizeStudioPayload((item as any).studio);
+    const rawStatus = (item as any).status;
+    const status: AlbumStatus | undefined =
+      rawStatus === 'draft' ||
+      rawStatus === 'published' ||
+      rawStatus === 'paused' ||
+      rawStatus === 'admin_disabled' ||
+      rawStatus === 'admin_canceled'
+        ? rawStatus
+        : undefined;
+    const isStudioAlbum = Boolean((item as any).isStudioAlbum || studio);
     out.push({
       id: rawSlug,
       slug: rawSlug,
@@ -444,6 +541,9 @@ function sanitizeAlbums(raw: unknown): PublicGalleryAlbum[] {
       ...(eventDate ? { eventDate } : {}),
       ...(themeColor ? { themeColor } : {}),
       ...(Boolean((item as any).isDefault) ? { isDefault: true } : {}),
+      ...(isStudioAlbum ? { isStudioAlbum: true } : {}),
+      ...(status ? { status } : {}),
+      ...(studio ? { studio } : {}),
       createdAt: String((item as any).createdAt || new Date().toISOString()),
       driveFolders: sanitizeFolders((item as any).driveFolders),
     });
@@ -567,17 +667,47 @@ export async function loadPublicGalleryAlbums(): Promise<PublicGalleryAlbum[]> {
       };
     })(),
     (async () => {
-      const { doc, getDoc } = await import('firebase/firestore');
+      const { doc, getDoc, collection, getDocs, query, where } = await import('firebase/firestore');
       const { db } = await import('../services/firebase.js');
-      const snap = await getDoc(doc(db, 'settings', 'public_gallery_albums'));
-      if (!snap.exists()) return null;
-      const fbData = snap.data() as any;
-      const list = sanitizeAlbums(fbData?.albums);
-      if (list.length === 0) return null;
-      return {
-        albums: list,
-        updatedAt: String(fbData?.updatedAt || ''),
-      };
+      const [legacySnap, studioSnap] = await Promise.all([
+        getDoc(doc(db, 'settings', 'public_gallery_albums')).catch(() => null),
+        getDocs(query(collection(db, 'studio_albums'), where('status', '==', 'published'))).catch(() => null),
+      ]);
+      const legacyData = legacySnap && legacySnap.exists() ? (legacySnap.data() as any) : null;
+      const legacyList = sanitizeAlbums(legacyData?.albums).filter((a) => !a.isStudioAlbum);
+      const studioList: PublicGalleryAlbum[] = studioSnap
+        ? sanitizeAlbums(
+            studioSnap.docs.map((d) => {
+              const s = d.data() as any;
+              return {
+                id: s.slug || d.id,
+                slug: s.slug || d.id,
+                title: s.title,
+                subtitle: s.description || '',
+                responsible: s.ownerName || 'PTB Mídia',
+                ownerUid: s.ownerUid || null,
+                createdByUid: s.ownerUid || null,
+                eventDate: s.eventDate,
+                isStudioAlbum: true,
+                status: s.status || 'published',
+                studio: s.studio,
+                createdAt: s.createdAt,
+                driveFolders: s.driveFolders || [],
+              };
+            })
+          )
+        : [];
+      const combined = [...legacyList, ...studioList];
+      if (combined.length === 0) return null;
+      const maxStudioUpdated = studioSnap
+        ? studioSnap.docs.reduce((max, d) => {
+            const u = String((d.data() as any)?.updatedAt || '');
+            return u > max ? u : max;
+          }, '')
+        : '';
+      const legacyUpdated = String(legacyData?.updatedAt || '');
+      const updatedAt = maxStudioUpdated > legacyUpdated ? maxStudioUpdated : legacyUpdated;
+      return { albums: combined, updatedAt };
     })(),
   ]);
 
@@ -585,21 +715,21 @@ export async function loadPublicGalleryAlbums(): Promise<PublicGalleryAlbum[]> {
   const fb = firestoreRes.status === 'fulfilled' ? firestoreRes.value : null;
   const cached = readAlbumsCache();
 
-  const candidates: Array<{ albums: PublicGalleryAlbum[]; updatedAt: string; priority: number }> = [];
-  if (fb) candidates.push({ ...fb, priority: 3 });
-  if (srv) candidates.push({ ...srv, priority: 2 });
-  if (cached) candidates.push({ ...cached, priority: 1 });
+  // Prefer Express server response directly when available because it atomically excludes paused/disabled studio albums
+  if (srv) {
+    const merged = mergeStaticAndServerAlbums(srv.albums);
+    writeAlbumsCache(merged, srv.updatedAt);
+    return merged;
+  }
 
-  candidates.sort((a, b) => {
-    const cmp = b.updatedAt.localeCompare(a.updatedAt);
-    if (cmp !== 0) return cmp;
-    return b.priority - a.priority;
-  });
+  if (fb) {
+    const merged = mergeStaticAndServerAlbums(fb.albums);
+    writeAlbumsCache(merged, fb.updatedAt);
+    return merged;
+  }
 
-  const winner = candidates[0];
-  if (winner) {
-    const merged = mergeStaticAndServerAlbums(winner.albums);
-    writeAlbumsCache(merged, winner.updatedAt);
+  if (cached) {
+    const merged = mergeStaticAndServerAlbums(cached.albums);
     return merged;
   }
 
@@ -611,23 +741,31 @@ export function subscribePublicGalleryAlbums(
 ): () => void {
   let active = true;
   let unsubscribeFirestore: (() => void) | null = null;
+  let unsubscribeStudio: (() => void) | null = null;
   let channel: BroadcastChannel | null = null;
 
   (async () => {
     try {
-      const { doc, onSnapshot } = await import('firebase/firestore');
+      const { doc, onSnapshot, collection, query, where } = await import('firebase/firestore');
       const { db } = await import('../services/firebase.js');
       if (!active) return;
       unsubscribeFirestore = onSnapshot(
         doc(db, 'settings', 'public_gallery_albums'),
-        (snap) => {
-          if (!active || !snap.exists()) return;
-          const fbData = snap.data() as any;
-          const list = sanitizeAlbums(fbData?.albums);
-          if (list.length === 0) return;
-          const merged = mergeStaticAndServerAlbums(list);
-          writeAlbumsCache(merged, String(fbData?.updatedAt || ''));
-          onUpdate(merged);
+        () => {
+          if (!active) return;
+          void loadPublicGalleryAlbums().then((fresh) => {
+            if (active) onUpdate(fresh);
+          });
+        },
+        () => {}
+      );
+      unsubscribeStudio = onSnapshot(
+        query(collection(db, 'studio_albums'), where('status', '==', 'published')),
+        () => {
+          if (!active) return;
+          void loadPublicGalleryAlbums().then((fresh) => {
+            if (active) onUpdate(fresh);
+          });
         },
         () => {}
       );
@@ -659,6 +797,7 @@ export function subscribePublicGalleryAlbums(
     return () => {
       active = false;
       unsubscribeFirestore?.();
+      unsubscribeStudio?.();
       try {
         channel?.close();
       } catch {}
@@ -669,6 +808,7 @@ export function subscribePublicGalleryAlbums(
   return () => {
     active = false;
     unsubscribeFirestore?.();
+    unsubscribeStudio?.();
   };
 }
 

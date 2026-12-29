@@ -25,6 +25,7 @@ import {
   Globe,
   Lock,
   Pin,
+  Palette,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext.js';
 import { ViewTab } from '../../types.js';
@@ -214,6 +215,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         subtitle: 'Galeria pública',
         icon: Images,
         visible: isTabAllowedForUser('albums', user),
+      },
+      {
+        id: 'album_studio',
+        title: 'Estúdio de Álbuns',
+        subtitle: 'Criar e publicar',
+        icon: Palette,
+        visible: isTabAllowedForUser('album_studio', user),
       },
       {
         id: 'transmission',

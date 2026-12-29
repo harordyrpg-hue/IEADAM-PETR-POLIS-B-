@@ -13,6 +13,9 @@
         "roleLabel": { "type": "string", "maxLength": 50 },
         "status": { "type": "string", "enum": ["active", "blocked"] },
         "avatar": { "type": "string", "maxLength": 1000 },
+        "canManageChurchPage": { "type": "boolean" },
+        "canManageFinances": { "type": "boolean" },
+        "canCreateAlbums": { "type": "boolean" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -679,6 +682,34 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "driveId", "ownerUid", "kind", "name", "url", "isFavorite", "createdAt", "updatedAt"]
+    },
+    "StudioAlbum": {
+      "title": "StudioAlbum",
+      "description": "Custom album created in Estúdio de Álbuns with appearance config, drive folders, publication lifecycle, and admin moderation lock",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "slug": { "type": "string", "maxLength": 80 },
+        "title": { "type": "string", "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 220 },
+        "eventDate": { "type": "string", "maxLength": 20 },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "ownerAuthUid": { "type": ["string", "null"], "maxLength": 128 },
+        "ownerName": { "type": "string", "maxLength": 120 },
+        "status": {
+          "type": "string",
+          "enum": ["draft", "published", "paused", "admin_disabled", "admin_canceled"]
+        },
+        "studio": { "type": "object" },
+        "driveFolders": { "type": "array", "maxItems": 20 },
+        "publishedAt": { "type": ["string", "null"], "format": "date-time" },
+        "adminActionByUid": { "type": ["string", "null"], "maxLength": 128 },
+        "adminActionByName": { "type": ["string", "null"], "maxLength": 120 },
+        "adminActionAt": { "type": ["string", "null"], "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "slug", "title", "ownerUid", "ownerName", "status", "studio", "driveFolders", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -841,6 +872,10 @@
     "/media_drive_items/{itemId}": {
       "schema": { "$ref": "#/entities/MediaDriveItem" },
       "description": "Private Google Drive folders and useful links scoped strictly to drive owner and super_admin"
+    },
+    "/studio_albums/{albumId}": {
+      "schema": { "$ref": "#/entities/StudioAlbum" },
+      "description": "Albums created in Estúdio de Álbuns with owner-only edit, public read only when published, and immutable Super Admin moderation lock"
     }
   }
 }

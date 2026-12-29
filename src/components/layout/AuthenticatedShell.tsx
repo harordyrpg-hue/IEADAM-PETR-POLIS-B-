@@ -12,6 +12,7 @@ import { ScreenTransmissionWidget } from './ScreenTransmissionWidget.js';
 import { DashboardView } from '../views/DashboardView.js';
 import { CentralFilesView } from '../views/CentralFilesView.js';
 import { PhotoAlbumsView } from '../views/PhotoAlbumsView.js';
+import { AlbumStudioView } from '../studio/AlbumStudioView.js';
 import { PhotoBoothView } from '../views/PhotoBoothView.js';
 import { StoreView } from '../views/StoreView.js';
 import { EventsView } from '../views/EventsView.js';
@@ -206,6 +207,8 @@ const MainLayout: React.FC = () => {
         );
       case 'albums':
         return <PhotoAlbumsView />;
+      case 'album_studio':
+        return <AlbumStudioView />;
       case 'photo_booth':
         return <PhotoBoothView />;
       case 'store':

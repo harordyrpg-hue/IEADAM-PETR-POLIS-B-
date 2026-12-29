@@ -587,5 +587,113 @@ service cloud.firestore {
         );
       allow delete: if isSuperAdminAccount() || ownsMediaDriveRecord(resource.data);
     }
+
+    // 16. Estúdio de Álbuns — Rascunho, Publicação, Permissões e Bloqueio do Super Administrador
+    function isValidStudioAlbumDocId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function ownsStudioAlbum(data) {
+      return isSignedInUser() && (
+        ('ownerAuthUid' in data && data.ownerAuthUid is string && data.ownerAuthUid.size() > 0 && data.ownerAuthUid == request.auth.uid) ||
+        ('ownerUid' in data && data.ownerUid is string && data.ownerUid.size() > 0 && data.ownerUid == request.auth.uid) ||
+        (
+          'ownerUid' in data &&
+          data.ownerUid is string &&
+          data.ownerUid.size() > 0 &&
+          exists(/databases/$(database)/documents/users/$(data.ownerUid)) &&
+          'authUid' in get(/databases/$(database)/documents/users/$(data.ownerUid)).data &&
+          get(/databases/$(database)/documents/users/$(data.ownerUid)).data.authUid == request.auth.uid
+        )
+      );
+    }
+
+    function hasAlbumCreationPermission() {
+      return isSuperAdminAccount() || (
+        isSignedInUser() && (
+          !exists(/databases/$(database)/documents/users/$(request.auth.uid)) ||
+          (
+            get(/databases/$(database)/documents/users/$(request.auth.uid)).data.status != 'blocked' &&
+            get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role != 'secretaria' &&
+            (!('canCreateAlbums' in get(/databases/$(database)/documents/users/$(request.auth.uid)).data) ||
+             get(/databases/$(database)/documents/users/$(request.auth.uid)).data.canCreateAlbums != false)
+          )
+        )
+      );
+    }
+
+    function hasNoForbiddenCode(text) {
+      return text is string && !text.matches('(?i).*<\\s*(script|iframe|svg|style|object|embed|form|img|link|meta).*') &&
+        !text.matches('(?i).*javascript\\s*:.*');
+    }
+
+    function isValidStudioAlbumDoc(data, albumId) {
+      return data.keys().hasAll([
+          'id', 'slug', 'title', 'ownerUid', 'ownerName', 'status',
+          'studio', 'driveFolders', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'slug', 'title', 'description', 'eventDate',
+          'ownerUid', 'ownerAuthUid', 'ownerName', 'status',
+          'studio', 'driveFolders', 'publishedAt',
+          'adminActionByUid', 'adminActionByName', 'adminActionAt',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.id == albumId &&
+        data.slug is string && data.slug.size() >= 1 && data.slug.size() <= 80 &&
+        data.slug.matches('^[a-z0-9][a-z0-9\\-]{0,79}$') &&
+        hasNoForbiddenCode(data.title) && data.title.size() >= 1 && data.title.size() <= 120 &&
+        (!('description' in data) || (hasNoForbiddenCode(data.description) && data.description.size() <= 220)) &&
+        (!('eventDate' in data) || (data.eventDate is string && data.eventDate.size() <= 20)) &&
+        data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128 &&
+        (!('ownerAuthUid' in data) || data.ownerAuthUid == null || (data.ownerAuthUid is string && data.ownerAuthUid.size() <= 128)) &&
+        hasNoForbiddenCode(data.ownerName) && data.ownerName.size() >= 1 && data.ownerName.size() <= 120 &&
+        data.status in ['draft', 'published', 'paused', 'admin_disabled', 'admin_canceled'] &&
+        data.studio is map &&
+        data.driveFolders is list && data.driveFolders.size() <= 20 &&
+        (!('publishedAt' in data) || data.publishedAt == null || (data.publishedAt is string && data.publishedAt.size() <= 64)) &&
+        (!('adminActionByUid' in data) || data.adminActionByUid == null || (data.adminActionByUid is string && data.adminActionByUid.size() <= 128)) &&
+        (!('adminActionByName' in data) || data.adminActionByName == null || (data.adminActionByName is string && data.adminActionByName.size() <= 120)) &&
+        (!('adminActionAt' in data) || data.adminActionAt == null || (data.adminActionAt is string && data.adminActionAt.size() <= 64)) &&
+        data.createdAt is string && data.createdAt.size() <= 64 &&
+        data.updatedAt is string && data.updatedAt.size() <= 64;
+    }
+
+    match /studio_albums/{albumId} {
+      allow get, list: if resource.data.status == 'published' ||
+        isSuperAdminAccount() ||
+        ownsStudioAlbum(resource.data);
+
+      allow create: if isSignedInUser() &&
+        isValidStudioAlbumDocId(albumId) &&
+        isValidStudioAlbumDoc(request.resource.data, albumId) &&
+        (
+          isSuperAdminAccount() ||
+          (
+            hasAlbumCreationPermission() &&
+            ownsStudioAlbum(request.resource.data) &&
+            request.resource.data.status in ['draft', 'published']
+          )
+        );
+
+      allow update: if isSignedInUser() &&
+        isValidStudioAlbumDocId(albumId) &&
+        isValidStudioAlbumDoc(request.resource.data, albumId) &&
+        request.resource.data.id == resource.data.id &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        request.resource.data.ownerUid == resource.data.ownerUid &&
+        hasSameOwnerAuthUid(request.resource.data, resource.data) &&
+        (
+          isSuperAdminAccount() ||
+          (
+            ownsStudioAlbum(resource.data) &&
+            resource.data.status in ['draft', 'published', 'paused'] &&
+            request.resource.data.status in ['draft', 'published', 'paused']
+          )
+        );
+
+      allow delete: if isSuperAdminAccount() ||
+        (ownsStudioAlbum(resource.data) && resource.data.status in ['draft', 'paused']);
+    }
   }
 }

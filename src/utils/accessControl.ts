@@ -33,6 +33,9 @@ export function isTabAllowedForUser(tab: ViewTab, user?: User | null): boolean {
   if (tab === 'church') {
     return user.role === 'super_admin' || user.canManageChurchPage === true;
   }
+  if (tab === 'album_studio') {
+    return user.role === 'super_admin' || user.canCreateAlbums !== false;
+  }
   return true;
 }
 

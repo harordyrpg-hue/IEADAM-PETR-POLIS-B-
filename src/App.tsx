@@ -220,6 +220,7 @@ function resolvePublicRoute(): ActiveRouteState {
     if (
       sp.has('galeria') ||
       sp.has('albuns') ||
+      sp.has('album') ||
       sp.get('tab') === 'galeria' ||
       sp.get('view') === 'galeria' ||
       sp.get('page') === 'galeria'
@@ -290,7 +291,8 @@ function resolvePublicRoute(): ActiveRouteState {
       path === '/galeria' ||
       path.startsWith('/galeria') ||
       path === '/albuns' ||
-      path.startsWith('/albuns')
+      path.startsWith('/albuns') ||
+      (path.startsWith('/album/') && path.length > '/album/'.length)
     ) {
       return { kind: 'confra_gallery' };
     }

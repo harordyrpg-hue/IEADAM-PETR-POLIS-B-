@@ -42,6 +42,7 @@ export const ALLOWED_COLLECTIONS = new Set([
   'confra_gallery_photo_files',
   'media_drives',
   'media_drive_items',
+  'studio_albums',
 ]);
 
 export interface StoredUserRecord {
@@ -56,6 +57,7 @@ export interface StoredUserRecord {
   status: 'active' | 'blocked';
   canManageChurchPage?: boolean;
   canManageFinances?: boolean;
+  canCreateAlbums?: boolean;
   passwordHash?: string;
   firstAccessPending?: boolean;
   firstAccessCompletedAt?: string;

@@ -13,7 +13,16 @@ import {
   doc as fbDoc,
   setDoc as fbSetDoc,
   deleteField as fbDeleteField,
+  deleteDoc as fbDeleteDoc,
+  query as fbQuery,
+  where as fbWhere,
 } from 'firebase/firestore';
+import {
+  cloneTemplateStudio,
+  containsForbiddenCode,
+  isValidStudioHttpUrl,
+  normalizeHexColor,
+} from './src/utils/albumStudioPresets.js';
 import {
   localStore,
   ALLOWED_COLLECTIONS,
@@ -1727,6 +1736,9 @@ app.get('/api/db/:col', (req, res) => {
   if (col === 'media_drives' || col === 'media_drive_items') {
     return res.status(403).json({ error: 'Use /api/media-drives para acessar drives particulares.' });
   }
+  if (col === 'studio_albums') {
+    return res.status(403).json({ error: 'Use /api/studio-albums para acessar álbuns do Estúdio.' });
+  }
   const user = getAuthenticatedUser(req);
   const perm = checkCollectionPermission(col, 'read', user);
   if (!perm.ok) {
@@ -1751,6 +1763,9 @@ app.get('/api/db/:col/:id', (req, res) => {
   if (col === 'media_drives' || col === 'media_drive_items') {
     return res.status(403).json({ error: 'Use /api/media-drives para acessar drives particulares.' });
   }
+  if (col === 'studio_albums') {
+    return res.status(403).json({ error: 'Use /api/studio-albums para acessar álbuns do Estúdio.' });
+  }
   const user = getAuthenticatedUser(req);
   const perm = checkCollectionPermission(col, 'read', user);
   if (!perm.ok) {
@@ -1771,6 +1786,9 @@ app.put('/api/db/:col/:id', async (req, res) => {
   }
   if (col === 'media_drives' || col === 'media_drive_items') {
     return res.status(403).json({ error: 'Use /api/media-drives para gerenciar drives particulares.' });
+  }
+  if (col === 'studio_albums') {
+    return res.status(403).json({ error: 'Use /api/studio-albums para gerenciar álbuns do Estúdio.' });
   }
   const user = getAuthenticatedUser(req);
   const isPublicCreateAllowed = !user && PUBLIC_CREATE_COLLECTIONS.has(col);
@@ -1799,6 +1817,9 @@ app.put('/api/db/:col/:id', async (req, res) => {
 
       if (col === 'users') {
         stripProtectedUserFields(payload);
+        if (!userIsSuperAdmin(user)) {
+          delete payload.canCreateAlbums;
+        }
         if (payload.role === 'super_admin' && !userIsSuperAdmin(user)) {
           return {
             error: 'Apenas o Super Administrador pode conceder permissão de Super Administrador.',
@@ -1836,6 +1857,9 @@ app.patch('/api/db/:col/:id', requireAuth, async (req, res) => {
   if (col === 'media_drives' || col === 'media_drive_items') {
     return res.status(403).json({ error: 'Use /api/media-drives para gerenciar drives particulares.' });
   }
+  if (col === 'studio_albums') {
+    return res.status(403).json({ error: 'Use /api/studio-albums para gerenciar álbuns do Estúdio.' });
+  }
   const user = (req as any).authUser as SessionPayload;
   const perm = checkCollectionPermission(col, 'write', user);
   if (!perm.ok) {
@@ -1851,6 +1875,9 @@ app.patch('/api/db/:col/:id', requireAuth, async (req, res) => {
       }
       if (col === 'users') {
         stripProtectedUserFields(updates);
+        if (!userIsSuperAdmin(user)) {
+          delete updates.canCreateAlbums;
+        }
         if (updates.role === 'super_admin' && !userIsSuperAdmin(user)) {
           return {
             error: 'Apenas o Super Administrador pode conceder permissão de Super Administrador.',
@@ -1883,6 +1910,9 @@ app.delete('/api/db/:col/:id', requireAuth, async (req, res) => {
   }
   if (col === 'media_drives' || col === 'media_drive_items') {
     return res.status(403).json({ error: 'Use /api/media-drives para gerenciar drives particulares.' });
+  }
+  if (col === 'studio_albums') {
+    return res.status(403).json({ error: 'Use /api/studio-albums para gerenciar álbuns do Estúdio.' });
   }
   const user = (req as any).authUser as SessionPayload;
   const perm = checkCollectionPermission(col, 'write', user);
@@ -1941,6 +1971,9 @@ app.post('/api/db/batch', requireAuth, async (req, res) => {
     }
     if (op.col === 'media_drives' || op.col === 'media_drive_items') {
       return res.status(403).json({ error: 'Use /api/media-drives para gerenciar drives particulares.' });
+    }
+    if (op.col === 'studio_albums') {
+      return res.status(403).json({ error: 'Use /api/studio-albums para gerenciar álbuns do Estúdio.' });
     }
     const perm = checkCollectionPermission(op.col, 'write', user);
     if (!perm.ok) {
@@ -2018,7 +2051,8 @@ app.post('/api/db/:col/mirror', requireAuth, async (req, res) => {
     col === 'users' ||
     col === 'admins' ||
     col === 'media_drives' ||
-    col === 'media_drive_items'
+    col === 'media_drive_items' ||
+    col === 'studio_albums'
   ) {
     return res.status(400).json({ error: `Coleção não espelhável: ${col}` });
   }
@@ -2525,6 +2559,695 @@ app.delete('/api/media-drives/:id/items/:itemId', requireAuth, async (req, res) 
     return res.json({ success: true });
   } catch (err: any) {
     return res.status(500).json({ error: err?.message || 'Erro ao excluir item do drive.' });
+  }
+});
+
+// ==========================================
+// ESTÚDIO DE ÁLBUNS — CRIAÇÃO, PUBLICAÇÃO E CONTROLE ADMIN
+// ==========================================
+const RESERVED_STATIC_ALBUM_SLUGS = new Set([
+  'fire-midia',
+  'culto-da-familia-27-12',
+]);
+const STUDIO_VALID_FONTS = new Set(['Poppins', 'Lora', 'Work Sans', 'Caladea']);
+const STUDIO_VALID_TEMPLATES = new Set([
+  'claro',
+  'escuro',
+  'ano-novo-2027',
+  'jovens',
+  'ceia',
+  'congresso',
+]);
+const STUDIO_SAFE_DRIVE_ID_RE = /^[a-zA-Z0-9_-]{10,120}$/;
+
+function findLiveUserRecord(usersMap: Record<string, any>, uid?: string, email?: string) {
+  if (uid && usersMap[uid]) return usersMap[uid];
+  const emailLower = String(email || '').trim().toLowerCase();
+  return Object.values(usersMap || {}).find(
+    (u: any) =>
+      u &&
+      ((uid && (u.uid === uid || u.id === uid || u.authUid === uid)) ||
+        (emailLower && String(u.email || '').trim().toLowerCase() === emailLower))
+  );
+}
+
+function userHasAlbumCreationPermission(session: SessionPayload, usersMap: Record<string, any>): boolean {
+  if (userIsSuperAdmin(session)) return true;
+  if (session.role === 'secretaria') return false;
+  const live = findLiveUserRecord(usersMap, session.uid, session.email);
+  if (live) {
+    if (live.status === 'blocked') return false;
+    return live.canCreateAlbums !== false;
+  }
+  return session.canCreateAlbums !== false;
+}
+
+function userOwnsStudioAlbum(session: SessionPayload, album: any, usersMap: Record<string, any>): boolean {
+  if (!session || !album) return false;
+  if (album.ownerUid && album.ownerUid === session.uid) return true;
+  if (album.ownerAuthUid && album.ownerAuthUid === session.uid) return true;
+  const liveOwner = album.ownerUid ? findLiveUserRecord(usersMap, album.ownerUid) : null;
+  if (liveOwner) {
+    if (liveOwner.authUid && liveOwner.authUid === session.uid) return true;
+    if (
+      liveOwner.email &&
+      session.email &&
+      String(liveOwner.email).trim().toLowerCase() === session.email.trim().toLowerCase()
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function slugifyStudioServerTitle(title: string): string {
+  const base = (title || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 64);
+  return base || `album-${Date.now().toString(36)}`;
+}
+
+function generateUniqueStudioSlug(
+  desiredTitleOrSlug: string,
+  studioAlbumsMap: Record<string, any>,
+  excludeId?: string
+): string {
+  const base = slugifyStudioServerTitle(desiredTitleOrSlug);
+  const taken = new Set<string>(RESERVED_STATIC_ALBUM_SLUGS);
+  for (const [docId, docVal] of Object.entries(studioAlbumsMap || {})) {
+    if (excludeId && docId === excludeId) continue;
+    const s = String((docVal as any)?.slug || docId || '').trim().toLowerCase();
+    if (s) taken.add(s);
+  }
+  if (!taken.has(base)) return base;
+  for (let i = 2; i < 200; i++) {
+    const candidate = `${base.slice(0, 58)}-${i}`;
+    if (!taken.has(candidate)) return candidate;
+  }
+  return `${base.slice(0, 50)}-${Date.now().toString(36)}`;
+}
+
+function extractDriveFolderIdFromStudioUrl(rawUrl: string): string | null {
+  const trimmed = String(rawUrl || '').trim();
+  if (!isValidStudioHttpUrl(trimmed)) return null;
+  const folderMatch = trimmed.match(/\/folders\/([a-zA-Z0-9_-]{10,120})/i);
+  if (folderMatch && STUDIO_SAFE_DRIVE_ID_RE.test(folderMatch[1])) return folderMatch[1];
+  const queryMatch = trimmed.match(/[?&]id=([a-zA-Z0-9_-]{10,120})/i);
+  if (queryMatch && STUDIO_SAFE_DRIVE_ID_RE.test(queryMatch[1])) return queryMatch[1];
+  try {
+    const parsed = new URL(trimmed);
+    const idParam = parsed.searchParams.get('id');
+    if (idParam && STUDIO_SAFE_DRIVE_ID_RE.test(idParam)) return idParam;
+  } catch {}
+  return null;
+}
+
+function validateAndSanitizeStudioInput(body: any, existingStudio?: any):
+  | {
+      ok: true;
+      title?: string;
+      description?: string;
+      eventDate?: string;
+      studio?: any;
+      driveFolders?: any[];
+    }
+  | { ok: false; error: string } {
+  const out: any = { ok: true };
+
+  if ('title' in body) {
+    const rawTitle = String(body.title ?? '').trim();
+    if (!rawTitle) {
+      return { ok: false, error: 'Informe um título para o álbum.' };
+    }
+    if (containsForbiddenCode(rawTitle)) {
+      return { ok: false, error: 'Código ou HTML não são permitidos nos textos do álbum.' };
+    }
+    out.title = rawTitle.slice(0, 120);
+  }
+
+  if ('description' in body) {
+    const rawDesc = String(body.description ?? '').trim();
+    if (containsForbiddenCode(rawDesc)) {
+      return { ok: false, error: 'Código ou HTML não são permitidos na descrição do álbum.' };
+    }
+    out.description = rawDesc.slice(0, 220);
+  }
+
+  if ('eventDate' in body) {
+    const rawDate = String(body.eventDate ?? '').trim();
+    if (rawDate && !/^\d{4}-\d{2}-\d{2}$/.test(rawDate)) {
+      return { ok: false, error: 'Data do álbum inválida (use o formato AAAA-MM-DD).' };
+    }
+    out.eventDate = rawDate || new Date().toISOString().slice(0, 10);
+  }
+
+  if ('studio' in body) {
+    const st = body.studio;
+    if (!st || typeof st !== 'object') {
+      return { ok: false, error: 'Configuração de aparência inválida.' };
+    }
+    const base = existingStudio
+      ? { ...cloneTemplateStudio(existingStudio.templateId), ...existingStudio }
+      : cloneTemplateStudio(st.templateId);
+
+    const templateId = STUDIO_VALID_TEMPLATES.has(st.templateId) ? st.templateId : base.templateId;
+    const fontFamily = STUDIO_VALID_FONTS.has(st.fontFamily) ? st.fontFamily : base.fontFamily;
+
+    const parseColorField = (c: any, fallback: any) => {
+      if (!c || typeof c !== 'object') return fallback;
+      const mode = c.mode === 'gradient' ? 'gradient' : 'solid';
+      return {
+        mode,
+        primary: normalizeHexColor(c.primary, fallback.primary),
+        secondary: normalizeHexColor(c.secondary || c.primary, fallback.secondary || fallback.primary),
+      };
+    };
+
+    const primaryButtonRaw =
+      'primaryButtonLabel' in st ? String(st.primaryButtonLabel ?? '').trim() : base.primaryButtonLabel;
+    if (containsForbiddenCode(primaryButtonRaw)) {
+      return { ok: false, error: 'Código ou HTML não são permitidos nos botões do álbum.' };
+    }
+
+    const extraTexts: string[] = [];
+    if ('extraTexts' in st) {
+      if (!Array.isArray(st.extraTexts)) {
+        return { ok: false, error: 'Lista de textos extras inválida.' };
+      }
+      for (const t of st.extraTexts.slice(0, 4)) {
+        const clean = String(t ?? '').trim();
+        if (containsForbiddenCode(clean)) {
+          return { ok: false, error: 'Código ou HTML não são permitidos nos textos extras.' };
+        }
+        if (clean) extraTexts.push(clean.slice(0, 220));
+      }
+    } else if (Array.isArray(base.extraTexts)) {
+      extraTexts.push(...base.extraTexts);
+    }
+
+    const extraButtons: Array<{ id: string; label: string; url?: string }> = [];
+    if ('extraButtons' in st) {
+      if (!Array.isArray(st.extraButtons)) {
+        return { ok: false, error: 'Lista de botões extras inválida.' };
+      }
+      for (const [idx, b] of st.extraButtons.slice(0, 6).entries()) {
+        if (!b || typeof b !== 'object') continue;
+        const label = String((b as any).label ?? '').trim();
+        if (!label) {
+          return { ok: false, error: 'Informe um texto válido para o botão.' };
+        }
+        if (containsForbiddenCode(label)) {
+          return { ok: false, error: 'Código ou HTML não são permitidos nos textos dos botões.' };
+        }
+        const url = String((b as any).url ?? '').trim();
+        if (url && !isValidStudioHttpUrl(url)) {
+          return { ok: false, error: 'Informe apenas links válidos iniciando com https:// nos botões.' };
+        }
+        extraButtons.push({
+          id:
+            String((b as any).id || `btn_${idx + 1}`)
+              .replace(/[^a-zA-Z0-9_-]/g, '')
+              .slice(0, 40) || `btn_${idx + 1}`,
+          label: label.slice(0, 60),
+          ...(url ? { url: url.slice(0, 2000) } : {}),
+        });
+      }
+    } else if (Array.isArray(base.extraButtons)) {
+      extraButtons.push(...base.extraButtons);
+    }
+
+    const coverImages: string[] = [];
+    if ('coverImages' in st) {
+      if (!Array.isArray(st.coverImages)) {
+        return { ok: false, error: 'Lista de fotos de capa inválida.' };
+      }
+      for (const img of st.coverImages.slice(0, 4)) {
+        if (typeof img !== 'string') {
+          return { ok: false, error: 'Imagem de capa inválida.' };
+        }
+        const trimmedImg = img.trim();
+        const isSafeDataImage = /^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/i.test(trimmedImg);
+        const isSafeRemote = isValidStudioHttpUrl(trimmedImg) && trimmedImg.startsWith('https://');
+        if (!isSafeDataImage && !isSafeRemote) {
+          return { ok: false, error: 'Use apenas imagens JPG, PNG ou WebP válidas para capa e fotos.' };
+        }
+        if (trimmedImg.length > 550_000) {
+          return { ok: false, error: 'Uma das imagens de capa ultrapassou o limite permitido.' };
+        }
+        coverImages.push(trimmedImg);
+      }
+    } else if (Array.isArray(base.coverImages)) {
+      coverImages.push(...base.coverImages);
+    }
+
+    out.studio = {
+      templateId,
+      fontFamily,
+      background: parseColorField(st.background, base.background),
+      buttonColor: parseColorField(st.buttonColor, base.buttonColor),
+      textColor: parseColorField(st.textColor, base.textColor),
+      coverImages,
+      primaryButtonLabel: (primaryButtonRaw || 'Abrir álbum →').slice(0, 60),
+      extraTexts,
+      extraButtons,
+    };
+  }
+
+  if ('driveFolders' in body) {
+    if (!Array.isArray(body.driveFolders)) {
+      return { ok: false, error: 'Lista de pastas do drive inválida.' };
+    }
+    const cleanFolders: Array<{ id: string; name: string; folderId: string; url: string; createdAt: string }> = [];
+    const seenFolderIds = new Set<string>();
+    for (const [idx, item] of body.driveFolders.slice(0, 20).entries()) {
+      if (!item || typeof item !== 'object') {
+        return { ok: false, error: 'Pasta do drive inválida.' };
+      }
+      const name = String((item as any).name ?? '').trim();
+      if (!name) {
+        return { ok: false, error: 'Informe o nome de cada pasta do drive.' };
+      }
+      if (containsForbiddenCode(name)) {
+        return { ok: false, error: 'Código ou HTML não são permitidos no nome da pasta.' };
+      }
+      const rawUrl = String((item as any).url ?? '').trim();
+      if (!rawUrl) {
+        return { ok: false, error: `Cole o link do drive para a pasta "${name}".` };
+      }
+      if (!isValidStudioHttpUrl(rawUrl)) {
+        return { ok: false, error: `Link do drive inválido na pasta "${name}". Use um link válido iniciando com https://.` };
+      }
+      const folderId = extractDriveFolderIdFromStudioUrl(rawUrl);
+      if (!folderId) {
+        return { ok: false, error: `Não foi possível identificar o endereço da pasta do drive em "${name}".` };
+      }
+      if (seenFolderIds.has(folderId)) continue;
+      seenFolderIds.add(folderId);
+      cleanFolders.push({
+        id:
+          String((item as any).id || `drv_${folderId.slice(0, 12)}_${idx}`)
+            .replace(/[^a-zA-Z0-9_-]/g, '')
+            .slice(0, 80) || `drv_${folderId.slice(0, 12)}`,
+        name: name.slice(0, 80),
+        folderId,
+        url: `https://drive.google.com/drive/folders/${encodeURIComponent(folderId)}?usp=sharing`,
+        createdAt: String((item as any).createdAt || new Date().toISOString()),
+      });
+    }
+    out.driveFolders = cleanFolders;
+  }
+
+  return out;
+}
+
+app.patch('/api/users/:uid/album-permission', requireAuth, async (req, res) => {
+  const session = (req as any).authUser as SessionPayload;
+  if (!userIsSuperAdmin(session)) {
+    return res.status(403).json({
+      error: 'Apenas o Super Administrador pode alterar a autorização do Estúdio de Álbuns.',
+    });
+  }
+  const targetUid = String(req.params.uid || '').trim();
+  if (typeof req.body?.canCreateAlbums !== 'boolean') {
+    return res.status(400).json({ error: 'Valor inválido para autorização de álbuns.' });
+  }
+  const nextAllowed = Boolean(req.body.canCreateAlbums);
+  const now = new Date().toISOString();
+
+  try {
+    const result = await localStore.withLock((db) => {
+      const entry = Object.entries(db.users || {}).find(
+        ([k, u]: [string, any]) => k === targetUid || u?.uid === targetUid || u?.id === targetUid
+      );
+      if (!entry) {
+        return { error: 'Usuário não encontrado.', status: 404 };
+      }
+      const [key, userDoc] = entry;
+      if ((userDoc.role === 'super_admin' || isSuperAdminEmail(userDoc.email)) && !nextAllowed) {
+        return {
+          error: 'O Super Administrador sempre mantém autorização para criar álbuns.',
+          status: 400,
+        };
+      }
+      const updated = {
+        ...userDoc,
+        canCreateAlbums: nextAllowed,
+        updatedAt: now,
+      };
+      db.users[key] = updated;
+      return { user: sanitizePublicUser(updated, key), key, updated, status: 200 };
+    });
+
+    if ('error' in result) {
+      return res.status(result.status).json({ error: result.error });
+    }
+
+    try {
+      const db = getServerFirestore();
+      await withTimeoutPromise(
+        fbSetDoc(
+          fbDoc(db, 'users', result.key),
+          { canCreateAlbums: nextAllowed, updatedAt: now },
+          { merge: true }
+        ),
+        6000
+      );
+    } catch {}
+
+    localStore.broadcastChange('users');
+    return res.json({ user: result.user });
+  } catch (err: any) {
+    return res.status(500).json({ error: err?.message || 'Erro ao atualizar autorização.' });
+  }
+});
+
+app.get('/api/studio-albums', requireAuth, async (req, res) => {
+  const session = (req as any).authUser as SessionPayload;
+  if (session.role === 'secretaria') {
+    return res.status(403).json({
+      error: 'Apenas integrantes da equipe de mídia podem acessar o Estúdio de Álbuns.',
+    });
+  }
+  const snap = localStore.readSnapshot();
+  const usersMap = snap.users || {};
+  const isSuper = userIsSuperAdmin(session);
+  const allAlbums = Object.values(snap.studio_albums || {}) as any[];
+  const visible = (isSuper
+    ? allAlbums
+    : allAlbums.filter((a) => userOwnsStudioAlbum(session, a, usersMap))
+  ).sort((a, b) => String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || '')));
+
+  const usersForAuthorization = isSuper
+    ? Object.values(usersMap)
+        .map((u: any) => sanitizePublicUser(u, u.uid || u.id))
+        .filter((u: any) => u && u.status !== 'blocked' && u.role !== 'secretaria')
+        .sort((a: any, b: any) => String(a.name || '').localeCompare(String(b.name || ''), 'pt-BR'))
+    : [];
+
+  res.setHeader('Cache-Control', 'no-store');
+  return res.json({
+    albums: visible,
+    canCreateAlbums: userHasAlbumCreationPermission(session, usersMap),
+    usersForAuthorization,
+  });
+});
+
+app.post('/api/studio-albums', requireAuth, async (req, res) => {
+  const session = (req as any).authUser as SessionPayload;
+  if (session.role === 'secretaria') {
+    return res.status(403).json({
+      error: 'Apenas integrantes da equipe de mídia podem criar álbuns.',
+    });
+  }
+
+  const body = req.body && typeof req.body === 'object' ? req.body : {};
+  const validated = validateAndSanitizeStudioInput({
+    title: body.title ?? '',
+    description: body.description ?? '',
+    eventDate: body.eventDate ?? new Date().toISOString().slice(0, 10),
+    studio: body.studio ?? cloneTemplateStudio(body.templateId),
+    driveFolders: Array.isArray(body.driveFolders) ? body.driveFolders : [],
+  });
+  if ('error' in validated) {
+    return res.status(400).json({ error: validated.error });
+  }
+
+  const requestedStatus = body.status === 'published' ? 'published' : 'draft';
+  if (requestedStatus === 'published' && (!validated.driveFolders || validated.driveFolders.length === 0)) {
+    return res.status(400).json({ error: 'Adicione ao menos uma pasta do drive antes de publicar o álbum.' });
+  }
+
+  const now = new Date().toISOString();
+  const albumId = `salb_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+
+  try {
+    const result = await localStore.withLock((db) => {
+      if (!db.studio_albums) db.studio_albums = {};
+      if (!userHasAlbumCreationPermission(session, db.users || {})) {
+        return {
+          error: 'Sua autorização para criar novos álbuns foi removida pelo Super Administrador.',
+          status: 403,
+        };
+      }
+      const liveUser = findLiveUserRecord(db.users || {}, session.uid, session.email);
+      const slug = generateUniqueStudioSlug(
+        String(body.slug || validated.title || albumId),
+        db.studio_albums
+      );
+      const record = {
+        id: albumId,
+        slug,
+        title: validated.title!,
+        description: validated.description || '',
+        eventDate: validated.eventDate || now.slice(0, 10),
+        ownerUid: session.uid,
+        ownerAuthUid: liveUser?.authUid ? String(liveUser.authUid) : null,
+        ownerName: String(liveUser?.name || session.name || 'PTB Mídia').trim().slice(0, 120),
+        status: requestedStatus,
+        studio: validated.studio,
+        driveFolders: validated.driveFolders || [],
+        publishedAt: requestedStatus === 'published' ? now : null,
+        adminActionByUid: null,
+        adminActionByName: null,
+        adminActionAt: null,
+        createdAt: now,
+        updatedAt: now,
+      };
+      db.studio_albums[albumId] = record;
+      return { album: record, status: 201 };
+    });
+
+    if ('error' in result) {
+      return res.status(result.status).json({ error: result.error });
+    }
+
+    try {
+      const db = getServerFirestore();
+      await withTimeoutPromise(
+        fbSetDoc(fbDoc(db, 'studio_albums', albumId), result.album, { merge: false }),
+        8000
+      );
+    } catch {}
+
+    localStore.broadcastChange(['studio_albums', 'settings']);
+    return res.status(201).json({ album: result.album });
+  } catch (err: any) {
+    return res.status(500).json({ error: err?.message || 'Erro ao criar álbum no Estúdio.' });
+  }
+});
+
+app.patch('/api/studio-albums/:id', requireAuth, async (req, res) => {
+  const session = (req as any).authUser as SessionPayload;
+  if (session.role === 'secretaria') {
+    return res.status(403).json({ error: 'Sem permissão para editar álbuns.' });
+  }
+  const albumId = String(req.params.id || '').trim();
+  const body = req.body && typeof req.body === 'object' ? req.body : {};
+  const isSuper = userIsSuperAdmin(session);
+
+  if (
+    !isSuper &&
+    (body.status === 'admin_disabled' || body.status === 'admin_canceled')
+  ) {
+    return res.status(403).json({ error: 'Apenas o Super Administrador pode desligar ou cancelar álbuns.' });
+  }
+
+  try {
+    const snapBefore = localStore.readSnapshot();
+    const existingBefore = snapBefore.studio_albums?.[albumId];
+    if (!existingBefore) {
+      return res.status(404).json({ error: 'Álbum não encontrado no Estúdio.' });
+    }
+
+    const validated = validateAndSanitizeStudioInput(body, existingBefore.studio);
+    if ('error' in validated) {
+      return res.status(400).json({ error: validated.error });
+    }
+
+    const now = new Date().toISOString();
+
+    const result = await localStore.withLock((db) => {
+      const existing = db.studio_albums?.[albumId];
+      if (!existing) {
+        return { error: 'Álbum não encontrado no Estúdio.', status: 404 };
+      }
+      if (!isSuper && !userOwnsStudioAlbum(session, existing, db.users || {})) {
+        return { error: 'Você só pode editar os seus próprios álbuns.', status: 403 };
+      }
+      if (
+        !isSuper &&
+        (existing.status === 'admin_disabled' || existing.status === 'admin_canceled')
+      ) {
+        return {
+          error: 'Este álbum foi desligado ou cancelado pelo Super Administrador e não pode ser reativado nem alterado.',
+          status: 403,
+        };
+      }
+
+      let nextStatus = existing.status;
+      if (typeof body.status === 'string') {
+        if (
+          body.status === 'draft' ||
+          body.status === 'published' ||
+          body.status === 'paused' ||
+          (isSuper && (body.status === 'admin_disabled' || body.status === 'admin_canceled'))
+        ) {
+          nextStatus = body.status;
+        } else {
+          return { error: 'Status de álbum inválido.', status: 400 };
+        }
+      }
+
+      const nextFolders =
+        validated.driveFolders !== undefined ? validated.driveFolders : existing.driveFolders || [];
+      if (nextStatus === 'published' && nextFolders.length === 0) {
+        return { error: 'Adicione ao menos uma pasta do drive antes de publicar o álbum.', status: 400 };
+      }
+
+      const nextTitle = validated.title !== undefined ? validated.title : existing.title;
+      const nextSlug =
+        typeof body.slug === 'string' && body.slug.trim() && body.slug.trim().toLowerCase() !== existing.slug
+          ? generateUniqueStudioSlug(body.slug.trim(), db.studio_albums, albumId)
+          : existing.slug;
+
+      const updated = {
+        ...existing,
+        slug: nextSlug,
+        title: nextTitle,
+        description:
+          validated.description !== undefined ? validated.description : existing.description,
+        eventDate: validated.eventDate !== undefined ? validated.eventDate : existing.eventDate,
+        studio: validated.studio !== undefined ? validated.studio : existing.studio,
+        driveFolders: nextFolders,
+        status: nextStatus,
+        publishedAt:
+          nextStatus === 'published'
+            ? existing.publishedAt || now
+            : existing.publishedAt ?? null,
+        updatedAt: now,
+      };
+      db.studio_albums[albumId] = updated;
+      return { album: updated, status: 200 };
+    });
+
+    if ('error' in result) {
+      return res.status(result.status).json({ error: result.error });
+    }
+
+    try {
+      const db = getServerFirestore();
+      await withTimeoutPromise(
+        fbSetDoc(fbDoc(db, 'studio_albums', albumId), result.album, { merge: false }),
+        8000
+      );
+    } catch {}
+
+    localStore.broadcastChange(['studio_albums', 'settings']);
+    return res.json({ album: result.album });
+  } catch (err: any) {
+    return res.status(500).json({ error: err?.message || 'Erro ao atualizar álbum do Estúdio.' });
+  }
+});
+
+app.post('/api/studio-albums/:id/admin-status', requireAuth, async (req, res) => {
+  const session = (req as any).authUser as SessionPayload;
+  if (!userIsSuperAdmin(session)) {
+    return res.status(403).json({
+      error: 'Apenas o Super Administrador pode desligar, religar ou cancelar álbuns.',
+    });
+  }
+  const albumId = String(req.params.id || '').trim();
+  const targetStatus = req.body?.status;
+  if (
+    targetStatus !== 'admin_disabled' &&
+    targetStatus !== 'published' &&
+    targetStatus !== 'admin_canceled'
+  ) {
+    return res.status(400).json({ error: 'Ação administrativa inválida.' });
+  }
+
+  const now = new Date().toISOString();
+
+  try {
+    const result = await localStore.withLock((db) => {
+      const existing = db.studio_albums?.[albumId];
+      if (!existing) {
+        return { error: 'Álbum não encontrado.', status: 404 };
+      }
+      const updated = {
+        ...existing,
+        status: targetStatus,
+        publishedAt:
+          targetStatus === 'published'
+            ? existing.publishedAt || now
+            : existing.publishedAt ?? null,
+        adminActionByUid: session.uid,
+        adminActionByName: session.name,
+        adminActionAt: now,
+        updatedAt: now,
+      };
+      db.studio_albums[albumId] = updated;
+      return { album: updated, status: 200 };
+    });
+
+    if ('error' in result) {
+      return res.status(result.status).json({ error: result.error });
+    }
+
+    try {
+      const db = getServerFirestore();
+      await withTimeoutPromise(
+        fbSetDoc(fbDoc(db, 'studio_albums', albumId), result.album, { merge: false }),
+        8000
+      );
+    } catch {}
+
+    localStore.broadcastChange(['studio_albums', 'settings']);
+    return res.json({ album: result.album });
+  } catch (err: any) {
+    return res.status(500).json({ error: err?.message || 'Erro ao aplicar ação administrativa no álbum.' });
+  }
+});
+
+app.delete('/api/studio-albums/:id', requireAuth, async (req, res) => {
+  const session = (req as any).authUser as SessionPayload;
+  if (session.role === 'secretaria') {
+    return res.status(403).json({ error: 'Sem permissão.' });
+  }
+  const albumId = String(req.params.id || '').trim();
+  const isSuper = userIsSuperAdmin(session);
+
+  try {
+    const result = await localStore.withLock((db) => {
+      const existing = db.studio_albums?.[albumId];
+      if (!existing) return { error: 'Álbum não encontrado.', status: 404 };
+      if (!isSuper && !userOwnsStudioAlbum(session, existing, db.users || {})) {
+        return { error: 'Você só pode excluir os seus próprios rascunhos.', status: 403 };
+      }
+      if (
+        !isSuper &&
+        (existing.status === 'admin_disabled' || existing.status === 'admin_canceled')
+      ) {
+        return { error: 'Álbum bloqueado pelo Super Administrador.', status: 403 };
+      }
+      delete db.studio_albums[albumId];
+      return { ok: true, status: 200 };
+    });
+    if ('error' in result) {
+      return res.status(result.status).json({ error: result.error });
+    }
+    try {
+      const db = getServerFirestore();
+      await withTimeoutPromise(fbDeleteDoc(fbDoc(db, 'studio_albums', albumId)), 6000);
+    } catch {}
+    localStore.broadcastChange(['studio_albums', 'settings']);
+    return res.json({ success: true });
+  } catch (err: any) {
+    return res.status(500).json({ error: err?.message || 'Erro ao remover rascunho.' });
   }
 });
 
@@ -3896,6 +4619,24 @@ function sanitizeServerGalleryAlbums(raw: unknown) {
   return out;
 }
 
+function mapStudioAlbumToPublicAlbum(sa: any) {
+  return {
+    id: String(sa.slug || sa.id),
+    slug: String(sa.slug || sa.id),
+    title: String(sa.title || 'Álbum'),
+    subtitle: String(sa.description || ''),
+    responsible: String(sa.ownerName || 'PTB Mídia'),
+    ownerUid: sa.ownerUid || null,
+    createdByUid: sa.ownerUid || null,
+    eventDate: sa.eventDate,
+    isStudioAlbum: true,
+    status: sa.status,
+    studio: sa.studio,
+    createdAt: String(sa.createdAt || new Date().toISOString()),
+    driveFolders: sanitizeServerGalleryFolders(sa.driveFolders),
+  };
+}
+
 app.get('/api/gallery/albums', async (_req, res) => {
   try {
     const snap = localStore.readSnapshot();
@@ -3905,16 +4646,23 @@ app.get('/api/gallery/albums', async (_req, res) => {
 
     let firestoreAlbums: ReturnType<typeof sanitizeServerGalleryAlbums> = [];
     let firestoreUpdatedAt = '';
+    let fbStudioPublished: any[] = [];
     try {
       const db = getServerFirestore();
-      const docSnap = await withTimeoutPromise(
-        fbGetDoc(fbDoc(db, 'settings', 'public_gallery_albums')),
-        12000
-      );
+      const [docSnap, studioSnap] = await Promise.all([
+        withTimeoutPromise(fbGetDoc(fbDoc(db, 'settings', 'public_gallery_albums')), 10000),
+        withTimeoutPromise(
+          fbGetDocs(fbQuery(fbCollection(db, 'studio_albums'), fbWhere('status', '==', 'published'))),
+          10000
+        ).catch(() => null),
+      ]);
       if (docSnap.exists()) {
         const fbData = docSnap.data() as any;
         firestoreAlbums = sanitizeServerGalleryAlbums(fbData?.albums);
         firestoreUpdatedAt = String(fbData?.updatedAt || '');
+      }
+      if (studioSnap) {
+        fbStudioPublished = studioSnap.docs.map((d) => ({ id: d.id, ...(d.data() as any) }));
       }
     } catch {
       // Fall back to localStore snapshot below
@@ -3923,14 +4671,65 @@ app.get('/api/gallery/albums', async (_req, res) => {
     const useLocal =
       localAlbums.length > 0 &&
       (firestoreAlbums.length === 0 || localUpdatedAt > firestoreUpdatedAt);
-    const albums = useLocal ? localAlbums : firestoreAlbums;
-    const updatedAt = useLocal ? localUpdatedAt : firestoreUpdatedAt;
+    const baseLegacyAlbums = (useLocal ? localAlbums : firestoreAlbums).filter(
+      (a: any) => !a?.isStudioAlbum
+    );
+    const baseUpdatedAt = useLocal ? localUpdatedAt : firestoreUpdatedAt;
+
+    // Merge published studio albums (never expose drafts, paused, admin_disabled or admin_canceled)
+    const localStudioAll = snap.studio_albums || {};
+    const publishedStudioMap = new Map<string, any>();
+
+    for (const fbAlbum of fbStudioPublished) {
+      if (fbAlbum?.status === 'published' && !localStudioAll[fbAlbum.id]) {
+        publishedStudioMap.set(String(fbAlbum.slug || fbAlbum.id), fbAlbum);
+      }
+    }
+    for (const localAlbum of Object.values(localStudioAll) as any[]) {
+      if (localAlbum && localAlbum.status === 'published') {
+        publishedStudioMap.set(String(localAlbum.slug || localAlbum.id), localAlbum);
+      }
+    }
+
+    const publishedStudioPublic = Array.from(publishedStudioMap.values()).map(mapStudioAlbumToPublicAlbum);
+    const mergedAlbums = [...baseLegacyAlbums, ...publishedStudioPublic];
+    const maxStudioUpdated = Array.from(publishedStudioMap.values()).reduce((max, a) => {
+      const u = String(a?.updatedAt || '');
+      return u > max ? u : max;
+    }, '');
+    const updatedAt = maxStudioUpdated > baseUpdatedAt ? maxStudioUpdated : baseUpdatedAt;
 
     res.setHeader('Cache-Control', 'no-store');
-    return res.json({ albums, updatedAt });
+    return res.json({ albums: mergedAlbums, updatedAt });
   } catch {
     return res.status(500).json({ error: 'Não foi possível carregar os álbuns.' });
   }
+});
+
+app.get('/api/gallery/album-state/:slug', (req, res) => {
+  const slug = String(req.params.slug || '').trim().toLowerCase();
+  if (!slug || !GALLERY_SAFE_SLUG_RE.test(slug)) {
+    return res.status(404).json({ available: false, message: 'Este álbum não está público.' });
+  }
+  if (RESERVED_STATIC_ALBUM_SLUGS.has(slug)) {
+    return res.json({ available: true, slug });
+  }
+  const snap = localStore.readSnapshot();
+  const legacyList = sanitizeServerGalleryAlbums((snap.settings?.public_gallery_albums as any)?.albums);
+  if (legacyList.some((a) => a.slug === slug)) {
+    return res.json({ available: true, slug });
+  }
+  const studioMatch = Object.values(snap.studio_albums || {}).find(
+    (a: any) => String(a?.slug || '').toLowerCase() === slug
+  ) as any;
+  if (studioMatch && studioMatch.status === 'published') {
+    return res.json({ available: true, slug });
+  }
+  res.setHeader('Cache-Control', 'no-store');
+  return res.json({
+    available: false,
+    message: 'Este álbum não está público.',
+  });
 });
 
 app.put('/api/gallery/albums', requireAuth, async (req, res) => {

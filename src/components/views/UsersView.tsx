@@ -146,6 +146,21 @@ export const UsersView: React.FC = () => {
     }
   };
 
+  const handleToggleAlbumPermission = async (userItem: User) => {
+    const currentlyAllowed = userItem.canCreateAlbums !== false;
+    const newValue = !currentlyAllowed;
+    try {
+      await api.updateUserAlbumPermission(userItem.uid, newValue);
+      notify(
+        `Criação no Estúdio de Álbuns ${newValue ? 'autorizada para' : 'bloqueada para'} ${userItem.name}`,
+        'success'
+      );
+      loadUsers(true);
+    } catch (err: any) {
+      notify(err?.message || 'Erro ao atualizar permissão do Estúdio de Álbuns', 'error');
+    }
+  };
+
   const handleDeleteUser = async (userId: string) => {
     const confirmed = await requestConfirm({
       title: 'Remover membro da equipe',
@@ -323,16 +338,28 @@ export const UsersView: React.FC = () => {
                           </span>
                         ) : (
                           u.role !== 'super_admin' && (
-                            <button
-                              onClick={() => handleToggleChurchPermission(u)}
-                              className={`px-2 py-1 rounded-lg text-[11px] font-medium border cursor-pointer ${
-                                u.canManageChurchPage
-                                  ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
-                                  : 'bg-ptb-surface border-ptb-border-strong text-ptb-text-secondary'
-                              }`}
-                            >
-                              {u.canManageChurchPage ? 'Site: Sim' : 'Site: Não'}
-                            </button>
+                            <>
+                              <button
+                                onClick={() => handleToggleChurchPermission(u)}
+                                className={`px-2 py-1 rounded-lg text-[11px] font-medium border cursor-pointer ${
+                                  u.canManageChurchPage
+                                    ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
+                                    : 'bg-ptb-surface border-ptb-border-strong text-ptb-text-secondary'
+                                }`}
+                              >
+                                {u.canManageChurchPage ? 'Site: Sim' : 'Site: Não'}
+                              </button>
+                              <button
+                                onClick={() => handleToggleAlbumPermission(u)}
+                                className={`px-2 py-1 rounded-lg text-[11px] font-medium border cursor-pointer ${
+                                  u.canCreateAlbums !== false
+                                    ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
+                                    : 'bg-red-500/10 border-red-500/30 text-red-700 dark:text-red-300'
+                                }`}
+                              >
+                                {u.canCreateAlbums !== false ? 'Estúdio: Sim' : 'Estúdio: Bloq.'}
+                              </button>
+                            </>
                           )
                         )}
                       </div>
@@ -386,6 +413,7 @@ export const UsersView: React.FC = () => {
                   <th className="px-4 py-3">E-mail</th>
                   <th className="px-4 py-3">Acesso</th>
                   <th className="px-4 py-3">Site da Igreja</th>
+                  <th className="px-4 py-3">Estúdio de Álbuns</th>
                   <th className="px-4 py-3">Status</th>
                   <th className="px-4 py-3 text-right">Ações</th>
                 </tr>
@@ -469,6 +497,28 @@ export const UsersView: React.FC = () => {
                             }`}
                           >
                             <span>{u.canManageChurchPage ? 'Autorizado' : 'Não autorizado'}</span>
+                          </button>
+                        )}
+                      </td>
+                      <td className="px-4 py-3">
+                        {u.role === 'super_admin' ? (
+                          <span className="text-[11px] text-ptb-gold-text font-medium">
+                            Sempre ativo
+                          </span>
+                        ) : u.role === 'secretaria' ? (
+                          <span className="text-[11px] text-cyan-700 dark:text-cyan-300 font-medium">
+                            Secretaria
+                          </span>
+                        ) : (
+                          <button
+                            onClick={() => handleToggleAlbumPermission(u)}
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-medium border transition-colors cursor-pointer ${
+                              u.canCreateAlbums !== false
+                                ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/25'
+                                : 'bg-red-500/10 border-red-500/30 text-red-700 dark:text-red-300 hover:bg-red-500/20'
+                            }`}
+                          >
+                            <span>{u.canCreateAlbums !== false ? 'Autorizado' : 'Bloqueado'}</span>
                           </button>
                         )}
                       </td>

@@ -50,10 +50,16 @@ import {
 } from '../../utils/driveFolderUtils.js';
 import { NativeDriveVideoPlayer } from './NativeDriveVideoPlayer.js';
 import { PublicAlbumsHubPage } from './PublicAlbumsHubPage.js';
+import { AlbumPublicRenderer, UnavailableAlbumScreen } from '../studio/AlbumPublicRenderer.js';
 
 function resolveRequestedAlbumSlug(): string | null {
   if (typeof window === 'undefined') return null;
   try {
+    const pathMatch = window.location.pathname.match(/^\/album\/([^/?#]+)/i);
+    if (pathMatch?.[1]) {
+      const slug = decodeURIComponent(pathMatch[1]).trim().toLowerCase();
+      if (slug) return slug;
+    }
     const sp = new URLSearchParams(window.location.search);
     const q = (sp.get('album') || '').trim().toLowerCase();
     if (q) return q;
@@ -268,27 +274,39 @@ const GalleryThumbImage: React.FC<{
 
 export const PublicConfraGalleryPage: React.FC = () => {
   const [albums, setAlbums] = useState<PublicGalleryAlbum[]>(getCachedPublicGalleryAlbums);
+  const [albumsLoadedOnce, setAlbumsLoadedOnce] = useState(false);
   const [requestedAlbumSlug, setRequestedAlbumSlug] = useState<string | null>(
     resolveRequestedAlbumSlug
   );
+  const [albumStateCheck, setAlbumStateCheck] = useState<{
+    slug: string;
+    available: boolean;
+    checked: boolean;
+  } | null>(null);
   const [driveMediaByFolder, setDriveMediaByFolder] = useState<
     Record<string, ConfraGalleryPhoto[]>
   >({});
 
-  const activeAlbum = useMemo(
+  const matchedRequestedAlbum = useMemo(
     () =>
-      (requestedAlbumSlug
-        ? albums.find((a) => a.slug === requestedAlbumSlug)
-        : albums[0]) ||
-      albums[0] ||
-      STATIC_PUBLIC_GALLERY_ALBUMS[0],
+      requestedAlbumSlug
+        ? albums.find((a) => a.slug === requestedAlbumSlug) || null
+        : albums[0] || null,
     [albums, requestedAlbumSlug]
+  );
+
+  const activeAlbum = useMemo(
+    () => matchedRequestedAlbum || albums[0] || STATIC_PUBLIC_GALLERY_ALBUMS[0],
+    [matchedRequestedAlbum, albums]
   );
   const isDefaultAlbum = activeAlbum.slug === DEFAULT_ALBUM_SLUG;
   const isSoftYellowAlbum = activeAlbum.themeColor === 'soft-yellow';
   const driveFolders = activeAlbum.driveFolders;
   const otherAlbums = useMemo(
-    () => albums.filter((a) => a.slug !== activeAlbum.slug),
+    () =>
+      albums.filter(
+        (a) => a.slug !== activeAlbum.slug && (!a.isStudioAlbum || a.status === 'published')
+      ),
     [albums, activeAlbum.slug]
   );
   const [driveLoadingFolderId, setDriveLoadingFolderId] = useState<string | null>(null);
@@ -403,7 +421,10 @@ export const PublicConfraGalleryPage: React.FC = () => {
             setAlbums(loaded);
           }
         })
-        .catch(() => {});
+        .catch(() => {})
+        .finally(() => {
+          if (active) setAlbumsLoadedOnce(true);
+        });
     };
 
     syncAlbums();
@@ -429,6 +450,46 @@ export const PublicConfraGalleryPage: React.FC = () => {
     };
   }, []);
 
+  // Verify live availability of requested slug (handles paused / disabled / canceled / nonexistent studio links immediately)
+  useEffect(() => {
+    if (!requestedAlbumSlug) {
+      setAlbumStateCheck(null);
+      return;
+    }
+    const isStaticBuiltIn = STATIC_PUBLIC_GALLERY_ALBUMS.some(
+      (a) => a.slug === requestedAlbumSlug
+    );
+    if (isStaticBuiltIn) {
+      setAlbumStateCheck({ slug: requestedAlbumSlug, available: true, checked: true });
+      return;
+    }
+
+    let active = true;
+    fetch(`/api/gallery/album-state/${encodeURIComponent(requestedAlbumSlug)}?t=${Date.now()}`, {
+      cache: 'no-store',
+      credentials: 'same-origin',
+      headers: { Accept: 'application/json' },
+    })
+      .then(async (res) => {
+        const ct = (res.headers.get('content-type') || '').toLowerCase();
+        if (!res.ok || !ct.includes('application/json')) return null;
+        return res.json();
+      })
+      .then((data) => {
+        if (!active || !data) return;
+        setAlbumStateCheck({
+          slug: requestedAlbumSlug,
+          available: Boolean(data.available),
+          checked: true,
+        });
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+    };
+  }, [requestedAlbumSlug]);
+
   useEffect(() => {
     if (typeof document === 'undefined' || !requestedAlbumSlug) return;
     const prevTitle = document.title;
@@ -440,16 +501,20 @@ export const PublicConfraGalleryPage: React.FC = () => {
     };
   }, [activeAlbum.title, requestedAlbumSlug]);
 
-  const switchAlbum = useCallback((slug: string) => {
-    setRequestedAlbumSlug(slug);
-    setActiveFolderId(null);
-    setMediaTypeFilter('all');
-    try {
-      const nextPath = buildAlbumPublicPath(slug);
-      window.history.pushState({}, '', nextPath);
-    } catch {}
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  }, []);
+  const switchAlbum = useCallback(
+    (slug: string) => {
+      const target = albums.find((a) => a.slug === slug);
+      setRequestedAlbumSlug(slug);
+      setActiveFolderId(null);
+      setMediaTypeFilter('all');
+      try {
+        const nextPath = buildAlbumPublicPath(slug, target?.isStudioAlbum);
+        window.history.pushState({}, '', nextPath);
+      } catch {}
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    },
+    [albums]
+  );
 
   const goToAlbumsHub = useCallback(() => {
     setRequestedAlbumSlug(null);
@@ -1350,6 +1415,51 @@ export const PublicConfraGalleryPage: React.FC = () => {
 
   if (!requestedAlbumSlug) {
     return <PublicAlbumsHubPage albums={albums} onSelectAlbum={switchAlbum} />;
+  }
+
+  const isExplicitlyUnavailable =
+    (albumStateCheck?.slug === requestedAlbumSlug &&
+      albumStateCheck.checked &&
+      !albumStateCheck.available) ||
+    (albumsLoadedOnce && !matchedRequestedAlbum);
+
+  if (isExplicitlyUnavailable) {
+    return <UnavailableAlbumScreen onBackToHub={goToAlbumsHub} />;
+  }
+
+  if (!matchedRequestedAlbum) {
+    return (
+      <div className="min-h-screen min-h-[100dvh] bg-[#070709] text-zinc-100 flex flex-col items-center justify-center p-6">
+        <Loader2 className="w-6 h-6 animate-spin text-amber-400 mb-3" />
+        <p className="text-xs text-zinc-400">Carregando álbum...</p>
+      </div>
+    );
+  }
+
+  if (!activeFolderId && activeAlbum.isStudioAlbum) {
+    return (
+      <>
+        {statusNotice && (
+          <div className="fixed top-20 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full text-xs font-semibold shadow-xl whitespace-nowrap bg-zinc-100 text-zinc-950">
+            {statusNotice}
+          </div>
+        )}
+        <AlbumPublicRenderer
+          album={activeAlbum}
+          studio={activeAlbum.studio}
+          mediaByFolder={driveMediaByFolder}
+          otherAlbums={otherAlbums}
+          loadingMedia={activeAlbumLoading}
+          onBackToHub={goToAlbumsHub}
+          onOpenFolder={(folderId, filter) => openFolder(folderId, filter || 'all')}
+          onSelectOtherAlbum={switchAlbum}
+          onScrollToFolders={() => folderSectionRef.current?.scrollIntoView({ behavior: 'smooth' })}
+          onScrollToOthers={() => otherAlbumsSectionRef.current?.scrollIntoView({ behavior: 'smooth' })}
+          folderSectionRef={folderSectionRef}
+          otherAlbumsSectionRef={otherAlbumsSectionRef}
+        />
+      </>
+    );
   }
 
   return (

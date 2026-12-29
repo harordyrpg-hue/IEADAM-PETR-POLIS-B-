@@ -154,6 +154,7 @@ export const PublicAlbumsHubPage: React.FC<PublicAlbumsHubPageProps> = ({
 
   const sortedAlbums = useMemo(() => {
     return [...albums]
+      .filter((album) => !album.isStudioAlbum || album.status === 'published')
       .map((album) => ({
         album,
         isoDate: resolveAlbumEventDate(album),
@@ -218,7 +219,11 @@ export const PublicAlbumsHubPage: React.FC<PublicAlbumsHubPageProps> = ({
   useEffect(() => {
     let active = true;
     for (const { album } of sortedAlbums) {
-      if (KNOWN_ALBUM_COVERS[album.slug] || fetchedCoversRef.current.has(album.slug)) {
+      if (
+        (album.studio?.coverImages && album.studio.coverImages.length > 0) ||
+        KNOWN_ALBUM_COVERS[album.slug] ||
+        fetchedCoversRef.current.has(album.slug)
+      ) {
         continue;
       }
       if (!album.driveFolders || album.driveFolders.length === 0) continue;
@@ -314,8 +319,11 @@ export const PublicAlbumsHubPage: React.FC<PublicAlbumsHubPageProps> = ({
     });
   }, [sortedAlbums, selectedDate, searchQuery]);
 
-  const getAlbumCover = (slug: string): string => {
-    return KNOWN_ALBUM_COVERS[slug] || dynamicCovers[slug] || '';
+  const getAlbumCover = (album: PublicGalleryAlbum): string => {
+    if (album.studio?.coverImages && album.studio.coverImages.length > 0) {
+      return album.studio.coverImages[0];
+    }
+    return KNOWN_ALBUM_COVERS[album.slug] || dynamicCovers[album.slug] || '';
   };
 
   const shiftMonth = (delta: number) => {
@@ -567,12 +575,15 @@ export const PublicAlbumsHubPage: React.FC<PublicAlbumsHubPageProps> = ({
           <>
             {featuredEntry ? (
               <a
-                href={buildAlbumPublicPath(featuredEntry.album.slug)}
+                href={buildAlbumPublicPath(
+                  featuredEntry.album.slug,
+                  featuredEntry.album.isStudioAlbum
+                )}
                 onClick={(e) => handleOpenAlbum(e, featuredEntry.album.slug)}
                 className="group relative block w-full aspect-[4/3] sm:aspect-[16/10] rounded-[24px] overflow-hidden border border-[#e9e4e5] bg-[#ffffff] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8c2444]"
               >
                 <HubCoverImage
-                  src={getAlbumCover(featuredEntry.album.slug)}
+                  src={getAlbumCover(featuredEntry.album)}
                   alt={featuredEntry.album.title}
                   variant="featured"
                   className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
@@ -593,7 +604,7 @@ export const PublicAlbumsHubPage: React.FC<PublicAlbumsHubPageProps> = ({
                       {featuredEntry.album.driveFolders.length}{' '}
                       {featuredEntry.album.driveFolders.length === 1 ? 'pasta' : 'pastas'}
                       {featuredEntry.album.responsible
-                        ? ` · ${featuredEntry.album.responsible}`
+                        ? ` · Por ${featuredEntry.album.responsible}`
                         : ''}
                     </p>
                   </div>
@@ -624,13 +635,13 @@ export const PublicAlbumsHubPage: React.FC<PublicAlbumsHubPageProps> = ({
                   {moreAlbums.map(({ album, isoDate }) => (
                     <a
                       key={album.slug}
-                      href={buildAlbumPublicPath(album.slug)}
+                      href={buildAlbumPublicPath(album.slug, album.isStudioAlbum)}
                       onClick={(e) => handleOpenAlbum(e, album.slug)}
                       className="group bg-[#ffffff] border border-[#e9e4e5] hover:border-[#8c2444]/40 rounded-[20px] p-2 sm:p-2.5 flex flex-col text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8c2444]"
                     >
                       <div className="aspect-[4/3] w-full rounded-[14px] overflow-hidden bg-[#f2eff0] mb-2.5">
                         <HubCoverImage
-                          src={getAlbumCover(album.slug)}
+                          src={getAlbumCover(album)}
                           alt={album.title}
                           variant="card"
                           className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
@@ -644,6 +655,7 @@ export const PublicAlbumsHubPage: React.FC<PublicAlbumsHubPageProps> = ({
                         <p className="text-[11px] sm:text-xs text-[#776c70] truncate tabular-nums">
                           {formatShortDayPtBr(isoDate)} · {album.driveFolders.length}{' '}
                           {album.driveFolders.length === 1 ? 'pasta' : 'pastas'}
+                          {album.responsible ? ` · Por ${album.responsible}` : ''}
                         </p>
                       </div>
                     </a>
@@ -694,13 +706,13 @@ export const PublicAlbumsHubPage: React.FC<PublicAlbumsHubPageProps> = ({
                 {filteredAlbums.map(({ album, isoDate }) => (
                   <a
                     key={album.slug}
-                    href={buildAlbumPublicPath(album.slug)}
+                    href={buildAlbumPublicPath(album.slug, album.isStudioAlbum)}
                     onClick={(e) => handleOpenAlbum(e, album.slug)}
                     className="group bg-[#ffffff] border border-[#e9e4e5] hover:border-[#8c2444]/40 rounded-[20px] p-2 sm:p-2.5 flex flex-col text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8c2444]"
                   >
                     <div className="aspect-[4/3] w-full rounded-[14px] overflow-hidden bg-[#f2eff0] mb-2.5">
                       <HubCoverImage
-                        src={getAlbumCover(album.slug)}
+                        src={getAlbumCover(album)}
                         alt={album.title}
                         variant="card"
                         className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
@@ -714,7 +726,7 @@ export const PublicAlbumsHubPage: React.FC<PublicAlbumsHubPageProps> = ({
                       <p className="text-[11px] sm:text-xs text-[#776c70] truncate tabular-nums">
                         {formatShortDayPtBr(isoDate)} · {album.driveFolders.length}{' '}
                         {album.driveFolders.length === 1 ? 'pasta' : 'pastas'}
-                        {album.responsible ? ` · ${album.responsible}` : ''}
+                        {album.responsible ? ` · Por ${album.responsible}` : ''}
                       </p>
                     </div>
                   </a>

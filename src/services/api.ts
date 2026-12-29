@@ -117,6 +117,8 @@ import {
   MediaDriveItemKind,
   MediaDrive,
   MediaDriveItem,
+  AlbumStatus,
+  StudioAlbumRecord,
 } from '../types.js';
 import { createFileThumbnail } from '../utils/thumbnail.js';
 import {
@@ -8261,6 +8263,232 @@ export const api = {
       throw new Error(data?.error || 'Não foi possível excluir o link do drive.');
     }
     await deleteDoc(doc(db, 'media_drive_items', itemId)).catch(() => {});
+  },
+
+  // ==========================================
+  // 17. ESTÚDIO DE ÁLBUNS — CRIAÇÃO, PUBLICAÇÃO E CONTROLE ADMIN
+  // ==========================================
+  async updateUserAlbumPermission(uid: string, canCreateAlbums: boolean): Promise<User> {
+    const res = await fetch(`/api/users/${encodeURIComponent(uid)}/album-permission`, {
+      method: 'PATCH',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ canCreateAlbums }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data?.error || 'Não foi possível atualizar a autorização do usuário.');
+    }
+    const updatedUser = data.user as User;
+    await updateDocById('users', uid, {
+      canCreateAlbums,
+      updatedAt: updatedUser?.updatedAt || new Date().toISOString(),
+    }).catch(() => {});
+    return updatedUser;
+  },
+
+  async listStudioAlbums(): Promise<{
+    albums: StudioAlbumRecord[];
+    canCreateAlbums: boolean;
+    usersForAuthorization: User[];
+  }> {
+    const currentUser = api.getCurrentSessionUser();
+    const fbUid = auth.currentUser?.uid || '';
+    const isSuper = currentUser?.role === 'super_admin';
+
+    let srvData: {
+      albums: StudioAlbumRecord[];
+      canCreateAlbums: boolean;
+      usersForAuthorization: User[];
+    } | null = null;
+    try {
+      const res = await fetch(`/api/studio-albums?t=${Date.now()}`, {
+        credentials: 'same-origin',
+        cache: 'no-store',
+        headers: { Accept: 'application/json' },
+      });
+      const ct = (res.headers.get('content-type') || '').toLowerCase();
+      if (res.ok && ct.includes('application/json')) {
+        const data = await res.json();
+        srvData = {
+          albums: Array.isArray(data?.albums) ? data.albums : [],
+          canCreateAlbums: data?.canCreateAlbums !== false,
+          usersForAuthorization: Array.isArray(data?.usersForAuthorization)
+            ? data.usersForAuthorization
+            : [],
+        };
+      }
+    } catch {}
+
+    let fbAlbums: StudioAlbumRecord[] = [];
+    try {
+      if (isSuper) {
+        const snap = await getDocs(collection(db, 'studio_albums'));
+        fbAlbums = snap.docs.map((d) => ({ ...(d.data() as any), id: (d.data() as any)?.id || d.id }));
+      } else if (currentUser?.uid || fbUid) {
+        const queries = [];
+        if (currentUser?.uid) {
+          queries.push(getDocs(query(collection(db, 'studio_albums'), where('ownerUid', '==', currentUser.uid))));
+        }
+        if (fbUid && fbUid !== currentUser?.uid) {
+          queries.push(getDocs(query(collection(db, 'studio_albums'), where('ownerAuthUid', '==', fbUid))));
+        }
+        const results = await Promise.allSettled(queries);
+        const map = new Map<string, StudioAlbumRecord>();
+        for (const r of results) {
+          if (r.status === 'fulfilled') {
+            for (const docSnap of r.value.docs) {
+              const d = docSnap.data() as any;
+              map.set(docSnap.id, { ...d, id: d?.id || docSnap.id });
+            }
+          }
+        }
+        fbAlbums = Array.from(map.values());
+      }
+    } catch {}
+
+    const mergedMap = new Map<string, StudioAlbumRecord>();
+    for (const a of fbAlbums) mergedMap.set(a.id, a);
+    for (const a of srvData?.albums || []) mergedMap.set(a.id, a);
+
+    const albums = Array.from(mergedMap.values()).sort((a, b) =>
+      String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || ''))
+    );
+
+    let usersForAuthorization = srvData?.usersForAuthorization || [];
+    if (isSuper) {
+      const fbUsers = await api.getUsers(false).catch(() => []);
+      const uMap = new Map<string, User>();
+      for (const u of usersForAuthorization) uMap.set(u.uid, u);
+      for (const u of fbUsers) {
+        if (!uMap.has(u.uid)) uMap.set(u.uid, u);
+      }
+      usersForAuthorization = Array.from(uMap.values())
+        .filter((u) => u && u.status !== 'blocked' && u.role !== 'secretaria')
+        .sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'pt-BR'));
+    }
+
+    return {
+      albums,
+      canCreateAlbums: isSuper ? true : (srvData?.canCreateAlbums ?? currentUser?.canCreateAlbums !== false),
+      usersForAuthorization,
+    };
+  },
+
+  async createStudioAlbum(
+    payload: Omit<
+      StudioAlbumRecord,
+      'id' | 'slug' | 'ownerUid' | 'ownerAuthUid' | 'ownerName' | 'createdAt' | 'updatedAt'
+    > & { slug?: string }
+  ): Promise<StudioAlbumRecord> {
+    const res = await fetch('/api/studio-albums', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data?.error || 'Não foi possível criar o álbum.');
+    }
+    const created = data.album as StudioAlbumRecord;
+    await setDoc(doc(db, 'studio_albums', created.id), removeUndefinedValues(created)).catch(() => {});
+    return created;
+  },
+
+  async updateStudioAlbum(
+    albumId: string,
+    updates: Partial<
+      Pick<StudioAlbumRecord, 'slug' | 'title' | 'description' | 'eventDate' | 'studio' | 'driveFolders' | 'status'>
+    >
+  ): Promise<StudioAlbumRecord> {
+    const res = await fetch(`/api/studio-albums/${encodeURIComponent(albumId)}`, {
+      method: 'PATCH',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(updates),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data?.error || 'Não foi possível salvar o álbum.');
+    }
+    const updated = data.album as StudioAlbumRecord;
+    await setDoc(doc(db, 'studio_albums', updated.id), removeUndefinedValues(updated), { merge: false }).catch(
+      () => {}
+    );
+    return updated;
+  },
+
+  async setStudioAlbumAdminStatus(
+    albumId: string,
+    status: Extract<AlbumStatus, 'admin_disabled' | 'published' | 'admin_canceled'>
+  ): Promise<StudioAlbumRecord> {
+    const res = await fetch(`/api/studio-albums/${encodeURIComponent(albumId)}/admin-status`, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data?.error || 'Não foi possível atualizar o estado administrativo do álbum.');
+    }
+    const updated = data.album as StudioAlbumRecord;
+    await setDoc(doc(db, 'studio_albums', updated.id), removeUndefinedValues(updated), { merge: false }).catch(
+      () => {}
+    );
+    return updated;
+  },
+
+  async deleteStudioAlbum(albumId: string): Promise<void> {
+    const res = await fetch(`/api/studio-albums/${encodeURIComponent(albumId)}`, {
+      method: 'DELETE',
+      credentials: 'same-origin',
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data?.error || 'Não foi possível remover o rascunho.');
+    }
+    await deleteDoc(doc(db, 'studio_albums', albumId)).catch(() => {});
+  },
+
+  subscribeStudioAlbums(user: User | null, onChange: () => void): () => void {
+    if (!user) return () => {};
+    const unsubs: Array<() => void> = [];
+    unsubs.push(registerSseCollectionListener('studio_albums', onChange));
+    unsubs.push(registerSseCollectionListener('users', onChange));
+
+    const fbUid = auth.currentUser?.uid || '';
+    if (user.role === 'super_admin') {
+      unsubs.push(onSnapshot(collection(db, 'studio_albums'), () => onChange(), () => {}));
+    } else if (user.uid || fbUid) {
+      if (user.uid) {
+        unsubs.push(
+          onSnapshot(
+            query(collection(db, 'studio_albums'), where('ownerUid', '==', user.uid)),
+            () => onChange(),
+            () => {}
+          )
+        );
+      }
+      if (fbUid && fbUid !== user.uid) {
+        unsubs.push(
+          onSnapshot(
+            query(collection(db, 'studio_albums'), where('ownerAuthUid', '==', fbUid)),
+            () => onChange(),
+            () => {}
+          )
+        );
+      }
+    }
+
+    return () => {
+      for (const u of unsubs) {
+        try {
+          u();
+        } catch {}
+      }
+    };
   },
 };
 

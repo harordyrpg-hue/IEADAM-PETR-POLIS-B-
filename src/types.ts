@@ -21,6 +21,7 @@ export interface User {
   status: 'active' | 'blocked';
   canManageChurchPage?: boolean;
   canManageFinances?: boolean;
+  canCreateAlbums?: boolean;
   firstAccessPending?: boolean;
   firstAccessCompletedAt?: string;
   firstAccessVersion?: number;
@@ -212,6 +213,7 @@ export type ViewTab =
   | 'storage'
   | 'transmission'
   | 'albums'
+  | 'album_studio'
   | 'photo_booth'
   | 'store'
   | 'profile'
@@ -1109,6 +1111,79 @@ export interface MediaDriveItem {
   updatedAt: string;
   localOnly?: boolean;
 }
+
+// ==========================================
+// ESTÚDIO DE ÁLBUNS — CRIAÇÃO E PUBLICAÇÃO
+// ==========================================
+export type AlbumFontFamily = 'Poppins' | 'Lora' | 'Work Sans' | 'Caladea';
+
+export type AlbumTemplateId =
+  | 'claro'
+  | 'escuro'
+  | 'ano-novo-2027'
+  | 'jovens'
+  | 'ceia'
+  | 'congresso';
+
+export type AlbumStatus =
+  | 'draft'
+  | 'published'
+  | 'paused'
+  | 'admin_disabled'
+  | 'admin_canceled';
+
+export interface AlbumColorValue {
+  mode: 'solid' | 'gradient';
+  primary: string;
+  secondary?: string;
+}
+
+export interface AlbumExtraButton {
+  id: string;
+  label: string;
+  url?: string;
+}
+
+export interface AlbumDriveFolderItem {
+  id: string;
+  name: string;
+  folderId: string;
+  url: string;
+  createdAt: string;
+}
+
+export interface AlbumStudioConfig {
+  templateId: AlbumTemplateId;
+  fontFamily: AlbumFontFamily;
+  background: AlbumColorValue;
+  buttonColor: AlbumColorValue;
+  textColor: AlbumColorValue;
+  coverImages: string[];
+  primaryButtonLabel: string;
+  extraTexts: string[];
+  extraButtons: AlbumExtraButton[];
+}
+
+export interface StudioAlbumRecord {
+  id: string;
+  slug: string;
+  title: string;
+  description: string;
+  eventDate: string; // YYYY-MM-DD
+  ownerUid: string;
+  ownerAuthUid?: string | null;
+  ownerName: string;
+  status: AlbumStatus;
+  studio: AlbumStudioConfig;
+  driveFolders: AlbumDriveFolderItem[];
+  publishedAt?: string | null;
+  adminActionByUid?: string | null;
+  adminActionByName?: string | null;
+  adminActionAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
 
 
 

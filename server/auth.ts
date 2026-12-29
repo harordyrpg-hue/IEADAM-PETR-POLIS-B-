@@ -30,6 +30,7 @@ export interface SessionPayload {
   roleLabel: string;
   canManageChurchPage: boolean;
   canManageFinances: boolean;
+  canCreateAlbums: boolean;
   iat: number;
   exp: number;
 }
@@ -95,6 +96,7 @@ export function signSessionToken(
     roleLabel?: string;
     canManageChurchPage?: boolean;
     canManageFinances?: boolean;
+    canCreateAlbums?: boolean;
     mustChangePassword?: boolean;
   }
 ): string {
@@ -120,6 +122,7 @@ export function signSessionToken(
       : String(user.roleLabel || normalizedRole),
     canManageChurchPage: isEnvSuperAdmin ? true : Boolean(user.canManageChurchPage),
     canManageFinances: isEnvSuperAdmin ? true : Boolean(user.canManageFinances),
+    canCreateAlbums: isEnvSuperAdmin || normalizedRole === 'super_admin' ? true : user.canCreateAlbums !== false,
     iat: nowSec,
     exp: nowSec + SESSION_TTL_SECONDS,
   };
@@ -162,6 +165,9 @@ export function verifySessionToken(token?: string | null): SessionPayload | null
       parsed.roleLabel = 'Super Administrador';
       parsed.canManageChurchPage = true;
       parsed.canManageFinances = true;
+      parsed.canCreateAlbums = true;
+    } else if (parsed.canCreateAlbums === undefined) {
+      parsed.canCreateAlbums = true;
     }
     return parsed;
   } catch {
@@ -265,12 +271,15 @@ export function sanitizePublicUser(raw: any, fallbackId?: string) {
     firstAccessPending: pending,
     passwordSetOnce: !pending,
     mustChangePassword: false,
+    canCreateAlbums:
+      envSuper || safe.role === 'super_admin' ? true : safe.canCreateAlbums !== false,
     ...(envSuper
       ? {
           role: 'super_admin',
           roleLabel: 'Super Administrador',
           canManageChurchPage: true,
           canManageFinances: true,
+          canCreateAlbums: true,
         }
       : {}),
   };
