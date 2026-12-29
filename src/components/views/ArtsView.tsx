@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo } from 'react';
 import {
   Palette,
-  Upload,
   Download,
   Share2,
   RefreshCw,
@@ -13,7 +12,6 @@ import { api } from '../../services/api.js';
 
 export const ArtsView: React.FC = () => {
   const {
-    openUpload,
     setLightboxFile,
     setShareTarget,
     searchQuery,
@@ -83,14 +81,6 @@ export const ArtsView: React.FC = () => {
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
             <span>Atualizar</span>
           </button>
-
-          <button
-            onClick={() => openUpload()}
-            className="flex items-center justify-center gap-2 px-4 min-h-[40px] bg-ptb-gold hover:bg-ptb-gold-hover text-ptb-on-gold font-bold rounded-xl text-xs transition-all cursor-pointer"
-          >
-            <Upload className="w-4 h-4" />
-            <span>Enviar artes</span>
-          </button>
         </div>
       </div>
 
@@ -102,14 +92,8 @@ export const ArtsView: React.FC = () => {
           <Palette className="w-12 h-12 text-ptb-text-muted mx-auto mb-3" />
           <h3 className="text-sm font-semibold text-ptb-text-soft">Nenhuma arte gráfica encontrada</h3>
           <p className="text-xs text-ptb-text-secondary mt-1 max-w-sm mx-auto">
-            Envie arquivos em PNG transparente, PSD, AI, ou JPG em 300 DPI para impressão.
+            As artes já enviadas permanecem disponíveis aqui.
           </p>
-          <button
-            onClick={() => openUpload()}
-            className="mt-4 px-4 py-2 bg-ptb-gold hover:bg-ptb-gold-hover text-ptb-on-gold font-bold rounded-lg text-xs"
-          >
-            Fazer upload de arte
-          </button>
         </div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-4">

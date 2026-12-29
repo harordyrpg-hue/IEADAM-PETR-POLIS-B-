@@ -6,6 +6,7 @@
       "type": "object",
       "properties": {
         "uid": { "type": "string", "maxLength": 128 },
+        "authUid": { "type": "string", "maxLength": 128 },
         "name": { "type": "string", "maxLength": 120 },
         "email": { "type": "string", "maxLength": 150 },
         "role": { "type": "string", "enum": ["super_admin", "media_admin", "media_member", "secretaria"] },
@@ -640,6 +641,44 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "responseCode", "respondentName", "phone", "ministryRole", "answers", "createdAt", "updatedAt"]
+    },
+    "MediaDrive": {
+      "title": "MediaDrive",
+      "description": "Private team drive space assigned to an existing registered user account",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 120 },
+        "ownerUid": { "type": ["string", "null"], "maxLength": 128 },
+        "ownerAuthUid": { "type": ["string", "null"], "maxLength": 128 },
+        "ownerName": { "type": ["string", "null"], "maxLength": 140 },
+        "ownerEmail": { "type": ["string", "null"], "maxLength": 160 },
+        "ownerAvatar": { "type": ["string", "null"], "maxLength": 2000 },
+        "createdByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "ownerUid", "createdAt", "updatedAt"]
+    },
+    "MediaDriveItem": {
+      "title": "MediaDriveItem",
+      "description": "Private folder or useful link entry inside a member's MediaDrive",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "driveId": { "type": "string", "maxLength": 128 },
+        "ownerUid": { "type": ["string", "null"], "maxLength": 128 },
+        "ownerAuthUid": { "type": ["string", "null"], "maxLength": 128 },
+        "kind": { "type": "string", "enum": ["folder", "useful_link"] },
+        "name": { "type": "string", "maxLength": 160 },
+        "url": { "type": "string", "maxLength": 2000 },
+        "isFavorite": { "type": "boolean" },
+        "order": { "type": "number" },
+        "createdByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "driveId", "ownerUid", "kind", "name", "url", "isFavorite", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -794,6 +833,14 @@
     "/future_projects_survey_responses/{responseId}": {
       "schema": { "$ref": "#/entities/FutureProjectsSurveyResponse" },
       "description": "Public responses submitted to the Worship Ministry Future Projects survey"
+    },
+    "/media_drives/{driveId}": {
+      "schema": { "$ref": "#/entities/MediaDrive" },
+      "description": "Private Media Drive spaces per person, isolated strictly by owner and super_admin"
+    },
+    "/media_drive_items/{itemId}": {
+      "schema": { "$ref": "#/entities/MediaDriveItem" },
+      "description": "Private Google Drive folders and useful links scoped strictly to drive owner and super_admin"
     }
   }
 }

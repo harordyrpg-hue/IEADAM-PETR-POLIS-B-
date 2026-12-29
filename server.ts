@@ -20,6 +20,7 @@ import {
   hashPassword,
   verifyPassword,
   sanitizeUser,
+  seedInitialMediaDrivesInDb,
   StoredUserRecord,
 } from './server/store.js';
 import {
@@ -1218,6 +1219,7 @@ app.post('/api/auth/firebase-session', async (req, res) => {
         ...safeUser,
         uid: key,
         id: key,
+        authUid: fbUid,
         email: cleanEmail,
         firstAccessPending: false,
         passwordSetOnce: true,
@@ -1225,11 +1227,24 @@ app.post('/api/auth/firebase-session', async (req, res) => {
       };
       delete (ldb.users[key] as any).passwordHash;
       delete (ldb.users[key] as any).initialPasswordHash;
+
+      for (const drv of Object.values(ldb.media_drives || {})) {
+        if (!drv) continue;
+        if (drv.ownerUid === key && !drv.ownerAuthUid) {
+          drv.ownerAuthUid = fbUid;
+        }
+      }
+      for (const item of Object.values(ldb.media_drive_items || {})) {
+        if (!item) continue;
+        if (item.ownerUid === key && !item.ownerAuthUid) {
+          item.ownerAuthUid = fbUid;
+        }
+      }
     }).catch(() => {});
 
-    const token = signSessionToken(safeUser);
+    const token = signSessionToken({ ...safeUser, authUid: fbUid } as any);
     setSessionCookie(req, res, token);
-    return res.json({ user: safeUser });
+    return res.json({ user: { ...safeUser, authUid: fbUid } });
   } catch (err: any) {
     console.error('[Firebase Session Error]', err);
     return res.status(500).json({ error: 'Erro ao validar sessão do Firebase.' });
@@ -1709,6 +1724,9 @@ app.get('/api/db/:col', (req, res) => {
   if (!ALLOWED_COLLECTIONS.has(col)) {
     return res.status(400).json({ error: `Coleção inválida: ${col}` });
   }
+  if (col === 'media_drives' || col === 'media_drive_items') {
+    return res.status(403).json({ error: 'Use /api/media-drives para acessar drives particulares.' });
+  }
   const user = getAuthenticatedUser(req);
   const perm = checkCollectionPermission(col, 'read', user);
   if (!perm.ok) {
@@ -1730,6 +1748,9 @@ app.get('/api/db/:col/:id', (req, res) => {
   if (!ALLOWED_COLLECTIONS.has(col)) {
     return res.status(400).json({ error: `Coleção inválida: ${col}` });
   }
+  if (col === 'media_drives' || col === 'media_drive_items') {
+    return res.status(403).json({ error: 'Use /api/media-drives para acessar drives particulares.' });
+  }
   const user = getAuthenticatedUser(req);
   const perm = checkCollectionPermission(col, 'read', user);
   if (!perm.ok) {
@@ -1748,6 +1769,9 @@ app.put('/api/db/:col/:id', async (req, res) => {
   if (!ALLOWED_COLLECTIONS.has(col)) {
     return res.status(400).json({ error: `Coleção inválida: ${col}` });
   }
+  if (col === 'media_drives' || col === 'media_drive_items') {
+    return res.status(403).json({ error: 'Use /api/media-drives para gerenciar drives particulares.' });
+  }
   const user = getAuthenticatedUser(req);
   const isPublicCreateAllowed = !user && PUBLIC_CREATE_COLLECTIONS.has(col);
   if (!isPublicCreateAllowed) {
@@ -1764,6 +1788,13 @@ app.put('/api/db/:col/:id', async (req, res) => {
       const existing = db[col][id];
       if (isPublicCreateAllowed && existing) {
         return { error: 'Autenticação necessária para alterar este registro.', status: 401 };
+      }
+
+      if (col === 'files' && !existing && !payload.eventId) {
+        return {
+          error: 'Novos envios de arquivos para o drive do site estão desativados.',
+          status: 403,
+        };
       }
 
       if (col === 'users') {
@@ -1801,6 +1832,9 @@ app.patch('/api/db/:col/:id', requireAuth, async (req, res) => {
   const { col, id } = req.params;
   if (!ALLOWED_COLLECTIONS.has(col)) {
     return res.status(400).json({ error: `Coleção inválida: ${col}` });
+  }
+  if (col === 'media_drives' || col === 'media_drive_items') {
+    return res.status(403).json({ error: 'Use /api/media-drives para gerenciar drives particulares.' });
   }
   const user = (req as any).authUser as SessionPayload;
   const perm = checkCollectionPermission(col, 'write', user);
@@ -1846,6 +1880,9 @@ app.delete('/api/db/:col/:id', requireAuth, async (req, res) => {
   const { col, id } = req.params;
   if (!ALLOWED_COLLECTIONS.has(col)) {
     return res.status(400).json({ error: `Coleção inválida: ${col}` });
+  }
+  if (col === 'media_drives' || col === 'media_drive_items') {
+    return res.status(403).json({ error: 'Use /api/media-drives para gerenciar drives particulares.' });
   }
   const user = (req as any).authUser as SessionPayload;
   const perm = checkCollectionPermission(col, 'write', user);
@@ -1902,6 +1939,9 @@ app.post('/api/db/batch', requireAuth, async (req, res) => {
     if (!ALLOWED_COLLECTIONS.has(op?.col)) {
       return res.status(400).json({ error: `Coleção inválida no batch: ${op?.col}` });
     }
+    if (op.col === 'media_drives' || op.col === 'media_drive_items') {
+      return res.status(403).json({ error: 'Use /api/media-drives para gerenciar drives particulares.' });
+    }
     const perm = checkCollectionPermission(op.col, 'write', user);
     if (!perm.ok) {
       return res.status(perm.status).json({ error: perm.error });
@@ -1916,6 +1956,14 @@ app.post('/api/db/batch', requireAuth, async (req, res) => {
   try {
     const touched = new Set<string>();
     const filesToDelete: string[] = [];
+    const batchSnap = localStore.readSnapshot();
+    for (const op of ops) {
+      if (op.col === 'files' && op.type === 'set' && !batchSnap.files?.[op.id] && !op.data?.eventId) {
+        return res.status(403).json({
+          error: 'Novos envios de arquivos para o drive do site estão desativados.',
+        });
+      }
+    }
 
     await localStore.withLock((db) => {
       for (const op of ops) {
@@ -1965,7 +2013,13 @@ app.post('/api/db/batch', requireAuth, async (req, res) => {
 
 app.post('/api/db/:col/mirror', requireAuth, async (req, res) => {
   const { col } = req.params;
-  if (!ALLOWED_COLLECTIONS.has(col) || col === 'users' || col === 'admins') {
+  if (
+    !ALLOWED_COLLECTIONS.has(col) ||
+    col === 'users' ||
+    col === 'admins' ||
+    col === 'media_drives' ||
+    col === 'media_drive_items'
+  ) {
     return res.status(400).json({ error: `Coleção não espelhável: ${col}` });
   }
   const user = (req as any).authUser as SessionPayload;
@@ -1997,6 +2051,480 @@ app.post('/api/db/:col/mirror', requireAuth, async (req, res) => {
     res.json({ success: true, merged });
   } catch (err: any) {
     res.status(500).json({ error: err?.message || 'Erro ao espelhar registros no servidor.' });
+  }
+});
+
+// ==========================================
+// DRIVE DA MÍDIA — ISOLATED PRIVATE DRIVES PER PERSON
+// ==========================================
+const MEDIA_DRIVE_SAFE_ID_RE = /^[a-zA-Z0-9_-]{1,128}$/;
+
+function isValidHttpDriveLink(raw: string): boolean {
+  const trimmed = String(raw || '').trim();
+  if (trimmed.length < 10 || trimmed.length > 2000) return false;
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
+
+function userCanAccessMediaDrive(
+  session: SessionPayload,
+  drive: any,
+  usersMap: Record<string, any> = {}
+): boolean {
+  if (!session || !drive) return false;
+  if (userIsSuperAdmin(session)) return true;
+
+  if (drive.ownerUid && drive.ownerUid === session.uid) return true;
+  if (drive.ownerAuthUid && drive.ownerAuthUid === session.uid) return true;
+  if (
+    drive.ownerEmail &&
+    session.email &&
+    String(drive.ownerEmail).trim().toLowerCase() === session.email.trim().toLowerCase()
+  ) {
+    return true;
+  }
+  const linkedUser = drive.ownerUid ? usersMap[drive.ownerUid] : null;
+  if (linkedUser) {
+    if (linkedUser.authUid && linkedUser.authUid === session.uid) return true;
+    if (
+      linkedUser.email &&
+      session.email &&
+      String(linkedUser.email).trim().toLowerCase() === session.email.trim().toLowerCase()
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+app.get('/api/media-drives', requireAuth, async (req, res) => {
+  const session = (req as any).authUser as SessionPayload;
+  const searchQuery = String(req.query.q || '').trim().toLowerCase();
+  const isSuper = userIsSuperAdmin(session);
+
+  await localStore
+    .withLock((db) => {
+      seedInitialMediaDrivesInDb(db, new Date().toISOString());
+    })
+    .catch(() => {});
+
+  const snap = localStore.readSnapshot();
+  const usersMap = snap.users || {};
+  const allDrives = Object.values(snap.media_drives || {}) as any[];
+  const accessibleDrives = allDrives.filter((d) =>
+    userCanAccessMediaDrive(session, d, usersMap)
+  );
+
+  // Search strictly AFTER ownership scoping so a regular user can NEVER probe other people's drives
+  const filteredDrives = searchQuery
+    ? accessibleDrives.filter((d) =>
+        String(d.name || '')
+          .toLowerCase()
+          .includes(searchQuery)
+      )
+    : accessibleDrives;
+
+  const accessibleIds = new Set(accessibleDrives.map((d) => d.id));
+  const allItems = Object.values(snap.media_drive_items || {}) as any[];
+  const visibleItems = allItems.filter(
+    (item) => item && accessibleIds.has(item.driveId)
+  );
+
+  const usersForLinking = isSuper
+    ? Object.values(usersMap)
+        .map((u: any) => sanitizePublicUser(u, u.uid || u.id))
+        .filter((u: any) => u && u.status !== 'blocked')
+    : [];
+
+  res.setHeader('Cache-Control', 'no-store');
+  return res.json({
+    drives: filteredDrives.sort((a, b) =>
+      String(a.name || '').localeCompare(String(b.name || ''), 'pt-BR')
+    ),
+    items: visibleItems,
+    usersForLinking,
+  });
+});
+
+app.get('/api/media-drives/:id', requireAuth, (req, res) => {
+  const session = (req as any).authUser as SessionPayload;
+  const driveId = String(req.params.id || '').trim();
+  const snap = localStore.readSnapshot();
+  const drive = snap.media_drives?.[driveId];
+  const isSuper = userIsSuperAdmin(session);
+
+  if (!drive || !userCanAccessMediaDrive(session, drive, snap.users || {})) {
+    if (!isSuper) {
+      return res.status(403).json({ error: 'Sem permissão para acessar este drive particular.' });
+    }
+    return res.status(404).json({ error: 'Drive não encontrado.' });
+  }
+
+  const items = Object.values(snap.media_drive_items || {}).filter(
+    (item: any) => item && item.driveId === drive.id
+  );
+  res.setHeader('Cache-Control', 'no-store');
+  return res.json({ drive, items });
+});
+
+app.post('/api/media-drives', requireAuth, async (req, res) => {
+  const session = (req as any).authUser as SessionPayload;
+  if (!userIsSuperAdmin(session)) {
+    return res.status(403).json({
+      error: 'Apenas o Super Administrador pode adicionar pessoas ao Drive da Mídia.',
+    });
+  }
+
+  const cleanName = String(req.body?.name || '').trim().slice(0, 120);
+  if (!cleanName) {
+    return res.status(400).json({ error: 'Informe o nome da pessoa.' });
+  }
+
+  const requestedOwnerUid =
+    req.body?.ownerUid === null || req.body?.ownerUid === ''
+      ? null
+      : String(req.body?.ownerUid || '').trim().slice(0, 128) || null;
+  const ownerSnapshot =
+    req.body?.ownerSnapshot && typeof req.body.ownerSnapshot === 'object'
+      ? req.body.ownerSnapshot
+      : null;
+
+  const requestedId = String(req.body?.id || '').trim();
+  const driveId =
+    requestedId && MEDIA_DRIVE_SAFE_ID_RE.test(requestedId)
+      ? requestedId
+      : `drv_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+
+  const now = new Date().toISOString();
+
+  try {
+    const result = await localStore.withLock((db) => {
+      if (!db.media_drives) db.media_drives = {};
+      if (db.media_drives[driveId]) {
+        return { error: 'Já existe um drive com este identificador.', status: 409 };
+      }
+
+      let linkedUser: any = null;
+      if (requestedOwnerUid) {
+        linkedUser =
+          db.users?.[requestedOwnerUid] ||
+          Object.values(db.users || {}).find(
+            (u: any) => u?.uid === requestedOwnerUid || u?.id === requestedOwnerUid
+          ) ||
+          (ownerSnapshot && (ownerSnapshot.uid === requestedOwnerUid || ownerSnapshot.id === requestedOwnerUid)
+            ? ownerSnapshot
+            : null);
+        if (!linkedUser) {
+          return {
+            error: 'Conta não encontrada. Vincule apenas a uma conta já cadastrada.',
+            status: 404,
+          };
+        }
+      }
+
+      const record = {
+        id: driveId,
+        name: cleanName,
+        ownerUid: linkedUser ? String(linkedUser.uid || linkedUser.id || requestedOwnerUid) : null,
+        ownerAuthUid: linkedUser?.authUid ? String(linkedUser.authUid) : null,
+        ownerName: linkedUser?.name ? String(linkedUser.name) : null,
+        ownerEmail: linkedUser?.email ? String(linkedUser.email).toLowerCase() : null,
+        ownerAvatar: linkedUser?.avatar ? String(linkedUser.avatar) : null,
+        createdByUid: session.uid,
+        createdAt: now,
+        updatedAt: now,
+      };
+      db.media_drives[driveId] = record;
+      if (!db.settings) db.settings = {};
+      db.settings.media_drives_seeded = { seeded: true, updatedAt: now };
+      return { drive: record, status: 201 };
+    });
+
+    if ('error' in result) {
+      return res.status(result.status).json({ error: result.error });
+    }
+    localStore.broadcastChange('media_drives');
+    return res.status(201).json({ drive: result.drive });
+  } catch (err: any) {
+    return res.status(500).json({ error: err?.message || 'Erro ao criar drive.' });
+  }
+});
+
+app.patch('/api/media-drives/:id', requireAuth, async (req, res) => {
+  const session = (req as any).authUser as SessionPayload;
+  if (!userIsSuperAdmin(session)) {
+    return res.status(403).json({
+      error: 'Apenas o Super Administrador pode editar ou vincular drives.',
+    });
+  }
+
+  const driveId = String(req.params.id || '').trim();
+  const hasName = typeof req.body?.name === 'string';
+  const cleanName = hasName ? String(req.body.name).trim().slice(0, 120) : undefined;
+  const hasOwnerUid = 'ownerUid' in (req.body || {});
+  const requestedOwnerUid = hasOwnerUid
+    ? req.body.ownerUid === null || req.body.ownerUid === ''
+      ? null
+      : String(req.body.ownerUid).trim().slice(0, 128) || null
+    : undefined;
+  const ownerSnapshot =
+    req.body?.ownerSnapshot && typeof req.body.ownerSnapshot === 'object'
+      ? req.body.ownerSnapshot
+      : null;
+
+  if (hasName && !cleanName) {
+    return res.status(400).json({ error: 'Informe um nome válido para o drive.' });
+  }
+
+  const now = new Date().toISOString();
+
+  try {
+    const result = await localStore.withLock((db) => {
+      const existing = db.media_drives?.[driveId];
+      if (!existing) {
+        return { error: 'Drive não encontrado.', status: 404 };
+      }
+
+      let nextOwnerUid = existing.ownerUid ?? null;
+      let nextOwnerAuthUid = existing.ownerAuthUid ?? null;
+      let nextOwnerName = existing.ownerName ?? null;
+      let nextOwnerEmail = existing.ownerEmail ?? null;
+      let nextOwnerAvatar = existing.ownerAvatar ?? null;
+
+      if (hasOwnerUid) {
+        if (!requestedOwnerUid) {
+          nextOwnerUid = null;
+          nextOwnerAuthUid = null;
+          nextOwnerName = null;
+          nextOwnerEmail = null;
+          nextOwnerAvatar = null;
+        } else {
+          const linkedUser =
+            db.users?.[requestedOwnerUid] ||
+            Object.values(db.users || {}).find(
+              (u: any) => u?.uid === requestedOwnerUid || u?.id === requestedOwnerUid
+            ) ||
+            (ownerSnapshot &&
+            (ownerSnapshot.uid === requestedOwnerUid || ownerSnapshot.id === requestedOwnerUid)
+              ? ownerSnapshot
+              : null);
+          if (!linkedUser) {
+            return {
+              error: 'Conta não encontrada. Vincule apenas a uma conta já cadastrada.',
+              status: 404,
+            };
+          }
+          nextOwnerUid = String(linkedUser.uid || linkedUser.id || requestedOwnerUid);
+          nextOwnerAuthUid = linkedUser.authUid ? String(linkedUser.authUid) : null;
+          nextOwnerName = linkedUser.name ? String(linkedUser.name) : null;
+          nextOwnerEmail = linkedUser.email ? String(linkedUser.email).toLowerCase() : null;
+          nextOwnerAvatar = linkedUser.avatar ? String(linkedUser.avatar) : null;
+        }
+      }
+
+      const updated = {
+        ...existing,
+        ...(cleanName ? { name: cleanName } : {}),
+        ownerUid: nextOwnerUid,
+        ownerAuthUid: nextOwnerAuthUid,
+        ownerName: nextOwnerName,
+        ownerEmail: nextOwnerEmail,
+        ownerAvatar: nextOwnerAvatar,
+        updatedAt: now,
+      };
+      db.media_drives[driveId] = updated;
+
+      if (hasOwnerUid && db.media_drive_items) {
+        for (const [itemId, item] of Object.entries(db.media_drive_items)) {
+          if (item && (item as any).driveId === driveId) {
+            db.media_drive_items[itemId] = {
+              ...(item as any),
+              ownerUid: nextOwnerUid,
+              ownerAuthUid: nextOwnerAuthUid,
+              updatedAt: now,
+            };
+          }
+        }
+      }
+
+      return { drive: updated, status: 200 };
+    });
+
+    if ('error' in result) {
+      return res.status(result.status).json({ error: result.error });
+    }
+    localStore.broadcastChange(['media_drives', 'media_drive_items']);
+    return res.json({ drive: result.drive });
+  } catch (err: any) {
+    return res.status(500).json({ error: err?.message || 'Erro ao atualizar drive.' });
+  }
+});
+
+app.delete('/api/media-drives/:id', requireAuth, async (req, res) => {
+  const session = (req as any).authUser as SessionPayload;
+  if (!userIsSuperAdmin(session)) {
+    return res.status(403).json({
+      error: 'Apenas o Super Administrador pode remover drives de pessoas.',
+    });
+  }
+  const driveId = String(req.params.id || '').trim();
+
+  try {
+    const result = await localStore.withLock((db) => {
+      if (!db.media_drives?.[driveId]) {
+        return { error: 'Drive não encontrado.', status: 404 };
+      }
+      delete db.media_drives[driveId];
+      for (const [itemId, item] of Object.entries(db.media_drive_items || {})) {
+        if (item && (item as any).driveId === driveId) {
+          delete db.media_drive_items[itemId];
+        }
+      }
+      return { ok: true, status: 200 };
+    });
+    if ('error' in result) {
+      return res.status(result.status).json({ error: result.error });
+    }
+    localStore.broadcastChange(['media_drives', 'media_drive_items']);
+    return res.json({ success: true });
+  } catch (err: any) {
+    return res.status(500).json({ error: err?.message || 'Erro ao remover drive.' });
+  }
+});
+
+app.post('/api/media-drives/:id/items', requireAuth, async (req, res) => {
+  const session = (req as any).authUser as SessionPayload;
+  const driveId = String(req.params.id || '').trim();
+  const kind = req.body?.kind === 'useful_link' ? 'useful_link' : 'folder';
+  const cleanName = String(req.body?.name || '').trim().slice(0, 160);
+  const cleanUrl = String(req.body?.url || '').trim().slice(0, 2000);
+
+  if (!cleanName) {
+    return res.status(400).json({ error: 'Informe o nome da pasta ou link.' });
+  }
+  if (!isValidHttpDriveLink(cleanUrl)) {
+    return res.status(400).json({ error: 'Informe um link do drive válido iniciando com https://.' });
+  }
+
+  const now = new Date().toISOString();
+  const requestedItemId = String(req.body?.id || '').trim();
+  const itemId =
+    requestedItemId && MEDIA_DRIVE_SAFE_ID_RE.test(requestedItemId)
+      ? requestedItemId
+      : `mitem_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+
+  try {
+    const result = await localStore.withLock((db) => {
+      const drive = db.media_drives?.[driveId];
+      if (!drive || !userCanAccessMediaDrive(session, drive, db.users || {})) {
+        return { error: 'Sem permissão para adicionar itens neste drive.', status: 403 };
+      }
+      if (!db.media_drive_items) db.media_drive_items = {};
+      const record = {
+        id: itemId,
+        driveId: drive.id,
+        ownerUid: drive.ownerUid ?? null,
+        ownerAuthUid: drive.ownerAuthUid ?? null,
+        kind,
+        name: cleanName,
+        url: cleanUrl,
+        isFavorite: Boolean(req.body?.isFavorite),
+        createdByUid: session.uid,
+        createdAt: now,
+        updatedAt: now,
+      };
+      db.media_drive_items[itemId] = record;
+      return { item: record, status: 201 };
+    });
+
+    if ('error' in result) {
+      return res.status(result.status).json({ error: result.error });
+    }
+    localStore.broadcastChange('media_drive_items');
+    return res.status(201).json({ item: result.item });
+  } catch (err: any) {
+    return res.status(500).json({ error: err?.message || 'Erro ao adicionar link do drive.' });
+  }
+});
+
+app.patch('/api/media-drives/:id/items/:itemId', requireAuth, async (req, res) => {
+  const session = (req as any).authUser as SessionPayload;
+  const driveId = String(req.params.id || '').trim();
+  const itemId = String(req.params.itemId || '').trim();
+  const updates = req.body && typeof req.body === 'object' ? req.body : {};
+
+  if (typeof updates.name === 'string' && !updates.name.trim()) {
+    return res.status(400).json({ error: 'Informe um nome válido.' });
+  }
+  if (typeof updates.url === 'string' && !isValidHttpDriveLink(updates.url)) {
+    return res.status(400).json({ error: 'Informe um link do drive válido iniciando com https://.' });
+  }
+
+  const now = new Date().toISOString();
+
+  try {
+    const result = await localStore.withLock((db) => {
+      const drive = db.media_drives?.[driveId];
+      if (!drive || !userCanAccessMediaDrive(session, drive, db.users || {})) {
+        return { error: 'Sem permissão para editar este drive.', status: 403 };
+      }
+      const existing = db.media_drive_items?.[itemId];
+      if (!existing || existing.driveId !== driveId) {
+        return { error: 'Item não encontrado neste drive.', status: 404 };
+      }
+
+      const next = {
+        ...existing,
+        ...(typeof updates.name === 'string' ? { name: updates.name.trim().slice(0, 160) } : {}),
+        ...(typeof updates.url === 'string' ? { url: updates.url.trim().slice(0, 2000) } : {}),
+        ...(updates.kind === 'folder' || updates.kind === 'useful_link' ? { kind: updates.kind } : {}),
+        ...(typeof updates.isFavorite === 'boolean' ? { isFavorite: updates.isFavorite } : {}),
+        updatedAt: now,
+      };
+      db.media_drive_items[itemId] = next;
+      return { item: next, status: 200 };
+    });
+
+    if ('error' in result) {
+      return res.status(result.status).json({ error: result.error });
+    }
+    localStore.broadcastChange('media_drive_items');
+    return res.json({ item: result.item });
+  } catch (err: any) {
+    return res.status(500).json({ error: err?.message || 'Erro ao editar item do drive.' });
+  }
+});
+
+app.delete('/api/media-drives/:id/items/:itemId', requireAuth, async (req, res) => {
+  const session = (req as any).authUser as SessionPayload;
+  const driveId = String(req.params.id || '').trim();
+  const itemId = String(req.params.itemId || '').trim();
+
+  try {
+    const result = await localStore.withLock((db) => {
+      const drive = db.media_drives?.[driveId];
+      if (!drive || !userCanAccessMediaDrive(session, drive, db.users || {})) {
+        return { error: 'Sem permissão para excluir itens deste drive.', status: 403 };
+      }
+      const existing = db.media_drive_items?.[itemId];
+      if (!existing || existing.driveId !== driveId) {
+        return { error: 'Item não encontrado neste drive.', status: 404 };
+      }
+      delete db.media_drive_items[itemId];
+      return { ok: true, status: 200 };
+    });
+
+    if ('error' in result) {
+      return res.status(result.status).json({ error: result.error });
+    }
+    localStore.broadcastChange('media_drive_items');
+    return res.json({ success: true });
+  } catch (err: any) {
+    return res.status(500).json({ error: err?.message || 'Erro ao excluir item do drive.' });
   }
 });
 
@@ -3308,6 +3836,8 @@ function sanitizeServerGalleryAlbums(raw: unknown) {
     title: string;
     subtitle: string;
     responsible?: string;
+    ownerUid?: string | null;
+    createdByUid?: string | null;
     eventDate?: string;
     themeColor?: 'default' | 'soft-yellow';
     isDefault?: boolean;
@@ -3327,6 +3857,18 @@ function sanitizeServerGalleryAlbums(raw: unknown) {
     const responsible = hasResponsibleKey
       ? String((item as any).responsible ?? '').trim().slice(0, 120)
       : undefined;
+    const hasOwnerUidKey = 'ownerUid' in (item as any);
+    const rawOwnerUid = hasOwnerUidKey
+      ? (item as any).ownerUid == null
+        ? null
+        : String((item as any).ownerUid).trim().slice(0, 128) || null
+      : undefined;
+    const hasCreatedByUidKey = 'createdByUid' in (item as any);
+    const rawCreatedByUid = hasCreatedByUidKey
+      ? (item as any).createdByUid == null
+        ? null
+        : String((item as any).createdByUid).trim().slice(0, 128) || null
+      : undefined;
     const eventDateRaw = String((item as any).eventDate || '').trim();
     const eventDate = /^\d{4}-\d{2}-\d{2}$/.test(eventDateRaw) ? eventDateRaw : undefined;
     const rawTheme = (item as any).themeColor;
@@ -3342,6 +3884,8 @@ function sanitizeServerGalleryAlbums(raw: unknown) {
       title,
       subtitle: String((item as any).subtitle ?? '').trim().slice(0, 220),
       ...(responsible !== undefined ? { responsible } : {}),
+      ...(rawOwnerUid !== undefined ? { ownerUid: rawOwnerUid } : {}),
+      ...(rawCreatedByUid !== undefined ? { createdByUid: rawCreatedByUid } : {}),
       ...(eventDate ? { eventDate } : {}),
       ...(themeColor ? { themeColor } : {}),
       ...(Boolean((item as any).isDefault) ? { isDefault: true } : {}),

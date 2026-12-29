@@ -12,6 +12,7 @@ export interface PasswordAuditEntry {
 export interface User {
   uid: string;
   id?: string;
+  authUid?: string;
   name: string;
   email: string;
   role: UserRole;
@@ -1073,5 +1074,41 @@ export interface FutureSurveyResponse {
   updatedAt: string;
   localOnly?: boolean;
 }
+
+// ==========================================
+// DRIVE DA MÍDIA — DRIVES PARTICULARES POR MEMBRO
+// ==========================================
+export type MediaDriveItemKind = 'folder' | 'useful_link';
+
+export interface MediaDrive {
+  id: string;
+  name: string;
+  ownerUid: string | null;
+  ownerAuthUid?: string | null;
+  ownerName?: string | null;
+  ownerEmail?: string | null;
+  ownerAvatar?: string | null;
+  createdByUid?: string;
+  createdAt: string;
+  updatedAt: string;
+  localOnly?: boolean;
+}
+
+export interface MediaDriveItem {
+  id: string;
+  driveId: string;
+  ownerUid: string | null;
+  ownerAuthUid?: string | null;
+  kind: MediaDriveItemKind;
+  name: string;
+  url: string;
+  isFavorite: boolean;
+  order?: number;
+  createdByUid?: string;
+  createdAt: string;
+  updatedAt: string;
+  localOnly?: boolean;
+}
+
 
 

@@ -92,6 +92,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     theme,
     toggleTheme,
     setMobileMenuOpen,
+    myDrive,
+    myAlbumsCount,
+    openDriveSection,
+    clearDriveTarget,
   } = useApp();
 
   useEffect(() => {
@@ -192,8 +196,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       },
       {
         id: 'files',
-        title: 'Arquivos',
-        subtitle: 'Fotos e vídeos',
+        title: 'Drive da Mídia',
+        subtitle: 'Equipe',
         icon: FolderOpen,
         visible: isTabAllowedForUser('files', user),
       },
@@ -430,6 +434,50 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         </section>
       )}
 
+      {/* MEU ESPAÇO: visível somente para quem tem drive vinculado */}
+      {myDrive && (
+        <section className="space-y-2.5">
+          <h2 className="text-base sm:text-lg font-bold text-ptb-text tracking-tight">
+            Meu espaço
+          </h2>
+
+          <div className="grid grid-cols-2 gap-3">
+            <button
+              type="button"
+              onClick={() => openDriveSection('home', myDrive.id)}
+              className="p-4 ptb-card border border-[#f5b50a] hover:bg-ptb-surface transition-colors text-left cursor-pointer active:scale-[0.98]"
+            >
+              <div className="text-sm sm:text-[15px] font-bold text-ptb-text leading-snug">
+                Meu drive
+              </div>
+              <div className="text-xs text-ptb-text-secondary mt-0.5">
+                Particular
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => openDriveSection('albums', myDrive.id)}
+              className="p-4 ptb-card hover:bg-ptb-surface hover:border-ptb-gold-border transition-colors text-left cursor-pointer active:scale-[0.98]"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-sm sm:text-[15px] font-bold text-ptb-text leading-snug">
+                  Meus álbuns
+                </span>
+                {myAlbumsCount > 0 && (
+                  <span className="text-[11px] font-mono tabular-nums text-ptb-gold-text font-semibold">
+                    {myAlbumsCount}
+                  </span>
+                )}
+              </div>
+              <div className="text-xs text-ptb-text-secondary mt-0.5">
+                Criados por mim
+              </div>
+            </button>
+          </div>
+        </section>
+      )}
+
       {/* NOTAS E AVISOS: gerais e privadas marcadas para o usuário */}
       {visibleNotes.length > 0 && (
         <section className="space-y-2.5">
@@ -520,7 +568,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               <button
                 key={item.id}
                 type="button"
-                onClick={() => setActiveTab(item.id)}
+                onClick={() => {
+                  if (item.id === 'files') clearDriveTarget();
+                  setActiveTab(item.id);
+                }}
                 className="p-4 ptb-card hover:bg-ptb-surface hover:border-ptb-gold-border transition-colors text-left cursor-pointer flex flex-col items-start gap-3 active:scale-[0.98]"
               >
                 <span className="w-10 h-10 rounded-xl ptb-icon-gold flex items-center justify-center shrink-0">

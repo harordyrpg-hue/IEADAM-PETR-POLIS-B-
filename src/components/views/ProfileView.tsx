@@ -30,6 +30,9 @@ export const ProfileView: React.FC = () => {
     notify,
     teamNotes,
     ensureTasksAndNotesLoaded,
+    myDrive,
+    myAlbumsCount,
+    openDriveSection,
   } = useApp();
 
   useEffect(() => {
@@ -79,7 +82,7 @@ export const ProfileView: React.FC = () => {
       list.push('Agenda e escalas');
     } else {
       list.push('Agenda, escalas e cultos');
-      list.push('Central de Arquivos (upload e download original)');
+      list.push('Drive da Mídia e arquivos antigos');
       list.push('Eventos, álbuns, cabine de fotos e loja');
       list.push('Pesquisas e projetos');
       if (canAccessFinances) {
@@ -245,6 +248,50 @@ export const ProfileView: React.FC = () => {
               </p>
             </div>
           </section>
+
+          {myDrive && (
+            <section className="space-y-2.5">
+              <h3 className="text-sm font-bold text-ptb-text px-0.5">
+                Meu espaço
+              </h3>
+
+              <div className="space-y-2.5">
+                <button
+                  type="button"
+                  onClick={() => openDriveSection('home', myDrive.id)}
+                  className="w-full ptb-card px-5 py-4 flex items-center justify-between gap-3 text-left hover:bg-ptb-surface hover:border-ptb-gold-border transition-colors cursor-pointer"
+                >
+                  <div className="min-w-0">
+                    <div className="text-[15px] font-bold text-ptb-text leading-snug">
+                      Meu drive
+                    </div>
+                    <div className="text-xs text-ptb-text-secondary mt-0.5">
+                      Arquivos particulares
+                    </div>
+                  </div>
+                  <ChevronRight className="w-4 h-4 text-ptb-gold-text shrink-0" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => openDriveSection('albums', myDrive.id)}
+                  className="w-full ptb-card px-5 py-4 flex items-center justify-between gap-3 text-left hover:bg-ptb-surface hover:border-ptb-gold-border transition-colors cursor-pointer"
+                >
+                  <div className="min-w-0">
+                    <div className="text-[15px] font-bold text-ptb-text leading-snug">
+                      Meus álbuns
+                    </div>
+                    <div className="text-xs text-ptb-text-secondary mt-0.5">
+                      {myAlbumsCount > 0
+                        ? `Criados por mim (${myAlbumsCount})`
+                        : 'Criados por mim'}
+                    </div>
+                  </div>
+                  <ChevronRight className="w-4 h-4 text-ptb-gold-text shrink-0" />
+                </button>
+              </div>
+            </section>
+          )}
 
           {/* Notas e avisos (gerais e privados marcados para você) */}
           {visibleNotes.length > 0 && (

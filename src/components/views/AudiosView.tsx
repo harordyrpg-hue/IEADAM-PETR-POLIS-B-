@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo } from 'react';
 import {
   Music,
-  Upload,
   Download,
   Play,
   Share2,
@@ -14,7 +13,6 @@ import { api } from '../../services/api.js';
 
 export const AudiosView: React.FC = () => {
   const {
-    openUpload,
     setAudioPlayerFile,
     setShareTarget,
     searchQuery,
@@ -84,14 +82,6 @@ export const AudiosView: React.FC = () => {
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
             <span>Atualizar</span>
           </button>
-
-          <button
-            onClick={() => openUpload()}
-            className="flex items-center justify-center gap-2 px-4 min-h-[40px] bg-ptb-gold hover:bg-ptb-gold-hover text-ptb-on-gold font-bold rounded-xl text-xs transition-all cursor-pointer"
-          >
-            <Upload className="w-4 h-4" />
-            <span>Enviar áudios</span>
-          </button>
         </div>
       </div>
 
@@ -103,14 +93,8 @@ export const AudiosView: React.FC = () => {
           <Music className="w-12 h-12 text-ptb-text-muted mx-auto mb-3" />
           <h3 className="text-sm font-semibold text-ptb-text-soft">Nenhum áudio encontrado</h3>
           <p className="text-xs text-ptb-text-secondary mt-1 max-w-sm mx-auto">
-            Armazene gravações das ministrações de louvor, mensagens pastorais e multitracks.
+            Os áudios já enviados permanecem disponíveis aqui.
           </p>
-          <button
-            onClick={() => openUpload()}
-            className="mt-4 px-4 py-2 bg-ptb-gold hover:bg-ptb-gold-hover text-ptb-on-gold font-bold rounded-lg text-xs"
-          >
-            Fazer upload de áudio
-          </button>
         </div>
       ) : (
         <div className="bg-ptb-card border border-ptb-border rounded-2xl overflow-hidden divide-y divide-ptb-border">

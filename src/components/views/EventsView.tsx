@@ -15,7 +15,6 @@ import {
   Users,
   Edit2,
   Trash2,
-  RefreshCw,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext.js';
 import { ChurchEvent } from '../../types.js';
@@ -28,7 +27,6 @@ export const EventsView: React.FC = () => {
   const {
     events,
     allFiles,
-    filesLoading,
     ensureMediaLoaded,
     removeLocalEvent,
     openUpload,
@@ -313,16 +311,6 @@ export const EventsView: React.FC = () => {
             </div>
 
             <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={() => ensureMediaLoaded(true)}
-                disabled={filesLoading}
-                className="flex items-center justify-center gap-1.5 px-3 min-h-[40px] bg-ptb-surface hover:bg-ptb-surface-hover border border-ptb-border-strong text-ptb-text-soft rounded-xl text-xs font-medium transition-colors cursor-pointer disabled:opacity-50"
-              >
-                <RefreshCw className={`w-3.5 h-3.5 ${filesLoading ? 'animate-spin' : ''}`} />
-                <span>Atualizar</span>
-              </button>
-
               <button
                 onClick={() => {
                   setEditingEvent(null);

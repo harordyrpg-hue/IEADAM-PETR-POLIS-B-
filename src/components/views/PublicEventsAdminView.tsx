@@ -61,6 +61,8 @@ import { exportRegistrationTicketPDF, formatDateBR } from '../../utils/registrat
 import { QrCheckInScannerModal } from '../events/QrCheckInScannerModal.js';
 import { jsPDF } from 'jspdf';
 import { buildPublicUrl, copyTextSafely } from '../../utils/publicUrl.js';
+import { HubHeader } from '../ui/HubMenuRow.js';
+import { getDefaultTabForUser } from '../../utils/accessControl.js';
 
 export const PublicEventsAdminView: React.FC = () => {
   const {
@@ -70,13 +72,15 @@ export const PublicEventsAdminView: React.FC = () => {
     notify,
     requestConfirm,
     openExternalUrl,
+    setActiveTab,
   } = useApp();
 
   const [events, setEvents] = useState<PublicRegistrationEvent[]>([]);
   const [eventSummaries, setEventSummaries] = useState<Record<string, EventRegistrationsSummary>>({});
   const [loading, setLoading] = useState(true);
 
-  // Active view: 'list' or 'attendees'
+  // Active view: 'list' or 'attendees', plus status filter tab
+  const [eventStatusTab, setEventStatusTab] = useState<'abertos' | 'encerrados'>('abertos');
   const [selectedEventForAttendees, setSelectedEventForAttendees] = useState<PublicRegistrationEvent | null>(null);
   const [attendees, setAttendees] = useState<EventRegistration[]>([]);
   const [attendeesLoading, setAttendeesLoading] = useState(false);
@@ -157,6 +161,16 @@ export const PublicEventsAdminView: React.FC = () => {
     if (!selectedEventForAttendees) return null;
     return events.find((e) => e.id === selectedEventForAttendees.id) || selectedEventForAttendees;
   }, [events, selectedEventForAttendees]);
+
+  const openEvents = useMemo(
+    () => events.filter((ev) => ev.status !== 'encerrado'),
+    [events]
+  );
+  const closedEvents = useMemo(
+    () => events.filter((ev) => ev.status === 'encerrado'),
+    [events]
+  );
+  const displayedEvents = eventStatusTab === 'abertos' ? openEvents : closedEvents;
 
   // Subscribe to attendees when an event is selected (STRICT ISOLATION)
   useEffect(() => {
@@ -950,76 +964,44 @@ export const PublicEventsAdminView: React.FC = () => {
   };
 
   return (
-    <div className="space-y-6 pb-20">
-      {/* 1. Header Banner */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 p-4 sm:p-5 bg-ptb-card border border-ptb-border rounded-2xl">
-        <div className="flex items-center gap-3 min-w-0">
-          <div className="w-10 h-10 rounded-xl bg-ptb-gold-soft border border-ptb-gold-border text-ptb-gold-text flex items-center justify-center shrink-0">
-            <Calendar className="w-5 h-5" />
-          </div>
-          <div className="min-w-0">
-            <h1 className="text-lg sm:text-xl font-bold text-ptb-text tracking-tight truncate">
-              Eventos e Inscrições
-            </h1>
-            <p className="text-xs text-ptb-text-secondary mt-0.5 truncate">
-              Formulários públicos, credenciais QR e controle de participantes.
-            </p>
-          </div>
-        </div>
+    <div
+      className={`${
+        selectedEventForAttendees ? 'max-w-5xl' : 'max-w-3xl'
+      } mx-auto space-y-5 pb-20 animate-in fade-in duration-200`}
+    >
+      {/* Header */}
+      <HubHeader
+        title={selectedEventForAttendees ? selectedEventForAttendees.name : 'Eventos'}
+        backLabel={selectedEventForAttendees ? 'Voltar para Eventos' : 'Voltar para o início'}
+        onBack={() => {
+          if (selectedEventForAttendees) {
+            setSelectedEventForAttendees(null);
+            setShowCashboxHistory(false);
+          } else {
+            setActiveTab(getDefaultTabForUser(user));
+          }
+        }}
+      />
 
-        <div className="flex items-center gap-2 shrink-0 flex-wrap">
-          <button
-            type="button"
-            onClick={() => handleOpenQrScanner()}
-            className="flex items-center gap-1.5 px-3.5 min-h-[40px] bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded-xl transition-colors active:scale-95 touch-manipulation cursor-pointer whitespace-nowrap shrink-0"
-          >
-            <ScanLine className="w-4 h-4" />
-            <span>Leitor QR</span>
-          </button>
-
-          <button
-            onClick={() => {
-              resetFormBuilder();
-              setIsEventModalOpen(true);
-            }}
-            className="flex items-center gap-1.5 px-3.5 min-h-[40px] bg-ptb-gold hover:bg-ptb-gold-hover text-ptb-on-gold text-xs font-bold rounded-xl transition-colors active:scale-95 touch-manipulation cursor-pointer whitespace-nowrap shrink-0"
-          >
-            <Plus className="w-4 h-4 stroke-[2.5]" />
-            <span>Novo Evento</span>
-          </button>
-        </div>
-      </div>
-
-      {/* 2. Main View Mode: General Events */}
+      {/* 2. Main View Mode: General Events or Attendee Management */}
       {selectedEventForAttendees ? (
         <div className="space-y-5">
-          {/* Back button and title with event switcher */}
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3.5 p-4 bg-ptb-card border border-ptb-border rounded-2xl">
-            <div className="flex items-start sm:items-center gap-3 min-w-0">
-              <button
-                onClick={() => {
-                  setSelectedEventForAttendees(null);
-                  setShowCashboxHistory(false);
-                }}
-                className="px-3 min-h-[40px] bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-text-soft text-xs font-semibold rounded-xl transition-colors cursor-pointer flex items-center gap-1.5 shrink-0"
+          {/* Attendee Toolbar & Event Switcher */}
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3.5 p-4 ptb-card">
+            <div className="text-xs text-ptb-text-secondary flex items-center gap-1.5 flex-wrap font-mono tabular-nums">
+              <span>{formatDateBR(selectedEventForAttendees.date)} · {selectedEventForAttendees.time}</span>
+              <span>·</span>
+              <span
+                className={
+                  selectedEventForAttendees.isPaid
+                    ? 'text-emerald-700 dark:text-emerald-400 font-semibold'
+                    : 'text-sky-700 dark:text-sky-400'
+                }
               >
-                <ArrowLeft className="w-4 h-4" />
-                <span>Voltar</span>
-              </button>
-              <div className="min-w-0">
-                <h2 className="text-base sm:text-lg font-bold text-ptb-text truncate">
-                  {selectedEventForAttendees.name}
-                </h2>
-                <div className="text-xs text-ptb-text-secondary flex items-center gap-1.5 flex-wrap mt-0.5 font-mono tabular-nums">
-                  <span>{formatDateBR(selectedEventForAttendees.date)} · {selectedEventForAttendees.time}</span>
-                  <span>·</span>
-                  <span className={selectedEventForAttendees.isPaid ? 'text-emerald-700 dark:text-emerald-400 font-semibold' : 'text-sky-700 dark:text-sky-400'}>
-                    {selectedEventForAttendees.isPaid
-                      ? `Pago (R$ ${(selectedEventForAttendees.price || 0).toFixed(2)})`
-                      : 'Gratuito'}
-                  </span>
-                </div>
-              </div>
+                {selectedEventForAttendees.isPaid
+                  ? `Pago (R$ ${(selectedEventForAttendees.price || 0).toFixed(2)})`
+                  : 'Gratuito'}
+              </span>
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
@@ -1081,7 +1063,7 @@ export const PublicEventsAdminView: React.FC = () => {
             <div className="bg-ptb-card border border-ptb-border rounded-2xl overflow-hidden">
               <div className="p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-ptb-border">
                 <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 bg-emerald-500/10 border border-emerald-500/20 rounded-xl text-emerald-400 flex items-center justify-center shrink-0">
+                  <div className="w-10 h-10 bg-emerald-500/10 border border-emerald-500/20 rounded-xl text-emerald-700 dark:text-emerald-400 flex items-center justify-center shrink-0">
                     <Wallet className="w-5 h-5" />
                   </div>
                   <div>
@@ -1397,7 +1379,7 @@ export const PublicEventsAdminView: React.FC = () => {
                 onClick={() => setAttendeeStatusFilter('presente')}
                 className={`px-3 min-h-[36px] rounded-lg text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer shrink-0 ${
                   attendeeStatusFilter === 'presente'
-                    ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
+                    ? 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30'
                     : 'text-ptb-text-secondary hover:text-ptb-text-soft'
                 }`}
               >
@@ -1445,7 +1427,7 @@ export const PublicEventsAdminView: React.FC = () => {
                           onClick={() => handleToggleCheckIn(a)}
                           className={`px-3 min-h-[36px] rounded-xl text-xs font-semibold flex items-center gap-1.5 shrink-0 cursor-pointer ${
                             isPresent
-                              ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
+                              ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30'
                               : 'bg-ptb-surface text-ptb-text-mid'
                           }`}
                         >
@@ -1614,7 +1596,7 @@ export const PublicEventsAdminView: React.FC = () => {
                               onClick={() => handleToggleCheckIn(a)}
                               className={`px-2.5 min-h-[34px] rounded-lg transition-colors flex items-center gap-1.5 text-xs font-semibold cursor-pointer ${
                                 isPresent
-                                  ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
+                                  ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30'
                                   : 'bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-text-secondary'
                               }`}
                             >
@@ -1802,31 +1784,73 @@ export const PublicEventsAdminView: React.FC = () => {
         </div>
       ) : (
         /* ======================================================== */
-        /* EVENTS LIST VIEW                                         */
+        /* EVENTS HUB & LIST VIEW                                   */
         /* ======================================================== */
         <div className="space-y-4">
-          {events.length === 0 ? (
-            <div className="p-12 text-center bg-ptb-card/40 border border-ptb-border rounded-2xl">
-              <Calendar className="w-12 h-12 text-ptb-text-muted mx-auto mb-3" />
-              <h3 className="text-sm font-semibold text-ptb-text-mid mb-1">
-                Nenhum evento com inscrição cadastrado
+          {/* Two top action buttons */}
+          <div className="grid grid-cols-2 gap-3">
+            <button
+              type="button"
+              onClick={() => {
+                resetFormBuilder();
+                setIsEventModalOpen(true);
+              }}
+              className="ptb-btn-gold min-h-[52px] text-sm font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+            >
+              <Plus className="w-4 h-4 stroke-[2.5]" />
+              <span>Novo evento</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleOpenQrScanner()}
+              className="ptb-card min-h-[52px] hover:bg-ptb-surface text-ptb-text font-bold text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer active:scale-[0.98]"
+            >
+              <ScanLine className="w-4 h-4 text-ptb-gold-text" />
+              <span>Leitor QR</span>
+            </button>
+          </div>
+
+          {/* Segmented Tabs: Abertos / Encerrados */}
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setEventStatusTab('abertos')}
+              className={`px-4 min-h-[36px] rounded-full text-xs font-bold transition-colors cursor-pointer ${
+                eventStatusTab === 'abertos'
+                  ? 'bg-ptb-gold text-ptb-on-gold'
+                  : 'ptb-card text-ptb-text-secondary hover:text-ptb-text'
+              }`}
+            >
+              Abertos{openEvents.length > 0 ? ` (${openEvents.length})` : ''}
+            </button>
+            <button
+              type="button"
+              onClick={() => setEventStatusTab('encerrados')}
+              className={`px-4 min-h-[36px] rounded-full text-xs font-bold transition-colors cursor-pointer ${
+                eventStatusTab === 'encerrados'
+                  ? 'bg-ptb-gold text-ptb-on-gold'
+                  : 'ptb-card text-ptb-text-secondary hover:text-ptb-text'
+              }`}
+            >
+              Encerrados{closedEvents.length > 0 ? ` (${closedEvents.length})` : ''}
+            </button>
+          </div>
+
+          {displayedEvents.length === 0 ? (
+            <div className="py-12 px-6 text-center ptb-card space-y-1.5">
+              <h3 className="text-sm sm:text-base font-bold text-ptb-text">
+                {eventStatusTab === 'abertos' ? 'Nenhum evento ainda' : 'Nenhum evento encerrado'}
               </h3>
-              <p className="text-xs text-ptb-text-secondary max-w-sm mx-auto mb-4">
-                Crie um evento público, personalize o formulário com dados e regras, e gere o link para compartilhar no WhatsApp da igreja.
+              <p className="text-xs text-ptb-text-secondary max-w-xs mx-auto">
+                {eventStatusTab === 'abertos'
+                  ? 'Crie um evento para gerar o link de inscrição.'
+                  : 'Os eventos encerrados aparecerão aqui.'}
               </p>
-              <button
-                onClick={() => {
-                  resetFormBuilder();
-                  setIsEventModalOpen(true);
-                }}
-                className="px-4 py-2 bg-ptb-gold hover:bg-ptb-gold-hover text-ptb-on-gold font-bold rounded-xl text-xs transition-colors"
-              >
-                + Criar Primeiro Evento
-              </button>
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {events.map((ev) => {
+              {displayedEvents.map((ev) => {
                 const isOpen = ev.status === 'aberto';
                 const summary = eventSummaries[ev.id];
                 return (

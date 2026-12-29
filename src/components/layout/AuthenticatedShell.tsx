@@ -187,7 +187,7 @@ const MainLayout: React.FC = () => {
       case 'files':
         return (
           <CentralFilesView
-            initialSection="all"
+            initialSection="drive"
             isNewFolderOpen={isNewFolderOpen}
             setIsNewFolderOpen={setIsNewFolderOpen}
           />

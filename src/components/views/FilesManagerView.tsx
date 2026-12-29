@@ -13,7 +13,6 @@ import {
   Home,
   Tag,
   Search,
-  Upload,
   Archive,
   RefreshCw,
 } from 'lucide-react';
@@ -51,7 +50,6 @@ export const FilesManagerView: React.FC<FilesManagerViewProps> = ({
     selectAllFiles,
     clearFileSelection,
     searchQuery,
-    openUpload,
     notify,
     allFiles,
     filesLoading,
@@ -244,14 +242,6 @@ export const FilesManagerView: React.FC<FilesManagerViewProps> = ({
             <span>Nova pasta</span>
           </button>
 
-          <button
-            onClick={() => openUpload(activeFolderId)}
-            className="flex items-center gap-1.5 px-3.5 min-h-[38px] bg-ptb-gold hover:bg-ptb-gold-hover text-ptb-on-gold rounded-xl text-xs font-bold transition-all shadow-sm active:scale-95 cursor-pointer whitespace-nowrap"
-          >
-            <Upload className="w-3.5 h-3.5" />
-            <span>Enviar</span>
-          </button>
-
           <div className="flex items-center bg-ptb-card border border-ptb-border rounded-xl p-0.5 ml-auto sm:ml-1">
             <button
               onClick={() => setViewMode('grid')}
@@ -417,14 +407,8 @@ export const FilesManagerView: React.FC<FilesManagerViewProps> = ({
           <FolderOpen className="w-12 h-12 text-ptb-text-muted mx-auto mb-3" />
           <h3 className="text-sm font-semibold text-ptb-text-soft">Esta pasta está vazia</h3>
           <p className="text-xs text-ptb-text-secondary mt-1 max-w-sm mx-auto">
-            Envie fotos, vídeos em 4K, artes gráficas ou documentos para armazená-los sem perda de qualidade.
+            Arquivos já enviados continuam disponíveis nesta área. Novos envios para o drive do site estão desativados.
           </p>
-          <button
-            onClick={() => openUpload(activeFolderId)}
-            className="mt-4 px-4 py-2 bg-ptb-gold hover:bg-ptb-gold-hover text-ptb-on-gold font-bold rounded-lg text-xs"
-          >
-            Enviar primeiro arquivo
-          </button>
         </div>
       ) : viewMode === 'grid' ? (
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-4">

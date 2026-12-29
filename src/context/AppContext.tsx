@@ -12,7 +12,12 @@ import {
   FinancialTransaction,
   FinancialBill,
   FinancialPaymentMethod,
+  MediaDrive,
 } from '../types.js';
+import {
+  loadPublicGalleryAlbums,
+  subscribePublicGalleryAlbums,
+} from '../utils/driveFolderUtils.js';
 import {
   api,
   getCachedEntry,
@@ -153,6 +158,15 @@ interface AppContextType {
   startTransmission: () => Promise<void>;
   stopTransmission: () => void;
   toggleTransmission: () => Promise<void>;
+  myDrive: MediaDrive | null;
+  myAlbumsCount: number;
+  driveInitialSection: 'home' | 'albums' | 'folders' | 'links' | 'favorites';
+  driveInitialId: string | null;
+  openDriveSection: (
+    section?: 'home' | 'albums' | 'folders' | 'links' | 'favorites',
+    driveId?: string | null
+  ) => void;
+  clearDriveTarget: () => void;
 }
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
@@ -216,6 +230,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [confirmState, setConfirmState] = useState<ConfirmDialogState | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [myDrive, setMyDrive] = useState<MediaDrive | null>(null);
+  const [myAlbumsCount, setMyAlbumsCount] = useState<number>(0);
+  const [driveInitialSection, setDriveInitialSection] = useState<
+    'home' | 'albums' | 'folders' | 'links' | 'favorites'
+  >('home');
+  const [driveInitialId, setDriveInitialId] = useState<string | null>(null);
 
   // Per-user theme persistence on this device (one user's choice never changes another's)
   const getThemeStorageKey = useCallback((u: User | null | undefined): string | null => {
@@ -680,6 +700,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setTeamNotes([]);
       setFinancialTransactions([]);
       setFinancialBills([]);
+      setMyDrive(null);
+      setMyAlbumsCount(0);
+      setDriveInitialId(null);
+      setDriveInitialSection('home');
       setFilesLoading(false);
       return;
     }
@@ -711,14 +735,58 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     setFilesLoading(false);
 
-    // Real-time subscription for team_notes so new/edited/pinned notes appear instantly everywhere
+    let active = true;
+    const refreshMyDriveAndAlbums = async () => {
+      try {
+        const [{ drives }, albums] = await Promise.all([
+          api.listMediaDrives(''),
+          loadPublicGalleryAlbums(),
+        ]);
+        if (!active) return;
+        const ownDrive =
+          drives.find(
+            (d) =>
+              d.ownerUid === user.uid ||
+              (user.authUid ? d.ownerAuthUid === user.authUid : false)
+          ) || null;
+        setMyDrive(ownDrive);
+        if (ownDrive) {
+          const ids = new Set<string>();
+          if (ownDrive.ownerUid) ids.add(ownDrive.ownerUid);
+          if (ownDrive.ownerAuthUid) ids.add(ownDrive.ownerAuthUid);
+          const count = albums.filter(
+            (a) => (a.ownerUid && ids.has(a.ownerUid)) || (a.createdByUid && ids.has(a.createdByUid))
+          ).length;
+          setMyAlbumsCount(count);
+        } else {
+          setMyAlbumsCount(0);
+        }
+      } catch {}
+    };
+
+    void refreshMyDriveAndAlbums();
+
+    // Real-time subscriptions for team_notes, events (Coberturas), media drives, and public albums
     const unsubNotes = api.subscribeTeamNotes((notesList) => {
       setTeamNotes(notesList);
       setCachedEntry('team_notes_snapshot', notesList);
     });
+    const unsubEvents = api.subscribeAllEvents((eventsList) => {
+      setRawEvents(eventsList);
+    });
+    const unsubDrives = api.subscribeMediaDrives(user, () => {
+      void refreshMyDriveAndAlbums();
+    });
+    const unsubAlbums = subscribePublicGalleryAlbums(() => {
+      void refreshMyDriveAndAlbums();
+    });
 
     return () => {
+      active = false;
       unsubNotes();
+      unsubEvents();
+      unsubDrives();
+      unsubAlbums();
     };
   }, [user]);
 
@@ -1162,6 +1230,23 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [user]
   );
 
+  const openDriveSection = useCallback(
+    (
+      section: 'home' | 'albums' | 'folders' | 'links' | 'favorites' = 'home',
+      driveId?: string | null
+    ) => {
+      setDriveInitialSection(section);
+      setDriveInitialId(driveId ?? null);
+      setActiveTab('files');
+    },
+    [setActiveTab]
+  );
+
+  const clearDriveTarget = useCallback(() => {
+    setDriveInitialSection('home');
+    setDriveInitialId(null);
+  }, []);
+
   return (
     <AppContext.Provider
       value={{
@@ -1283,6 +1368,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         startTransmission,
         stopTransmission,
         toggleTransmission,
+        myDrive,
+        myAlbumsCount,
+        driveInitialSection,
+        driveInitialId,
+        openDriveSection,
+        clearDriveTarget,
       }}
     >
       {children}

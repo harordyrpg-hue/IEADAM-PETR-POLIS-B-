@@ -1,7 +1,6 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   BarChart3,
-  Camera,
   Check,
   Copy,
   Download,
@@ -16,6 +15,7 @@ import {
   QrCode,
   Search,
   Settings2,
+  Share2,
   Sparkles,
   Trash2,
   TrendingUp,
@@ -36,14 +36,17 @@ import {
   isRunningOnDevPreviewOrigin,
 } from '../../utils/publicUrl.js';
 import { exportMediaSurveyReportPDF } from '../../utils/mediaSurveyPdf.js';
+import { HubHeader, HubMenuRow } from '../ui/HubMenuRow.js';
+
+type MediaSurveyScreen = 'menu' | 'responses' | 'charts' | 'reports' | 'config';
 
 const STATUS_META: Record<
   MediaSurveyFormStatus,
   { label: string; textClass: string }
 > = {
-  aberto: { label: 'Aberto para respostas', textClass: 'text-emerald-700 dark:text-emerald-400' },
-  pausado: { label: 'Pausado', textClass: 'text-ptb-gold-text' },
-  encerrado: { label: 'Encerrado', textClass: 'text-rose-700 dark:text-rose-400' },
+  aberto: { label: 'Aberta para respostas', textClass: 'text-emerald-700 dark:text-emerald-400' },
+  pausado: { label: 'Pausada', textClass: 'text-ptb-gold-text' },
+  encerrado: { label: 'Encerrada', textClass: 'text-rose-700 dark:text-rose-400' },
 };
 
 function formatDateTimeBR(iso?: string): string {
@@ -65,9 +68,16 @@ function getScoreToneClass(score: number): string {
   return 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/30';
 }
 
-export const MediaSurveyAdminView: React.FC = () => {
+interface MediaSurveyAdminViewProps {
+  onBackToHub?: () => void;
+}
+
+export const MediaSurveyAdminView: React.FC<MediaSurveyAdminViewProps> = ({
+  onBackToHub,
+}) => {
   const { notify, requestConfirm } = useApp();
 
+  const [screen, setScreen] = useState<MediaSurveyScreen>('menu');
   const [settings, setSettings] = useState<MediaSurveySettings>(() =>
     api.getDefaultMediaSurveySettings()
   );
@@ -78,11 +88,10 @@ export const MediaSurveyAdminView: React.FC = () => {
   const [scoreFilter, setScoreFilter] = useState<'all' | 'high' | 'medium' | 'low'>('all');
 
   const [copiedLink, setCopiedLink] = useState(false);
-  const [qrModalOpen, setQrModalOpen] = useState(false);
+  const [shareModalOpen, setShareModalOpen] = useState(false);
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
 
-  // Settings drawer
-  const [configOpen, setConfigOpen] = useState(false);
+  // Settings drafts
   const [draftTitle, setDraftTitle] = useState('');
   const [draftGuidance, setDraftGuidance] = useState('');
   const [draftPausedMsg, setDraftPausedMsg] = useState('');
@@ -113,6 +122,21 @@ export const MediaSurveyAdminView: React.FC = () => {
       unsubResponses();
     };
   }, []);
+
+  const ensureShareModal = useCallback(async () => {
+    setShareModalOpen(true);
+    if (qrDataUrl) return;
+    try {
+      const dataUrl = await QRCode.toDataURL(publicLink, {
+        width: 420,
+        margin: 2,
+        color: { dark: '#0f172a', light: '#ffffff' },
+      });
+      setQrDataUrl(dataUrl);
+    } catch {
+      // QR optional fallback if canvas fails
+    }
+  }, [publicLink, qrDataUrl]);
 
   const stats = useMemo(() => {
     const total = responses.length;
@@ -199,20 +223,6 @@ export const MediaSurveyAdminView: React.FC = () => {
     }
   };
 
-  const handleOpenLinkQr = async () => {
-    try {
-      const dataUrl = await QRCode.toDataURL(publicLink, {
-        width: 420,
-        margin: 2,
-        color: { dark: '#0f172a', light: '#ffffff' },
-      });
-      setQrDataUrl(dataUrl);
-      setQrModalOpen(true);
-    } catch {
-      notify('Não foi possível gerar o QR Code da pesquisa.', 'error');
-    }
-  };
-
   const handleStatusChange = async (newStatus: MediaSurveyFormStatus) => {
     try {
       await api.updateMediaSurveySettings({ status: newStatus });
@@ -232,7 +242,6 @@ export const MediaSurveyAdminView: React.FC = () => {
         pausedMessage: draftPausedMsg.trim(),
         closedMessage: draftClosedMsg.trim(),
       });
-      setConfigOpen(false);
       notify('Configurações da pesquisa atualizadas!', 'success');
     } catch {
       notify('Erro ao salvar configurações.', 'error');
@@ -301,374 +310,97 @@ export const MediaSurveyAdminView: React.FC = () => {
     document.body.removeChild(link);
   };
 
+  const screenTitleMap: Record<MediaSurveyScreen, string> = {
+    menu: 'Pesquisa de Mídia',
+    responses: 'Respostas',
+    charts: 'Gráficos',
+    reports: 'Relatórios',
+    config: 'Configurar',
+  };
+
   return (
-    <div className="space-y-5 pb-10">
-      {/* 1. Header & Public Link Controls */}
-      <div className="bg-ptb-card border border-ptb-border rounded-2xl p-4 sm:p-5 space-y-4">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div className="flex items-start gap-3">
-            <div className="w-11 h-11 rounded-xl bg-indigo-500/15 border border-indigo-500/30 text-indigo-400 flex items-center justify-center shrink-0">
-              <Camera className="w-5 h-5" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2 flex-wrap">
-                <h1 className="text-base sm:text-lg font-bold text-ptb-text">
-                  Pesquisa · Ministério de Mídia e Criatividade
-                </h1>
-                <span className={`text-xs font-semibold ${STATUS_META[settings.status].textClass}`}>
-                  · {STATUS_META[settings.status].label}
-                </span>
-              </div>
-              <p className="text-xs text-ptb-text-secondary mt-0.5">
-                Painel de métricas, notas de desempenho e sugestões enviadas pelo link público.
-              </p>
-            </div>
-          </div>
+    <div className="max-w-3xl mx-auto space-y-5 pb-20 animate-in fade-in duration-200">
+      <HubHeader
+        title={screenTitleMap[screen]}
+        backLabel={screen === 'menu' ? 'Voltar para Pesquisas' : 'Voltar para Pesquisa de Mídia'}
+        onBack={() => {
+          if (screen === 'menu') {
+            onBackToHub?.();
+          } else {
+            setScreen('menu');
+          }
+        }}
+      />
 
-          <div className="flex flex-wrap items-center gap-2">
-            {/* Status Buttons */}
-            <div className="flex items-center gap-1 p-1 bg-ptb-bg border border-ptb-border rounded-xl">
-              <button
-                type="button"
-                onClick={() => handleStatusChange('aberto')}
-                className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer ${
-                  settings.status === 'aberto'
-                    ? 'bg-emerald-500 text-ptb-on-gold font-bold'
-                    : 'text-ptb-text-secondary hover:text-ptb-text-soft'
-                }`}
-              >
-                <Play className="w-3.5 h-3.5" />
-                <span>Abrir</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => handleStatusChange('pausado')}
-                className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer ${
-                  settings.status === 'pausado'
-                    ? 'bg-ptb-gold text-ptb-on-gold font-bold'
-                    : 'text-ptb-text-secondary hover:text-ptb-text-soft'
-                }`}
-              >
-                <Pause className="w-3.5 h-3.5" />
-                <span>Pausar</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => handleStatusChange('encerrado')}
-                className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer ${
-                  settings.status === 'encerrado'
-                    ? 'bg-rose-500 text-white font-bold'
-                    : 'text-ptb-text-secondary hover:text-ptb-text-soft'
-                }`}
-              >
-                <Lock className="w-3.5 h-3.5" />
-                <span>Encerrar</span>
-              </button>
+      {/* MENU PRINCIPAL DA PESQUISA DE MÍDIA */}
+      {screen === 'menu' && (
+        <div className="space-y-4">
+          <div className="ptb-highlight-card p-5 sm:p-6 space-y-3">
+            <div className="text-xs sm:text-sm font-medium ptb-highlight-muted">
+              {STATUS_META[settings.status].label}
             </div>
-
+            <div className="text-3xl sm:text-4xl font-extrabold font-mono tabular-nums text-white tracking-tight">
+              {stats.total} {stats.total === 1 ? 'resposta' : 'respostas'}
+            </div>
+            <div className="text-xs sm:text-sm ptb-highlight-muted font-mono tabular-nums">
+              Desempenho {stats.avgPerformance.toFixed(1)} · Melhoria {stats.avgImprovement.toFixed(1)}
+            </div>
             <button
               type="button"
-              onClick={() => setConfigOpen((v) => !v)}
-              className="min-h-[38px] px-3 py-1.5 rounded-xl bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-text-soft border border-ptb-border-strong text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
+              onClick={() => void ensureShareModal()}
+              className="ptb-btn-gold w-full min-h-[48px] text-sm font-bold flex items-center justify-center gap-2 cursor-pointer mt-2"
             >
-              <Settings2 className="w-3.5 h-3.5" />
-              <span>Configurar</span>
+              <Share2 className="w-4 h-4" />
+              <span>Compartilhar link</span>
             </button>
           </div>
-        </div>
 
-        {/* Public Share URL Bar */}
-        <div className="bg-ptb-bg/90 border border-ptb-border rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="min-w-0 flex-1">
-            <div className="text-[11px] font-semibold text-ptb-text-secondary mb-0.5">
-              Link Público da Pesquisa (Sem necessidade de login)
-            </div>
-            <div className="font-mono text-xs text-indigo-700 dark:text-indigo-400 truncate select-all">
-              {publicLink}
-            </div>
-            {runningOnDevPreview && (
-              <p className="text-[11px] text-ptb-gold-text/90 mt-1">
-                Link ajustado automaticamente para acesso público externo em celulares e WhatsApp.
-              </p>
-            )}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={handleCopyPublicLink}
-              className={`min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer ${
-                copiedLink
-                  ? 'bg-emerald-500 text-ptb-on-gold'
-                  : 'bg-indigo-500 hover:bg-indigo-400 text-white'
-              }`}
-            >
-              {copiedLink ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-              <span>{copiedLink ? 'Copiado!' : 'Copiar Link'}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={handleOpenLinkQr}
-              className="min-h-[38px] px-3 py-1.5 rounded-xl bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-text-soft border border-ptb-border-strong text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
-            >
-              <QrCode className="w-3.5 h-3.5" />
-              <span>QR Code</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                window.location.hash = '#pesquisa';
-              }}
-              className="min-h-[38px] px-3 py-1.5 rounded-xl bg-ptb-gold hover:bg-ptb-gold-hover text-ptb-on-gold text-xs font-bold flex items-center gap-1.5 cursor-pointer"
-            >
-              <ExternalLink className="w-3.5 h-3.5" />
-              <span>Abrir Formulário</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Optional Config Panel */}
-        {configOpen && (
-          <form
-            onSubmit={handleSaveConfig}
-            className="bg-ptb-bg border border-ptb-border rounded-xl p-4 space-y-3"
-          >
-            <div className="grid grid-cols-1 gap-3">
-              <div>
-                <label className="block text-[11px] font-semibold text-ptb-text-secondary mb-1">
-                  Título do Formulário
-                </label>
-                <input
-                  type="text"
-                  maxLength={200}
-                  value={draftTitle}
-                  onChange={(e) => setDraftTitle(e.target.value)}
-                  className="w-full px-3 py-2 bg-ptb-card border border-ptb-border-strong rounded-lg text-xs text-ptb-text focus:outline-none focus:border-indigo-500"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-semibold text-ptb-text-secondary mb-1">
-                  Texto de Orientação (Parte 1)
-                </label>
-                <textarea
-                  rows={2}
-                  maxLength={1000}
-                  value={draftGuidance}
-                  onChange={(e) => setDraftGuidance(e.target.value)}
-                  className="w-full px-3 py-2 bg-ptb-card border border-ptb-border-strong rounded-lg text-xs text-ptb-text focus:outline-none focus:border-indigo-500"
-                />
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[11px] font-semibold text-ptb-text-secondary mb-1">
-                    Mensagem quando Pausada
-                  </label>
-                  <input
-                    type="text"
-                    maxLength={1000}
-                    value={draftPausedMsg}
-                    onChange={(e) => setDraftPausedMsg(e.target.value)}
-                    className="w-full px-3 py-2 bg-ptb-card border border-ptb-border-strong rounded-lg text-xs text-ptb-text focus:outline-none focus:border-indigo-500"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-semibold text-ptb-text-secondary mb-1">
-                    Mensagem quando Encerrada
-                  </label>
-                  <input
-                    type="text"
-                    maxLength={1000}
-                    value={draftClosedMsg}
-                    onChange={(e) => setDraftClosedMsg(e.target.value)}
-                    className="w-full px-3 py-2 bg-ptb-card border border-ptb-border-strong rounded-lg text-xs text-ptb-text focus:outline-none focus:border-indigo-500"
-                  />
-                </div>
-              </div>
-            </div>
-
-            <div className="flex items-center justify-end gap-2 pt-1">
-              <button
-                type="button"
-                onClick={() => setConfigOpen(false)}
-                className="px-3 py-1.5 rounded-lg bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-text-mid text-xs font-semibold cursor-pointer"
-              >
-                Cancelar
-              </button>
-              <button
-                type="submit"
-                disabled={savingConfig}
-                className="px-4 py-1.5 rounded-lg bg-indigo-500 hover:bg-indigo-400 text-white text-xs font-bold cursor-pointer"
-              >
-                {savingConfig ? 'Salvando...' : 'Salvar Configurações'}
-              </button>
-            </div>
-          </form>
-        )}
-      </div>
-
-      {/* 2. KPI Metrics Strip */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-        <div className="bg-ptb-card border border-ptb-border rounded-2xl p-4">
-          <div className="flex items-center justify-between text-xs text-ptb-text-secondary mb-1.5">
-            <span>Total de Respostas</span>
-            <Users className="w-4 h-4 text-indigo-700 dark:text-indigo-400" />
-          </div>
-          <div className="font-mono-numbers text-2xl font-bold text-ptb-text">
-            {stats.total}
-          </div>
-          <div className="text-[11px] text-ptb-text-muted mt-1">
-            Pessoas identificadas com WhatsApp
-          </div>
-        </div>
-
-        <div className="bg-ptb-card border border-ptb-border rounded-2xl p-4">
-          <div className="flex items-center justify-between text-xs text-ptb-text-secondary mb-1.5">
-            <span>Média Desempenho (4 meses)</span>
-            <TrendingUp className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
-          </div>
-          <div className="font-mono-numbers text-2xl font-bold text-emerald-700 dark:text-emerald-400">
-            {stats.avgPerformance.toFixed(1)}{' '}
-            <span className="text-xs font-normal text-ptb-text-muted">/ 10</span>
-          </div>
-          <div className="text-[11px] text-ptb-text-muted mt-1">
-            Pergunta 1 · Avaliação geral
-          </div>
-        </div>
-
-        <div className="bg-ptb-card border border-ptb-border rounded-2xl p-4">
-          <div className="flex items-center justify-between text-xs text-ptb-text-secondary mb-1.5">
-            <span>Necessidade de Melhoria</span>
-            <BarChart3 className="w-4 h-4 text-ptb-gold-text" />
-          </div>
-          <div className="font-mono-numbers text-2xl font-bold text-ptb-gold-text">
-            {stats.avgImprovement.toFixed(1)}{' '}
-            <span className="text-xs font-normal text-ptb-text-muted">/ 10</span>
-          </div>
-          <div className="text-[11px] text-ptb-text-muted mt-1">
-            Pergunta 2 · Quanto precisa evoluir
-          </div>
-        </div>
-
-        <div className="bg-ptb-card border border-ptb-border rounded-2xl p-4">
-          <div className="flex items-center justify-between text-xs text-ptb-text-secondary mb-1.5">
-            <span>Sugestões Enviadas</span>
-            <Sparkles className="w-4 h-4 text-sky-700 dark:text-sky-400" />
-          </div>
-          <div className="font-mono-numbers text-2xl font-bold text-sky-700 dark:text-sky-400">
-            {stats.withSuggestions}
-          </div>
-          <div className="text-[11px] text-ptb-text-muted mt-1">
-            Ideias registradas para a equipe
-          </div>
-        </div>
-      </div>
-
-      {/* 3. Score Distribution Bars (P1 & P2) */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <div className="bg-ptb-card border border-ptb-border rounded-2xl p-4 space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <div>
-              <h2 className="text-xs font-bold text-ptb-text-soft">
-                Distribuição de Notas — Desempenho (P1)
-              </h2>
-              <p className="text-[11px] text-ptb-text-muted">
-                Desempenho da equipe nos últimos 4 meses (1 a 10)
-              </p>
-            </div>
-            <span className="font-mono-numbers text-xs font-bold text-indigo-700 dark:text-indigo-400">
-              Média {stats.avgPerformance.toFixed(1)}
-            </span>
-          </div>
-
-          <div className="grid grid-cols-10 gap-1.5 items-end h-28 pt-2">
-            {stats.perfDistribution.map((b) => {
-              const heightPct = b.count > 0 ? Math.max(14, (b.count / stats.maxPerfBucket) * 100) : 6;
-              return (
-                <div key={b.score} className="flex flex-col items-center justify-end h-full gap-1">
-                  <span className="font-mono-numbers text-[10px] text-ptb-text-secondary">
-                    {b.count > 0 ? b.count : ''}
-                  </span>
-                  <div className="w-full flex-1 flex items-end">
-                    <div
-                      className={`w-full rounded-t-md transition-all ${
-                        b.count > 0 ? 'bg-indigo-500' : 'bg-ptb-surface'
-                      }`}
-                      style={{ height: `${heightPct}%` }}
-                      title={`Nota ${b.score}: ${b.count} voto(s)`}
-                    />
-                  </div>
-                  <span className="font-mono-numbers text-[11px] font-semibold text-ptb-text-secondary">
-                    {b.score}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-
-        <div className="bg-ptb-card border border-ptb-border rounded-2xl p-4 space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <div>
-              <h2 className="text-xs font-bold text-ptb-text-soft">
-                Distribuição de Notas — Melhoria (P2)
-              </h2>
-              <p className="text-[11px] text-ptb-text-muted">
-                O quanto a equipe precisa melhorar (1 a 10)
-              </p>
-            </div>
-            <span className="font-mono-numbers text-xs font-bold text-ptb-gold-text">
-              Média {stats.avgImprovement.toFixed(1)}
-            </span>
-          </div>
-
-          <div className="grid grid-cols-10 gap-1.5 items-end h-28 pt-2">
-            {stats.improveDistribution.map((b) => {
-              const heightPct =
-                b.count > 0 ? Math.max(14, (b.count / stats.maxImproveBucket) * 100) : 6;
-              return (
-                <div key={b.score} className="flex flex-col items-center justify-end h-full gap-1">
-                  <span className="font-mono-numbers text-[10px] text-ptb-text-secondary">
-                    {b.count > 0 ? b.count : ''}
-                  </span>
-                  <div className="w-full flex-1 flex items-end">
-                    <div
-                      className={`w-full rounded-t-md transition-all ${
-                        b.count > 0 ? 'bg-ptb-gold' : 'bg-ptb-surface'
-                      }`}
-                      style={{ height: `${heightPct}%` }}
-                      title={`Nota ${b.score}: ${b.count} voto(s)`}
-                    />
-                  </div>
-                  <span className="font-mono-numbers text-[11px] font-semibold text-ptb-text-secondary">
-                    {b.score}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      </div>
-
-      {/* 4. Search, Filter & Export Toolbar */}
-      <div className="bg-ptb-card border border-ptb-border rounded-2xl p-4 space-y-4">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-          <div className="relative flex-1 max-w-md">
-            <Search className="w-4 h-4 text-ptb-text-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Buscar por nome, WhatsApp, código ou palavra nas respostas..."
-              className="w-full min-h-[40px] pl-9 pr-3 py-2 bg-ptb-bg border border-ptb-border rounded-xl text-xs text-ptb-text placeholder:text-ptb-text-muted focus:outline-none focus:border-indigo-500"
+          <div className="space-y-2.5">
+            <HubMenuRow
+              icon={MessageSquare}
+              title="Respostas"
+              description="Buscar e filtrar por nota"
+              badge={responses.length > 0 ? responses.length : undefined}
+              onClick={() => setScreen('responses')}
+            />
+            <HubMenuRow
+              icon={BarChart3}
+              title="Gráficos"
+              description="Distribuição de notas"
+              onClick={() => setScreen('charts')}
+            />
+            <HubMenuRow
+              icon={Download}
+              title="Relatórios"
+              description="PDF ou CSV"
+              onClick={() => setScreen('reports')}
+            />
+            <HubMenuRow
+              icon={Settings2}
+              title="Configurar"
+              description="Abrir, pausar, encerrar"
+              onClick={() => setScreen('config')}
             />
           </div>
+        </div>
+      )}
 
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="flex items-center gap-1 p-1 bg-ptb-bg border border-ptb-border rounded-xl">
+      {/* TELA 1: RESPOSTAS */}
+      {screen === 'responses' && (
+        <div className="space-y-4">
+          <div className="ptb-card p-3.5 space-y-3">
+            <div className="relative">
+              <Search className="w-4 h-4 text-ptb-text-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Buscar por nome, WhatsApp, código ou palavra nas respostas..."
+                className="w-full min-h-[40px] pl-9 pr-3 py-2 bg-ptb-bg border border-ptb-border rounded-xl text-xs text-ptb-text placeholder:text-ptb-text-muted focus:outline-none focus:border-ptb-gold"
+              />
+            </div>
+
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
               {(
                 [
                   { id: 'all', label: 'Todas' },
@@ -681,158 +413,445 @@ export const MediaSurveyAdminView: React.FC = () => {
                   key={tab.id}
                   type="button"
                   onClick={() => setScoreFilter(tab.id)}
-                  className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                  className={`px-3 min-h-[34px] rounded-full text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                     scoreFilter === tab.id
-                      ? 'bg-indigo-500 text-white'
-                      : 'text-ptb-text-secondary hover:text-ptb-text-soft'
+                      ? 'bg-ptb-gold text-ptb-on-gold'
+                      : 'bg-ptb-surface text-ptb-text-secondary hover:text-ptb-text'
                   }`}
                 >
                   {tab.label}
                 </button>
               ))}
             </div>
+          </div>
 
-            <button
-              type="button"
-              onClick={() => exportMediaSurveyReportPDF(filteredResponses)}
-              disabled={filteredResponses.length === 0}
-              className="min-h-[38px] px-3 py-1.5 rounded-xl bg-ptb-surface hover:bg-ptb-surface-hover disabled:opacity-40 text-ptb-text-soft border border-ptb-border-strong text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
-            >
-              <Download className="w-3.5 h-3.5" />
-              <span>PDF</span>
-            </button>
+          {loading ? (
+            <div className="py-12 ptb-card text-center text-xs text-ptb-text-muted">
+              Carregando respostas da pesquisa...
+            </div>
+          ) : filteredResponses.length === 0 ? (
+            <div className="py-12 px-6 ptb-card text-center space-y-2">
+              <MessageSquare className="w-8 h-8 text-ptb-text-muted mx-auto" />
+              <p className="text-sm font-semibold text-ptb-text-mid">
+                {responses.length === 0
+                  ? 'Nenhuma resposta recebida ainda'
+                  : 'Nenhuma resposta corresponde aos filtros atuais'}
+              </p>
+              <p className="text-xs text-ptb-text-muted">
+                Compartilhe o link público para receber sugestões da igreja e equipe.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {filteredResponses.map((item) => {
+                const waDigits = item.whatsapp.replace(/\D/g, '');
+                const waLink = waDigits
+                  ? `https://wa.me/${waDigits.startsWith('55') ? waDigits : `55${waDigits}`}`
+                  : null;
 
-            <button
-              type="button"
-              onClick={handleExportCSV}
-              disabled={responses.length === 0}
-              className="min-h-[38px] px-3 py-1.5 rounded-xl bg-ptb-surface hover:bg-ptb-surface-hover disabled:opacity-40 text-ptb-text-soft border border-ptb-border-strong text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
-            >
-              <FileSpreadsheet className="w-3.5 h-3.5" />
-              <span>CSV</span>
-            </button>
+                return (
+                  <div
+                    key={item.id}
+                    className="ptb-card p-4 space-y-3"
+                  >
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <h3 className="text-sm font-bold text-ptb-text truncate">
+                            {item.respondentName}
+                          </h3>
+                          <span className="font-mono-numbers text-[11px] text-indigo-700 dark:text-indigo-400 bg-indigo-500/10 border border-indigo-500/20 px-2 py-0.5 rounded">
+                            {item.responseCode}
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ptb-text-secondary mt-1">
+                          {waLink ? (
+                            <a
+                              href={waLink}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400 hover:underline font-mono-numbers"
+                            >
+                              <Phone className="w-3 h-3" />
+                              <span>{item.whatsapp}</span>
+                            </a>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 font-mono-numbers">
+                              {item.whatsapp}
+                            </span>
+                          )}
+                          <span>·</span>
+                          <span className="font-mono-numbers text-[11px] text-ptb-text-muted">
+                            {formatDateTimeBR(item.createdAt)}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        <span
+                          className={`px-2.5 py-1 rounded-lg border text-xs font-mono-numbers font-bold ${getScoreToneClass(
+                            item.performanceScore
+                          )}`}
+                        >
+                          Desempenho: {item.performanceScore}/10
+                        </span>
+                        <span className="px-2.5 py-1 rounded-lg border bg-ptb-gold-soft text-ptb-gold-text border-ptb-gold-border text-xs font-mono-numbers font-bold">
+                          Melhoria: {item.improvementNeedScore}/10
+                        </span>
+
+                        <button
+                          type="button"
+                          onClick={() => setSelectedResponse(item)}
+                          className="min-h-[34px] px-3 py-1 rounded-lg bg-ptb-gold hover:bg-ptb-gold-hover text-ptb-on-gold text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <Eye className="w-3.5 h-3.5" />
+                          <span>Ver Respostas</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteResponse(item)}
+                          className="p-2 rounded-lg text-ptb-text-muted hover:text-rose-700 dark:hover:text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer"
+                          title="Excluir resposta"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-xs">
+                      <div className="bg-ptb-bg border border-ptb-border/80 rounded-lg p-2.5">
+                        <div className="text-[10px] font-bold text-indigo-700 dark:text-indigo-400 uppercase tracking-wider mb-0.5">
+                          3. O que mais gostou
+                        </div>
+                        <p className="text-ptb-text-mid line-clamp-2">{item.likedWork || '—'}</p>
+                      </div>
+
+                      <div className="bg-ptb-bg border border-ptb-border/80 rounded-lg p-2.5">
+                        <div className="text-[10px] font-bold text-ptb-gold-text uppercase tracking-wider mb-0.5">
+                          7. Sugestões e ideias
+                        </div>
+                        <p className="text-ptb-text-mid line-clamp-2">
+                          {item.suggestionsAndIdeas || '—'}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* TELA 2: GRÁFICOS */}
+      {screen === 'charts' && (
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 gap-3.5">
+            <div className="ptb-card p-4">
+              <div className="flex items-center justify-between text-xs text-ptb-text-secondary mb-1.5">
+                <span>Total de Respostas</span>
+                <Users className="w-4 h-4 text-indigo-700 dark:text-indigo-400" />
+              </div>
+              <div className="font-mono-numbers text-2xl font-bold text-ptb-text">
+                {stats.total}
+              </div>
+              <div className="text-[11px] text-ptb-text-muted mt-1">
+                Pessoas identificadas com WhatsApp
+              </div>
+            </div>
+
+            <div className="ptb-card p-4">
+              <div className="flex items-center justify-between text-xs text-ptb-text-secondary mb-1.5">
+                <span>Média Desempenho</span>
+                <TrendingUp className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
+              </div>
+              <div className="font-mono-numbers text-2xl font-bold text-emerald-700 dark:text-emerald-400">
+                {stats.avgPerformance.toFixed(1)}{' '}
+                <span className="text-xs font-normal text-ptb-text-muted">/ 10</span>
+              </div>
+              <div className="text-[11px] text-ptb-text-muted mt-1">
+                Pergunta 1 · Avaliação geral
+              </div>
+            </div>
+
+            <div className="ptb-card p-4">
+              <div className="flex items-center justify-between text-xs text-ptb-text-secondary mb-1.5">
+                <span>Necessidade de Melhoria</span>
+                <BarChart3 className="w-4 h-4 text-ptb-gold-text" />
+              </div>
+              <div className="font-mono-numbers text-2xl font-bold text-ptb-gold-text">
+                {stats.avgImprovement.toFixed(1)}{' '}
+                <span className="text-xs font-normal text-ptb-text-muted">/ 10</span>
+              </div>
+              <div className="text-[11px] text-ptb-text-muted mt-1">
+                Pergunta 2 · Quanto precisa evoluir
+              </div>
+            </div>
+
+            <div className="ptb-card p-4">
+              <div className="flex items-center justify-between text-xs text-ptb-text-secondary mb-1.5">
+                <span>Sugestões Enviadas</span>
+                <Sparkles className="w-4 h-4 text-sky-700 dark:text-sky-400" />
+              </div>
+              <div className="font-mono-numbers text-2xl font-bold text-sky-700 dark:text-sky-400">
+                {stats.withSuggestions}
+              </div>
+              <div className="text-[11px] text-ptb-text-muted mt-1">
+                Ideias registradas para a equipe
+              </div>
+            </div>
+          </div>
+
+          <div className="ptb-card p-4 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h2 className="text-xs font-bold text-ptb-text-soft">
+                  Distribuição de Notas — Desempenho (P1)
+                </h2>
+                <p className="text-[11px] text-ptb-text-muted">
+                  Desempenho da equipe nos últimos 4 meses (1 a 10)
+                </p>
+              </div>
+              <span className="font-mono-numbers text-xs font-bold text-indigo-700 dark:text-indigo-400">
+                Média {stats.avgPerformance.toFixed(1)}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-10 gap-1.5 items-end h-32 pt-2">
+              {stats.perfDistribution.map((b) => {
+                const heightPct = b.count > 0 ? Math.max(14, (b.count / stats.maxPerfBucket) * 100) : 6;
+                return (
+                  <div key={b.score} className="flex flex-col items-center justify-end h-full gap-1">
+                    <span className="font-mono-numbers text-[10px] text-ptb-text-secondary">
+                      {b.count > 0 ? b.count : ''}
+                    </span>
+                    <div className="w-full flex-1 flex items-end">
+                      <div
+                        className={`w-full rounded-t-md transition-all ${
+                          b.count > 0 ? 'bg-indigo-600 dark:bg-indigo-500' : 'bg-ptb-surface'
+                        }`}
+                        style={{ height: `${heightPct}%` }}
+                        title={`Nota ${b.score}: ${b.count} voto(s)`}
+                      />
+                    </div>
+                    <span className="font-mono-numbers text-[11px] font-semibold text-ptb-text-secondary">
+                      {b.score}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="ptb-card p-4 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h2 className="text-xs font-bold text-ptb-text-soft">
+                  Distribuição de Notas — Melhoria (P2)
+                </h2>
+                <p className="text-[11px] text-ptb-text-muted">
+                  O quanto a equipe precisa melhorar (1 a 10)
+                </p>
+              </div>
+              <span className="font-mono-numbers text-xs font-bold text-ptb-gold-text">
+                Média {stats.avgImprovement.toFixed(1)}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-10 gap-1.5 items-end h-32 pt-2">
+              {stats.improveDistribution.map((b) => {
+                const heightPct =
+                  b.count > 0 ? Math.max(14, (b.count / stats.maxImproveBucket) * 100) : 6;
+                return (
+                  <div key={b.score} className="flex flex-col items-center justify-end h-full gap-1">
+                    <span className="font-mono-numbers text-[10px] text-ptb-text-secondary">
+                      {b.count > 0 ? b.count : ''}
+                    </span>
+                    <div className="w-full flex-1 flex items-end">
+                      <div
+                        className={`w-full rounded-t-md transition-all ${
+                          b.count > 0 ? 'bg-ptb-gold' : 'bg-ptb-surface'
+                        }`}
+                        style={{ height: `${heightPct}%` }}
+                        title={`Nota ${b.score}: ${b.count} voto(s)`}
+                      />
+                    </div>
+                    <span className="font-mono-numbers text-[11px] font-semibold text-ptb-text-secondary">
+                      {b.score}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
           </div>
         </div>
+      )}
 
-        {/* Respondents List */}
-        {loading ? (
-          <div className="py-12 text-center text-xs text-ptb-text-muted">
-            Carregando respostas da pesquisa...
+      {/* TELA 3: RELATÓRIOS */}
+      {screen === 'reports' && (
+        <div className="space-y-4">
+          <div className="ptb-highlight-card p-5 space-y-2">
+            <div className="text-xs font-medium ptb-highlight-muted">
+              Pesquisa de Mídia
+            </div>
+            <div className="text-2xl sm:text-3xl font-extrabold font-mono tabular-nums text-white">
+              {responses.length} {responses.length === 1 ? 'resposta' : 'respostas'}
+            </div>
+            <div className="text-xs ptb-highlight-muted font-mono tabular-nums">
+              Média Desempenho {stats.avgPerformance.toFixed(1)} · Melhoria {stats.avgImprovement.toFixed(1)}
+            </div>
           </div>
-        ) : filteredResponses.length === 0 ? (
-          <div className="py-12 text-center space-y-2 border border-dashed border-ptb-border rounded-xl">
-            <MessageSquare className="w-8 h-8 text-ptb-text-muted mx-auto" />
-            <p className="text-sm font-semibold text-ptb-text-mid">
-              {responses.length === 0
-                ? 'Nenhuma resposta recebida ainda'
-                : 'Nenhuma resposta corresponde aos filtros atuais'}
-            </p>
-            <p className="text-xs text-ptb-text-muted">
-              Compartilhe o link público acima para receber sugestões da igreja e equipe.
-            </p>
+
+          <div className="space-y-2.5">
+            <HubMenuRow
+              icon={Download}
+              title="Exportar relatório em PDF"
+              description={
+                filteredResponses.length > 0
+                  ? `${filteredResponses.length} resposta(s) pronta(s) para impressão`
+                  : 'Nenhuma resposta disponível'
+              }
+              disabled={filteredResponses.length === 0}
+              onClick={() => exportMediaSurveyReportPDF(filteredResponses)}
+            />
+
+            <HubMenuRow
+              icon={FileSpreadsheet}
+              title="Exportar planilha em CSV"
+              description={
+                responses.length > 0
+                  ? `${responses.length} resposta(s) em formato Excel / Planilhas`
+                  : 'Nenhuma resposta disponível'
+              }
+              disabled={responses.length === 0}
+              onClick={handleExportCSV}
+            />
           </div>
-        ) : (
-          <div className="space-y-3">
-            {filteredResponses.map((item) => {
-              const waDigits = item.whatsapp.replace(/\D/g, '');
-              const waLink = waDigits
-                ? `https://wa.me/${waDigits.startsWith('55') ? waDigits : `55${waDigits}`}`
-                : null;
+        </div>
+      )}
 
-              return (
-                <div
-                  key={item.id}
-                  className="bg-ptb-bg/80 border border-ptb-border hover:border-ptb-border-strong rounded-xl p-4 space-y-3 transition-colors"
-                >
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <h3 className="text-sm font-bold text-ptb-text truncate">
-                          {item.respondentName}
-                        </h3>
-                        <span className="font-mono-numbers text-[11px] text-indigo-400 bg-indigo-500/10 border border-indigo-500/20 px-2 py-0.5 rounded">
-                          {item.responseCode}
-                        </span>
-                      </div>
-                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ptb-text-secondary mt-1">
-                        {waLink ? (
-                          <a
-                            href={waLink}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400 hover:underline font-mono-numbers"
-                          >
-                            <Phone className="w-3 h-3" />
-                            <span>{item.whatsapp}</span>
-                          </a>
-                        ) : (
-                          <span className="font-mono-numbers">{item.whatsapp}</span>
-                        )}
-                        <span>·</span>
-                        <span className="font-mono-numbers text-[11px] text-ptb-text-muted">
-                          {formatDateTimeBR(item.createdAt)}
-                        </span>
-                      </div>
-                    </div>
+      {/* TELA 4: CONFIGURAR */}
+      {screen === 'config' && (
+        <div className="space-y-4">
+          <div className="ptb-card p-4 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="text-sm font-bold text-ptb-text">Status do formulário</div>
+              <span className={`text-xs font-bold ${STATUS_META[settings.status].textClass}`}>
+                {STATUS_META[settings.status].label}
+              </span>
+            </div>
 
-                    <div className="flex flex-wrap items-center gap-2 shrink-0">
-                      <span
-                        className={`px-2.5 py-1 rounded-lg border text-xs font-mono-numbers font-bold ${getScoreToneClass(
-                          item.performanceScore
-                        )}`}
-                      >
-                        Desempenho: {item.performanceScore}/10
-                      </span>
-                      <span className="px-2.5 py-1 rounded-lg border bg-ptb-gold-soft text-ptb-gold-text border-ptb-gold-border text-xs font-mono-numbers font-bold">
-                        Melhoria: {item.improvementNeedScore}/10
-                      </span>
-
-                      <button
-                        type="button"
-                        onClick={() => setSelectedResponse(item)}
-                        className="min-h-[34px] px-3 py-1 rounded-lg bg-indigo-500 hover:bg-indigo-400 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
-                      >
-                        <Eye className="w-3.5 h-3.5" />
-                        <span>Ver Respostas</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteResponse(item)}
-                        className="p-2 rounded-lg text-ptb-text-muted hover:text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer"
-                        title="Excluir resposta"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Quick Highlight of P3 & P7 */}
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-xs">
-                    <div className="bg-ptb-card/90 border border-ptb-border/80 rounded-lg p-2.5">
-                      <div className="text-[10px] font-bold text-indigo-700 dark:text-indigo-400 uppercase tracking-wider mb-0.5">
-                        3. O que mais gostou
-                      </div>
-                      <p className="text-ptb-text-mid line-clamp-2">{item.likedWork || '—'}</p>
-                    </div>
-
-                    <div className="bg-ptb-card/90 border border-ptb-border/80 rounded-lg p-2.5">
-                      <div className="text-[10px] font-bold text-ptb-gold-text uppercase tracking-wider mb-0.5">
-                        7. Sugestões e ideias
-                      </div>
-                      <p className="text-ptb-text-mid line-clamp-2">
-                        {item.suggestionsAndIdeas || '—'}
-                      </p>
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
+            <div className="grid grid-cols-3 gap-2">
+              <button
+                type="button"
+                onClick={() => handleStatusChange('aberto')}
+                className={`min-h-[42px] px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                  settings.status === 'aberto'
+                    ? 'bg-emerald-600 text-white'
+                    : 'bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-text-soft border border-ptb-border'
+                }`}
+              >
+                <Play className="w-3.5 h-3.5" />
+                <span>Abrir</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleStatusChange('pausado')}
+                className={`min-h-[42px] px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                  settings.status === 'pausado'
+                    ? 'bg-ptb-gold text-ptb-on-gold'
+                    : 'bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-text-soft border border-ptb-border'
+                }`}
+              >
+                <Pause className="w-3.5 h-3.5" />
+                <span>Pausar</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleStatusChange('encerrado')}
+                className={`min-h-[42px] px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                  settings.status === 'encerrado'
+                    ? 'bg-rose-600 text-white'
+                    : 'bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-text-soft border border-ptb-border'
+                }`}
+              >
+                <Lock className="w-3.5 h-3.5" />
+                <span>Encerrar</span>
+              </button>
+            </div>
           </div>
-        )}
-      </div>
 
-      {/* 5. Respondent Full Detail Modal */}
+          <form onSubmit={handleSaveConfig} className="ptb-card p-4 sm:p-5 space-y-4">
+            <h3 className="text-sm font-bold text-ptb-text">Textos do formulário</h3>
+
+            <div>
+              <label className="block text-[11px] font-semibold text-ptb-text-secondary mb-1">
+                Título do Formulário
+              </label>
+              <input
+                type="text"
+                maxLength={200}
+                value={draftTitle}
+                onChange={(e) => setDraftTitle(e.target.value)}
+                className="w-full px-3 py-2 bg-ptb-bg border border-ptb-border-strong rounded-xl text-xs text-ptb-text focus:outline-none focus:border-ptb-gold"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-semibold text-ptb-text-secondary mb-1">
+                Texto de Orientação (Parte 1)
+              </label>
+              <textarea
+                rows={3}
+                maxLength={1000}
+                value={draftGuidance}
+                onChange={(e) => setDraftGuidance(e.target.value)}
+                className="w-full px-3 py-2 bg-ptb-bg border border-ptb-border-strong rounded-xl text-xs text-ptb-text focus:outline-none focus:border-ptb-gold"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[11px] font-semibold text-ptb-text-secondary mb-1">
+                  Mensagem quando Pausada
+                </label>
+                <input
+                  type="text"
+                  maxLength={1000}
+                  value={draftPausedMsg}
+                  onChange={(e) => setDraftPausedMsg(e.target.value)}
+                  className="w-full px-3 py-2 bg-ptb-bg border border-ptb-border-strong rounded-xl text-xs text-ptb-text focus:outline-none focus:border-ptb-gold"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-ptb-text-secondary mb-1">
+                  Mensagem quando Encerrada
+                </label>
+                <input
+                  type="text"
+                  maxLength={1000}
+                  value={draftClosedMsg}
+                  onChange={(e) => setDraftClosedMsg(e.target.value)}
+                  className="w-full px-3 py-2 bg-ptb-bg border border-ptb-border-strong rounded-xl text-xs text-ptb-text focus:outline-none focus:border-ptb-gold"
+                />
+              </div>
+            </div>
+
+            <div className="flex justify-end pt-1">
+              <button
+                type="submit"
+                disabled={savingConfig}
+                className="ptb-btn-gold px-5 min-h-[42px] text-xs font-bold cursor-pointer"
+              >
+                {savingConfig ? 'Salvando...' : 'Salvar configurações'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Respondent Full Detail Modal */}
       {selectedResponse && (
         <div
           className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4"
@@ -867,7 +886,6 @@ export const MediaSurveyAdminView: React.FC = () => {
             </div>
 
             <div className="p-5 overflow-y-auto space-y-4">
-              {/* Quantitative Scores */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="bg-ptb-bg border border-ptb-border rounded-xl p-3.5">
                   <div className="text-[11px] font-semibold text-ptb-text-secondary">
@@ -889,7 +907,6 @@ export const MediaSurveyAdminView: React.FC = () => {
                 </div>
               </div>
 
-              {/* Qualitative Answers P3..P7 */}
               {[
                 {
                   q: '3. Qual foi o trabalho feito pela equipe de mídia que você gostou?',
@@ -937,47 +954,84 @@ export const MediaSurveyAdminView: React.FC = () => {
         </div>
       )}
 
-      {/* 6. QR Code Modal */}
-      {qrModalOpen && qrDataUrl && (
+      {/* Share Link & QR Code Modal */}
+      {shareModalOpen && (
         <div
           className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4"
-          onClick={() => setQrModalOpen(false)}
+          onClick={() => setShareModalOpen(false)}
         >
           <div
             className="w-full max-w-sm bg-ptb-card border border-ptb-border-strong rounded-2xl p-6 text-center space-y-4 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-bold text-ptb-text">
-                QR Code · Pesquisa de Mídia
+              <h3 className="text-sm font-bold text-ptb-text flex items-center gap-2">
+                <QrCode className="w-4 h-4 text-ptb-gold-text" />
+                <span>Compartilhar · Pesquisa de Mídia</span>
               </h3>
               <button
                 type="button"
-                onClick={() => setQrModalOpen(false)}
+                onClick={() => setShareModalOpen(false)}
                 className="p-1.5 rounded-lg text-ptb-text-secondary hover:text-ptb-text cursor-pointer"
-                aria-label="Fechar QR Code"
+                aria-label="Fechar"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="bg-white p-3 rounded-xl inline-block">
-              <img
-                src={qrDataUrl}
-                alt="QR Code Pesquisa Mídia"
-                className="w-56 h-56 object-contain"
-              />
+
+            {qrDataUrl && (
+              <div className="bg-white p-3 rounded-xl inline-block border border-ptb-border">
+                <img
+                  src={qrDataUrl}
+                  alt="QR Code Pesquisa de Mídia"
+                  className="w-52 h-52 object-contain"
+                />
+              </div>
+            )}
+
+            <div className="p-3 bg-ptb-bg border border-ptb-border rounded-xl text-left">
+              <div className="text-[11px] font-medium text-ptb-text-muted">Link público</div>
+              <div className="text-xs font-mono text-ptb-text truncate mt-0.5 select-all">{publicLink}</div>
+              {runningOnDevPreview && (
+                <p className="text-[11px] text-ptb-gold-text mt-1">
+                  Link ajustado para acesso externo sem login.
+                </p>
+              )}
             </div>
-            <p className="text-xs text-ptb-text-secondary">
-              Aponte a câmera para responder à pesquisa sem precisar de login.
-            </p>
-            <a
-              href={qrDataUrl}
-              download="qrcode_pesquisa_midia.png"
-              className="w-full min-h-[40px] py-2 px-4 rounded-xl bg-indigo-500 hover:bg-indigo-400 text-white text-xs font-bold flex items-center justify-center gap-2"
-            >
-              <Download className="w-4 h-4" />
-              <span>Baixar Imagem QR Code</span>
-            </a>
+
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => void handleCopyPublicLink()}
+                className="ptb-btn-gold min-h-[42px] text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                {copiedLink ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                <span>{copiedLink ? 'Copiado!' : 'Copiar link'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setShareModalOpen(false);
+                  window.location.hash = '#pesquisa';
+                }}
+                className="min-h-[42px] px-3 rounded-xl bg-ptb-surface hover:bg-ptb-surface-hover border border-ptb-border text-ptb-text text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <ExternalLink className="w-3.5 h-3.5 text-ptb-gold-text" />
+                <span>Abrir</span>
+              </button>
+            </div>
+
+            {qrDataUrl && (
+              <a
+                href={qrDataUrl}
+                download="qrcode_pesquisa_midia.png"
+                className="inline-flex items-center justify-center gap-1.5 text-xs font-semibold text-ptb-gold-text hover:underline"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Baixar imagem QR Code</span>
+              </a>
+            )}
           </div>
         </div>
       )}

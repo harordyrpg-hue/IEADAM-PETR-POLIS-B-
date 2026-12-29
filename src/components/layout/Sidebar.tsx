@@ -17,7 +17,6 @@ import {
   History,
   Settings,
   HardDrive,
-  Upload,
   Sun,
   Moon,
   LogOut,
@@ -62,13 +61,13 @@ export const Sidebar: React.FC = () => {
     logout,
     theme,
     toggleTheme,
-    openUpload,
     setActiveFolderId,
     setActiveEventId,
     isTransmitting,
     folders,
     allFiles,
     canAccessFinances,
+    clearDriveTarget,
   } = useApp();
 
   const [avatarError, setAvatarError] = useState(false);
@@ -115,7 +114,7 @@ export const Sidebar: React.FC = () => {
     {
       title: 'Mídia',
       items: [
-        { id: 'files', label: 'Central de Arquivos', icon: FolderOpen, badge: storageStats?.counts.totalFiles },
+        { id: 'files', label: 'Drive da Mídia', icon: FolderOpen },
         { id: 'albums', label: 'Álbuns de Fotos e Arquivos', icon: Images },
         {
           id: 'transmission',
@@ -150,16 +149,12 @@ export const Sidebar: React.FC = () => {
   ];
 
   const handleNavClick = (tabId: ViewTab) => {
-    setActiveTab(tabId);
     if (tabId === 'files') {
+      clearDriveTarget();
       setActiveFolderId(null);
     }
+    setActiveTab(tabId);
     setActiveEventId(null);
-    setMobileMenuOpen(false);
-  };
-
-  const handleUploadClick = () => {
-    openUpload();
     setMobileMenuOpen(false);
   };
 
@@ -251,16 +246,6 @@ export const Sidebar: React.FC = () => {
             </button>
           </div>
 
-          {!isSecretaria && (
-            <button
-              type="button"
-              onClick={handleUploadClick}
-              className="w-full flex items-center justify-center gap-2 min-h-[40px] py-2 px-4 rounded-xl ptb-btn-gold font-bold text-xs transition-colors active:scale-[0.98] cursor-pointer"
-            >
-              <Upload className="w-4 h-4" />
-              <span>Enviar arquivos</span>
-            </button>
-          )}
         </div>
 
         {/* Navigation list */}

@@ -50,9 +50,9 @@ export const UploadModal: React.FC = () => {
   React.useEffect(() => {
     if (isUploadOpen) {
       setSelectedFolder(uploadFolderId);
-      setSelectedEvent(uploadEventId);
+      setSelectedEvent(uploadEventId || events[0]?.id || null);
     }
-  }, [isUploadOpen, uploadFolderId, uploadEventId]);
+  }, [isUploadOpen, uploadFolderId, uploadEventId, events]);
 
   const runWorker = useCallback(async () => {
     if (isProcessingRef.current) return;
@@ -115,6 +115,10 @@ export const UploadModal: React.FC = () => {
 
   const handleAddFiles = (files: FileList | null) => {
     if (!files || files.length === 0) return;
+    if (!selectedEvent) {
+      notify('Selecione um evento de cobertura para enviar mídias.', 'error');
+      return;
+    }
 
     const newItems: UploadQueueItem[] = Array.from(files).map((f) => ({
       id: `up_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
@@ -202,14 +206,14 @@ export const UploadModal: React.FC = () => {
             <div>
               <label className="block text-ptb-text-mid font-medium mb-1.5 flex items-center gap-1.5">
                 <FolderIcon className="w-3.5 h-3.5 text-ptb-gold-text" />
-                Destino (Pasta):
+                Pasta vinculada (opcional):
               </label>
               <select
                 value={selectedFolder || ''}
                 onChange={(e) => setSelectedFolder(e.target.value || null)}
                 className="w-full bg-ptb-surface border border-ptb-border-strong rounded-lg px-3 py-2 text-ptb-text-soft focus:outline-none focus:border-ptb-gold"
               >
-                <option value="">Raiz (Sem pasta)</option>
+                <option value="">Somente no evento</option>
                 {folders.filter((f) => !f.inTrash).map((f) => (
                   <option key={f.id} value={f.id}>
                     📁 {f.name}
@@ -218,18 +222,20 @@ export const UploadModal: React.FC = () => {
               </select>
             </div>
 
-            {/* Event Link */}
+            {/* Event Link (required) */}
             <div>
               <label className="block text-ptb-text-mid font-medium mb-1.5 flex items-center gap-1.5">
                 <Calendar className="w-3.5 h-3.5 text-ptb-gold-text" />
-                Vincular ao Evento:
+                Evento de Cobertura (obrigatório):
               </label>
               <select
                 value={selectedEvent || ''}
                 onChange={(e) => setSelectedEvent(e.target.value || null)}
                 className="w-full bg-ptb-surface border border-ptb-border-strong rounded-lg px-3 py-2 text-ptb-text-soft focus:outline-none focus:border-ptb-gold"
               >
-                <option value="">Nenhum evento</option>
+                {events.length === 0 && (
+                  <option value="">Nenhum evento cadastrado</option>
+                )}
                 {events.map((e) => (
                   <option key={e.id} value={e.id}>
                     📅 {e.name} ({e.date})
@@ -278,24 +284,29 @@ export const UploadModal: React.FC = () => {
           </div>
 
           {/* Dropzone Area */}
-          <div
-            onDragOver={onDragOver}
-            onDragLeave={onDragLeave}
-            onDrop={onDrop}
-            onClick={() => fileInputRef.current?.click()}
-            className={`border-2 border-dashed rounded-xl p-8 text-center cursor-pointer transition-all ${
-              isDragging
-                ? 'border-ptb-gold bg-ptb-gold-soft'
-                : 'border-ptb-border-strong/80 hover:border-ptb-gold-border bg-ptb-surface/40 hover:bg-ptb-surface/70'
-            }`}
-          >
-            <input
-              ref={fileInputRef}
-              type="file"
-              multiple
-              className="hidden"
-              onChange={(e) => handleAddFiles(e.target.files)}
-            />
+          {!selectedEvent ? (
+            <div className="border border-dashed border-ptb-border rounded-xl p-6 text-center text-xs text-ptb-text-secondary bg-ptb-surface/30">
+              Cadastre ou selecione um evento de cobertura acima para enviar mídias. Novos envios para o drive do site estão desativados.
+            </div>
+          ) : (
+            <div
+              onDragOver={onDragOver}
+              onDragLeave={onDragLeave}
+              onDrop={onDrop}
+              onClick={() => fileInputRef.current?.click()}
+              className={`border-2 border-dashed rounded-xl p-8 text-center cursor-pointer transition-all ${
+                isDragging
+                  ? 'border-ptb-gold bg-ptb-gold-soft'
+                  : 'border-ptb-border-strong/80 hover:border-ptb-gold-border bg-ptb-surface/40 hover:bg-ptb-surface/70'
+              }`}
+            >
+              <input
+                ref={fileInputRef}
+                type="file"
+                multiple
+                className="hidden"
+                onChange={(e) => handleAddFiles(e.target.files)}
+              />
             <div className="flex flex-col items-center justify-center space-y-2">
               <div className="w-12 h-12 rounded-full bg-ptb-gold-soft text-ptb-gold-text flex items-center justify-center mb-1">
                 <Upload className="w-6 h-6" />
@@ -308,6 +319,7 @@ export const UploadModal: React.FC = () => {
               </p>
             </div>
           </div>
+          )}
 
           {/* Upload Queue List */}
           {queue.length > 0 && (

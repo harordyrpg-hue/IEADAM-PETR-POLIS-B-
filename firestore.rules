@@ -452,5 +452,140 @@ service cloud.firestore {
       allow create, update: if isValidFutureSurveyId(responseId) && isValidFutureSurveyResponse(request.resource.data);
       allow delete: if isValidFutureSurveyId(responseId);
     }
+
+    // 15. Drive da Mídia — Drives particulares estritamente isolados por proprietário e Super Administrador
+    function isSignedInUser() {
+      return request.auth != null;
+    }
+
+    function isValidMediaDriveDocId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isSuperAdminAccount() {
+      return isSignedInUser() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        (
+          exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'super_admin' &&
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.status != 'blocked'
+        )
+      );
+    }
+
+    function ownsMediaDriveRecord(data) {
+      return isSignedInUser() && (
+        ('ownerAuthUid' in data && data.ownerAuthUid is string && data.ownerAuthUid.size() > 0 && data.ownerAuthUid == request.auth.uid) ||
+        ('ownerUid' in data && data.ownerUid is string && data.ownerUid.size() > 0 && data.ownerUid == request.auth.uid) ||
+        (
+          'ownerUid' in data &&
+          data.ownerUid is string &&
+          data.ownerUid.size() > 0 &&
+          exists(/databases/$(database)/documents/users/$(data.ownerUid)) &&
+          'authUid' in get(/databases/$(database)/documents/users/$(data.ownerUid)).data &&
+          get(/databases/$(database)/documents/users/$(data.ownerUid)).data.authUid == request.auth.uid
+        )
+      );
+    }
+
+    function isSafeDriveHttpUrl(url) {
+      return url is string && url.size() >= 10 && url.size() <= 2000 && url.matches('^https?://.*$');
+    }
+
+    function isValidMediaDriveDoc(data, driveId) {
+      return data.keys().hasAll(['id', 'name', 'ownerUid', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'id', 'name', 'ownerUid', 'ownerAuthUid', 'ownerName', 'ownerEmail',
+          'ownerAvatar', 'createdByUid', 'createdAt', 'updatedAt', 'localOnly'
+        ]) &&
+        data.id == driveId &&
+        data.id is string && data.id.size() >= 1 && data.id.size() <= 128 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        (data.ownerUid == null || (data.ownerUid is string && data.ownerUid.size() <= 128)) &&
+        (!('ownerAuthUid' in data) || data.ownerAuthUid == null || (data.ownerAuthUid is string && data.ownerAuthUid.size() <= 128)) &&
+        (!('ownerName' in data) || data.ownerName == null || (data.ownerName is string && data.ownerName.size() <= 140)) &&
+        (!('ownerEmail' in data) || data.ownerEmail == null || (data.ownerEmail is string && data.ownerEmail.size() <= 160)) &&
+        (!('ownerAvatar' in data) || data.ownerAvatar == null || (data.ownerAvatar is string && data.ownerAvatar.size() <= 2000)) &&
+        (!('createdByUid' in data) || (data.createdByUid is string && data.createdByUid.size() <= 128)) &&
+        data.createdAt is string && data.createdAt.size() <= 64 &&
+        data.updatedAt is string && data.updatedAt.size() <= 64 &&
+        (!('localOnly' in data) || data.localOnly is bool);
+    }
+
+    function isValidMediaDriveItemDoc(data, itemId) {
+      return data.keys().hasAll(['id', 'driveId', 'ownerUid', 'kind', 'name', 'url', 'isFavorite', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'id', 'driveId', 'ownerUid', 'ownerAuthUid', 'kind', 'name', 'url',
+          'isFavorite', 'order', 'createdByUid', 'createdAt', 'updatedAt', 'localOnly'
+        ]) &&
+        data.id == itemId &&
+        isValidMediaDriveDocId(data.driveId) &&
+        (data.ownerUid == null || (data.ownerUid is string && data.ownerUid.size() <= 128)) &&
+        (!('ownerAuthUid' in data) || data.ownerAuthUid == null || (data.ownerAuthUid is string && data.ownerAuthUid.size() <= 128)) &&
+        data.kind in ['folder', 'useful_link'] &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 160 &&
+        isSafeDriveHttpUrl(data.url) &&
+        data.isFavorite is bool &&
+        (!('order' in data) || (data.order is number && data.order >= 0 && data.order <= 100000)) &&
+        (!('createdByUid' in data) || (data.createdByUid is string && data.createdByUid.size() <= 128)) &&
+        data.createdAt is string && data.createdAt.size() <= 64 &&
+        data.updatedAt is string && data.updatedAt.size() <= 64 &&
+        (!('localOnly' in data) || data.localOnly is bool);
+    }
+
+    function hasSameOwnerAuthUid(nextData, prevData) {
+      return (
+        (!('ownerAuthUid' in nextData) && !('ownerAuthUid' in prevData)) ||
+        (('ownerAuthUid' in nextData) && ('ownerAuthUid' in prevData) && nextData.ownerAuthUid == prevData.ownerAuthUid)
+      );
+    }
+
+    match /media_drives/{driveId} {
+      allow get, list: if isSuperAdminAccount() || ownsMediaDriveRecord(resource.data);
+      allow create: if isSignedInUser() &&
+        isValidMediaDriveDocId(driveId) &&
+        isValidMediaDriveDoc(request.resource.data, driveId) &&
+        isSuperAdminAccount();
+      allow update: if isSignedInUser() &&
+        isValidMediaDriveDocId(driveId) &&
+        isValidMediaDriveDoc(request.resource.data, driveId) &&
+        isSuperAdminAccount() &&
+        request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isSuperAdminAccount();
+    }
+
+    match /media_drive_items/{itemId} {
+      allow get, list: if isSuperAdminAccount() || ownsMediaDriveRecord(resource.data);
+      allow create: if isSignedInUser() &&
+        isValidMediaDriveDocId(itemId) &&
+        isValidMediaDriveItemDoc(request.resource.data, itemId) &&
+        exists(/databases/$(database)/documents/media_drives/$(request.resource.data.driveId)) &&
+        (
+          isSuperAdminAccount() ||
+          (
+            ownsMediaDriveRecord(get(/databases/$(database)/documents/media_drives/$(request.resource.data.driveId)).data) &&
+            request.resource.data.ownerUid == get(/databases/$(database)/documents/media_drives/$(request.resource.data.driveId)).data.ownerUid &&
+            (
+              !('ownerAuthUid' in get(/databases/$(database)/documents/media_drives/$(request.resource.data.driveId)).data) ||
+              get(/databases/$(database)/documents/media_drives/$(request.resource.data.driveId)).data.ownerAuthUid == null ||
+              request.resource.data.ownerAuthUid == get(/databases/$(database)/documents/media_drives/$(request.resource.data.driveId)).data.ownerAuthUid
+            )
+          )
+        );
+      allow update: if isSignedInUser() &&
+        isValidMediaDriveDocId(itemId) &&
+        isValidMediaDriveItemDoc(request.resource.data, itemId) &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        request.resource.data.driveId == resource.data.driveId &&
+        (
+          isSuperAdminAccount() ||
+          (
+            ownsMediaDriveRecord(resource.data) &&
+            request.resource.data.ownerUid == resource.data.ownerUid &&
+            hasSameOwnerAuthUid(request.resource.data, resource.data)
+          )
+        );
+      allow delete: if isSuperAdminAccount() || ownsMediaDriveRecord(resource.data);
+    }
   }
 }

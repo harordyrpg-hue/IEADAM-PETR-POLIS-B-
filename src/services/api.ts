@@ -114,6 +114,9 @@ import {
   FutureSurveySettings,
   FutureSurveyAnswer,
   FutureSurveyResponse,
+  MediaDriveItemKind,
+  MediaDrive,
+  MediaDriveItem,
 } from '../types.js';
 import { createFileThumbnail } from '../utils/thumbnail.js';
 import {
@@ -2023,6 +2026,26 @@ export const api = {
     photoUrl?: string
   ): Promise<User> {
     const cleanEmail = email.trim().toLowerCase();
+    const fbUid = auth.currentUser?.uid || uid;
+
+    const ensureAuthMetadata = async (docId: string, user: User) => {
+      const updates: Record<string, any> = {};
+      if (fbUid && user.authUid !== fbUid) {
+        updates.authUid = fbUid;
+      }
+      if (Object.keys(updates).length > 0) {
+        updates.updatedAt = new Date().toISOString();
+        await setDocById('users', docId, { ...user, ...updates }, true).catch(() => {});
+      }
+      if (user.role === 'super_admin' && fbUid) {
+        await setDocById(
+          'admins',
+          fbUid,
+          { uid: fbUid, userDocUid: docId, email: user.email, updatedAt: new Date().toISOString() },
+          true
+        ).catch(() => {});
+      }
+    };
 
     // 1. Direct lookup by Firebase Auth UID / Document ID
     const direct = await getDocById<StoredUserRecord>('users', uid).catch(() => null);
@@ -2032,10 +2055,12 @@ export const api = {
         ...migratedDirect,
         uid,
         id: uid,
+        authUid: fbUid || migratedDirect.authUid,
         name: migratedDirect.name || displayName || cleanEmail || 'Membro',
         email: migratedDirect.email || cleanEmail,
         avatar: migratedDirect.avatar || photoUrl || '',
       });
+      await ensureAuthMetadata(uid, normalized);
       persistSessionUser(normalized);
       return normalized;
     }
@@ -2055,12 +2080,14 @@ export const api = {
             ...data,
             uid: targetUid,
             id: targetUid,
+            authUid: fbUid || data.authUid,
             name: data.name || displayName || cleanEmail,
             email: cleanEmail,
             avatar: data.avatar || photoUrl || '',
             updatedAt: new Date().toISOString(),
           });
           await setDocById('users', targetUid, { ...sanitized }, true).catch(() => {});
+          await ensureAuthMetadata(targetUid, sanitized);
           persistSessionUser(sanitized);
           return sanitized;
         }
@@ -2650,6 +2677,9 @@ export const api = {
     options: { folderId?: string | null; eventId?: string | null; tags?: string[] } = {},
     onProgress?: (progress: number, speedText?: string) => void
   ): Promise<FileRecord> {
+    if (!options.eventId) {
+      throw new Error('Novos envios de arquivos para o drive do site estão desativados.');
+    }
     const currentUser = api.getEffectiveUser();
 
     const fileId = `file_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`;
@@ -7885,7 +7915,355 @@ export const api = {
       }
     }
   },
+
+  // ==========================================
+  // 16. DRIVE DA MÍDIA — ISOLATED PRIVATE DRIVES
+  // ==========================================
+  async listMediaDrives(searchQuery = ''): Promise<{
+    drives: MediaDrive[];
+    items: MediaDriveItem[];
+    usersForLinking: User[];
+  }> {
+    const cleanQ = searchQuery.trim();
+    const currentUser = api.getCurrentSessionUser();
+    const fbUid = auth.currentUser?.uid || '';
+    const isSuper = currentUser?.role === 'super_admin';
+
+    const qs = cleanQ ? `?q=${encodeURIComponent(cleanQ)}` : '';
+    let srvPayload: { drives: MediaDrive[]; items: MediaDriveItem[]; usersForLinking: User[] } | null = null;
+    try {
+      const res = await fetch(`/api/media-drives${qs}`, {
+        credentials: 'same-origin',
+        cache: 'no-store',
+        headers: { Accept: 'application/json' },
+      });
+      const ct = (res.headers.get('content-type') || '').toLowerCase();
+      if (res.ok && ct.includes('application/json')) {
+        const data = await res.json();
+        srvPayload = {
+          drives: Array.isArray(data?.drives) ? data.drives : [],
+          items: Array.isArray(data?.items) ? data.items : [],
+          usersForLinking: Array.isArray(data?.usersForLinking) ? data.usersForLinking : [],
+        };
+      }
+    } catch {}
+
+    // Firestore direct strictly scoped query fallback/merge (e.g. for static hosting or cross-instance sync)
+    let fbDrives: MediaDrive[] = [];
+    let fbItems: MediaDriveItem[] = [];
+    try {
+      if (isSuper) {
+        const [dSnap, iSnap] = await Promise.all([
+          getDocs(collection(db, 'media_drives')),
+          getDocs(collection(db, 'media_drive_items')),
+        ]);
+        fbDrives = dSnap.docs.map((d) => ({ ...(d.data() as any), id: (d.data() as any)?.id || d.id }));
+        fbItems = iSnap.docs.map((d) => ({ ...(d.data() as any), id: (d.data() as any)?.id || d.id }));
+      } else if (currentUser?.uid || fbUid) {
+        const driveQueries = [];
+        const itemQueries = [];
+        if (currentUser?.uid) {
+          driveQueries.push(getDocs(query(collection(db, 'media_drives'), where('ownerUid', '==', currentUser.uid))));
+          itemQueries.push(getDocs(query(collection(db, 'media_drive_items'), where('ownerUid', '==', currentUser.uid))));
+        }
+        if (fbUid && fbUid !== currentUser?.uid) {
+          driveQueries.push(getDocs(query(collection(db, 'media_drives'), where('ownerAuthUid', '==', fbUid))));
+          itemQueries.push(getDocs(query(collection(db, 'media_drive_items'), where('ownerAuthUid', '==', fbUid))));
+        }
+        const [dSnaps, iSnaps] = await Promise.all([
+          Promise.allSettled(driveQueries),
+          Promise.allSettled(itemQueries),
+        ]);
+        const dMap = new Map<string, MediaDrive>();
+        for (const r of dSnaps) {
+          if (r.status === 'fulfilled') {
+            for (const docSnap of r.value.docs) {
+              const data = docSnap.data() as any;
+              dMap.set(docSnap.id, { ...data, id: data?.id || docSnap.id });
+            }
+          }
+        }
+        const iMap = new Map<string, MediaDriveItem>();
+        for (const r of iSnaps) {
+          if (r.status === 'fulfilled') {
+            for (const docSnap of r.value.docs) {
+              const data = docSnap.data() as any;
+              iMap.set(docSnap.id, { ...data, id: data?.id || docSnap.id });
+            }
+          }
+        }
+        fbDrives = Array.from(dMap.values());
+        fbItems = Array.from(iMap.values());
+      }
+    } catch {}
+
+    // Merge server + firestore strictly scoped results (server is primary on Express host)
+    const driveMap = new Map<string, MediaDrive>();
+    for (const d of fbDrives) driveMap.set(d.id, d);
+    for (const d of srvPayload?.drives || []) driveMap.set(d.id, d);
+
+    let mergedDrives = Array.from(driveMap.values());
+    if (cleanQ) {
+      const qLower = cleanQ.toLowerCase();
+      mergedDrives = mergedDrives.filter((d) => String(d.name || '').toLowerCase().includes(qLower));
+    }
+    mergedDrives.sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'pt-BR'));
+
+    const allowedDriveIds = new Set(mergedDrives.map((d) => d.id));
+    const itemMap = new Map<string, MediaDriveItem>();
+    for (const i of fbItems) {
+      if (allowedDriveIds.has(i.driveId)) itemMap.set(i.id, i);
+    }
+    for (const i of srvPayload?.items || []) {
+      itemMap.set(i.id, i);
+    }
+    const mergedItems = Array.from(itemMap.values()).sort(
+      (a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()
+    );
+
+    let usersForLinking = srvPayload?.usersForLinking || [];
+    if (isSuper && usersForLinking.length === 0) {
+      usersForLinking = await api.getUsers(false).catch(() => []);
+    } else if (isSuper) {
+      // Merge Firestore users with server users so newly registered Firestore accounts also appear
+      const allUsers = await api.getUsers(false).catch(() => []);
+      const uMap = new Map<string, User>();
+      for (const u of usersForLinking) uMap.set(u.uid, u);
+      for (const u of allUsers) {
+        if (!uMap.has(u.uid)) uMap.set(u.uid, u);
+      }
+      usersForLinking = Array.from(uMap.values()).filter((u) => u.status !== 'blocked');
+    }
+
+    return {
+      drives: mergedDrives,
+      items: mergedItems,
+      usersForLinking,
+    };
+  },
+
+  async getMediaDriveById(driveId: string): Promise<{ drive: MediaDrive; items: MediaDriveItem[] }> {
+    const cleanId = driveId.trim();
+    const res = await fetch(`/api/media-drives/${encodeURIComponent(cleanId)}`, {
+      credentials: 'same-origin',
+      cache: 'no-store',
+    });
+    const ct = (res.headers.get('content-type') || '').toLowerCase();
+    if (ct.includes('application/json')) {
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data?.error || 'Sem permissão para acessar este drive.');
+      }
+      return {
+        drive: data.drive,
+        items: Array.isArray(data.items) ? data.items : [],
+      };
+    }
+    // Static host fallback via strictly scoped Firestore rules
+    const snap = await getDoc(doc(db, 'media_drives', cleanId));
+    if (!snap.exists()) {
+      throw new Error('Drive não encontrado ou sem permissão de acesso.');
+    }
+    const iSnap = await getDocs(
+      query(collection(db, 'media_drive_items'), where('driveId', '==', cleanId))
+    );
+    return {
+      drive: { ...(snap.data() as any), id: snap.id },
+      items: iSnap.docs.map((d) => ({ ...(d.data() as any), id: d.id })),
+    };
+  },
+
+  subscribeMediaDrives(user: User | null, onChange: () => void): () => void {
+    if (!user) return () => {};
+    const unsubs: Array<() => void> = [];
+    unsubs.push(registerSseCollectionListener('media_drives', onChange));
+    unsubs.push(registerSseCollectionListener('media_drive_items', onChange));
+
+    const fbUid = auth.currentUser?.uid || '';
+    if (user.role === 'super_admin') {
+      unsubs.push(onSnapshot(collection(db, 'media_drives'), () => onChange(), () => {}));
+      unsubs.push(onSnapshot(collection(db, 'media_drive_items'), () => onChange(), () => {}));
+    } else if (user.uid || fbUid) {
+      if (fbUid) {
+        unsubs.push(
+          onSnapshot(
+            query(collection(db, 'media_drives'), where('ownerAuthUid', '==', fbUid)),
+            () => onChange(),
+            () => {}
+          )
+        );
+        unsubs.push(
+          onSnapshot(
+            query(collection(db, 'media_drive_items'), where('ownerAuthUid', '==', fbUid)),
+            () => onChange(),
+            () => {}
+          )
+        );
+      }
+      if (user.uid && user.uid !== fbUid) {
+        unsubs.push(
+          onSnapshot(
+            query(collection(db, 'media_drives'), where('ownerUid', '==', user.uid)),
+            () => onChange(),
+            () => {}
+          )
+        );
+        unsubs.push(
+          onSnapshot(
+            query(collection(db, 'media_drive_items'), where('ownerUid', '==', user.uid)),
+            () => onChange(),
+            () => {}
+          )
+        );
+      }
+    }
+
+    return () => {
+      for (const u of unsubs) {
+        try {
+          u();
+        } catch {}
+      }
+    };
+  },
+
+  async createMediaDrive(input: {
+    name: string;
+    ownerUid?: string | null;
+    ownerUser?: User | null;
+  }): Promise<MediaDrive> {
+    const res = await fetch('/api/media-drives', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: input.name.trim(),
+        ownerUid: input.ownerUid ?? null,
+        ownerSnapshot: input.ownerUser
+          ? {
+              uid: input.ownerUser.uid,
+              id: input.ownerUser.id || input.ownerUser.uid,
+              authUid: input.ownerUser.authUid || null,
+              name: input.ownerUser.name,
+              email: input.ownerUser.email,
+              avatar: input.ownerUser.avatar,
+            }
+          : null,
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data?.error || 'Não foi possível adicionar esta pessoa.');
+    }
+    const created = data.drive as MediaDrive;
+    await setDoc(doc(db, 'media_drives', created.id), removeUndefinedValues(created)).catch(() => {});
+    return created;
+  },
+
+  async updateMediaDrive(
+    driveId: string,
+    updates: { name?: string; ownerUid?: string | null; ownerUser?: User | null }
+  ): Promise<MediaDrive> {
+    const res = await fetch(`/api/media-drives/${encodeURIComponent(driveId)}`, {
+      method: 'PATCH',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        ...(typeof updates.name === 'string' ? { name: updates.name.trim() } : {}),
+        ...('ownerUid' in updates ? { ownerUid: updates.ownerUid ?? null } : {}),
+        ...(updates.ownerUser
+          ? {
+              ownerSnapshot: {
+                uid: updates.ownerUser.uid,
+                id: updates.ownerUser.id || updates.ownerUser.uid,
+                authUid: updates.ownerUser.authUid || null,
+                name: updates.ownerUser.name,
+                email: updates.ownerUser.email,
+                avatar: updates.ownerUser.avatar,
+              },
+            }
+          : {}),
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data?.error || 'Não foi possível atualizar o drive.');
+    }
+    const updated = data.drive as MediaDrive;
+    await setDoc(doc(db, 'media_drives', updated.id), removeUndefinedValues(updated), { merge: true }).catch(() => {});
+    return updated;
+  },
+
+  async deleteMediaDrive(driveId: string): Promise<void> {
+    const res = await fetch(`/api/media-drives/${encodeURIComponent(driveId)}`, {
+      method: 'DELETE',
+      credentials: 'same-origin',
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data?.error || 'Não foi possível remover o drive.');
+    }
+    await deleteDoc(doc(db, 'media_drives', driveId)).catch(() => {});
+  },
+
+  async addMediaDriveItem(
+    driveId: string,
+    input: { kind: MediaDriveItemKind; name: string; url: string; isFavorite?: boolean }
+  ): Promise<MediaDriveItem> {
+    const res = await fetch(`/api/media-drives/${encodeURIComponent(driveId)}/items`, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data?.error || 'Não foi possível adicionar o link do drive.');
+    }
+    const created = data.item as MediaDriveItem;
+    await setDoc(doc(db, 'media_drive_items', created.id), removeUndefinedValues(created)).catch(() => {});
+    return created;
+  },
+
+  async updateMediaDriveItem(
+    driveId: string,
+    itemId: string,
+    updates: Partial<Pick<MediaDriveItem, 'name' | 'url' | 'kind' | 'isFavorite'>>
+  ): Promise<MediaDriveItem> {
+    const res = await fetch(
+      `/api/media-drives/${encodeURIComponent(driveId)}/items/${encodeURIComponent(itemId)}`,
+      {
+        method: 'PATCH',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(updates),
+      }
+    );
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data?.error || 'Não foi possível editar o link do drive.');
+    }
+    const updated = data.item as MediaDriveItem;
+    await setDoc(doc(db, 'media_drive_items', updated.id), removeUndefinedValues(updated), { merge: true }).catch(() => {});
+    return updated;
+  },
+
+  async deleteMediaDriveItem(driveId: string, itemId: string): Promise<void> {
+    const res = await fetch(
+      `/api/media-drives/${encodeURIComponent(driveId)}/items/${encodeURIComponent(itemId)}`,
+      {
+        method: 'DELETE',
+        credentials: 'same-origin',
+      }
+    );
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data?.error || 'Não foi possível excluir o link do drive.');
+    }
+    await deleteDoc(doc(db, 'media_drive_items', itemId)).catch(() => {});
+  },
 };
+
 
 
 

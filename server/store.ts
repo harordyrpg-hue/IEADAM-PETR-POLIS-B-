@@ -40,11 +40,14 @@ export const ALLOWED_COLLECTIONS = new Set([
   'loja_fire_order_photos',
   'confra_gallery_photos',
   'confra_gallery_photo_files',
+  'media_drives',
+  'media_drive_items',
 ]);
 
 export interface StoredUserRecord {
   uid: string;
   id: string;
+  authUid?: string;
   name: string;
   email: string;
   role: 'super_admin' | 'media_admin' | 'media_member' | 'secretaria';
@@ -302,6 +305,79 @@ function buildInitialRoster(now: string) {
   return { departments, members };
 }
 
+export const INITIAL_MEDIA_DRIVE_SEEDS = [
+  { id: 'drv_kamily_uchoa', name: 'Kamily Uchôa' },
+  { id: 'drv_franciele', name: 'Franciele' },
+  { id: 'drv_pedro', name: 'Pedro' },
+  { id: 'drv_emilly_duarte', name: 'Emilly Duarte' },
+  { id: 'drv_rayssa', name: 'Rayssa' },
+] as const;
+
+export function normalizeDrivePersonName(value: string): string {
+  return String(value || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim()
+    .replace(/\s+/g, ' ');
+}
+
+export function matchUniqueUserForDriveName(
+  driveName: string,
+  users: Array<Partial<StoredUserRecord>>
+): Partial<StoredUserRecord> | null {
+  const normDrive = normalizeDrivePersonName(driveName);
+  if (!normDrive) return null;
+  const driveTokens = normDrive.split(' ').filter(Boolean);
+  const activeUsers = users.filter((u) => u && (u.uid || u.id) && u.name);
+
+  if (driveTokens.length >= 2) {
+    const exactMatches = activeUsers.filter(
+      (u) => normalizeDrivePersonName(String(u.name || '')) === normDrive
+    );
+    return exactMatches.length === 1 ? exactMatches[0] : null;
+  }
+
+  const singleToken = driveTokens[0];
+  const firstTokenMatches = activeUsers.filter((u) => {
+    const tokens = normalizeDrivePersonName(String(u.name || ''))
+      .split(' ')
+      .filter(Boolean);
+    return tokens[0] === singleToken;
+  });
+  return firstTokenMatches.length === 1 ? firstTokenMatches[0] : null;
+}
+
+export function seedInitialMediaDrivesInDb(db: DbCollections, now: string): boolean {
+  if (db.settings?.media_drives_seeded?.seeded) return false;
+  if (!db.media_drives) db.media_drives = {};
+  if (!db.media_drive_items) db.media_drive_items = {};
+  if (Object.keys(db.media_drives).length > 0) {
+    db.settings.media_drives_seeded = { seeded: true, updatedAt: now };
+    return true;
+  }
+
+  const usersList = Object.values(db.users || {}) as StoredUserRecord[];
+  for (const seed of INITIAL_MEDIA_DRIVE_SEEDS) {
+    const matchedUser = matchUniqueUserForDriveName(seed.name, usersList);
+    const ownerUid = matchedUser ? String(matchedUser.uid || matchedUser.id || '') || null : null;
+    db.media_drives[seed.id] = {
+      id: seed.id,
+      name: seed.name,
+      ownerUid,
+      ownerAuthUid: matchedUser?.authUid || null,
+      ownerName: matchedUser?.name || null,
+      ownerEmail: matchedUser?.email || null,
+      ownerAvatar: matchedUser?.avatar || null,
+      createdByUid: 'admin_pedro_martins',
+      createdAt: now,
+      updatedAt: now,
+    };
+  }
+  db.settings.media_drives_seeded = { seeded: true, updatedAt: now };
+  return true;
+}
+
 function createInitialDb(): DbCollections {
   const now = new Date().toISOString();
   const db: DbCollections = {};
@@ -409,6 +485,7 @@ function createInitialDb(): DbCollections {
   const { departments, members } = buildInitialRoster(now);
   db.attendance_departments = departments;
   db.attendance_members = members;
+  seedInitialMediaDrivesInDb(db, now);
 
   return db;
 }
@@ -483,6 +560,9 @@ class LocalStore {
             migrated: true,
             updatedAt: now,
           };
+          this.writeSync(parsed);
+        }
+        if (seedInitialMediaDrivesInDb(parsed, new Date().toISOString())) {
           this.writeSync(parsed);
         }
         return parsed;

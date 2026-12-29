@@ -29,7 +29,6 @@ import {
   Tag,
   Check,
   Building,
-  RefreshCw,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext.js';
 import {
@@ -61,7 +60,6 @@ export const FinancialView: React.FC = () => {
     canAccessFinances,
     financialTransactions,
     financialBills,
-    financesLoading,
     ensureFinancesLoaded,
     createFinancialTransaction,
     updateFinancialTransaction,
@@ -83,7 +81,7 @@ export const FinancialView: React.FC = () => {
 
   // Active inner sub-tab
   const [activeSubTab, setActiveSubTab] = useState<
-    'menu' | 'ledger' | 'bills' | 'forecast' | 'categories'
+    'menu' | 'ledger' | 'bills' | 'forecast' | 'categories' | 'reports'
   >('menu');
 
   // Filter & Search
@@ -555,10 +553,11 @@ export const FinancialView: React.FC = () => {
     bills: 'Contas',
     forecast: 'Previsão',
     categories: 'Categorias',
+    reports: 'Relatórios',
   };
 
   return (
-    <div className="space-y-5 pb-12 animate-in fade-in duration-200">
+    <div className="max-w-3xl mx-auto space-y-5 pb-12 animate-in fade-in duration-200">
       {/* Header with Back Button */}
       <HubHeader
         title={subTabTitleMap[activeSubTab]}
@@ -692,29 +691,10 @@ export const FinancialView: React.FC = () => {
             />
 
             <HubMenuRow
-              icon={RefreshCw}
-              title="Atualizar"
-              description="Recarregar dados"
-              loading={financesLoading}
-              disabled={financesLoading}
-              onClick={async () => {
-                await ensureFinancesLoaded(true);
-                notify('Tesouraria atualizada.', 'success');
-              }}
-            />
-
-            <HubMenuRow
               icon={Download}
-              title="Exportar PDF"
-              description={`Extrato (${periodBounds.label})`}
-              onClick={handleExportPDF}
-            />
-
-            <HubMenuRow
-              icon={ImageIcon}
-              title="Exportar Imagem"
-              description={`Extrato em imagem (${periodBounds.label})`}
-              onClick={() => void handleExportImage()}
+              title="Relatórios"
+              description="PDF ou imagem"
+              onClick={() => setActiveSubTab('reports')}
             />
           </div>
         </div>
@@ -767,7 +747,9 @@ export const FinancialView: React.FC = () => {
               <button
                 onClick={() => setTypeFilter('entrada')}
                 className={`flex-1 sm:flex-none px-3 min-h-[38px] rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                  typeFilter === 'entrada' ? 'bg-emerald-500/20 text-emerald-400' : 'text-ptb-text-secondary hover:text-emerald-400'
+                  typeFilter === 'entrada'
+                    ? 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-400'
+                    : 'text-ptb-text-secondary hover:text-emerald-700 dark:hover:text-emerald-400'
                 }`}
               >
                 Entradas
@@ -775,7 +757,9 @@ export const FinancialView: React.FC = () => {
               <button
                 onClick={() => setTypeFilter('saida')}
                 className={`flex-1 sm:flex-none px-3 min-h-[38px] rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                  typeFilter === 'saida' ? 'bg-rose-500/20 text-rose-400' : 'text-ptb-text-secondary hover:text-rose-400'
+                  typeFilter === 'saida'
+                    ? 'bg-rose-500/20 text-rose-700 dark:text-rose-400'
+                    : 'text-ptb-text-secondary hover:text-rose-700 dark:hover:text-rose-400'
                 }`}
               >
                 Saídas
@@ -838,7 +822,9 @@ export const FinancialView: React.FC = () => {
                     <div className="flex items-start gap-3 min-w-0 flex-1">
                       <div
                         className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
-                          isIncome ? 'bg-emerald-500/10 text-emerald-400' : 'bg-rose-500/10 text-rose-400'
+                          isIncome
+                            ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
+                            : 'bg-rose-500/10 text-rose-700 dark:text-rose-400'
                         }`}
                       >
                         {isIncome ? <ArrowUpRight className="w-4 h-4" /> : <ArrowDownLeft className="w-4 h-4" />}
@@ -993,7 +979,7 @@ export const FinancialView: React.FC = () => {
                             isPaid
                               ? 'bg-ptb-surface text-emerald-700 dark:text-emerald-400'
                               : isOverdue
-                              ? 'bg-red-500/15 text-red-400'
+                              ? 'bg-red-500/15 text-red-700 dark:text-red-400'
                               : 'bg-ptb-gold-soft text-ptb-gold-text'
                           }`}
                         >
@@ -1233,6 +1219,49 @@ export const FinancialView: React.FC = () => {
               </div>
             </div>
           )}
+        </div>
+      )}
+
+      {/* SUB-TAB 5: RELATÓRIOS */}
+      {activeSubTab === 'reports' && (
+        <div className="space-y-4">
+          <div className="ptb-highlight-card p-5 space-y-3">
+            <div className="text-xs font-medium ptb-highlight-muted">
+              Extrato do período ({periodBounds.label})
+            </div>
+            <div className="text-2xl sm:text-3xl font-extrabold font-mono tabular-nums text-white tracking-tight">
+              {formatCurrency(summary.currentBalance)}
+            </div>
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-xs font-mono tabular-nums text-white/90">
+              <span>
+                <span className="ptb-highlight-muted font-sans mr-1.5">Entradas</span>
+                {formatCurrency(summary.totalIncome)}
+              </span>
+              <span>
+                <span className="ptb-highlight-muted font-sans mr-1.5">Saídas</span>
+                {formatCurrency(summary.totalExpense)}
+              </span>
+              <span>
+                <span className="ptb-highlight-muted font-sans mr-1.5">Lançamentos</span>
+                {filteredTransactions.length}
+              </span>
+            </div>
+          </div>
+
+          <div className="space-y-2.5">
+            <HubMenuRow
+              icon={Download}
+              title="Exportar em PDF"
+              description={`Extrato oficial completo (${periodBounds.label})`}
+              onClick={handleExportPDF}
+            />
+            <HubMenuRow
+              icon={ImageIcon}
+              title="Exportar em Imagem (PNG)"
+              description={`Resumo visual para compartilhamento (${periodBounds.label})`}
+              onClick={() => void handleExportImage()}
+            />
+          </div>
         </div>
       )}
 

@@ -290,6 +290,8 @@ export interface PublicGalleryAlbum {
   title: string;
   subtitle: string;
   responsible?: string;
+  ownerUid?: string | null;
+  createdByUid?: string | null;
   eventDate?: string; // ISO YYYY-MM-DD
   themeColor?: 'default' | 'soft-yellow';
   isDefault?: boolean;
@@ -410,6 +412,18 @@ function sanitizeAlbums(raw: unknown): PublicGalleryAlbum[] {
     const responsible = hasResponsibleKey
       ? String((item as any).responsible ?? '').trim().slice(0, 120)
       : undefined;
+    const hasOwnerUidKey = 'ownerUid' in (item as any);
+    const rawOwnerUid = hasOwnerUidKey
+      ? (item as any).ownerUid == null
+        ? null
+        : String((item as any).ownerUid).trim().slice(0, 128) || null
+      : undefined;
+    const hasCreatedByUidKey = 'createdByUid' in (item as any);
+    const rawCreatedByUid = hasCreatedByUidKey
+      ? (item as any).createdByUid == null
+        ? null
+        : String((item as any).createdByUid).trim().slice(0, 128) || null
+      : undefined;
     const eventDateRaw = String((item as any).eventDate || '').trim();
     const eventDate = /^\d{4}-\d{2}-\d{2}$/.test(eventDateRaw) ? eventDateRaw : undefined;
     const rawTheme = (item as any).themeColor;
@@ -425,6 +439,8 @@ function sanitizeAlbums(raw: unknown): PublicGalleryAlbum[] {
       title,
       subtitle: String((item as any).subtitle ?? '').trim().slice(0, 220),
       ...(responsible !== undefined ? { responsible } : {}),
+      ...(rawOwnerUid !== undefined ? { ownerUid: rawOwnerUid } : {}),
+      ...(rawCreatedByUid !== undefined ? { createdByUid: rawCreatedByUid } : {}),
       ...(eventDate ? { eventDate } : {}),
       ...(themeColor ? { themeColor } : {}),
       ...(Boolean((item as any).isDefault) ? { isDefault: true } : {}),
@@ -472,6 +488,9 @@ function mergeStaticAndServerAlbums(serverAlbums: PublicGalleryAlbum[]): PublicG
         subtitle: typeof srv.subtitle === 'string' ? srv.subtitle : existing.subtitle,
         responsible:
           srv.responsible !== undefined ? srv.responsible : existing.responsible,
+        ownerUid: srv.ownerUid !== undefined ? srv.ownerUid : existing.ownerUid,
+        createdByUid:
+          srv.createdByUid !== undefined ? srv.createdByUid : existing.createdByUid,
         eventDate: srv.eventDate || existing.eventDate,
         themeColor: srv.themeColor || existing.themeColor,
         driveFolders: mergedFolders,

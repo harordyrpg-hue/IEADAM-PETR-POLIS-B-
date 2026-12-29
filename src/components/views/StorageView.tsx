@@ -1,7 +1,6 @@
 import React, { useEffect } from 'react';
 import {
   HardDrive,
-  Upload,
   Trash2,
   FolderOpen,
   Image as ImageIcon,
@@ -22,7 +21,6 @@ export const StorageView: React.FC = () => {
     refreshStats,
     ensureMediaLoaded,
     setActiveTab,
-    openUpload,
     notify,
   } = useApp();
 
@@ -116,14 +114,6 @@ export const StorageView: React.FC = () => {
             <RefreshCw className="w-3.5 h-3.5" />
             <span>Atualizar</span>
           </button>
-
-          <button
-            onClick={() => openUpload()}
-            className="flex items-center gap-1.5 px-4 min-h-[38px] bg-ptb-gold hover:bg-ptb-gold-hover text-ptb-on-gold font-bold rounded-xl text-xs transition-all cursor-pointer"
-          >
-            <Upload className="w-3.5 h-3.5" />
-            <span>Enviar arquivos</span>
-          </button>
         </div>
       </div>
 
@@ -210,7 +200,7 @@ export const StorageView: React.FC = () => {
             className="w-full flex items-center justify-center gap-1.5 min-h-[38px] px-3 bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-text-soft rounded-xl text-xs font-semibold transition-colors cursor-pointer"
           >
             <FolderOpen className="w-3.5 h-3.5 text-ptb-gold-text" />
-            <span>Acessar Central de Arquivos</span>
+            <span>Acessar Drive da Mídia</span>
           </button>
         </div>
       </div>

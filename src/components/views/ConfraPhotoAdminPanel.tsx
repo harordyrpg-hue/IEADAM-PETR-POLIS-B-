@@ -19,7 +19,7 @@ import {
 } from 'lucide-react';
 import QRCode from 'qrcode';
 import { useApp } from '../../context/AppContext.js';
-import { ConfraGalleryPhoto } from '../../types.js';
+import { ConfraGalleryPhoto, User } from '../../types.js';
 import { api } from '../../services/api.js';
 import { buildPublicUrl, copyTextSafely } from '../../utils/publicUrl.js';
 import {
@@ -110,6 +110,11 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
   const [editAlbumResponsible, setEditAlbumResponsible] = useState('');
   const [editAlbumDate, setEditAlbumDate] = useState('');
   const [editAlbumTheme, setEditAlbumTheme] = useState<'default' | 'soft-yellow'>('default');
+  const [editAlbumOwnerUid, setEditAlbumOwnerUid] = useState<string>('');
+  const [newAlbumOwnerUid, setNewAlbumOwnerUid] = useState<string>('');
+  const [registeredUsers, setRegisteredUsers] = useState<User[]>([]);
+
+  const isSuperAdmin = user?.role === 'super_admin';
 
   const [driveFolderName, setDriveFolderName] = useState('');
   const [driveFolderLink, setDriveFolderLink] = useState('');
@@ -173,6 +178,12 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
     const unsubAlbums = subscribePublicGalleryAlbums((updated) => {
       if (updated.length > 0) setAlbums(updated);
     });
+    if (isSuperAdmin) {
+      api
+        .getUsers(false)
+        .then((list) => setRegisteredUsers(list.filter((u) => u.status !== 'blocked')))
+        .catch(() => {});
+    }
     return () => {
       unsubAlbums();
       queuedGalleryRef.current.forEach((item) => {
@@ -181,7 +192,7 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
         } catch {}
       });
     };
-  }, []);
+  }, [isSuperAdmin]);
 
   const handleCreateAlbum = async () => {
     const title = newAlbumTitle.trim();
@@ -196,12 +207,18 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
       slug = `${baseSlug}-${suffix++}`;
     }
     const resp = newAlbumResponsible.trim().slice(0, 120);
+    const assignedOwnerUid =
+      isSuperAdmin && newAlbumOwnerUid
+        ? newAlbumOwnerUid
+        : user?.uid || null;
     const created: PublicGalleryAlbum = {
       id: slug,
       slug,
       title: title.slice(0, 120),
       subtitle: newAlbumSubtitle.trim().slice(0, 220),
       ...(resp ? { responsible: resp } : {}),
+      ownerUid: assignedOwnerUid,
+      createdByUid: user?.uid || null,
       ...(newAlbumDate ? { eventDate: newAlbumDate } : {}),
       themeColor: newAlbumTheme,
       createdAt: new Date().toISOString(),
@@ -216,6 +233,7 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
       setNewAlbumTitle('');
       setNewAlbumSubtitle('');
       setNewAlbumResponsible('');
+      setNewAlbumOwnerUid('');
       setNewAlbumDate(new Date().toISOString().slice(0, 10));
       setNewAlbumTheme('default');
       setCreatingAlbum(false);
@@ -233,6 +251,7 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
     setEditAlbumResponsible(activeAlbum.responsible || '');
     setEditAlbumDate(resolveAlbumEventDate(activeAlbum));
     setEditAlbumTheme(activeAlbum.themeColor === 'soft-yellow' ? 'soft-yellow' : 'default');
+    setEditAlbumOwnerUid(activeAlbum.ownerUid || '');
     setEditingAlbum(true);
   };
 
@@ -253,6 +272,7 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
             title: title.slice(0, 120),
             subtitle: editAlbumSubtitle.trim().slice(0, 220),
             responsible: resp,
+            ...(isSuperAdmin ? { ownerUid: editAlbumOwnerUid || null } : {}),
             eventDate: cleanDate,
             themeColor: editAlbumTheme,
           }
@@ -774,6 +794,26 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
                     className="w-full min-h-[42px] px-3 bg-ptb-bg border border-ptb-border focus:border-[#f5b50a] rounded-xl text-xs text-ptb-text focus:outline-none"
                   />
                 </div>
+                {isSuperAdmin && registeredUsers.length > 0 && (
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-semibold text-ptb-text-secondary block">
+                      Responsável no drive (Meus álbuns)
+                    </label>
+                    <select
+                      value={newAlbumOwnerUid}
+                      onChange={(e) => setNewAlbumOwnerUid(e.target.value)}
+                      disabled={savingAlbum}
+                      className="w-full min-h-[42px] px-3 bg-ptb-bg border border-ptb-border focus:border-[#f5b50a] rounded-xl text-xs text-ptb-text focus:outline-none"
+                    >
+                      <option value="">Minha conta ({user?.name || 'Administrador'})</option>
+                      {registeredUsers.map((u) => (
+                        <option key={u.uid} value={u.uid}>
+                          {u.name} ({u.email})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
@@ -910,7 +950,7 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
                   </div>
                 </div>
 
-                <div className="space-y-1">
+                    <div className="space-y-1">
                   <label className="text-[11px] font-semibold text-zinc-300 block">
                     Cor da página do álbum
                   </label>
@@ -941,6 +981,27 @@ export const ConfraPhotoAdminPanel: React.FC = () => {
                     </button>
                   </div>
                 </div>
+
+                {isSuperAdmin && registeredUsers.length > 0 && (
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-semibold text-zinc-300 block">
+                      Responsável no drive (Meus álbuns)
+                    </label>
+                    <select
+                      value={editAlbumOwnerUid}
+                      onChange={(e) => setEditAlbumOwnerUid(e.target.value)}
+                      disabled={savingAlbum}
+                      className="w-full min-h-[38px] px-3 bg-zinc-900 border border-white/20 focus:border-[#f5b50a] rounded-xl text-xs text-white focus:outline-none"
+                    >
+                      <option value="">Sem vínculo definido</option>
+                      {registeredUsers.map((u) => (
+                        <option key={u.uid} value={u.uid}>
+                          {u.name} ({u.email})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
 
                 <div className="flex items-center gap-2 pt-1">
                   <button

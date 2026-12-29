@@ -26,6 +26,8 @@ import {
   UserCheck,
   IdCard,
   MoreHorizontal,
+  History,
+  FileText,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext.js';
 import {
@@ -49,6 +51,8 @@ import {
 } from '../../utils/memberCredentialPdf.js';
 import { MemberCredentialModal } from '../attendance/MemberCredentialModal.js';
 import { MemberQrScannerModal } from '../attendance/MemberQrScannerModal.js';
+import { HubHeader, HubMenuRow } from '../ui/HubMenuRow.js';
+import { getDefaultTabForUser, isSecretariaRole } from '../../utils/accessControl.js';
 
 const KIND_LABELS: Record<AttendanceDepartmentKind, string> = {
   departamento: 'Departamento',
@@ -56,7 +60,16 @@ const KIND_LABELS: Record<AttendanceDepartmentKind, string> = {
   equipe: 'Equipe',
 };
 
-const WEEKDAYS_PT = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+const WEEKDAYS_SINGLE_PT = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
+const FULL_WEEKDAYS_PT = [
+  'Domingo',
+  'Segunda',
+  'Terça',
+  'Quarta',
+  'Quinta',
+  'Sexta',
+  'Sábado',
+];
 const MONTHS_PT = [
   'Janeiro',
   'Fevereiro',
@@ -80,8 +93,30 @@ function getTodayISO(): string {
   return `${y}-${m}-${d}`;
 }
 
+function formatDayMonthShort(dateISO: string): string {
+  const parts = dateISO.split('-');
+  if (parts.length !== 3) return dateISO;
+  return `${parts[2]}/${parts[1]}`;
+}
+
+function formatWeekdayDayMonth(dateISO: string): string {
+  const [y, m, d] = dateISO.split('-').map(Number);
+  if (!y || !m || !d) return formatAttendanceDateBR(dateISO);
+  const dt = new Date(y, m - 1, d);
+  const weekday = FULL_WEEKDAYS_PT[dt.getDay()] || '';
+  return `${weekday}, ${String(d).padStart(2, '0')}/${String(m).padStart(2, '0')}`;
+}
+
+type AttendanceScreen =
+  | 'menu'
+  | 'take_call'
+  | 'history'
+  | 'members_categories'
+  | 'credentials'
+  | 'reports';
+
 export const AttendanceView: React.FC = () => {
-  const { user, notify, requestConfirm } = useApp();
+  const { user, notify, requestConfirm, setActiveTab } = useApp();
 
   const [departments, setDepartments] = useState<AttendanceDepartment[]>([]);
   const [members, setMembers] = useState<AttendanceMember[]>([]);
@@ -95,10 +130,12 @@ export const AttendanceView: React.FC = () => {
     const now = new Date();
     return { year: now.getFullYear(), month: now.getMonth() };
   });
-  const [mobileCalendarOpen, setMobileCalendarOpen] = useState(false);
+  const [calendarOpen, setCalendarOpen] = useState(false);
 
-  // Workspace view mode ('chamada' | 'credenciais')
-  const [workspaceTab, setWorkspaceTab] = useState<'chamada' | 'credenciais'>('chamada');
+  // Hub-and-spoke screen navigation
+  const [screen, setScreen] = useState<AttendanceScreen>('menu');
+  const [callTitleExpanded, setCallTitleExpanded] = useState(false);
+  const [isRestoringInitial, setIsRestoringInitial] = useState(false);
 
   // Active call selection
   const [selectedCallId, setSelectedCallId] = useState<string | null>(null);
@@ -1037,254 +1074,236 @@ export const AttendanceView: React.FC = () => {
     setSelectedDate(todayISO);
   };
 
-  return (
-    <div className="space-y-4 sm:space-y-5 pb-20">
-      {/* 1. Clean Top Header Bar */}
-      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4 p-4 sm:p-5 bg-ptb-card border border-ptb-border rounded-2xl">
-        <div className="min-w-0">
-          <div className="flex items-center gap-2 text-xs font-medium text-ptb-text-secondary">
-            <Building className="w-3.5 h-3.5 text-ptb-gold-text shrink-0" />
-            <span>IEADAM Petrópolis B</span>
-            <span aria-hidden="true">·</span>
-            <span className="font-mono tabular-nums text-ptb-gold-text">
-              {formatAttendanceDateBR(selectedDate)}
-            </span>
-          </div>
-          <h1 className="text-xl sm:text-2xl font-bold text-ptb-text tracking-tight flex items-center gap-2.5 mt-1">
-            <ClipboardCheck className="w-6 h-6 text-ptb-gold-text shrink-0" />
-            <span>Chamada de Membros</span>
-          </h1>
-        </div>
+  const sortedHistoryCalls = useMemo(() => {
+    return [...calls].sort((a, b) => {
+      if (a.date !== b.date) return b.date.localeCompare(a.date);
+      return (b.updatedAt || b.createdAt || '').localeCompare(a.updatedAt || a.createdAt || '');
+    });
+  }, [calls]);
 
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={() => setIsQrScannerOpen(true)}
-            className="min-h-[40px] flex items-center gap-1.5 px-4 py-2 bg-ptb-gold hover:bg-ptb-gold-hover text-ptb-on-gold text-xs font-bold rounded-xl transition-colors cursor-pointer whitespace-nowrap"
-          >
-            <QrCode className="w-4 h-4" />
-            <span>Leitor QR</span>
-          </button>
+  const handleRestoreInitialRosterConfirmed = async () => {
+    const confirmed = await requestConfirm({
+      title: 'Restaurar lista inicial',
+      message:
+        'Deseja restaurar a lista inicial de categorias e membros da igreja? Isso recria os grupos e membros padrão que estiverem faltando.',
+      confirmLabel: 'Restaurar lista',
+      danger: true,
+    });
+    if (!confirmed) return;
 
-          <button
-            type="button"
-            onClick={handleExportPDF}
-            className="min-h-[40px] flex items-center gap-1.5 px-3.5 py-2 bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-text text-xs font-semibold rounded-xl border border-ptb-border-strong transition-colors cursor-pointer whitespace-nowrap"
-          >
-            <Download className="w-3.5 h-3.5 text-red-700 dark:text-red-400" />
-            <span>PDF</span>
-          </button>
+    try {
+      setIsRestoringInitial(true);
+      await api.ensureInitialAttendanceRoster(true);
+      notify('Lista inicial de categorias e membros restaurada!', 'success');
+    } catch {
+      notify('Erro ao restaurar a lista inicial.', 'error');
+    } finally {
+      setIsRestoringInitial(false);
+    }
+  };
 
-          <button
-            type="button"
-            disabled={isExportingImage}
-            onClick={handleExportImage}
-            className="min-h-[40px] flex items-center gap-1.5 px-3.5 py-2 bg-ptb-surface hover:bg-ptb-surface-hover disabled:opacity-60 text-ptb-text text-xs font-semibold rounded-xl border border-ptb-border-strong transition-colors cursor-pointer whitespace-nowrap"
-          >
-            <ImageIcon className="w-3.5 h-3.5 text-sky-700 dark:text-sky-400" />
-            <span>{isExportingImage ? 'Gerando...' : 'Imagem'}</span>
-          </button>
+  const handleBackNavigation = () => {
+    setOpenMenuMemberId(null);
+    if (screen !== 'menu') {
+      setScreen('menu');
+      return;
+    }
+    if (calendarOpen) {
+      setCalendarOpen(false);
+      return;
+    }
+    if (isSecretariaRole(user?.role)) {
+      setActiveTab('schedule');
+    } else {
+      setActiveTab(getDefaultTabForUser(user));
+    }
+  };
 
-          <button
-            type="button"
-            onClick={handleOpenCreateDepartment}
-            className="min-h-[40px] flex items-center gap-1.5 px-3 py-2 bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-text-soft text-xs font-semibold rounded-xl border border-ptb-border-strong transition-colors cursor-pointer whitespace-nowrap"
-          >
-            <FolderPlus className="w-3.5 h-3.5 text-ptb-gold-text" />
-            <span className="hidden sm:inline">Nova Categoria</span>
-            <span className="sm:hidden">Categoria</span>
-          </button>
+  const headerTitle =
+    screen === 'menu'
+      ? calendarOpen
+        ? 'Escolher o dia'
+        : 'Chamada'
+      : screen === 'take_call'
+      ? 'Fazer chamada'
+      : screen === 'history'
+      ? 'Histórico'
+      : screen === 'members_categories'
+      ? 'Membros e categorias'
+      : screen === 'credentials'
+      ? 'Credenciais QR'
+      : 'Relatórios';
 
-          <button
-            type="button"
-            onClick={() => handleOpenAddMember()}
-            className="min-h-[40px] flex items-center gap-1.5 px-3 py-2 bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-text-soft text-xs font-semibold rounded-xl border border-ptb-border-strong transition-colors cursor-pointer whitespace-nowrap"
-          >
-            <UserPlus className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
-            <span className="hidden sm:inline">Novo Membro</span>
-            <span className="sm:hidden">Membro</span>
-          </button>
+  const dayMonthLabel = formatDayMonthShort(selectedDate);
+  const weekdayDateLabel = formatWeekdayDayMonth(selectedDate);
 
-          <button
-            type="button"
-            disabled={isResettingCall || isLockedByOther}
-            onClick={handleResetAttendanceCall}
-            title="Restaurar e zerar marcações da chamada"
-            className="min-h-[40px] flex items-center gap-1.5 px-3 py-2 bg-ptb-surface hover:bg-red-500/15 disabled:opacity-50 text-red-700 dark:text-red-300 text-xs font-semibold rounded-xl border border-red-500/30 transition-colors cursor-pointer whitespace-nowrap"
-          >
-            <RotateCcw className={`w-3.5 h-3.5 ${isResettingCall ? 'animate-spin' : ''}`} />
-            <span>Restaurar</span>
-          </button>
-        </div>
-      </div>
-
-      {/* 2. Exclusive Call Lock Banner (Shows clearly who is conducting the call) */}
-      <div
-        className={`px-4 py-3 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
-          isLockedByOther
-            ? 'bg-red-950/30 border-red-500/40 text-red-100'
-            : isLockedByMe
-            ? 'bg-emerald-950/25 border-emerald-500/40 text-emerald-100'
-            : 'bg-ptb-card border-ptb-border text-ptb-text-soft'
-        }`}
-      >
-        <div className="flex items-start sm:items-center gap-3 min-w-0">
-          <div
-            className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
-              isLockedByOther
-                ? 'bg-red-500/20 text-red-400'
-                : isLockedByMe
-                ? 'bg-emerald-500/20 text-emerald-400'
-                : 'bg-ptb-surface text-ptb-gold-text'
-            }`}
-          >
-            {isLockedByOther ? (
-              <Lock className="w-4 h-4" />
-            ) : isLockedByMe ? (
-              <UserCheck className="w-4 h-4" />
-            ) : (
-              <Unlock className="w-4 h-4" />
-            )}
-          </div>
-
-          <div className="min-w-0">
-            {isLockedByOther ? (
-              <>
-                <div className="text-xs sm:text-sm font-bold text-red-200">
-                  Chamada sendo realizada por {activeOperatorName}
-                </div>
-                <p className="text-xs text-red-700 dark:text-red-300/90 mt-0.5">
-                  Modo bloqueado: outro membro não pode assumir ou alterar enquanto{' '}
-                  <strong>{activeOperatorName}</strong> estiver conduzindo esta chamada
-                  {activeCall?.activeOperatorStartedAt
-                    ? ` (iniciada às ${new Date(activeCall.activeOperatorStartedAt).toLocaleTimeString('pt-BR', {
-                        hour: '2-digit',
-                        minute: '2-digit',
-                      })})`
-                    : ''}
-                  .
-                </p>
-              </>
-            ) : isLockedByMe ? (
-              <>
-                <div className="text-xs sm:text-sm font-bold text-emerald-200">
-                  Você está realizando esta chamada ({user?.name})
-                </div>
-                <p className="text-xs text-emerald-700 dark:text-emerald-300/80 mt-0.5">
-                  Exclusividade ativa: outros membros veem seu nome e não podem assumir até você liberar.
-                </p>
-              </>
-            ) : (
-              <>
-                <div className="text-xs sm:text-sm font-bold text-ptb-text">
-                  Chamada livre para realização
-                </div>
-                <p className="text-xs text-ptb-text-secondary mt-0.5">
-                  Assuma a chamada para travar em seu nome ({user?.name || 'Usuário'}) enquanto faz o registro.
-                </p>
-              </>
-            )}
-          </div>
-        </div>
-
-        <div className="shrink-0 flex items-center gap-2">
-          {isLockedByMe && (
-            <button
-              type="button"
-              disabled={isTogglingLock}
-              onClick={handleReleaseCall}
-              className="min-h-[38px] px-4 py-2 bg-ptb-card hover:bg-ptb-surface text-emerald-700 dark:text-emerald-300 border border-emerald-500/40 text-xs font-bold rounded-xl flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
-            >
-              <Unlock className="w-3.5 h-3.5" />
-              <span>{isTogglingLock ? 'Liberando...' : 'Finalizar / Liberar Chamada'}</span>
-            </button>
-          )}
-
-          {!activeOperatorUid && (
-            <button
-              type="button"
-              disabled={isTogglingLock}
-              onClick={handleClaimCall}
-              className="min-h-[38px] px-4 py-2 bg-ptb-gold hover:bg-ptb-gold-hover text-ptb-on-gold text-xs font-bold rounded-xl flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
-            >
-              <Lock className="w-3.5 h-3.5" />
-              <span>{isTogglingLock ? 'Assumindo...' : 'Assumir Chamada'}</span>
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* 3. Main Split Layout */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        {/* LEFT COLUMN: Collapsible Calendar (Mobile) + Call Session Controls */}
-        <div className="lg:col-span-4 space-y-4">
-          {/* Mobile Quick Date Bar (saves vertical space on phone) */}
-          <div className="lg:hidden p-3.5 bg-ptb-card border border-ptb-border rounded-2xl flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <CalendarIcon className="w-4 h-4 text-ptb-gold-text shrink-0" />
-              <div className="min-w-0">
-                <div className="text-[11px] text-ptb-text-secondary">Data & Chamada</div>
-                <div className="text-xs font-bold text-ptb-text truncate">
-                  {formatAttendanceDateBR(selectedDate)} · {draftTitle}
-                </div>
-              </div>
+  const lockBannerBlock = (
+    <div
+      className={`p-4 rounded-2xl border flex items-center justify-between gap-3 ${
+        isLockedByOther
+          ? 'bg-red-500/10 border-red-500/35 text-red-900 dark:text-red-100'
+          : isLockedByMe
+          ? 'bg-emerald-500/10 border-emerald-500/35 text-emerald-900 dark:text-emerald-100'
+          : 'ptb-card'
+      }`}
+    >
+      <div className="min-w-0 flex-1">
+        {isLockedByOther ? (
+          <>
+            <div className="text-sm font-bold text-red-700 dark:text-red-300 flex items-center gap-1.5">
+              <Lock className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">Chamada com {activeOperatorName}</span>
             </div>
+            <p className="text-xs text-red-700/85 dark:text-red-300/85 mt-0.5">
+              Bloqueada contra edição simultânea
+              {activeCall?.activeOperatorStartedAt
+                ? ` desde ${new Date(activeCall.activeOperatorStartedAt).toLocaleTimeString('pt-BR', {
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  })}`
+                : ''}
+              .
+            </p>
+          </>
+        ) : isLockedByMe ? (
+          <>
+            <div className="text-sm font-bold text-emerald-700 dark:text-emerald-300 flex items-center gap-1.5">
+              <UserCheck className="w-3.5 h-3.5 shrink-0" />
+              <span>Chamada travada com você</span>
+            </div>
+            <p className="text-xs text-emerald-700/85 dark:text-emerald-300/85 mt-0.5">
+              Exclusivo para {user?.name} até você liberar.
+            </p>
+          </>
+        ) : (
+          <>
+            <div className="text-sm font-bold text-ptb-text">Chamada livre</div>
+            <p className="text-xs text-ptb-text-secondary mt-0.5">
+              Trave no seu nome antes de começar
+            </p>
+          </>
+        )}
+      </div>
+
+      <div className="shrink-0">
+        {isLockedByMe ? (
+          <button
+            type="button"
+            disabled={isTogglingLock}
+            onClick={handleReleaseCall}
+            className="min-h-[36px] px-3 py-1.5 rounded-xl bg-ptb-card border border-emerald-500/40 text-emerald-700 dark:text-emerald-300 text-xs font-bold cursor-pointer whitespace-nowrap disabled:opacity-50"
+          >
+            {isTogglingLock ? 'Liberando...' : 'Liberar'}
+          </button>
+        ) : !activeOperatorUid ? (
+          <button
+            type="button"
+            disabled={isTogglingLock}
+            onClick={handleClaimCall}
+            className="min-h-[36px] px-2.5 py-1.5 text-ptb-gold-text hover:underline text-xs font-bold cursor-pointer whitespace-nowrap disabled:opacity-50"
+          >
+            {isTogglingLock ? 'Assumindo...' : 'Assumir'}
+          </button>
+        ) : (
+          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-red-500/15 text-red-700 dark:text-red-300 text-xs font-semibold">
+            <Lock className="w-3 h-3" />
+            <span>Em uso</span>
+          </span>
+        )}
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="max-w-3xl mx-auto space-y-4 pb-20 animate-in fade-in duration-200">
+      <HubHeader
+        title={headerTitle}
+        backLabel={
+          screen === 'menu'
+            ? calendarOpen
+              ? 'Fechar calendário'
+              : 'Voltar para o início'
+            : 'Voltar para Chamada'
+        }
+        onBack={handleBackNavigation}
+        rightSlot={
+          screen === 'take_call' ? (
             <button
               type="button"
-              onClick={() => setMobileCalendarOpen((v) => !v)}
-              className="min-h-[38px] px-3 py-1.5 bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-gold-text text-xs font-semibold rounded-xl flex items-center gap-1 cursor-pointer shrink-0"
+              onClick={() => setIsQrScannerOpen(true)}
+              className="min-h-[36px] px-3 py-1.5 rounded-xl ptb-btn-gold text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
             >
-              <span>Calendário</span>
-              {mobileCalendarOpen ? (
-                <ChevronUp className="w-3.5 h-3.5" />
-              ) : (
-                <ChevronDown className="w-3.5 h-3.5" />
+              <QrCode className="w-3.5 h-3.5" />
+              <span>QR</span>
+            </button>
+          ) : undefined
+        }
+      />
+
+      {/* ======================================================== */}
+      {/* SCREEN 1: MENU PRINCIPAL DA CHAMADA                      */}
+      {/* ======================================================== */}
+      {screen === 'menu' && (
+        <div className="space-y-3.5">
+          {/* Card 1: Dia da chamada + Trocar / Fechar */}
+          <div className="ptb-card p-4 flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <div className="text-xs text-ptb-text-secondary">Dia da chamada</div>
+              <div className="text-base sm:text-lg font-bold text-ptb-text truncate mt-0.5">
+                {weekdayDateLabel}
+              </div>
+              {activeCall && activeCall.title && activeCall.title !== 'Chamada Geral' && (
+                <div className="text-[11px] text-ptb-gold-text font-medium truncate mt-0.5">
+                  {activeCall.title}
+                </div>
               )}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setCalendarOpen((v) => !v)}
+              className="min-h-[38px] px-3.5 py-2 rounded-xl ptb-btn-gold text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shrink-0 active:scale-95 transition-transform"
+            >
+              <CalendarIcon className="w-3.5 h-3.5" />
+              <span>{calendarOpen ? 'Fechar' : 'Trocar'}</span>
             </button>
           </div>
 
-          {/* Calendar & Session Settings Container */}
-          <div className={`${mobileCalendarOpen ? 'block' : 'hidden'} lg:block space-y-4`}>
-            {/* Interactive Calendar Card */}
-            <div className="p-4 bg-ptb-card border border-ptb-border rounded-2xl space-y-3.5">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <CalendarIcon className="w-4 h-4 text-ptb-gold-text" />
-                  <h2 className="text-sm font-bold text-ptb-text">
-                    {MONTHS_PT[calendarMonth.month]} {calendarMonth.year}
-                  </h2>
-                </div>
+          {/* Expandable Calendar ("Escolher o dia") */}
+          {calendarOpen && (
+            <div className="ptb-card p-4 space-y-3.5 animate-in fade-in duration-150">
+              <div className="flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={handlePrevMonth}
+                  aria-label="Mês anterior"
+                  className="w-9 h-9 rounded-xl bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-text-mid flex items-center justify-center cursor-pointer"
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                </button>
 
-                <div className="flex items-center gap-1">
-                  <button
-                    type="button"
-                    onClick={handleJumpToToday}
-                    className="px-2.5 py-1 text-[11px] font-semibold bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-text-mid rounded-lg transition-colors cursor-pointer"
-                  >
-                    Hoje
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handlePrevMonth}
-                    className="p-1.5 bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-text-mid rounded-lg transition-colors cursor-pointer"
-                    aria-label="Mês anterior"
-                  >
-                    <ChevronLeft className="w-4 h-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleNextMonth}
-                    className="p-1.5 bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-text-mid rounded-lg transition-colors cursor-pointer"
-                    aria-label="Próximo mês"
-                  >
-                    <ChevronRight className="w-4 h-4" />
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  onClick={handleJumpToToday}
+                  title="Ir para hoje"
+                  className="text-sm font-bold text-ptb-text hover:text-ptb-gold-text transition-colors cursor-pointer"
+                >
+                  {MONTHS_PT[calendarMonth.month]} {calendarMonth.year}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleNextMonth}
+                  aria-label="Próximo mês"
+                  className="w-9 h-9 rounded-xl bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-text-mid flex items-center justify-center cursor-pointer"
+                >
+                  <ChevronRight className="w-4 h-4" />
+                </button>
               </div>
 
               <div className="grid grid-cols-7 gap-1 text-center">
-                {WEEKDAYS_PT.map((wd) => (
-                  <div key={wd} className="text-[11px] font-semibold text-ptb-text-muted py-1">
+                {WEEKDAYS_SINGLE_PT.map((wd, idx) => (
+                  <div key={`${wd}_${idx}`} className="text-[11px] font-semibold text-ptb-text-muted py-1">
                     {wd}
                   </div>
                 ))}
@@ -1304,19 +1323,19 @@ export const AttendanceView: React.FC = () => {
                       key={cell.dateISO}
                       type="button"
                       onClick={() => setSelectedDate(cell.dateISO!)}
-                      className={`relative h-9 rounded-lg text-xs font-mono tabular-nums font-semibold flex flex-col items-center justify-center transition-colors cursor-pointer ${
+                      className={`relative h-9 rounded-xl text-xs font-mono tabular-nums font-semibold flex flex-col items-center justify-center transition-colors cursor-pointer ${
                         isSelected
                           ? 'bg-ptb-gold text-ptb-on-gold font-bold'
                           : isToday
                           ? 'bg-ptb-surface text-ptb-gold-text border border-ptb-gold-border'
-                          : 'text-ptb-text-mid hover:bg-ptb-surface/80'
+                          : 'text-ptb-text-mid hover:bg-ptb-surface'
                       }`}
                     >
                       <span>{cell.dayNumber}</span>
                       {hasCall && (
                         <span
-                          className={`w-1.5 h-1 rounded-sm mt-0.5 ${
-                            isSelected ? 'bg-ptb-bg' : 'bg-emerald-400'
+                          className={`w-1.5 h-1 rounded-full mt-0.5 ${
+                            isSelected ? 'bg-ptb-on-gold' : 'bg-emerald-500'
                           }`}
                         />
                       )}
@@ -1326,438 +1345,282 @@ export const AttendanceView: React.FC = () => {
               </div>
 
               <div className="pt-2 border-t border-ptb-border flex items-center justify-between text-[11px] text-ptb-text-secondary">
-                <span>Dia selecionado:</span>
-                <span className="font-mono tabular-nums font-bold text-ptb-gold-text">
-                  {formatAttendanceDateBR(selectedDate)}
+                <button
+                  type="button"
+                  onClick={handleJumpToToday}
+                  className="font-semibold text-ptb-gold-text hover:underline cursor-pointer"
+                >
+                  Voltar para hoje
+                </button>
+                <span className="font-mono tabular-nums">
+                  Selecionado: <strong className="text-ptb-text">{formatAttendanceDateBR(selectedDate)}</strong>
                 </span>
               </div>
             </div>
+          )}
 
-            {/* Call Session & Participants Selector Card */}
-            <div className="p-4 bg-ptb-card border border-ptb-border rounded-2xl space-y-4">
-              <div className="space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <label className="text-xs font-bold text-ptb-text-soft">
-                    Chamada do Dia
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setNewCallTitle('');
-                      setIsNewCallModalOpen(true);
-                    }}
-                    className="text-[11px] font-semibold text-ptb-gold-text hover:text-ptb-gold-text flex items-center gap-1 cursor-pointer whitespace-nowrap"
-                  >
-                    <Plus className="w-3 h-3" />
-                    <span>Nova neste dia</span>
-                  </button>
-                </div>
+          {/* Card 2: Exclusive Lock Banner */}
+          {lockBannerBlock}
 
-                {callsForSelectedDate.length > 1 && (
-                  <select
-                    value={selectedCallId || ''}
-                    onChange={(e) => {
-                      const found = callsForSelectedDate.find((c) => c.id === e.target.value);
-                      if (found) {
-                        setSelectedCallId(found.id);
-                        setDraftTitle(found.title);
-                      }
-                    }}
-                    className="w-full px-3 py-2 bg-ptb-bg border border-ptb-border rounded-xl text-xs text-ptb-text focus:outline-none focus:border-ptb-gold"
-                  >
-                    {callsForSelectedDate.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.title} ({Object.keys(c.records || {}).length} marcados)
-                      </option>
-                    ))}
-                  </select>
-                )}
+          {/* Card 3: Highlight Card — Membros na chamada */}
+          <div className="ptb-highlight-card p-5 space-y-3.5">
+            <div>
+              <div className="text-xs sm:text-sm font-medium ptb-highlight-muted">
+                Membros na chamada
+              </div>
+              <div className="text-3xl sm:text-4xl font-extrabold font-mono tabular-nums text-white tracking-tight mt-1">
+                {totals.totalIncluded}
+              </div>
+              <div className="text-xs sm:text-sm ptb-highlight-muted font-mono tabular-nums mt-1">
+                {totals.presentCount} presentes · {totals.absentCount} faltas
+                {totals.unmarkedCount > 0 ? ` · ${totals.unmarkedCount} faltam` : ''}
+              </div>
+            </div>
 
-                <div className="flex items-center gap-2">
-                  <input
-                    type="text"
-                    disabled={isLockedByOther}
-                    value={draftTitle}
-                    onChange={(e) => setDraftTitle(e.target.value)}
-                    placeholder="Ex: Culto de Domingo, Ensaio..."
-                    className="flex-1 min-w-0 px-3 py-2 bg-ptb-bg border border-ptb-border rounded-xl text-xs text-ptb-text placeholder:text-ptb-text-muted focus:outline-none focus:border-ptb-gold disabled:opacity-50"
-                  />
-                  <button
-                    type="button"
-                    disabled={isLockedByOther}
-                    onClick={handleSaveCallTitle}
-                    className="px-3 py-2 bg-ptb-surface hover:bg-ptb-surface-hover disabled:opacity-50 text-ptb-text-soft text-xs font-semibold rounded-xl border border-ptb-border-strong transition-colors cursor-pointer shrink-0"
-                  >
-                    Salvar
-                  </button>
-                </div>
+            <button
+              type="button"
+              onClick={() => setScreen('take_call')}
+              className="w-full min-h-[48px] px-4 py-2.5 rounded-xl ptb-btn-gold font-bold text-sm transition-colors cursor-pointer active:scale-[0.99]"
+            >
+              Fazer chamada de {dayMonthLabel}
+            </button>
+          </div>
+
+          {/* Menu Rows */}
+          {!calendarOpen && (
+            <div className="space-y-2.5">
+              <HubMenuRow
+                icon={QrCode}
+                title="Leitor QR"
+                description="Marcar presença pela câmera"
+                onClick={() => setIsQrScannerOpen(true)}
+              />
+
+              <HubMenuRow
+                icon={History}
+                title="Histórico"
+                description="Chamadas já feitas"
+                badge={sortedHistoryCalls.length > 0 ? sortedHistoryCalls.length : undefined}
+                onClick={() => setScreen('history')}
+              />
+
+              <HubMenuRow
+                icon={Users}
+                title="Membros e categorias"
+                description="Cadastrar e editar"
+                onClick={() => setScreen('members_categories')}
+              />
+
+              <HubMenuRow
+                icon={IdCard}
+                title="Credenciais QR"
+                description={`${members.length} membros`}
+                onClick={() => setScreen('credentials')}
+              />
+
+              <HubMenuRow
+                icon={Download}
+                title="Relatórios"
+                description="PDF ou imagem"
+                onClick={() => setScreen('reports')}
+              />
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ======================================================== */}
+      {/* SCREEN 2: FAZER CHAMADA                                  */}
+      {/* ======================================================== */}
+      {screen === 'take_call' && (
+        <div className="space-y-3.5">
+          {/* Counter summary + Call session switcher */}
+          <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+            <div className="text-xs font-mono tabular-nums text-ptb-text-secondary">
+              <span className="text-emerald-700 dark:text-emerald-400 font-semibold">
+                ✓ {totals.presentCount}
+              </span>
+              <span className="mx-1.5" aria-hidden="true">·</span>
+              <span className="text-red-700 dark:text-red-400 font-semibold">
+                × {totals.absentCount}
+              </span>
+              <span className="mx-1.5" aria-hidden="true">·</span>
+              <span>faltam {totals.unmarkedCount}</span>
+              <span className="mx-1.5" aria-hidden="true">·</span>
+              <span className="text-ptb-gold-text font-semibold">{formatAttendanceDateBR(selectedDate)}</span>
+            </div>
+
+            <div className="flex items-center gap-2">
+              {!isLockedByOther && (
+                <button
+                  type="button"
+                  onClick={handleOpenParticipantsModal}
+                  className="text-xs font-semibold text-ptb-gold-text hover:underline inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <SlidersHorizontal className="w-3 h-3" />
+                  <span>Participantes ({effectiveIncludedIds.length})</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setCallTitleExpanded((v) => !v)}
+                className="text-xs font-semibold text-ptb-text-secondary hover:text-ptb-text inline-flex items-center gap-1 cursor-pointer"
+              >
+                <Edit3 className="w-3 h-3" />
+                <span>Chamada do dia</span>
+              </button>
+            </div>
+          </div>
+
+          {isLockedByOther && lockBannerBlock}
+
+          {/* Optional Call title / multi-call controls */}
+          {(callTitleExpanded || callsForSelectedDate.length > 1) && (
+            <div className="ptb-card p-3.5 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold text-ptb-text-soft">
+                  Sessão de {formatAttendanceDateBR(selectedDate)}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNewCallTitle('');
+                    setIsNewCallModalOpen(true);
+                  }}
+                  className="text-xs font-semibold text-ptb-gold-text hover:underline inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Nova neste dia</span>
+                </button>
               </div>
 
-              <div className="pt-3 border-t border-ptb-border space-y-2.5">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="text-ptb-text-secondary">Participantes selecionados:</span>
-                  <span className="font-mono tabular-nums font-bold text-ptb-text">
-                    {effectiveIncludedIds.length} / {members.length}
-                  </span>
-                </div>
+              {callsForSelectedDate.length > 1 && (
+                <select
+                  value={selectedCallId || ''}
+                  onChange={(e) => {
+                    const found = callsForSelectedDate.find((c) => c.id === e.target.value);
+                    if (found) {
+                      setSelectedCallId(found.id);
+                      setDraftTitle(found.title);
+                    }
+                  }}
+                  className="w-full px-3 min-h-[38px] bg-ptb-bg border border-ptb-border rounded-xl text-xs text-ptb-text focus:outline-none focus:border-ptb-gold"
+                >
+                  {callsForSelectedDate.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.title} ({Object.keys(c.records || {}).length} marcados)
+                    </option>
+                  ))}
+                </select>
+              )}
 
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  disabled={isLockedByOther}
+                  value={draftTitle}
+                  onChange={(e) => setDraftTitle(e.target.value)}
+                  placeholder="Ex: Culto de Domingo, Ensaio..."
+                  className="flex-1 min-w-0 px-3 min-h-[38px] bg-ptb-bg border border-ptb-border rounded-xl text-xs text-ptb-text placeholder:text-ptb-text-muted focus:outline-none focus:border-ptb-gold disabled:opacity-50"
+                />
                 <button
                   type="button"
                   disabled={isLockedByOther}
-                  onClick={handleOpenParticipantsModal}
-                  className="w-full py-2.5 px-4 bg-ptb-surface hover:bg-ptb-surface-hover disabled:opacity-50 text-ptb-gold-text text-xs font-bold rounded-xl border border-ptb-border-strong flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                  onClick={handleSaveCallTitle}
+                  className="px-3 min-h-[38px] bg-ptb-surface hover:bg-ptb-surface-hover disabled:opacity-50 text-ptb-text-soft text-xs font-semibold rounded-xl border border-ptb-border-strong cursor-pointer shrink-0"
                 >
-                  <SlidersHorizontal className="w-3.5 h-3.5" />
-                  <span>Escolher Participantes da Chamada</span>
+                  Salvar
                 </button>
               </div>
             </div>
-          </div>
-        </div>
+          )}
 
-        {/* RIGHT COLUMN: Telemetry Strip + Mode Switcher + Clean Roster / Credentials */}
-        <div className="lg:col-span-8 space-y-4">
-          {/* Hairline 4-Metric Strip + Progress Bar */}
-          <div className="bg-ptb-card border border-ptb-border rounded-2xl overflow-hidden">
-            <div className="grid grid-cols-4 divide-x divide-ptb-border/80">
-              <div className="px-2 sm:px-4 py-3 text-center sm:text-left sm:flex sm:items-baseline sm:justify-between">
-                <span className="block text-[10px] sm:text-xs font-medium text-ptb-text-secondary truncate">
-                  Na Chamada
-                </span>
-                <span className="text-lg sm:text-2xl font-bold font-mono tabular-nums text-ptb-text">
-                  {totals.totalIncluded}
-                </span>
-              </div>
-
-              <div className="px-2 sm:px-4 py-3 text-center sm:text-left sm:flex sm:items-baseline sm:justify-between">
-                <span className="block text-[10px] sm:text-xs font-medium text-emerald-700 dark:text-emerald-400 truncate">
-                  Presentes
-                </span>
-                <span className="text-lg sm:text-2xl font-bold font-mono tabular-nums text-emerald-700 dark:text-emerald-400">
-                  {totals.presentCount}
-                </span>
-              </div>
-
-              <div className="px-2 sm:px-4 py-3 text-center sm:text-left sm:flex sm:items-baseline sm:justify-between">
-                <span className="block text-[10px] sm:text-xs font-medium text-red-700 dark:text-red-400 truncate">
-                  Faltas
-                </span>
-                <span className="text-lg sm:text-2xl font-bold font-mono tabular-nums text-red-700 dark:text-red-400">
-                  {totals.absentCount}
-                </span>
-              </div>
-
-              <div className="px-2 sm:px-4 py-3 text-center sm:text-left sm:flex sm:items-baseline sm:justify-between">
-                <span className="block text-[10px] sm:text-xs font-medium text-ptb-text-secondary truncate">
-                  Pendentes
-                </span>
-                <span className="text-lg sm:text-2xl font-bold font-mono tabular-nums text-ptb-gold-text">
-                  {totals.unmarkedCount}
-                </span>
-              </div>
-            </div>
-
-            <div className="h-1 w-full bg-ptb-surface">
-              <div
-                className="h-full bg-emerald-500 transition-all duration-300"
-                style={{ width: `${totals.attendancePercent}%` }}
+          {/* Search, Status Pills & Category Filter */}
+          <div className="space-y-2.5">
+            <div className="relative">
+              <Search className="w-4 h-4 text-ptb-text-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                placeholder="Buscar membro"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="w-full pl-10 pr-3 min-h-[42px] ptb-card text-xs text-ptb-text placeholder:text-ptb-text-muted focus:outline-none focus:border-ptb-gold"
               />
             </div>
-          </div>
 
-          {/* Workspace Mode Switcher + Search/Filters */}
-          <div className="p-3 bg-ptb-card border border-ptb-border rounded-2xl space-y-3">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-              {/* Segmented Workspace Mode Switcher */}
-              <div className="grid grid-cols-2 gap-1 p-1 bg-ptb-bg border border-ptb-border rounded-xl shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setWorkspaceTab('chamada')}
-                  className={`py-2 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
-                    workspaceTab === 'chamada'
-                      ? 'bg-ptb-surface text-ptb-gold-text'
-                      : 'text-ptb-text-secondary hover:text-ptb-text-soft'
-                  }`}
-                >
-                  <ClipboardCheck className="w-3.5 h-3.5" />
-                  <span>Lista de Chamada</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setWorkspaceTab('credenciais')}
-                  className={`py-2 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
-                    workspaceTab === 'credenciais'
-                      ? 'bg-ptb-surface text-emerald-700 dark:text-emerald-400'
-                      : 'text-ptb-text-secondary hover:text-ptb-text-soft'
-                  }`}
-                >
-                  <IdCard className="w-3.5 h-3.5" />
-                  <span>Credenciais QR ({members.length})</span>
-                </button>
-              </div>
-
-              {workspaceTab === 'credenciais' && (
-                <button
-                  type="button"
-                  disabled={isExportingBatchPdf || members.length === 0}
-                  onClick={() => {
-                    const listToExport =
-                      departmentFilter === 'all'
-                        ? members
-                        : members.filter((m) => m.departmentId === departmentFilter);
-                    const deptName =
-                      departmentFilter === 'all'
-                        ? 'todos'
-                        : deptMap.get(departmentFilter)?.name || 'grupo';
-                    handleBatchDownloadCredentials(listToExport, deptName);
-                  }}
-                  className="min-h-[38px] px-3.5 py-2 bg-ptb-gold hover:bg-ptb-gold-hover disabled:opacity-50 text-ptb-on-gold text-xs font-bold rounded-xl flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
-                >
-                  <Download className="w-3.5 h-3.5" />
-                  <span>
-                    {isExportingBatchPdf
-                      ? 'Gerando Lote...'
-                      : departmentFilter === 'all'
-                      ? 'Baixar Todas Credenciais (PDF)'
-                      : 'Baixar Credenciais do Grupo (PDF)'}
-                  </span>
-                </button>
-              )}
-            </div>
-
-            <div className="flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-center">
-              <div className="relative flex-1">
-                <Search className="w-4 h-4 text-ptb-text-muted absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  placeholder="Buscar por nome, código PTB-MEM ou categoria..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="w-full pl-9 pr-3 py-2 bg-ptb-bg border border-ptb-border rounded-xl text-xs text-ptb-text placeholder:text-ptb-text-muted focus:outline-none focus:border-ptb-gold"
-                />
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                {(
+                  [
+                    { id: 'all', label: 'Todos' },
+                    { id: 'pendente', label: 'Pendentes' },
+                    { id: 'presente', label: 'Presentes' },
+                    { id: 'falta', label: 'Faltas' },
+                  ] as const
+                ).map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setStatusFilter(tab.id)}
+                    className={`px-3.5 min-h-[34px] rounded-full text-xs font-bold transition-colors cursor-pointer whitespace-nowrap border ${
+                      statusFilter === tab.id
+                        ? 'bg-ptb-gold text-ptb-on-gold border-ptb-gold'
+                        : 'bg-ptb-card text-ptb-text-secondary border-ptb-border hover:text-ptb-text'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
               </div>
 
               <select
                 value={departmentFilter}
                 onChange={(e) => setDepartmentFilter(e.target.value)}
-                className="px-3 py-2 bg-ptb-bg border border-ptb-border rounded-xl text-xs text-ptb-text-soft focus:outline-none focus:border-ptb-gold"
+                aria-label="Filtrar por categoria"
+                className="px-3 min-h-[34px] bg-ptb-card border border-ptb-border rounded-xl text-xs font-medium text-ptb-text-soft focus:outline-none focus:border-ptb-gold cursor-pointer"
               >
-                <option value="all">Todas as Categorias</option>
+                <option value="all">Todas categorias</option>
                 {departments.map((d) => (
                   <option key={d.id} value={d.id}>
                     {d.name}
                   </option>
                 ))}
               </select>
-
-              {workspaceTab === 'chamada' && (
-                <div className="flex items-center gap-1 p-1 bg-ptb-bg border border-ptb-border rounded-xl overflow-x-auto">
-                  {(
-                    [
-                      { id: 'all', label: 'Todos' },
-                      { id: 'presente', label: 'Presentes' },
-                      { id: 'falta', label: 'Faltas' },
-                      { id: 'pendente', label: 'Pendentes' },
-                    ] as const
-                  ).map((tab) => (
-                    <button
-                      key={tab.id}
-                      type="button"
-                      onClick={() => setStatusFilter(tab.id)}
-                      className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-                        statusFilter === tab.id
-                          ? 'bg-ptb-surface text-ptb-gold-text'
-                          : 'text-ptb-text-secondary hover:text-ptb-text-soft'
-                      }`}
-                    >
-                      {tab.label}
-                    </button>
-                  ))}
-                </div>
-              )}
             </div>
           </div>
 
-          {/* CONTENT AREA */}
+          {/* Member List Grouped by Category */}
           {loading ? (
-            <div className="p-10 text-center bg-ptb-card border border-ptb-border rounded-2xl text-xs text-ptb-text-secondary">
+            <div className="ptb-card p-10 text-center text-xs text-ptb-text-secondary">
               Carregando departamentos e membros...
             </div>
           ) : departments.length === 0 ? (
-            <div className="p-10 text-center bg-ptb-card border border-ptb-border rounded-2xl space-y-3">
-              <Users className="w-10 h-10 text-ptb-text-muted mx-auto" />
-              <h3 className="text-sm font-bold text-ptb-text-soft">Nenhum departamento cadastrado</h3>
-              <p className="text-xs text-ptb-text-secondary max-w-md mx-auto">
-                Adicione departamentos, ministérios ou equipes para começar a fazer chamadas ou restaure a lista inicial da igreja.
+            <div className="ptb-card p-8 text-center space-y-3">
+              <Users className="w-9 h-9 text-ptb-text-muted mx-auto" />
+              <div className="text-sm font-bold text-ptb-text">Nenhuma categoria cadastrada</div>
+              <p className="text-xs text-ptb-text-secondary">
+                Cadastre categorias e membros ou restaure a lista inicial em &ldquo;Membros e categorias&rdquo;.
               </p>
-              <div className="flex items-center justify-center gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={handleOpenCreateDepartment}
-                  className="px-4 py-2 bg-ptb-gold hover:bg-ptb-gold-hover text-ptb-on-gold text-xs font-bold rounded-xl cursor-pointer"
-                >
-                  + Nova Categoria
-                </button>
-                <button
-                  type="button"
-                  onClick={async () => {
-                    try {
-                      await api.ensureInitialAttendanceRoster(true);
-                      notify('Lista inicial de departamentos e membros restaurada!', 'success');
-                    } catch {
-                      notify('Erro ao restaurar a lista inicial.', 'error');
-                    }
-                  }}
-                  className="px-4 py-2 bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-text-soft text-xs font-semibold rounded-xl border border-ptb-border-strong cursor-pointer flex items-center gap-1.5"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  <span>Restaurar Lista Inicial</span>
-                </button>
-              </div>
-            </div>
-          ) : workspaceTab === 'credenciais' ? (
-            /* ======================================================== */
-            /* TAB 2: CREDENCIAIS & QR CODES DOS MEMBROS                */
-            /* ======================================================== */
-            <div className="space-y-4">
-              {credentialDirectoryGroups.every((g) => g.members.length === 0) ? (
-                <div className="p-10 text-center bg-ptb-card border border-ptb-border rounded-2xl text-xs text-ptb-text-secondary">
-                  Nenhum membro encontrado com esta busca.
-                </div>
-              ) : (
-                credentialDirectoryGroups.map((group) => {
-                  if (group.members.length === 0) return null;
-                  return (
-                    <section
-                      key={group.department.id}
-                      className="bg-ptb-card border border-ptb-border rounded-2xl"
-                    >
-                      <div className="px-4 py-3 bg-ptb-bg/70 border-b border-ptb-border rounded-t-2xl flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex items-center gap-2 min-w-0">
-                          <h3 className="text-sm font-bold text-ptb-text truncate">
-                            {group.department.name}
-                          </h3>
-                          <span className="text-[11px] text-ptb-text-secondary">
-                            · {KIND_LABELS[group.department.kind]} · {group.members.length} membro(s)
-                          </span>
-                        </div>
-
-                        <button
-                          type="button"
-                          disabled={isExportingBatchPdf}
-                          onClick={() =>
-                            handleBatchDownloadCredentials(group.members, group.department.name)
-                          }
-                          className="px-3 py-1.5 bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-gold-text text-xs font-semibold rounded-lg border border-ptb-border-strong flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-                        >
-                          <Download className="w-3.5 h-3.5" />
-                          <span>Baixar PDF do Grupo</span>
-                        </button>
-                      </div>
-
-                      <div className="divide-y divide-ptb-border/70">
-                        {group.members.map((member) => {
-                          const code = getMemberCredentialCode(member);
-                          return (
-                            <div
-                              key={member.id}
-                              className="px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-ptb-surface/30 transition-colors"
-                            >
-                              <div className="min-w-0">
-                                <div className="text-sm font-semibold text-ptb-text truncate">
-                                  {member.name}
-                                </div>
-                                <div className="flex items-center gap-2 text-[11px] text-ptb-text-secondary mt-0.5 flex-wrap">
-                                  <span className="font-mono text-ptb-gold-text/90 font-semibold">
-                                    {code}
-                                  </span>
-                                  {member.roleTitle && (
-                                    <>
-                                      <span aria-hidden="true">·</span>
-                                      <span>{member.roleTitle}</span>
-                                    </>
-                                  )}
-                                  {member.phone && (
-                                    <>
-                                      <span aria-hidden="true">·</span>
-                                      <span className="font-mono">{member.phone}</span>
-                                    </>
-                                  )}
-                                  {member.recommendingPastor && (
-                                    <>
-                                      <span aria-hidden="true">·</span>
-                                      <span className="text-ptb-text-mid">
-                                        Pastor: {member.recommendingPastor}
-                                      </span>
-                                    </>
-                                  )}
-                                  {member.baptismDate && (
-                                    <>
-                                      <span aria-hidden="true">·</span>
-                                      <span className="text-emerald-700 dark:text-emerald-400/90">
-                                        Batismo: {formatAttendanceDateBR(member.baptismDate)}
-                                      </span>
-                                    </>
-                                  )}
-                                </div>
-                              </div>
-
-                              <div className="flex items-center gap-1.5 shrink-0">
-                                <button
-                                  type="button"
-                                  onClick={() => setCredentialTarget(member)}
-                                  className="min-h-[36px] px-3 py-1.5 bg-ptb-gold-soft hover:bg-ptb-gold-soft text-ptb-gold-text border border-ptb-gold-border text-xs font-semibold rounded-xl flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-                                >
-                                  <QrCode className="w-3.5 h-3.5" />
-                                  <span>Ver Credencial</span>
-                                </button>
-
-                                <button
-                                  type="button"
-                                  onClick={async () => {
-                                    await exportMemberCredentialPDF(member, group.department);
-                                    notify(`Credencial PDF de ${member.name} baixada!`, 'success');
-                                  }}
-                                  className="min-h-[36px] px-3 py-1.5 bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-text-soft border border-ptb-border-strong text-xs font-semibold rounded-xl flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-                                >
-                                  <Download className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
-                                  <span>PDF</span>
-                                </button>
-
-                                <button
-                                  type="button"
-                                  onClick={() => handleOpenEditMember(member)}
-                                  className="min-h-[36px] min-w-[36px] bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-text-mid hover:text-ptb-gold-text rounded-xl border border-ptb-border-strong flex items-center justify-center cursor-pointer"
-                                  title="Editar dados da credencial"
-                                >
-                                  <Edit3 className="w-3.5 h-3.5" />
-                                </button>
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </section>
-                  );
-                })
-              )}
+              <button
+                type="button"
+                onClick={() => setScreen('members_categories')}
+                className="px-4 min-h-[38px] rounded-xl ptb-btn-gold text-xs font-bold cursor-pointer"
+              >
+                Abrir Membros e categorias
+              </button>
             </div>
           ) : filteredGroups.every((g) => g.members.length === 0) ? (
-            /* Empty state for Lista de Chamada */
-            <div className="p-10 text-center bg-ptb-card border border-ptb-border rounded-2xl space-y-3">
-              <Users className="w-9 h-9 text-ptb-text-muted mx-auto" />
+            <div className="ptb-card p-8 text-center space-y-3">
+              <Users className="w-8 h-8 text-ptb-text-muted mx-auto" />
               <div className="text-sm font-semibold text-ptb-text-mid">
-                Nenhum membro exibido com os filtros ou seleção atual
+                Nenhum membro exibido com os filtros atuais
               </div>
-              <p className="text-xs text-ptb-text-secondary">
-                Ajuste os filtros acima ou clique em "Escolher Participantes da Chamada".
-              </p>
               <div className="flex items-center justify-center gap-2">
                 {!isLockedByOther && (
                   <button
                     type="button"
                     onClick={handleOpenParticipantsModal}
-                    className="px-3.5 py-2 bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-gold-text text-xs font-semibold rounded-xl border border-ptb-border-strong cursor-pointer"
+                    className="px-3.5 min-h-[36px] bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-gold-text text-xs font-semibold rounded-xl border border-ptb-border cursor-pointer"
                   >
                     Escolher Participantes
                   </button>
@@ -1770,273 +1633,687 @@ export const AttendanceView: React.FC = () => {
                       setDepartmentFilter('all');
                       setStatusFilter('all');
                     }}
-                    className="px-3.5 py-2 bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-text-soft text-xs font-semibold rounded-xl cursor-pointer"
+                    className="px-3.5 min-h-[36px] bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-text text-xs font-semibold rounded-xl cursor-pointer"
                   >
-                    Limpar Filtros
+                    Limpar filtros
                   </button>
                 )}
               </div>
             </div>
           ) : (
-            /* ======================================================== */
-            /* TAB 1: LISTA DE CHAMADA ORGANIZADA                       */
-            /* ======================================================== */
             <div className="space-y-4">
               {filteredGroups.map((group) => {
-                const totalMembersInDept = members.filter(
-                  (m) => m.departmentId === group.department.id
-                ).length;
-                if (
-                  group.members.length === 0 &&
-                  (searchQuery.trim() !== '' || statusFilter !== 'all' || totalMembersInDept > 0)
-                ) {
-                  return null;
-                }
+                if (group.members.length === 0) return null;
 
                 return (
-                  <section
-                    key={group.department.id}
-                    className="bg-ptb-card border border-ptb-border rounded-2xl"
-                  >
-                    {/* Department Header */}
-                    <div className="px-4 py-3 bg-ptb-bg/70 border-b border-ptb-border rounded-t-2xl flex flex-wrap items-center justify-between gap-2.5">
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <h3 className="text-sm font-bold text-ptb-text">
-                            {group.department.name}
-                          </h3>
-                          <span className="text-[11px] text-ptb-text-secondary">
-                            · {KIND_LABELS[group.department.kind]}
-                          </span>
-                        </div>
-                        <div className="text-xs text-ptb-text-secondary font-mono tabular-nums mt-0.5 flex items-center gap-2">
-                          <span className="text-emerald-700 dark:text-emerald-400 font-semibold">
-                            {group.presentCount} presença(s)
-                          </span>
-                          <span aria-hidden="true">·</span>
-                          <span className="text-red-700 dark:text-red-400 font-semibold">
-                            {group.absentCount} falta(s)
-                          </span>
-                          <span aria-hidden="true">·</span>
-                          <span>{group.members.length} na chamada</span>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => handleOpenAddMember(group.department.id)}
-                          className="px-2.5 py-1.5 bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-text-soft text-xs font-semibold rounded-lg border border-ptb-border-strong flex items-center gap-1 transition-colors cursor-pointer"
-                          title={`Adicionar membro em ${group.department.name}`}
-                        >
-                          <Plus className="w-3.5 h-3.5 text-ptb-gold-text" />
-                          <span>Membro</span>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => handleOpenEditDepartment(group.department)}
-                          className="p-1.5 bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-text-mid hover:text-ptb-gold-text rounded-lg border border-ptb-border-strong transition-colors cursor-pointer"
-                          title={`Editar ${group.department.name}`}
-                        >
-                          <Edit3 className="w-3.5 h-3.5" />
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteDepartment(group.department)}
-                          className="p-1.5 bg-ptb-surface hover:bg-red-950/60 text-ptb-text-secondary hover:text-red-400 rounded-lg border border-ptb-border-strong hover:border-red-500/40 transition-colors cursor-pointer"
-                          title={`Excluir ${group.department.name}`}
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
+                  <section key={group.department.id} className="space-y-2">
+                    <div className="px-1 flex items-center justify-between text-xs font-bold text-ptb-text-secondary">
+                      <span>
+                        {group.department.name} · {group.members.length}
+                      </span>
+                      <span className="font-mono tabular-nums text-[11px] font-medium">
+                        {group.presentCount}✓ · {group.absentCount}×
+                      </span>
                     </div>
 
-                    {/* Member Rows */}
-                    {group.members.length === 0 ? (
-                      <div className="p-6 text-center text-xs text-ptb-text-muted">
-                        Nenhum membro cadastrado neste grupo. Clique em "+ Membro" acima para adicionar.
-                      </div>
-                    ) : (
-                      <div className="divide-y divide-ptb-border/70">
-                        {group.members.map(({ member, entry }) => {
-                          const isPresent = entry?.status === 'presente';
-                          const isAbsent = entry?.status === 'falta';
-                          const menuOpen = openMenuMemberId === member.id;
-                          const justificationDisplay = entry?.noJustification
-                            ? 'Não apresentou justificativa'
-                            : entry?.justification || 'Não apresentou justificativa';
+                    <div className="space-y-2">
+                      {group.members.map(({ member, entry }) => {
+                        const isPresent = entry?.status === 'presente';
+                        const isAbsent = entry?.status === 'falta';
+                        const menuOpen = openMenuMemberId === member.id;
+                        const justificationDisplay = entry?.noJustification
+                          ? 'Sem justificativa'
+                          : entry?.justification || 'Sem justificativa';
 
-                          return (
-                            <div
-                              key={member.id}
-                              className={`px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 transition-colors last:rounded-b-2xl ${
-                                menuOpen ? 'relative z-20' : ''
-                              } ${
-                                isAbsent
-                                  ? 'bg-red-950/20'
-                                  : isPresent
-                                  ? 'bg-emerald-950/10'
-                                  : 'hover:bg-ptb-surface/30'
-                              }`}
-                            >
-                              <div className="min-w-0 space-y-1">
-                                <div className="flex items-center gap-2 flex-wrap">
-                                  <span
-                                    className={`text-sm font-semibold ${
-                                      isAbsent ? 'text-red-700 dark:text-red-300' : 'text-ptb-text'
-                                    }`}
-                                  >
-                                    {member.name}
-                                  </span>
-
-                                  <span className="text-[11px] font-mono text-ptb-text-muted">
-                                    {getMemberCredentialCode(member)}
-                                  </span>
-
-                                  {entry?.markedByName && (
-                                    <span className="text-[11px] text-ptb-text-secondary">
-                                      · por <strong className="text-ptb-text-mid">{entry.markedByName}</strong>
-                                    </span>
-                                  )}
-                                </div>
-
-                                {isAbsent && (
-                                  <div className="flex items-center gap-2 flex-wrap text-xs text-red-700 dark:text-red-300">
-                                    <span>
-                                      <strong>Justificativa:</strong> {justificationDisplay}
-                                    </span>
-                                    {!isLockedByOther && (
-                                      <button
-                                        type="button"
-                                        onClick={() =>
-                                          handleOpenAbsenceModal(member, group.department, entry)
-                                        }
-                                        className="text-[11px] text-ptb-gold-text hover:underline inline-flex items-center gap-1 cursor-pointer"
-                                      >
-                                        <Edit3 className="w-3 h-3" />
-                                        <span>Editar</span>
-                                      </button>
-                                    )}
-                                  </div>
-                                )}
+                        return (
+                          <div
+                            key={member.id}
+                            className={`ptb-card px-4 py-3 flex items-center justify-between gap-2.5 transition-colors ${
+                              menuOpen ? 'relative z-20' : ''
+                            } ${
+                              isAbsent
+                                ? 'border-red-500/40 bg-red-500/5'
+                                : isPresent
+                                ? 'border-emerald-500/40 bg-emerald-500/5'
+                                : ''
+                            }`}
+                          >
+                            <div className="min-w-0 flex-1">
+                              <div
+                                className={`text-sm font-semibold truncate ${
+                                  isAbsent ? 'text-red-700 dark:text-red-300' : 'text-ptb-text'
+                                }`}
+                              >
+                                {member.name}
                               </div>
-
-                              {/* Clean Primary Touch Controls + Credential + More Menu */}
-                              <div className="flex items-center gap-1.5 shrink-0 relative">
-                                <button
-                                  type="button"
-                                  disabled={isLockedByOther}
-                                  onClick={() => handleMarkPresent(member, group.department)}
-                                  className={`min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed whitespace-nowrap ${
-                                    isPresent
-                                      ? 'bg-emerald-600 text-white'
-                                      : 'bg-ptb-surface hover:bg-emerald-600/20 text-ptb-text-mid hover:text-emerald-700 dark:hover:text-emerald-300 border border-ptb-border-strong'
-                                  }`}
-                                >
-                                  <Check className="w-3.5 h-3.5" />
-                                  <span>Presente</span>
-                                </button>
-
+                              {isAbsent && (
                                 <button
                                   type="button"
                                   disabled={isLockedByOther}
                                   onClick={() =>
                                     handleOpenAbsenceModal(member, group.department, entry)
                                   }
-                                  className={`min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed whitespace-nowrap ${
-                                    isAbsent
-                                      ? 'bg-red-600 text-white'
-                                      : 'bg-ptb-surface hover:bg-red-600/20 text-ptb-text-mid hover:text-red-700 dark:hover:text-red-300 border border-ptb-border-strong'
-                                  }`}
+                                  className="text-[11px] text-red-700 dark:text-red-300/90 hover:underline truncate max-w-full text-left cursor-pointer disabled:cursor-default"
                                 >
-                                  <X className="w-3.5 h-3.5" />
-                                  <span>Falta</span>
+                                  {justificationDisplay}
                                 </button>
+                              )}
+                            </div>
 
-                                <button
-                                  type="button"
-                                  onClick={() => setCredentialTarget(member)}
-                                  className="min-h-[38px] min-w-[38px] px-2.5 py-1.5 bg-ptb-surface hover:bg-ptb-gold-soft text-ptb-gold-text rounded-xl border border-ptb-border-strong flex items-center justify-center gap-1 text-xs font-semibold transition-colors cursor-pointer"
-                                  title={`Abrir credencial QR de ${member.name}`}
-                                >
-                                  <QrCode className="w-3.5 h-3.5" />
-                                </button>
+                            <div className="flex items-center gap-1.5 shrink-0 relative">
+                              <button
+                                type="button"
+                                disabled={isLockedByOther}
+                                onClick={() => handleMarkPresent(member, group.department)}
+                                aria-label={`Marcar presença de ${member.name}`}
+                                title="Presente"
+                                className={`w-9 h-9 rounded-xl border flex items-center justify-center transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
+                                  isPresent
+                                    ? 'bg-emerald-600 text-white border-emerald-600'
+                                    : 'bg-ptb-surface hover:bg-emerald-600/20 text-emerald-700 dark:text-emerald-400 border-ptb-border'
+                                }`}
+                              >
+                                <Check className="w-4 h-4 stroke-[2.4]" />
+                              </button>
 
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setOpenMenuMemberId((prev) =>
-                                      prev === member.id ? null : member.id
-                                    )
-                                  }
-                                  className="min-h-[38px] min-w-[38px] bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-text-secondary hover:text-ptb-text rounded-xl border border-ptb-border-strong flex items-center justify-center transition-colors cursor-pointer"
-                                  title="Mais ações"
-                                >
-                                  <MoreHorizontal className="w-4 h-4" />
-                                </button>
+                              <button
+                                type="button"
+                                disabled={isLockedByOther}
+                                onClick={() =>
+                                  handleOpenAbsenceModal(member, group.department, entry)
+                                }
+                                aria-label={`Registrar falta de ${member.name}`}
+                                title="Falta"
+                                className={`w-9 h-9 rounded-xl border flex items-center justify-center transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
+                                  isAbsent
+                                    ? 'bg-red-600 text-white border-red-600'
+                                    : 'bg-ptb-surface hover:bg-red-600/20 text-red-700 dark:text-red-400 border-ptb-border'
+                                }`}
+                              >
+                                <X className="w-4 h-4 stroke-[2.4]" />
+                              </button>
 
-                                {menuOpen && (
-                                  <>
-                                    <div
-                                      className="fixed inset-0 z-20"
-                                      onClick={() => setOpenMenuMemberId(null)}
-                                      aria-hidden="true"
-                                    />
-                                    <div className="absolute right-0 top-11 z-30 w-48 bg-ptb-bg border border-ptb-border rounded-xl shadow-2xl p-1.5 space-y-0.5">
-                                      {(isPresent || isAbsent) && !isLockedByOther && (
-                                        <button
-                                          type="button"
-                                          onClick={() => handleClearMemberMark(member.id)}
-                                          className="w-full px-3 py-2 text-left text-xs text-ptb-text-soft hover:bg-ptb-surface rounded-lg flex items-center gap-2 cursor-pointer"
-                                        >
-                                          <RotateCcw className="w-3.5 h-3.5 text-ptb-text-secondary" />
-                                          <span>Limpar marcação</span>
-                                        </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setOpenMenuMemberId((prev) =>
+                                    prev === member.id ? null : member.id
+                                  )
+                                }
+                                aria-label={`Mais opções para ${member.name}`}
+                                title="Código, QR e edição"
+                                className="w-9 h-9 rounded-xl bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-text-secondary hover:text-ptb-text border border-ptb-border flex items-center justify-center transition-colors cursor-pointer"
+                              >
+                                <MoreHorizontal className="w-4 h-4" />
+                              </button>
+
+                              {menuOpen && (
+                                <>
+                                  <div
+                                    className="fixed inset-0 z-20"
+                                    onClick={() => setOpenMenuMemberId(null)}
+                                    aria-hidden="true"
+                                  />
+                                  <div className="absolute right-0 top-11 z-30 w-56 bg-ptb-card border border-ptb-border-strong rounded-xl shadow-2xl p-1.5 space-y-0.5">
+                                    <div className="px-3 py-1.5 border-b border-ptb-border mb-1">
+                                      <div className="text-[11px] font-mono font-bold text-ptb-gold-text">
+                                        {getMemberCredentialCode(member)}
+                                      </div>
+                                      {member.roleTitle && (
+                                        <div className="text-[10px] text-ptb-text-secondary truncate">
+                                          {member.roleTitle}
+                                        </div>
                                       )}
-                                      {!isLockedByOther && (
-                                        <button
-                                          type="button"
-                                          onClick={() => handleRemoveMemberFromCall(member)}
-                                          className="w-full px-3 py-2 text-left text-xs text-ptb-gold-text hover:bg-ptb-surface rounded-lg flex items-center gap-2 cursor-pointer"
-                                        >
-                                          <X className="w-3.5 h-3.5" />
-                                          <span>Retirar desta chamada</span>
-                                        </button>
+                                      {entry?.markedByName && (
+                                        <div className="text-[10px] text-ptb-text-muted truncate">
+                                          Por {entry.markedByName}
+                                        </div>
                                       )}
+                                    </div>
+
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setOpenMenuMemberId(null);
+                                        setCredentialTarget(member);
+                                      }}
+                                      className="w-full px-3 py-2 text-left text-xs text-ptb-text-soft hover:bg-ptb-surface rounded-lg flex items-center gap-2 cursor-pointer"
+                                    >
+                                      <QrCode className="w-3.5 h-3.5 text-ptb-gold-text" />
+                                      <span>Ver Credencial QR</span>
+                                    </button>
+
+                                    <button
+                                      type="button"
+                                      onClick={() => handleOpenEditMember(member)}
+                                      className="w-full px-3 py-2 text-left text-xs text-ptb-text-soft hover:bg-ptb-surface rounded-lg flex items-center gap-2 cursor-pointer"
+                                    >
+                                      <Edit3 className="w-3.5 h-3.5 text-ptb-gold-text" />
+                                      <span>Editar membro / ficha</span>
+                                    </button>
+
+                                    {(isPresent || isAbsent) && !isLockedByOther && (
                                       <button
                                         type="button"
-                                        onClick={() => handleOpenEditMember(member)}
+                                        onClick={() => handleClearMemberMark(member.id)}
                                         className="w-full px-3 py-2 text-left text-xs text-ptb-text-soft hover:bg-ptb-surface rounded-lg flex items-center gap-2 cursor-pointer"
                                       >
-                                        <Edit3 className="w-3.5 h-3.5 text-ptb-gold-text" />
-                                        <span>Editar membro / QR</span>
+                                        <RotateCcw className="w-3.5 h-3.5 text-ptb-text-secondary" />
+                                        <span>Limpar marcação</span>
                                       </button>
+                                    )}
+
+                                    {!isLockedByOther && (
                                       <button
                                         type="button"
-                                        onClick={() => handleDeleteMember(member)}
-                                        className="w-full px-3 py-2 text-left text-xs text-red-400 hover:bg-red-950/50 rounded-lg flex items-center gap-2 cursor-pointer"
+                                        onClick={() => handleRemoveMemberFromCall(member)}
+                                        className="w-full px-3 py-2 text-left text-xs text-ptb-gold-text hover:bg-ptb-surface rounded-lg flex items-center gap-2 cursor-pointer"
                                       >
-                                        <Trash2 className="w-3.5 h-3.5" />
-                                        <span>Excluir membro</span>
+                                        <X className="w-3.5 h-3.5" />
+                                        <span>Retirar desta chamada</span>
                                       </button>
-                                    </div>
-                                  </>
-                                )}
-                              </div>
+                                    )}
+                                  </div>
+                                </>
+                              )}
                             </div>
-                          );
-                        })}
-                      </div>
-                    )}
+                          </div>
+                        );
+                      })}
+                    </div>
                   </section>
                 );
               })}
             </div>
           )}
         </div>
-      </div>
+      )}
+
+      {/* ======================================================== */}
+      {/* SCREEN 3: HISTÓRICO DE CHAMADAS                          */}
+      {/* ======================================================== */}
+      {screen === 'history' && (
+        <div className="space-y-3">
+          {loading ? (
+            <div className="ptb-card p-10 text-center text-xs text-ptb-text-secondary">
+              Carregando histórico de chamadas...
+            </div>
+          ) : sortedHistoryCalls.length === 0 ? (
+            <div className="ptb-card p-10 text-center space-y-2">
+              <History className="w-9 h-9 text-ptb-text-muted mx-auto" />
+              <div className="text-sm font-bold text-ptb-text">Nenhuma chamada registrada</div>
+              <p className="text-xs text-ptb-text-secondary">
+                Quando você registrar presenças ou faltas, as chamadas aparecerão aqui por data.
+              </p>
+            </div>
+          ) : (
+            sortedHistoryCalls.map((c) => {
+              const entries = Object.values(c.records || {});
+              const presentCount = entries.filter((r) => r.status === 'presente').length;
+              const absentCount = entries.filter((r) => r.status === 'falta').length;
+              const includedCount = c.includedMemberIds?.length || members.length;
+
+              return (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => {
+                    const [yy, mm] = c.date.split('-').map(Number);
+                    if (yy && mm) {
+                      setCalendarMonth({ year: yy, month: mm - 1 });
+                    }
+                    setSelectedDate(c.date);
+                    setSelectedCallId(c.id);
+                    setDraftTitle(c.title);
+                    setScreen('take_call');
+                  }}
+                  className="w-full ptb-card p-4 hover:bg-ptb-surface hover:border-ptb-gold-border transition-colors flex items-center justify-between gap-3 text-left cursor-pointer"
+                >
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-sm font-bold text-ptb-text truncate">
+                        {c.title || 'Chamada Geral'}
+                      </span>
+                      <span className="text-xs font-mono tabular-nums text-ptb-gold-text font-semibold">
+                        {formatAttendanceDateBR(c.date)}
+                      </span>
+                    </div>
+                    <div className="text-xs text-ptb-text-secondary font-mono tabular-nums">
+                      {presentCount} presentes · {absentCount} faltas · {includedCount} na chamada
+                    </div>
+                    {c.updatedByName && (
+                      <div className="text-[11px] text-ptb-text-muted truncate">
+                        Atualizada por {c.updatedByName}
+                      </div>
+                    )}
+                  </div>
+                  <ChevronRight className="w-4 h-4 text-ptb-text-muted shrink-0" />
+                </button>
+              );
+            })
+          )}
+        </div>
+      )}
+
+      {/* ======================================================== */}
+      {/* SCREEN 4: MEMBROS E CATEGORIAS (+ RESTAURAR)             */}
+      {/* ======================================================== */}
+      {screen === 'members_categories' && (
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 gap-2.5">
+            <button
+              type="button"
+              onClick={() => handleOpenAddMember()}
+              className="min-h-[44px] px-3.5 py-2 rounded-xl ptb-btn-gold text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+            >
+              <UserPlus className="w-4 h-4" />
+              <span>Novo Membro</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleOpenCreateDepartment}
+              className="min-h-[44px] px-3.5 py-2 rounded-xl ptb-card hover:bg-ptb-surface text-ptb-text text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+            >
+              <FolderPlus className="w-4 h-4 text-ptb-gold-text" />
+              <span>Nova Categoria</span>
+            </button>
+          </div>
+
+          <div className="flex flex-col sm:flex-row gap-2.5">
+            <div className="relative flex-1">
+              <Search className="w-4 h-4 text-ptb-text-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                placeholder="Buscar membro, código ou categoria..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="w-full pl-10 pr-3 min-h-[40px] ptb-card text-xs text-ptb-text placeholder:text-ptb-text-muted focus:outline-none focus:border-ptb-gold"
+              />
+            </div>
+
+            <select
+              value={departmentFilter}
+              onChange={(e) => setDepartmentFilter(e.target.value)}
+              className="px-3 min-h-[40px] ptb-card text-xs text-ptb-text-soft focus:outline-none focus:border-ptb-gold cursor-pointer"
+            >
+              <option value="all">Todas categorias</option>
+              {departments.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {loading ? (
+            <div className="ptb-card p-10 text-center text-xs text-ptb-text-secondary">
+              Carregando categorias e membros...
+            </div>
+          ) : departments.length === 0 ? (
+            <div className="ptb-card p-8 text-center space-y-3">
+              <Users className="w-9 h-9 text-ptb-text-muted mx-auto" />
+              <div className="text-sm font-bold text-ptb-text">Nenhuma categoria cadastrada</div>
+              <p className="text-xs text-ptb-text-secondary">
+                Adicione uma categoria ou restaure a lista inicial da igreja abaixo.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {credentialDirectoryGroups.map((group) => (
+                <section
+                  key={group.department.id}
+                  className="ptb-card overflow-hidden"
+                >
+                  <div className="px-4 py-3 bg-ptb-bg/60 border-b border-ptb-border flex flex-wrap items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <h3 className="text-sm font-bold text-ptb-text truncate">
+                        {group.department.name}
+                      </h3>
+                      <div className="text-[11px] text-ptb-text-secondary">
+                        {KIND_LABELS[group.department.kind]} · {group.members.length} membro(s)
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => handleOpenAddMember(group.department.id)}
+                        className="px-2.5 min-h-[32px] bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-text text-xs font-semibold rounded-lg border border-ptb-border inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <Plus className="w-3.5 h-3.5 text-ptb-gold-text" />
+                        <span>Membro</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handleOpenEditDepartment(group.department)}
+                        title={`Editar ${group.department.name}`}
+                        className="w-8 h-8 bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-text-mid hover:text-ptb-gold-text rounded-lg border border-ptb-border flex items-center justify-center cursor-pointer"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteDepartment(group.department)}
+                        title={`Excluir ${group.department.name}`}
+                        className="w-8 h-8 bg-ptb-surface hover:bg-red-500/15 text-ptb-text-secondary hover:text-red-700 dark:hover:text-red-400 rounded-lg border border-ptb-border flex items-center justify-center cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+
+                  {group.members.length === 0 ? (
+                    <div className="p-5 text-center text-xs text-ptb-text-muted">
+                      Nenhum membro exibido nesta categoria.
+                    </div>
+                  ) : (
+                    <div className="divide-y divide-ptb-border/70">
+                      {group.members.map((member) => (
+                        <div
+                          key={member.id}
+                          className="px-4 py-3 flex items-center justify-between gap-2.5 hover:bg-ptb-surface/30 transition-colors"
+                        >
+                          <div className="min-w-0">
+                            <div className="text-sm font-semibold text-ptb-text truncate">
+                              {member.name}
+                            </div>
+                            <div className="flex items-center gap-2 text-[11px] text-ptb-text-secondary flex-wrap mt-0.5">
+                              <span className="font-mono text-ptb-gold-text font-semibold">
+                                {getMemberCredentialCode(member)}
+                              </span>
+                              {member.roleTitle && <span>· {member.roleTitle}</span>}
+                              {member.phone && <span className="font-mono">· {member.phone}</span>}
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => setCredentialTarget(member)}
+                              title="Ver Credencial QR"
+                              className="w-8 h-8 bg-ptb-surface hover:bg-ptb-gold-soft text-ptb-gold-text rounded-lg border border-ptb-border flex items-center justify-center cursor-pointer"
+                            >
+                              <QrCode className="w-3.5 h-3.5" />
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => handleOpenEditMember(member)}
+                              title="Editar membro"
+                              className="w-8 h-8 bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-text-mid hover:text-ptb-gold-text rounded-lg border border-ptb-border flex items-center justify-center cursor-pointer"
+                            >
+                              <Edit3 className="w-3.5 h-3.5" />
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteMember(member)}
+                              title="Excluir membro"
+                              className="w-8 h-8 bg-ptb-surface hover:bg-red-500/15 text-ptb-text-secondary hover:text-red-700 dark:hover:text-red-400 rounded-lg border border-ptb-border flex items-center justify-center cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </section>
+              ))}
+            </div>
+          )}
+
+          {/* Restauração com confirmação */}
+          <div className="ptb-card p-4 space-y-3 border-red-500/25">
+            <div>
+              <h3 className="text-sm font-bold text-ptb-text">Restaurar dados da chamada</h3>
+              <p className="text-xs text-ptb-text-secondary mt-0.5">
+                Ações de restauração exigem confirmação antes de qualquer alteração.
+              </p>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                disabled={isResettingCall || isLockedByOther}
+                onClick={handleResetAttendanceCall}
+                className="min-h-[40px] px-3.5 py-2 rounded-xl bg-red-500/10 hover:bg-red-500/20 disabled:opacity-50 text-red-700 dark:text-red-300 border border-red-500/30 text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <RotateCcw className={`w-3.5 h-3.5 ${isResettingCall ? 'animate-spin' : ''}`} />
+                <span>Zerar chamada de {dayMonthLabel}</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={isRestoringInitial}
+                onClick={handleRestoreInitialRosterConfirmed}
+                className="min-h-[40px] px-3.5 py-2 rounded-xl bg-ptb-surface hover:bg-ptb-surface-hover disabled:opacity-50 text-ptb-text-soft border border-ptb-border-strong text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <RotateCcw className={`w-3.5 h-3.5 ${isRestoringInitial ? 'animate-spin' : ''}`} />
+                <span>Restaurar lista inicial</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ======================================================== */}
+      {/* SCREEN 5: CREDENCIAIS QR                                 */}
+      {/* ======================================================== */}
+      {screen === 'credentials' && (
+        <div className="space-y-4">
+          <div className="flex flex-col sm:flex-row gap-2.5">
+            <div className="relative flex-1">
+              <Search className="w-4 h-4 text-ptb-text-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                placeholder="Buscar por nome, código PTB-MEM ou categoria..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="w-full pl-10 pr-3 min-h-[40px] ptb-card text-xs text-ptb-text placeholder:text-ptb-text-muted focus:outline-none focus:border-ptb-gold"
+              />
+            </div>
+
+            <select
+              value={departmentFilter}
+              onChange={(e) => setDepartmentFilter(e.target.value)}
+              className="px-3 min-h-[40px] ptb-card text-xs text-ptb-text-soft focus:outline-none focus:border-ptb-gold cursor-pointer"
+            >
+              <option value="all">Todas categorias</option>
+              {departments.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <button
+            type="button"
+            disabled={isExportingBatchPdf || members.length === 0}
+            onClick={() => {
+              const listToExport =
+                departmentFilter === 'all'
+                  ? members
+                  : members.filter((m) => m.departmentId === departmentFilter);
+              const deptName =
+                departmentFilter === 'all'
+                  ? 'todos'
+                  : deptMap.get(departmentFilter)?.name || 'grupo';
+              handleBatchDownloadCredentials(listToExport, deptName);
+            }}
+            className="w-full min-h-[44px] px-4 py-2 rounded-xl ptb-btn-gold disabled:opacity-50 text-xs font-bold flex items-center justify-center gap-2 cursor-pointer"
+          >
+            <Download className="w-4 h-4" />
+            <span>
+              {isExportingBatchPdf
+                ? 'Gerando Lote...'
+                : departmentFilter === 'all'
+                ? 'Baixar Todas Credenciais (PDF)'
+                : 'Baixar Credenciais do Grupo (PDF)'}
+            </span>
+          </button>
+
+          {credentialDirectoryGroups.every((g) => g.members.length === 0) ? (
+            <div className="ptb-card p-10 text-center text-xs text-ptb-text-secondary">
+              Nenhum membro encontrado com esta busca.
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {credentialDirectoryGroups.map((group) => {
+                if (group.members.length === 0) return null;
+                return (
+                  <section key={group.department.id} className="ptb-card overflow-hidden">
+                    <div className="px-4 py-3 bg-ptb-bg/60 border-b border-ptb-border flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <h3 className="text-sm font-bold text-ptb-text truncate">
+                          {group.department.name}
+                        </h3>
+                        <span className="text-[11px] text-ptb-text-secondary">
+                          · {group.members.length}
+                        </span>
+                      </div>
+
+                      <button
+                        type="button"
+                        disabled={isExportingBatchPdf}
+                        onClick={() =>
+                          handleBatchDownloadCredentials(group.members, group.department.name)
+                        }
+                        className="px-3 py-1.5 bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-gold-text text-xs font-semibold rounded-lg border border-ptb-border flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        <span>PDF do Grupo</span>
+                      </button>
+                    </div>
+
+                    <div className="divide-y divide-ptb-border/70">
+                      {group.members.map((member) => {
+                        const code = getMemberCredentialCode(member);
+                        return (
+                          <div
+                            key={member.id}
+                            className="px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 hover:bg-ptb-surface/30 transition-colors"
+                          >
+                            <div className="min-w-0">
+                              <div className="text-sm font-semibold text-ptb-text truncate">
+                                {member.name}
+                              </div>
+                              <div className="flex items-center gap-2 text-[11px] text-ptb-text-secondary mt-0.5 flex-wrap">
+                                <span className="font-mono text-ptb-gold-text font-semibold">
+                                  {code}
+                                </span>
+                                {member.roleTitle && <span>· {member.roleTitle}</span>}
+                                {member.phone && <span className="font-mono">· {member.phone}</span>}
+                              </div>
+                            </div>
+
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => setCredentialTarget(member)}
+                                className="min-h-[36px] px-3 py-1.5 bg-ptb-gold-soft text-ptb-gold-text border border-ptb-gold-border text-xs font-semibold rounded-xl flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                              >
+                                <QrCode className="w-3.5 h-3.5" />
+                                <span>Ver Credencial</span>
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  await exportMemberCredentialPDF(member, group.department);
+                                  notify(`Credencial PDF de ${member.name} baixada!`, 'success');
+                                }}
+                                className="min-h-[36px] px-3 py-1.5 bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-text-soft border border-ptb-border text-xs font-semibold rounded-xl flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                              >
+                                <Download className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
+                                <span>PDF</span>
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() => handleOpenEditMember(member)}
+                                className="min-h-[36px] min-w-[36px] bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-text-mid hover:text-ptb-gold-text rounded-xl border border-ptb-border flex items-center justify-center cursor-pointer"
+                                title="Editar dados da credencial"
+                              >
+                                <Edit3 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </section>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ======================================================== */}
+      {/* SCREEN 6: RELATÓRIOS DA CHAMADA                          */}
+      {/* ======================================================== */}
+      {screen === 'reports' && (
+        <div className="space-y-4">
+          <div className="ptb-highlight-card p-5 space-y-2">
+            <div className="text-xs ptb-highlight-muted">
+              Resumo da chamada · {formatAttendanceDateBR(selectedDate)}
+            </div>
+            <div className="text-lg font-bold text-white truncate">
+              {draftTitle.trim() || activeCall?.title || 'Chamada Geral'}
+            </div>
+            <div className="text-xs sm:text-sm ptb-highlight-muted font-mono tabular-nums">
+              {totals.presentCount} presentes · {totals.absentCount} faltas · {totals.unmarkedCount} pendentes (de {totals.totalIncluded})
+            </div>
+          </div>
+
+          {callsForSelectedDate.length > 1 && (
+            <div className="ptb-card p-4 space-y-2">
+              <label className="block text-xs font-semibold text-ptb-text-secondary">
+                Chamada deste dia para exportar
+              </label>
+              <select
+                value={selectedCallId || ''}
+                onChange={(e) => {
+                  const found = callsForSelectedDate.find((c) => c.id === e.target.value);
+                  if (found) {
+                    setSelectedCallId(found.id);
+                    setDraftTitle(found.title);
+                  }
+                }}
+                className="w-full px-3 min-h-[40px] bg-ptb-bg border border-ptb-border rounded-xl text-xs text-ptb-text focus:outline-none focus:border-ptb-gold"
+              >
+                {callsForSelectedDate.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.title} ({Object.keys(c.records || {}).length} marcados)
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          <div className="space-y-2.5">
+            <HubMenuRow
+              icon={FileText}
+              title="Baixar relatório em PDF"
+              description={`Chamada de ${formatAttendanceDateBR(selectedDate)}`}
+              onClick={handleExportPDF}
+            />
+
+            <HubMenuRow
+              icon={ImageIcon}
+              title="Baixar relatório em Imagem (PNG)"
+              description={`Resumo visual de ${formatAttendanceDateBR(selectedDate)}`}
+              loading={isExportingImage}
+              disabled={isExportingImage}
+              onClick={handleExportImage}
+            />
+          </div>
+        </div>
+      )}
 
       {/* ======================================================== */}
       {/* MODAL 1: FALTA & JUSTIFICATIVA                           */}

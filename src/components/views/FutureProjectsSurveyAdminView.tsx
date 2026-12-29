@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
@@ -6,9 +6,9 @@ import {
   Check,
   Copy,
   Download,
-  Edit3,
   ExternalLink,
   Eye,
+  FileSpreadsheet,
   Lock,
   MessageSquare,
   Pause,
@@ -18,11 +18,14 @@ import {
   QrCode,
   Save,
   Search,
+  Settings2,
+  Share2,
   Trash2,
   Users,
   X,
 } from 'lucide-react';
 import QRCode from 'qrcode';
+import { jsPDF } from 'jspdf';
 import { useApp } from '../../context/AppContext.js';
 import {
   FutureSurveyFormStatus,
@@ -36,22 +39,28 @@ import {
   copyTextSafely,
   isRunningOnDevPreviewOrigin,
 } from '../../utils/publicUrl.js';
+import { HubHeader, HubMenuRow } from '../ui/HubMenuRow.js';
+
+type FutureSurveyScreen = 'menu' | 'responses' | 'charts' | 'reports' | 'config';
 
 const STATUS_META: Record<
   FutureSurveyFormStatus,
-  { label: string; badgeClass: string }
+  { label: string; highlightLabel: string; textClass: string }
 > = {
   aberto: {
     label: 'Aberto',
-    badgeClass: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30',
+    highlightLabel: 'Aberta para respostas',
+    textClass: 'text-emerald-700 dark:text-emerald-400',
   },
   pausado: {
     label: 'Pausado',
-    badgeClass: 'bg-ptb-gold-soft text-ptb-gold-text border-ptb-gold-border',
+    highlightLabel: 'Pausada',
+    textClass: 'text-ptb-gold-text',
   },
   encerrado: {
     label: 'Encerrado',
-    badgeClass: 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/30',
+    highlightLabel: 'Encerrada',
+    textClass: 'text-rose-700 dark:text-rose-400',
   },
 };
 
@@ -75,10 +84,16 @@ function buildWhatsAppUrl(phone: string): string | null {
   return `https://wa.me/${full}`;
 }
 
-export const FutureProjectsSurveyAdminView: React.FC = () => {
+interface FutureProjectsSurveyAdminViewProps {
+  onBackToHub?: () => void;
+}
+
+export const FutureProjectsSurveyAdminView: React.FC<FutureProjectsSurveyAdminViewProps> = ({
+  onBackToHub,
+}) => {
   const { notify, requestConfirm } = useApp();
 
-  const [activeSubTab, setActiveSubTab] = useState<'metrics' | 'editor'>('metrics');
+  const [screen, setScreen] = useState<FutureSurveyScreen>('menu');
   const [settings, setSettings] = useState<FutureSurveySettings>(() =>
     api.getDefaultFutureSurveySettings()
   );
@@ -91,7 +106,7 @@ export const FutureProjectsSurveyAdminView: React.FC = () => {
 
   // Share / QR
   const [copiedLink, setCopiedLink] = useState(false);
-  const [qrModalOpen, setQrModalOpen] = useState(false);
+  const [shareModalOpen, setShareModalOpen] = useState(false);
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
 
   // Response modal
@@ -138,7 +153,6 @@ export const FutureProjectsSurveyAdminView: React.FC = () => {
     };
   }, []);
 
-  // Metrics & filters
   const roleStats = useMemo(() => {
     const counts = new Map<string, number>();
     for (const r of responses) {
@@ -178,8 +192,9 @@ export const FutureProjectsSurveyAdminView: React.FC = () => {
     }
   };
 
-  const handleOpenQr = async () => {
-    setQrModalOpen(true);
+  const ensureShareModal = useCallback(async () => {
+    setShareModalOpen(true);
+    if (qrDataUrl) return;
     try {
       const url = await QRCode.toDataURL(publicLink, {
         width: 480,
@@ -190,7 +205,7 @@ export const FutureProjectsSurveyAdminView: React.FC = () => {
     } catch {
       setQrDataUrl(null);
     }
-  };
+  }, [publicLink, qrDataUrl]);
 
   const handleChangeStatus = async (status: FutureSurveyFormStatus) => {
     try {
@@ -224,6 +239,87 @@ export const FutureProjectsSurveyAdminView: React.FC = () => {
     } catch (err: any) {
       notify(err?.message || 'Não foi possível excluir a resposta.', 'error');
     }
+  };
+
+  // Export Reports
+  const handleExportPDF = () => {
+    const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+    doc.setFontSize(15);
+    doc.text('Projetos Futuros · Ministério de Louvor', 14, 18);
+    doc.setFontSize(10);
+    doc.text(
+      `Gerado em ${new Date().toLocaleDateString('pt-BR')} · Total: ${responses.length} resposta(s)`,
+      14,
+      25
+    );
+
+    let y = 34;
+    filteredResponses.forEach((resp, index) => {
+      if (y > 268) {
+        doc.addPage();
+        y = 18;
+      }
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(10);
+      doc.text(
+        `${index + 1}. ${resp.respondentName} (${resp.ministryRole}) · ${resp.responseCode}`,
+        14,
+        y
+      );
+      y += 5;
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(9);
+      doc.text(`WhatsApp: ${resp.phone} · ${formatDateTimeBR(resp.createdAt)}`, 14, y);
+      y += 5;
+
+      resp.answers.forEach((ans, aIdx) => {
+        const questionLines = doc.splitTextToSize(`${aIdx + 1}) ${ans.questionText}`, 180);
+        const answerLines = doc.splitTextToSize(ans.answer || '— Sem resposta —', 176);
+        if (y + (questionLines.length + answerLines.length) * 4.2 > 280) {
+          doc.addPage();
+          y = 18;
+        }
+        doc.setFont('helvetica', 'bold');
+        doc.text(questionLines, 14, y);
+        y += questionLines.length * 4.2;
+        doc.setFont('helvetica', 'normal');
+        doc.text(answerLines, 18, y);
+        y += answerLines.length * 4.2 + 2;
+      });
+      y += 4;
+    });
+
+    doc.save(`projetos_futuros_louvor_${new Date().toISOString().slice(0, 10)}.pdf`);
+    notify('Relatório PDF exportado!', 'success');
+  };
+
+  const handleExportCSV = () => {
+    const questionHeaders = settings.questions.map((q, idx) => `P${idx + 1}: ${q.text}`);
+    const headers = ['Código', 'Nome', 'Cargo', 'WhatsApp', 'Data', ...questionHeaders];
+    const esc = (val: string) => `"${(val || '').replace(/"/g, '""').replace(/\r?\n/g, ' ')}"`;
+
+    const rows = responses.map((r) => {
+      const answerByQId = new Map(r.answers.map((a) => [a.questionId, a.answer]));
+      const orderedAnswers = settings.questions.map((q) => esc(answerByQId.get(q.id) || ''));
+      return [
+        r.responseCode,
+        esc(r.respondentName),
+        esc(r.ministryRole),
+        esc(r.phone),
+        esc(formatDateTimeBR(r.createdAt)),
+        ...orderedAnswers,
+      ];
+    });
+
+    const csv =
+      'data:text/csv;charset=utf-8,\uFEFF' +
+      [headers.map(esc).join(','), ...rows.map((row) => row.join(','))].join('\n');
+    const link = document.createElement('a');
+    link.href = encodeURI(csv);
+    link.download = `projetos_futuros_louvor_${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
   };
 
   // Editor handlers
@@ -326,205 +422,84 @@ export const FutureProjectsSurveyAdminView: React.FC = () => {
 
   const statusMeta = STATUS_META[settings.status];
 
+  const screenTitleMap: Record<FutureSurveyScreen, string> = {
+    menu: 'Projetos Futuros',
+    responses: 'Respostas',
+    charts: 'Gráficos',
+    reports: 'Relatórios',
+    config: 'Configurar',
+  };
+
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div className="space-y-1">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="text-xl sm:text-2xl font-bold text-ptb-text">
-              Pesquisas e Projetos Futuros
-            </h1>
-            <span
-              className={`px-2.5 py-0.5 rounded-full text-xs font-semibold border ${statusMeta.badgeClass}`}
+    <div className="max-w-3xl mx-auto space-y-5 pb-20 animate-in fade-in duration-200">
+      <HubHeader
+        title={screenTitleMap[screen]}
+        backLabel={screen === 'menu' ? 'Voltar para Pesquisas' : 'Voltar para Projetos Futuros'}
+        onBack={() => {
+          if (screen === 'menu') {
+            onBackToHub?.();
+          } else {
+            setScreen('menu');
+          }
+        }}
+      />
+
+      {/* MENU PRINCIPAL */}
+      {screen === 'menu' && (
+        <div className="space-y-4">
+          <div className="ptb-highlight-card p-5 sm:p-6 space-y-3">
+            <div className="text-xs sm:text-sm font-medium ptb-highlight-muted">
+              Louvor · {statusMeta.highlightLabel}
+            </div>
+            <div className="text-3xl sm:text-4xl font-extrabold font-mono tabular-nums text-white tracking-tight">
+              {responses.length} {responses.length === 1 ? 'resposta' : 'respostas'}
+            </div>
+            <div className="text-xs sm:text-sm ptb-highlight-muted font-mono tabular-nums">
+              {roleStats.length} cargo{roleStats.length === 1 ? '' : 's'} · {settings.questions.length} perguntas
+            </div>
+            <button
+              type="button"
+              onClick={() => void ensureShareModal()}
+              className="ptb-btn-gold w-full min-h-[48px] text-sm font-bold flex items-center justify-center gap-2 cursor-pointer mt-2"
             >
-              {statusMeta.label}
-            </span>
+              <Share2 className="w-4 h-4" />
+              <span>Compartilhar link</span>
+            </button>
           </div>
-          <p className="text-xs sm:text-sm text-ptb-text-secondary">
-            Formulário público interno para o Ministério de Louvor · perguntas editáveis
-          </p>
-        </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={handleCopyLink}
-            className="min-h-[38px] px-3.5 py-2 rounded-xl bg-ptb-surface hover:bg-ptb-surface-hover border border-ptb-border-strong text-ptb-text text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-          >
-            {copiedLink ? <Check className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-            {copiedLink ? 'Copiado' : 'Copiar link'}
-          </button>
-
-          <button
-            type="button"
-            onClick={handleOpenQr}
-            className="min-h-[38px] px-3.5 py-2 rounded-xl bg-ptb-surface hover:bg-ptb-surface-hover border border-ptb-border-strong text-ptb-text text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-          >
-            <QrCode className="w-3.5 h-3.5" />
-            QR Code
-          </button>
-
-          <a
-            href={publicLink}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="min-h-[38px] px-3.5 py-2 rounded-xl bg-ptb-gold hover:bg-ptb-gold text-ptb-on-gold text-xs font-bold inline-flex items-center gap-1.5"
-          >
-            <ExternalLink className="w-3.5 h-3.5" />
-            Abrir formulário
-          </a>
-        </div>
-      </div>
-
-      {/* Dev origin notice */}
-      {runningOnDevPreview && (
-        <div className="px-3.5 py-2.5 rounded-xl bg-ptb-gold-soft border border-ptb-gold-border text-xs text-ptb-gold-text/90">
-          O link copiado já usa o endereço público compartilhado para funcionar fora do preview.
+          <div className="space-y-2.5">
+            <HubMenuRow
+              icon={MessageSquare}
+              title="Respostas"
+              description="Buscar e filtrar por cargo"
+              badge={responses.length > 0 ? responses.length : undefined}
+              onClick={() => setScreen('responses')}
+            />
+            <HubMenuRow
+              icon={BarChart3}
+              title="Gráficos"
+              description="Participação por cargo"
+              onClick={() => setScreen('charts')}
+            />
+            <HubMenuRow
+              icon={Download}
+              title="Relatórios"
+              description="PDF ou CSV"
+              onClick={() => setScreen('reports')}
+            />
+            <HubMenuRow
+              icon={Settings2}
+              title="Configurar"
+              description="Abrir, pausar, encerrar"
+              onClick={() => setScreen('config')}
+            />
+          </div>
         </div>
       )}
 
-      {/* Status controls + Sub-tabs */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-ptb-border pb-3">
-        <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => setActiveSubTab('metrics')}
-            className={`min-h-[38px] px-4 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
-              activeSubTab === 'metrics'
-                ? 'bg-ptb-gold text-ptb-on-gold'
-                : 'bg-ptb-card text-ptb-text-secondary hover:text-ptb-text border border-ptb-border'
-            }`}
-          >
-            <BarChart3 className="w-3.5 h-3.5" />
-            Métricas & Respostas ({responses.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveSubTab('editor')}
-            className={`min-h-[38px] px-4 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
-              activeSubTab === 'editor'
-                ? 'bg-ptb-gold text-ptb-on-gold'
-                : 'bg-ptb-card text-ptb-text-secondary hover:text-ptb-text border border-ptb-border'
-            }`}
-          >
-            <Edit3 className="w-3.5 h-3.5" />
-            Perguntas & Apresentação
-            {editorDirty && <span className="w-1.5 h-1.5 rounded-full bg-ptb-gold" />}
-          </button>
-        </div>
-
-        <div className="flex items-center gap-1.5">
-          {settings.status !== 'aberto' && (
-            <button
-              type="button"
-              onClick={() => handleChangeStatus('aberto')}
-              className="min-h-[34px] px-3 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
-            >
-              <Play className="w-3 h-3" />
-              Abrir
-            </button>
-          )}
-          {settings.status !== 'pausado' && (
-            <button
-              type="button"
-              onClick={() => handleChangeStatus('pausado')}
-              className="min-h-[34px] px-3 py-1.5 rounded-lg bg-ptb-gold-soft hover:bg-ptb-gold-soft border border-ptb-gold-border text-ptb-gold-text text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
-            >
-              <Pause className="w-3 h-3" />
-              Pausar
-            </button>
-          )}
-          {settings.status !== 'encerrado' && (
-            <button
-              type="button"
-              onClick={() => handleChangeStatus('encerrado')}
-              className="min-h-[34px] px-3 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-700 dark:text-rose-300 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
-            >
-              <Lock className="w-3 h-3" />
-              Encerrar
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* ==========================================
-          TAB 1: METRICS & RESPONSES
-      ========================================== */}
-      {activeSubTab === 'metrics' && (
-        <div className="space-y-6">
-          {/* KPI Cards */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-            <div className="bg-ptb-card border border-ptb-border rounded-2xl p-4">
-              <div className="flex items-center justify-between text-ptb-text-secondary text-xs mb-2">
-                <span>Respostas</span>
-                <Users className="w-4 h-4 text-ptb-gold-text" />
-              </div>
-              <p className="text-2xl font-bold text-ptb-text">{responses.length}</p>
-            </div>
-            <div className="bg-ptb-card border border-ptb-border rounded-2xl p-4">
-              <div className="flex items-center justify-between text-ptb-text-secondary text-xs mb-2">
-                <span>Cargos distintos</span>
-                <BarChart3 className="w-4 h-4 text-sky-700 dark:text-sky-400" />
-              </div>
-              <p className="text-2xl font-bold text-ptb-text">{roleStats.length}</p>
-            </div>
-            <div className="bg-ptb-card border border-ptb-border rounded-2xl p-4">
-              <div className="flex items-center justify-between text-ptb-text-secondary text-xs mb-2">
-                <span>Perguntas ativas</span>
-                <MessageSquare className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
-              </div>
-              <p className="text-2xl font-bold text-ptb-text">
-                {settings.questions.length}
-              </p>
-            </div>
-            <div className="bg-ptb-card border border-ptb-border rounded-2xl p-4">
-              <div className="flex items-center justify-between text-ptb-text-secondary text-xs mb-2">
-                <span>Obrigatórias</span>
-                <Check className="w-4 h-4 text-violet-700 dark:text-violet-400" />
-              </div>
-              <p className="text-2xl font-bold text-ptb-text">
-                {settings.questions.filter((q) => q.required).length}
-              </p>
-            </div>
-          </div>
-
-          {/* Role Breakdown */}
-          {roleStats.length > 0 && (
-            <div className="bg-ptb-card border border-ptb-border rounded-2xl p-5 space-y-3">
-              <h2 className="text-sm font-semibold text-ptb-text-soft">
-                Participação por cargo no ministério
-              </h2>
-              <div className="grid sm:grid-cols-2 gap-3">
-                {roleStats.map((item) => {
-                  const pct =
-                    responses.length > 0
-                      ? Math.round((item.count / responses.length) * 100)
-                      : 0;
-                  return (
-                    <div key={item.role} className="space-y-1">
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="text-ptb-text-soft font-medium truncate pr-2">
-                          {item.role}
-                        </span>
-                        <span className="text-ptb-text-secondary shrink-0">
-                          {item.count} ({pct}%)
-                        </span>
-                      </div>
-                      <div className="w-full h-2 rounded-full bg-ptb-surface overflow-hidden">
-                        <div
-                          className="h-full bg-ptb-gold rounded-full transition-all"
-                          style={{ width: `${pct}%` }}
-                        />
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
-          {/* Filters */}
+      {/* TELA 1: RESPOSTAS */}
+      {screen === 'responses' && (
+        <div className="space-y-4">
           <div className="flex flex-col sm:flex-row gap-2.5">
             <div className="relative flex-1">
               <Search className="w-4 h-4 text-ptb-text-muted absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -550,8 +525,7 @@ export const FutureProjectsSurveyAdminView: React.FC = () => {
             </select>
           </div>
 
-          {/* Responses list */}
-          <div className="bg-ptb-card border border-ptb-border rounded-2xl overflow-hidden">
+          <div className="ptb-card overflow-hidden">
             {loading ? (
               <div className="p-8 text-center text-sm text-ptb-text-muted">
                 Carregando respostas...
@@ -565,7 +539,7 @@ export const FutureProjectsSurveyAdminView: React.FC = () => {
                     : 'Nenhuma resposta encontrada para esse filtro'}
                 </p>
                 <p className="text-xs text-ptb-text-muted">
-                  Compartilhe o link acima com a equipe de louvor para começar a receber.
+                  Compartilhe o link com a equipe de louvor para começar a receber.
                 </p>
               </div>
             ) : (
@@ -615,7 +589,7 @@ export const FutureProjectsSurveyAdminView: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => setSelectedResponse(item)}
-                          className="min-h-[34px] px-3 py-1.5 rounded-lg bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-text text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+                          className="min-h-[34px] px-3 py-1.5 rounded-lg bg-ptb-gold hover:bg-ptb-gold-hover text-ptb-on-gold text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
                         >
                           <Eye className="w-3.5 h-3.5" />
                           Ver
@@ -623,7 +597,7 @@ export const FutureProjectsSurveyAdminView: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => handleDeleteResponse(item)}
-                          className="min-h-[34px] w-[34px] rounded-lg bg-ptb-surface hover:bg-rose-500/20 text-ptb-text-secondary hover:text-rose-400 inline-flex items-center justify-center cursor-pointer"
+                          className="min-h-[34px] w-[34px] rounded-lg bg-ptb-surface hover:bg-rose-500/20 text-ptb-text-secondary hover:text-rose-700 dark:hover:text-rose-400 inline-flex items-center justify-center cursor-pointer"
                           title="Excluir resposta"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -638,13 +612,185 @@ export const FutureProjectsSurveyAdminView: React.FC = () => {
         </div>
       )}
 
-      {/* ==========================================
-          TAB 2: QUESTION & PRESENTATION EDITOR
-      ========================================== */}
-      {activeSubTab === 'editor' && (
-        <div className="space-y-6">
+      {/* TELA 2: GRÁFICOS */}
+      {screen === 'charts' && (
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 gap-3.5">
+            <div className="ptb-card p-4">
+              <div className="flex items-center justify-between text-ptb-text-secondary text-xs mb-2">
+                <span>Respostas</span>
+                <Users className="w-4 h-4 text-ptb-gold-text" />
+              </div>
+              <p className="text-2xl font-bold text-ptb-text font-mono tabular-nums">
+                {responses.length}
+              </p>
+            </div>
+            <div className="ptb-card p-4">
+              <div className="flex items-center justify-between text-ptb-text-secondary text-xs mb-2">
+                <span>Cargos distintos</span>
+                <BarChart3 className="w-4 h-4 text-sky-700 dark:text-sky-400" />
+              </div>
+              <p className="text-2xl font-bold text-ptb-text font-mono tabular-nums">
+                {roleStats.length}
+              </p>
+            </div>
+            <div className="ptb-card p-4">
+              <div className="flex items-center justify-between text-ptb-text-secondary text-xs mb-2">
+                <span>Perguntas ativas</span>
+                <MessageSquare className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
+              </div>
+              <p className="text-2xl font-bold text-ptb-text font-mono tabular-nums">
+                {settings.questions.length}
+              </p>
+            </div>
+            <div className="ptb-card p-4">
+              <div className="flex items-center justify-between text-ptb-text-secondary text-xs mb-2">
+                <span>Obrigatórias</span>
+                <Check className="w-4 h-4 text-violet-700 dark:text-violet-400" />
+              </div>
+              <p className="text-2xl font-bold text-ptb-text font-mono tabular-nums">
+                {settings.questions.filter((q) => q.required).length}
+              </p>
+            </div>
+          </div>
+
+          {roleStats.length === 0 ? (
+            <div className="ptb-card p-8 text-center text-xs text-ptb-text-muted">
+              Aguardando respostas para exibir a distribuição por cargo.
+            </div>
+          ) : (
+            <div className="ptb-card p-5 space-y-3">
+              <h2 className="text-sm font-semibold text-ptb-text-soft">
+                Participação por cargo no ministério
+              </h2>
+              <div className="space-y-3">
+                {roleStats.map((item) => {
+                  const pct =
+                    responses.length > 0
+                      ? Math.round((item.count / responses.length) * 100)
+                      : 0;
+                  return (
+                    <div key={item.role} className="space-y-1">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="text-ptb-text-soft font-medium truncate pr-2">
+                          {item.role}
+                        </span>
+                        <span className="text-ptb-text-secondary shrink-0 font-mono tabular-nums">
+                          {item.count} ({pct}%)
+                        </span>
+                      </div>
+                      <div className="w-full h-2 rounded-full bg-ptb-surface overflow-hidden">
+                        <div
+                          className="h-full bg-ptb-gold rounded-full transition-all"
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* TELA 3: RELATÓRIOS */}
+      {screen === 'reports' && (
+        <div className="space-y-4">
+          <div className="ptb-highlight-card p-5 space-y-2">
+            <div className="text-xs font-medium ptb-highlight-muted">
+              Projetos Futuros · Louvor
+            </div>
+            <div className="text-2xl sm:text-3xl font-extrabold font-mono tabular-nums text-white">
+              {responses.length} {responses.length === 1 ? 'resposta' : 'respostas'}
+            </div>
+            <div className="text-xs ptb-highlight-muted font-mono tabular-nums">
+              {roleStats.length} cargo(s) · {settings.questions.length} pergunta(s)
+            </div>
+          </div>
+
+          <div className="space-y-2.5">
+            <HubMenuRow
+              icon={Download}
+              title="Exportar relatório em PDF"
+              description={
+                filteredResponses.length > 0
+                  ? `${filteredResponses.length} resposta(s) pronta(s) para impressão`
+                  : 'Nenhuma resposta disponível'
+              }
+              disabled={filteredResponses.length === 0}
+              onClick={handleExportPDF}
+            />
+
+            <HubMenuRow
+              icon={FileSpreadsheet}
+              title="Exportar planilha em CSV"
+              description={
+                responses.length > 0
+                  ? `${responses.length} resposta(s) em formato Excel / Planilhas`
+                  : 'Nenhuma resposta disponível'
+              }
+              disabled={responses.length === 0}
+              onClick={handleExportCSV}
+            />
+          </div>
+        </div>
+      )}
+
+      {/* TELA 4: CONFIGURAR (STATUS + PERGUNTAS & APRESENTAÇÃO) */}
+      {screen === 'config' && (
+        <div className="space-y-5">
+          {/* Status controls */}
+          <div className="ptb-card p-4 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="text-sm font-bold text-ptb-text">Status do formulário</div>
+              <span className={`text-xs font-bold ${statusMeta.textClass}`}>
+                {statusMeta.highlightLabel}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-3 gap-2">
+              <button
+                type="button"
+                onClick={() => handleChangeStatus('aberto')}
+                className={`min-h-[42px] px-3 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                  settings.status === 'aberto'
+                    ? 'bg-emerald-600 text-white'
+                    : 'bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-text-soft border border-ptb-border'
+                }`}
+              >
+                <Play className="w-3.5 h-3.5" />
+                Abrir
+              </button>
+              <button
+                type="button"
+                onClick={() => handleChangeStatus('pausado')}
+                className={`min-h-[42px] px-3 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                  settings.status === 'pausado'
+                    ? 'bg-ptb-gold text-ptb-on-gold'
+                    : 'bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-text-soft border border-ptb-border'
+                }`}
+              >
+                <Pause className="w-3.5 h-3.5" />
+                Pausar
+              </button>
+              <button
+                type="button"
+                onClick={() => handleChangeStatus('encerrado')}
+                className={`min-h-[42px] px-3 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                  settings.status === 'encerrado'
+                    ? 'bg-rose-600 text-white'
+                    : 'bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-text-soft border border-ptb-border'
+                }`}
+              >
+                <Lock className="w-3.5 h-3.5" />
+                Encerrar
+              </button>
+            </div>
+          </div>
+
           {/* Presentation settings */}
-          <div className="bg-ptb-card border border-ptb-border rounded-2xl p-5 space-y-4">
+          <div className="ptb-card p-5 space-y-4">
             <h2 className="text-sm font-semibold text-ptb-text">
               Página de apresentação
             </h2>
@@ -715,7 +861,7 @@ export const FutureProjectsSurveyAdminView: React.FC = () => {
           </div>
 
           {/* Questions editor */}
-          <div className="bg-ptb-card border border-ptb-border rounded-2xl p-5 space-y-4">
+          <div className="ptb-card p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 className="text-sm font-semibold text-ptb-text">
@@ -787,7 +933,7 @@ export const FutureProjectsSurveyAdminView: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => handleRemoveQuestion(q.id)}
-                        className="w-8 h-8 rounded-lg bg-ptb-card hover:bg-rose-500/20 text-ptb-text-secondary hover:text-rose-400 inline-flex items-center justify-center cursor-pointer"
+                        className="w-8 h-8 rounded-lg bg-ptb-card hover:bg-rose-500/20 text-ptb-text-secondary hover:text-rose-700 dark:hover:text-rose-400 inline-flex items-center justify-center cursor-pointer"
                         title="Apagar pergunta"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -812,7 +958,7 @@ export const FutureProjectsSurveyAdminView: React.FC = () => {
                 type="button"
                 disabled={savingEditor}
                 onClick={handleSaveEditor}
-                className="min-h-[40px] px-5 py-2 rounded-xl bg-ptb-gold hover:bg-ptb-gold text-ptb-on-gold text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                className="ptb-btn-gold min-h-[40px] px-5 py-2 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
               >
                 <Save className="w-3.5 h-3.5" />
                 {savingEditor ? 'Salvando...' : 'Salvar alterações'}
@@ -901,63 +1047,82 @@ export const FutureProjectsSurveyAdminView: React.FC = () => {
         </div>
       )}
 
-      {/* QR Code Modal */}
-      {qrModalOpen && (
+      {/* Share Link & QR Code Modal */}
+      {shareModalOpen && (
         <div
           className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4"
-          onClick={() => setQrModalOpen(false)}
+          onClick={() => setShareModalOpen(false)}
         >
           <div
             className="w-full max-w-sm bg-ptb-card border border-ptb-border-strong rounded-2xl p-6 text-center space-y-4"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between">
-              <h3 className="text-base font-bold text-ptb-text">
-                QR Code do formulário
+              <h3 className="text-sm font-bold text-ptb-text flex items-center gap-2">
+                <QrCode className="w-4 h-4 text-ptb-gold-text" />
+                <span>Compartilhar · Projetos Futuros</span>
               </h3>
               <button
                 type="button"
-                onClick={() => setQrModalOpen(false)}
+                onClick={() => setShareModalOpen(false)}
                 className="w-8 h-8 rounded-lg hover:bg-ptb-surface text-ptb-text-secondary hover:text-ptb-text inline-flex items-center justify-center cursor-pointer"
+                aria-label="Fechar"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            {qrDataUrl ? (
-              <div className="bg-white rounded-xl p-3 inline-block">
+            {qrDataUrl && (
+              <div className="bg-white rounded-xl p-3 inline-block border border-ptb-border">
                 <img
                   src={qrDataUrl}
                   alt="QR Code Pesquisa Projetos Futuros"
-                  className="w-56 h-56 mx-auto"
+                  className="w-52 h-52 mx-auto"
                 />
               </div>
-            ) : (
-              <div className="py-12 text-xs text-ptb-text-secondary">Gerando QR Code...</div>
             )}
 
-            <p className="text-xs text-ptb-text-secondary break-all">{publicLink}</p>
-
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={handleCopyLink}
-                className="flex-1 min-h-[38px] px-3 py-2 rounded-xl bg-ptb-surface hover:bg-ptb-surface-hover text-ptb-text text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
-              >
-                <Copy className="w-3.5 h-3.5" />
-                Copiar link
-              </button>
-              {qrDataUrl && (
-                <a
-                  href={qrDataUrl}
-                  download="qr-pesquisa-projetos-futuros.png"
-                  className="flex-1 min-h-[38px] px-3 py-2 rounded-xl bg-ptb-gold hover:bg-ptb-gold text-ptb-on-gold text-xs font-bold inline-flex items-center justify-center gap-1.5"
-                >
-                  <Download className="w-3.5 h-3.5" />
-                  Baixar imagem
-                </a>
+            <div className="p-3 bg-ptb-bg border border-ptb-border rounded-xl text-left">
+              <div className="text-[11px] font-medium text-ptb-text-muted">Link público</div>
+              <div className="text-xs font-mono text-ptb-text truncate mt-0.5 select-all">{publicLink}</div>
+              {runningOnDevPreview && (
+                <p className="text-[11px] text-ptb-gold-text mt-1">
+                  Link ajustado para acesso externo sem login.
+                </p>
               )}
             </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => void handleCopyLink()}
+                className="ptb-btn-gold min-h-[42px] text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                {copiedLink ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                <span>{copiedLink ? 'Copiado!' : 'Copiar link'}</span>
+              </button>
+
+              <a
+                href={publicLink}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="min-h-[42px] px-3 rounded-xl bg-ptb-surface hover:bg-ptb-surface-hover border border-ptb-border text-ptb-text text-xs font-bold flex items-center justify-center gap-1.5"
+              >
+                <ExternalLink className="w-3.5 h-3.5 text-ptb-gold-text" />
+                <span>Abrir</span>
+              </a>
+            </div>
+
+            {qrDataUrl && (
+              <a
+                href={qrDataUrl}
+                download="qr-pesquisa-projetos-futuros.png"
+                className="inline-flex items-center justify-center gap-1.5 text-xs font-semibold text-ptb-gold-text hover:underline"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Baixar imagem QR Code</span>
+              </a>
+            )}
           </div>
         </div>
       )}
