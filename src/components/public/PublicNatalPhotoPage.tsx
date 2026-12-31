@@ -83,7 +83,10 @@ const PolaroidMockCard: React.FC<{ variant: CabineFormat; size?: 'hero' | 'picke
   size = 'picker',
 }) => {
   if (variant === 'quadro') {
-    const widthClass = size === 'hero' ? 'w-[144px] sm:w-[162px] p-2 pb-2.5' : 'w-[186px] sm:w-[210px] p-2.5 pb-3';
+    const widthClass =
+      size === 'hero'
+        ? 'w-[116px] sm:w-[146px] md:w-[164px] p-1.5 pb-2 sm:p-2 sm:pb-2.5'
+        : 'w-full max-w-[146px] sm:max-w-[184px] p-2 pb-2.5';
     return (
       <div
         className={`${widthClass} bg-white shadow-[0_14px_34px_rgba(92,68,26,0.16)] border border-[#EFE6D7] select-none`}
@@ -93,23 +96,23 @@ const PolaroidMockCard: React.FC<{ variant: CabineFormat; size?: 'hero' | 'picke
             <div key={i} className={`aspect-[524/680] ${cls}`} />
           ))}
         </div>
-        <div className="pt-2 pb-0.5 flex items-center justify-center gap-1.5 leading-none">
+        <div className="pt-1.5 sm:pt-2 pb-0.5 flex items-center justify-center gap-1 sm:gap-1.5 leading-none">
           <span
-            className={`${size === 'hero' ? 'text-[16px]' : 'text-[22px]'} italic font-normal text-[#B38326]`}
+            className={`${size === 'hero' ? 'text-[13px] sm:text-[16px]' : 'text-[16px] sm:text-[20px]'} italic font-normal text-[#B38326]`}
             style={{ fontFamily: SERIF_FONT }}
           >
             2027
           </span>
           <div className="text-left leading-[1.15]">
             <div
-              className={`${size === 'hero' ? 'text-[7px]' : 'text-[9px]'} font-bold text-[#B38326] tracking-wide`}
+              className={`${size === 'hero' ? 'text-[5.5px] sm:text-[7px]' : 'text-[7px] sm:text-[8.5px]'} font-bold text-[#B38326] tracking-wide`}
             >
               {CABINE_VERSE_LEAD}
             </div>
-            <div className={`${size === 'hero' ? 'text-[5.5px]' : 'text-[7px]'} text-[#5C4A2E]`}>
+            <div className={`${size === 'hero' ? 'text-[4.5px] sm:text-[5.5px]' : 'text-[5.5px] sm:text-[6.5px]'} text-[#5C4A2E]`}>
               {CABINE_VERSE_TEXT}
             </div>
-            <div className={`${size === 'hero' ? 'text-[5px]' : 'text-[6px]'} text-[#7A6C56]`}>
+            <div className={`${size === 'hero' ? 'text-[4px] sm:text-[5px]' : 'text-[4.5px] sm:text-[5.5px]'} text-[#7A6C56]`}>
               {CABINE_VERSE_REF}
             </div>
           </div>
@@ -118,7 +121,10 @@ const PolaroidMockCard: React.FC<{ variant: CabineFormat; size?: 'hero' | 'picke
     );
   }
 
-  const widthClass = size === 'hero' ? 'w-[74px] sm:w-[82px] p-1.5 pb-2' : 'w-[86px] sm:w-[96px] p-1.5 pb-2.5';
+  const widthClass =
+    size === 'hero'
+      ? 'w-[59px] sm:w-[74px] md:w-[84px] p-1 pb-1.5 sm:p-1.5 sm:pb-2'
+      : 'w-full max-w-[78px] sm:max-w-[96px] p-1.5 pb-2';
   return (
     <div
       className={`${widthClass} bg-white shadow-[0_14px_34px_rgba(92,68,26,0.16)] border border-[#EFE6D7] select-none`}
@@ -128,18 +134,18 @@ const PolaroidMockCard: React.FC<{ variant: CabineFormat; size?: 'hero' | 'picke
           <div key={i} className={`aspect-[504/359] w-full ${cls}`} />
         ))}
       </div>
-      <div className="pt-1.5 flex items-center justify-center gap-1 leading-none">
+      <div className="pt-1 sm:pt-1.5 flex items-center justify-center gap-0.5 sm:gap-1 leading-none">
         <span
-          className={`${size === 'hero' ? 'text-[10px]' : 'text-[12px]'} italic font-normal text-[#B38326]`}
+          className={`${size === 'hero' ? 'text-[8px] sm:text-[10px]' : 'text-[10px] sm:text-[12px]'} italic font-normal text-[#B38326]`}
           style={{ fontFamily: SERIF_FONT }}
         >
           2027
         </span>
         <div className="text-left leading-[1.12]">
-          <div className={`${size === 'hero' ? 'text-[4.5px]' : 'text-[5.2px]'} font-bold text-[#B38326]`}>
+          <div className={`${size === 'hero' ? 'text-[3.6px] sm:text-[4.5px]' : 'text-[4.5px] sm:text-[5.2px]'} font-bold text-[#B38326]`}>
             {CABINE_VERSE_LEAD}
           </div>
-          <div className={`${size === 'hero' ? 'text-[3.5px]' : 'text-[4px]'} text-[#5C4A2E] whitespace-nowrap`}>
+          <div className={`${size === 'hero' ? 'text-[2.8px] sm:text-[3.5px]' : 'text-[3.5px] sm:text-[4px]'} text-[#5C4A2E] whitespace-nowrap`}>
             {CABINE_VERSE_TEXT}
           </div>
         </div>
@@ -173,12 +179,12 @@ const GoldSlider: React.FC<GoldSliderProps> = ({
 }) => {
   const pct = Math.max(0, Math.min(100, ((value - min) / (max - min)) * 100));
   return (
-    <div className="space-y-1.5">
+    <div className="space-y-0.5">
       <div className="flex items-center justify-between text-[12px] font-medium text-[#3A2F1E]">
         <label htmlFor={id}>{label}</label>
         {displayValue && <span className="tabular-nums text-[#7A6C56]">{displayValue}</span>}
       </div>
-      <div className="relative flex items-center h-6">
+      <div className="relative flex items-center h-5">
         <div className="w-full h-1.5 rounded-full bg-[#E5D7BC] overflow-hidden pointer-events-none">
           <div
             className="h-full bg-[#B38326] rounded-full"
@@ -1269,7 +1275,7 @@ export const PublicNatalPhotoPage: React.FC = () => {
 
   return (
     <div
-      className="min-h-screen min-h-[100dvh] w-full flex flex-col transition-colors duration-200"
+      className="h-[100dvh] max-h-[100dvh] w-full flex flex-col overflow-hidden transition-colors duration-200"
       style={{
         fontFamily: SANS_FONT,
         backgroundColor: screen === 'camera' ? '#15120D' : '#FCF8F0',
@@ -1294,28 +1300,28 @@ export const PublicNatalPhotoPage: React.FC = () => {
       />
 
       {/* Main UI */}
-      <div className="flex-1 flex flex-col w-full">
+      <div className="flex-1 min-h-0 flex flex-col w-full overflow-hidden">
         {/* ============================================================
             TELA 1: INÍCIO
            ============================================================ */}
         {screen === 'start' && (
-          <main className="flex-1 flex flex-col items-center justify-center px-6 py-10 text-center">
-            <div className="w-full max-w-md flex flex-col items-center">
-              <h1 className="flex flex-col items-center leading-none select-none">
+          <main className="flex-1 h-full min-h-0 flex flex-col items-center justify-center px-5 py-4 sm:py-6 text-center overflow-hidden">
+            <div className="w-full max-w-md h-full min-h-0 flex flex-col items-center justify-center gap-4 sm:gap-6">
+              <h1 className="shrink-0 flex flex-col items-center leading-none select-none">
                 <span
-                  className="text-[76px] sm:text-[90px] font-normal tracking-tight tabular-nums"
+                  className="text-[52px] sm:text-[74px] md:text-[84px] font-normal tracking-tight tabular-nums"
                   style={{ fontFamily: SERIF_FONT, color: '#B38326' }}
                 >
                   2027
                 </span>
                 <span
-                  className="mt-1 text-[30px] sm:text-[35px] font-bold tracking-[0.06em] uppercase"
+                  className="mt-0.5 text-[22px] sm:text-[30px] md:text-[34px] font-bold tracking-[0.06em] uppercase"
                   style={{ fontFamily: SANS_FONT, color: '#B38326' }}
                 >
                   Cabine
                 </span>
                 <span
-                  className="mt-1 text-[25px] sm:text-[29px] italic font-normal"
+                  className="mt-0.5 text-[19px] sm:text-[25px] md:text-[28px] italic font-normal"
                   style={{ fontFamily: SERIF_FONT, color: '#B38326' }}
                 >
                   da virada
@@ -1323,16 +1329,16 @@ export const PublicNatalPhotoPage: React.FC = () => {
               </h1>
 
               {/* Layered Quadro + Fita Polaroid Preview */}
-              <div className="mt-7 flex items-end justify-center gap-3 select-none">
+              <div className="shrink min-h-0 flex items-end justify-center gap-2.5 sm:gap-3.5 select-none">
                 <PolaroidMockCard variant="quadro" size="hero" />
                 <PolaroidMockCard variant="fita" size="hero" />
               </div>
 
-              <div className="mt-8 w-full max-w-[320px] space-y-3">
+              <div className="shrink-0 w-full max-w-[320px] space-y-2 sm:space-y-2.5">
                 <button
                   type="button"
                   onClick={() => handleChooseMode('camera')}
-                  className="w-full min-h-[52px] px-7 rounded-full bg-[#9B6E19] hover:bg-[#875F15] active:scale-[0.985] text-white font-semibold text-[15px] tracking-wide transition-all cursor-pointer whitespace-nowrap shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#9B6E19]"
+                  className="w-full min-h-[46px] sm:min-h-[50px] px-7 rounded-full bg-[#9B6E19] hover:bg-[#875F15] active:scale-[0.985] text-white font-semibold text-[14px] sm:text-[15px] tracking-wide transition-all cursor-pointer whitespace-nowrap shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#9B6E19]"
                 >
                   Tirar fotos
                 </button>
@@ -1340,7 +1346,7 @@ export const PublicNatalPhotoPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => handleChooseMode('upload')}
-                  className="w-full min-h-[52px] px-7 rounded-full bg-transparent hover:bg-[#F3E9D6]/60 border-[1.5px] border-[#9B6E19] text-[#875E12] font-semibold text-[15px] transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#9B6E19]"
+                  className="w-full min-h-[44px] sm:min-h-[48px] px-7 rounded-full bg-transparent hover:bg-[#F3E9D6]/60 border-[1.5px] border-[#9B6E19] text-[#875E12] font-semibold text-[14px] sm:text-[15px] transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#9B6E19]"
                 >
                   Enviar do celular
                 </button>
@@ -1348,14 +1354,14 @@ export const PublicNatalPhotoPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={handleOpenStore}
-                  className="w-full min-h-[46px] px-5 rounded-full bg-[#F3E9D6]/75 hover:bg-[#EADBC0] border border-[#D4B883] text-[#5C4A2E] font-semibold text-[13px] transition-colors cursor-pointer flex items-center justify-center gap-2 whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#9B6E19]"
+                  className="w-full min-h-[42px] sm:min-h-[44px] px-5 rounded-full bg-[#F3E9D6]/75 hover:bg-[#EADBC0] border border-[#D4B883] text-[#5C4A2E] font-semibold text-[12.5px] sm:text-[13px] transition-colors cursor-pointer flex items-center justify-center gap-2 whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#9B6E19]"
                 >
                   <ShoppingBag className="w-4 h-4 text-[#9B6E19] shrink-0" />
                   <span>Comprar fotos e quadros na loja</span>
                 </button>
               </div>
 
-              <p className="mt-6 text-xs text-[#63584A]">
+              <p className="shrink-0 text-[11px] sm:text-xs text-[#63584A]">
                 PTB Mídia · {CABINE_CHURCH_NAME}
               </p>
             </div>
@@ -1366,8 +1372,8 @@ export const PublicNatalPhotoPage: React.FC = () => {
             TELA 2: FORMATO (Quadro 2×2 ou Fita vertical)
            ============================================================ */}
         {screen === 'format' && (
-          <main className="flex-1 flex flex-col items-center px-5 pt-4 pb-10 text-center">
-            <div className="w-full max-w-md flex items-center justify-between min-h-[44px]">
+          <main className="flex-1 h-full min-h-0 flex flex-col items-center justify-between px-4 sm:px-6 pt-3 pb-5 sm:pb-8 text-center overflow-hidden">
+            <div className="shrink-0 w-full max-w-md flex items-center justify-between min-h-[44px]">
               <button
                 type="button"
                 onClick={handleBackToStart}
@@ -1376,43 +1382,45 @@ export const PublicNatalPhotoPage: React.FC = () => {
               >
                 <ArrowLeft className="w-5 h-5" />
               </button>
-              <h2 className="text-[19px] sm:text-[21px] font-bold text-[#231E18]">
+              <h2 className="text-[18px] sm:text-[21px] font-bold text-[#231E18]">
                 Escolha o formato
               </h2>
               <div className="w-[44px]" aria-hidden="true" />
             </div>
 
-            <div className="mt-5 w-full max-w-md flex flex-col items-center gap-6">
+            <div className="flex-1 min-h-0 w-full max-w-md grid grid-cols-2 gap-3 sm:gap-6 items-end content-center">
               <button
                 type="button"
                 onClick={() => handleChooseFormat('quadro')}
-                className="group flex flex-col items-center gap-2.5 p-2 rounded-2xl transition-transform active:scale-[0.985] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#9B6E19]"
+                className="group w-full flex flex-col items-center justify-end gap-2.5 p-2 rounded-2xl transition-transform active:scale-[0.985] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#9B6E19]"
               >
-                <div className="transition-transform group-hover:-translate-y-0.5">
+                <div className="w-full flex justify-center transition-transform group-hover:-translate-y-0.5">
                   <PolaroidMockCard variant="quadro" size="picker" />
                 </div>
                 <div className="space-y-0.5">
                   <div className="text-[15px] font-semibold text-[#231E18]">Quadro</div>
-                  <div className="text-xs text-[#6E6355]">Grade 2×2 · 10×15 cm</div>
+                  <div className="text-[11px] sm:text-xs text-[#6E6355]">Grade 2×2 · 10×15 cm</div>
                 </div>
               </button>
 
               <button
                 type="button"
                 onClick={() => handleChooseFormat('fita')}
-                className="group flex flex-col items-center gap-2.5 p-2 rounded-2xl transition-transform active:scale-[0.985] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#9B6E19]"
+                className="group w-full flex flex-col items-center justify-end gap-2.5 p-2 rounded-2xl transition-transform active:scale-[0.985] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#9B6E19]"
               >
-                <div className="transition-transform group-hover:-translate-y-0.5">
+                <div className="w-full flex justify-center transition-transform group-hover:-translate-y-0.5">
                   <PolaroidMockCard variant="fita" size="picker" />
                 </div>
                 <div className="space-y-0.5">
                   <div className="text-[15px] font-semibold text-[#231E18]">Fita</div>
-                  <div className="text-xs text-[#6E6355]">
-                    4 fotos na vertical · imprime 2 lado a lado em 10×15 cm
-                  </div>
+                  <div className="text-[11px] sm:text-xs text-[#6E6355]">4 fotos na vertical</div>
                 </div>
               </button>
             </div>
+
+            <p className="shrink-0 text-xs text-[#7A6C56]">
+              Toque em um formato para continuar
+            </p>
           </main>
         )}
 
@@ -1420,8 +1428,8 @@ export const PublicNatalPhotoPage: React.FC = () => {
             TELA 3A: CÂMERA FRONTAL / TRASEIRA (DISPARO MANUAL · 8 SEGUNDOS)
            ============================================================ */}
         {screen === 'camera' && (
-          <main className="flex-1 flex flex-col items-center justify-between px-4 sm:px-6 pt-4 pb-6 min-h-[100dvh]">
-            <div className="w-full max-w-md flex items-center justify-between gap-2 min-h-[44px]">
+          <main className="flex-1 h-full min-h-0 flex flex-col items-center justify-between px-4 sm:px-6 pt-3 pb-4 sm:pb-5 overflow-hidden">
+            <div className="shrink-0 w-full max-w-md flex items-center justify-between gap-2 min-h-[44px]">
               <button
                 type="button"
                 onClick={() => {
@@ -1434,7 +1442,7 @@ export const PublicNatalPhotoPage: React.FC = () => {
                 <ArrowLeft className="w-5 h-5" />
               </button>
 
-              <div className="flex-1 text-center text-[15px] sm:text-base font-semibold text-white tabular-nums truncate">
+              <div className="flex-1 text-center text-[14px] sm:text-base font-semibold text-white tabular-nums truncate">
                 {cameraError
                   ? 'Acesso à câmera'
                   : !cameraReady
@@ -1463,46 +1471,46 @@ export const PublicNatalPhotoPage: React.FC = () => {
             </div>
 
             {cameraError ? (
-              <div className="w-full max-w-sm my-auto rounded-[24px] bg-[#221D16] border border-white/10 p-6 space-y-4 text-center">
+              <div className="w-full max-w-sm my-auto max-h-full rounded-[24px] bg-[#221D16] border border-white/10 p-4 sm:p-6 space-y-2.5 sm:space-y-3.5 text-center overflow-hidden">
                 {(() => {
                   const info = getCameraErrorContent(cameraError);
                   return (
                     <>
-                      <div className="w-12 h-12 rounded-full bg-[#B38326]/20 text-[#E0B354] flex items-center justify-center mx-auto">
-                        <AlertCircle className="w-6 h-6" />
+                      <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-[#B38326]/20 text-[#E0B354] flex items-center justify-center mx-auto">
+                        <AlertCircle className="w-5 h-5 sm:w-6 sm:h-6" />
                       </div>
-                      <h2 className="text-lg font-semibold text-white leading-snug">
+                      <h2 className="text-base sm:text-lg font-semibold text-white leading-snug">
                         {info.title}
                       </h2>
-                      <p className="text-sm text-[#D6CEC2] leading-relaxed">
+                      <p className="text-xs sm:text-sm text-[#D6CEC2] leading-relaxed">
                         {info.body}
                       </p>
                       {info.steps.length > 0 && (
-                        <ul className="text-left text-xs text-[#C8BEB0] space-y-2.5 bg-black/25 rounded-2xl p-4 leading-relaxed">
+                        <ul className="text-left text-[11px] sm:text-xs text-[#C8BEB0] space-y-1.5 sm:space-y-2 bg-black/25 rounded-2xl p-3 sm:p-4 leading-snug">
                           {info.steps.map((step, i) => (
                             <li key={i}>{step}</li>
                           ))}
                         </ul>
                       )}
-                      <div className="pt-2 space-y-2.5">
+                      <div className="pt-1 space-y-2">
                         <button
                           type="button"
                           onClick={handleSwitchToUploadFromCamera}
-                          className="w-full min-h-[50px] px-6 rounded-full bg-[#B38326] hover:bg-[#9C711F] text-white font-semibold text-sm transition-colors cursor-pointer whitespace-nowrap"
+                          className="w-full min-h-[44px] sm:min-h-[48px] px-6 rounded-full bg-[#B38326] hover:bg-[#9C711F] text-white font-semibold text-sm transition-colors cursor-pointer whitespace-nowrap"
                         >
                           Enviar do celular
                         </button>
                         <button
                           type="button"
                           onClick={() => void startCameraFlow(cameraFacingRef.current, photosRef.current.length > 0)}
-                          className="w-full min-h-[46px] px-6 rounded-full border border-white/25 hover:bg-white/10 text-white font-medium text-sm transition-colors cursor-pointer whitespace-nowrap"
+                          className="w-full min-h-[42px] sm:min-h-[44px] px-6 rounded-full border border-white/25 hover:bg-white/10 text-white font-medium text-sm transition-colors cursor-pointer whitespace-nowrap"
                         >
                           Tentar novamente
                         </button>
                         <button
                           type="button"
                           onClick={handleBackToStart}
-                          className="w-full min-h-[40px] px-5 rounded-full text-[#C8BEB0] hover:text-white text-xs font-medium transition-colors cursor-pointer"
+                          className="w-full min-h-[36px] px-5 rounded-full text-[#C8BEB0] hover:text-white text-xs font-medium transition-colors cursor-pointer"
                         >
                           Voltar ao início
                         </button>
@@ -1513,8 +1521,8 @@ export const PublicNatalPhotoPage: React.FC = () => {
               </div>
             ) : (
               <>
-                <div className="w-full max-w-[420px] flex-1 flex items-center justify-center my-2 min-h-0">
-                  <div className="relative w-full h-full max-h-[64dvh] aspect-[3/4] rounded-[26px] overflow-hidden bg-[#26211A]">
+                <div className="w-full max-w-[420px] flex-1 min-h-0 flex items-center justify-center my-1.5 overflow-hidden">
+                  <div className="relative w-full h-full rounded-[24px] overflow-hidden bg-[#26211A]">
                     <video
                       ref={videoRef}
                       playsInline
@@ -1526,7 +1534,7 @@ export const PublicNatalPhotoPage: React.FC = () => {
                     {countdown !== null && (
                       <div className="absolute inset-0 flex items-center justify-center bg-black/25 pointer-events-none">
                         <span
-                          className="text-[126px] sm:text-[144px] font-normal text-white leading-none select-none tabular-nums drop-shadow-[0_6px_24px_rgba(0,0,0,0.45)]"
+                          className="text-[112px] sm:text-[140px] font-normal text-white leading-none select-none tabular-nums drop-shadow-[0_6px_24px_rgba(0,0,0,0.45)]"
                           style={{ fontFamily: SERIF_FONT }}
                         >
                           {countdown}
@@ -1553,13 +1561,13 @@ export const PublicNatalPhotoPage: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Manual Shutter Trigger + Camera Switch + 4 Progress Dots */}
-                <div className="w-full max-w-[360px] flex flex-col items-center gap-3 pt-2">
+                {/* Manual Shutter Trigger + 4 Progress Dots */}
+                <div className="shrink-0 w-full max-w-[360px] flex flex-col items-center gap-2.5 pt-1">
                   <button
                     type="button"
                     onClick={handleTriggerSingleShot}
                     disabled={!cameraReady || countdown !== null || switchingCamera || photos.length >= TOTAL_PHOTOS}
-                    className="w-full min-h-[54px] px-6 rounded-full bg-[#B38326] hover:bg-[#9C711F] disabled:opacity-55 active:scale-[0.985] text-white font-semibold text-[15px] flex items-center justify-center gap-2 transition-all cursor-pointer whitespace-nowrap shadow-lg"
+                    className="w-full min-h-[48px] sm:min-h-[52px] px-6 rounded-full bg-[#B38326] hover:bg-[#9C711F] disabled:opacity-55 active:scale-[0.985] text-white font-semibold text-[14px] sm:text-[15px] flex items-center justify-center gap-2 transition-all cursor-pointer whitespace-nowrap shadow-lg"
                   >
                     <Camera className="w-5 h-5 shrink-0" />
                     <span>
@@ -1580,7 +1588,7 @@ export const PublicNatalPhotoPage: React.FC = () => {
                       return (
                         <span
                           key={idx}
-                          className={`w-3 h-3 rounded-full transition-colors duration-200 ${
+                          className={`w-2.5 h-2.5 sm:w-3 sm:h-3 rounded-full transition-colors duration-200 ${
                             isCaptured || isActive ? 'bg-[#D9A438]' : 'bg-[#574E42]'
                           }`}
                         />
@@ -1597,52 +1605,54 @@ export const PublicNatalPhotoPage: React.FC = () => {
             TELA 3B: ENVIO DO CELULAR (ESCOLHER 4 FOTOS)
            ============================================================ */}
         {screen === 'upload' && (
-          <main className="flex-1 flex flex-col items-center px-5 pt-4 pb-10 text-center">
-            <div className="w-full max-w-md flex items-center justify-between min-h-[44px]">
-              <button
-                type="button"
-                onClick={() => setScreen('format')}
-                aria-label="Voltar para escolha de formato"
-                className="min-h-[44px] min-w-[44px] -ml-2 rounded-full flex items-center justify-center text-[#5C4A2E] hover:bg-[#EFE4D1] transition-colors cursor-pointer"
-              >
-                <ArrowLeft className="w-5 h-5" />
-              </button>
-              <h2 className="text-[19px] font-bold text-[#231E18]">
-                Escolha 4 fotos
-              </h2>
-              <div className="w-[44px]" aria-hidden="true" />
-            </div>
-
-            <p className="mt-1 text-xs text-[#6E6355] max-w-xs leading-relaxed">
-              Formato <strong>{format === 'quadro' ? 'Quadro' : 'Fita'}</strong> · aceita fotos do iPhone e Android. Nada é enviado ao servidor.
-            </p>
-
-            {uploadWarning && (
-              <div
-                role="alert"
-                className="mt-4 w-full max-w-sm rounded-2xl bg-[#FDECEA] border border-[#E5B3AC] px-4 py-3 text-xs text-[#6D251D] flex items-start gap-2.5 text-left"
-              >
-                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                <span className="flex-1 leading-relaxed">{uploadWarning}</span>
+          <main className="flex-1 h-full min-h-0 flex flex-col items-center justify-between px-4 sm:px-5 pt-3 pb-4 sm:pb-6 text-center overflow-hidden">
+            <div className="shrink-0 w-full max-w-md flex flex-col items-center">
+              <div className="w-full flex items-center justify-between min-h-[44px]">
                 <button
                   type="button"
-                  onClick={() => setUploadWarning(null)}
-                  aria-label="Fechar aviso"
-                  className="p-0.5 text-[#6D251D] cursor-pointer"
+                  onClick={() => setScreen('format')}
+                  aria-label="Voltar para escolha de formato"
+                  className="min-h-[44px] min-w-[44px] -ml-2 rounded-full flex items-center justify-center text-[#5C4A2E] hover:bg-[#EFE4D1] transition-colors cursor-pointer"
                 >
-                  <X className="w-3.5 h-3.5" />
+                  <ArrowLeft className="w-5 h-5" />
                 </button>
+                <h2 className="text-[18px] sm:text-[19px] font-bold text-[#231E18]">
+                  Escolha 4 fotos
+                </h2>
+                <div className="w-[44px]" aria-hidden="true" />
               </div>
-            )}
 
-            <div className="mt-6 w-full max-w-sm grid grid-cols-2 gap-3">
+              <p className="mt-0.5 text-[11px] sm:text-xs text-[#6E6355] max-w-xs leading-snug">
+                Formato <strong>{format === 'quadro' ? 'Quadro' : 'Fita'}</strong> · aceita iPhone e Android. Tudo fica no aparelho.
+              </p>
+
+              {uploadWarning && (
+                <div
+                  role="alert"
+                  className="mt-2 w-full max-w-sm rounded-2xl bg-[#FDECEA] border border-[#E5B3AC] px-3 py-2 text-[11px] text-[#6D251D] flex items-start gap-2 text-left"
+                >
+                  <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                  <span className="flex-1 leading-snug">{uploadWarning}</span>
+                  <button
+                    type="button"
+                    onClick={() => setUploadWarning(null)}
+                    aria-label="Fechar aviso"
+                    className="p-0.5 text-[#6D251D] cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
+            </div>
+
+            <div className="flex-1 min-h-0 w-full max-w-[340px] my-3 grid grid-cols-2 grid-rows-2 gap-2.5">
               {uploadSlots.map((src, idx) => (
-                <div key={idx} className="relative">
+                <div key={idx} className="relative min-h-0 h-full">
                   <button
                     type="button"
                     disabled={uploadBusy}
                     onClick={() => triggerUploadPicker(src ? idx : null)}
-                    className={`w-full aspect-[4/5] rounded-2xl overflow-hidden border-2 transition-all flex flex-col items-center justify-center gap-2 cursor-pointer ${
+                    className={`w-full h-full rounded-2xl overflow-hidden border-2 transition-all flex flex-col items-center justify-center gap-1.5 cursor-pointer ${
                       src
                         ? 'border-[#B38326] bg-white shadow-sm'
                         : 'border-dashed border-[#C7B089] bg-[#F6EFE2] hover:bg-[#EFE5D1]'
@@ -1680,7 +1690,7 @@ export const PublicNatalPhotoPage: React.FC = () => {
                       type="button"
                       onClick={() => handleOpenUploadSlotInStudio(idx)}
                       aria-label={`Ajustar foto ${idx + 1}`}
-                      className="absolute bottom-2 right-2 min-h-[28px] px-2.5 rounded-full bg-white/95 hover:bg-white text-[#5C4A2E] text-[11px] font-semibold flex items-center gap-1 shadow-md border border-[#D4B883] cursor-pointer"
+                      className="absolute bottom-2 right-2 min-h-[26px] px-2.5 rounded-full bg-white/95 hover:bg-white text-[#5C4A2E] text-[11px] font-semibold flex items-center gap-1 shadow-md border border-[#D4B883] cursor-pointer"
                     >
                       <SlidersHorizontal className="w-3 h-3 text-[#9B6E19]" />
                       <span>Ajustar</span>
@@ -1696,13 +1706,13 @@ export const PublicNatalPhotoPage: React.FC = () => {
               ))}
             </div>
 
-            <div className="mt-6 w-full max-w-sm space-y-2.5">
+            <div className="shrink-0 w-full max-w-[340px] space-y-2">
               {uploadCount < TOTAL_PHOTOS && (
                 <button
                   type="button"
                   disabled={uploadBusy}
                   onClick={() => triggerUploadPicker(null)}
-                  className="w-full min-h-[52px] px-6 rounded-full bg-[#9B6E19] hover:bg-[#875F15] disabled:opacity-60 text-white font-semibold text-[15px] transition-colors cursor-pointer"
+                  className="w-full min-h-[46px] sm:min-h-[50px] px-6 rounded-full bg-[#9B6E19] hover:bg-[#875F15] disabled:opacity-60 text-white font-semibold text-[14px] sm:text-[15px] transition-colors cursor-pointer"
                 >
                   {uploadBusy
                     ? 'Abrindo fotos...'
@@ -1718,7 +1728,7 @@ export const PublicNatalPhotoPage: React.FC = () => {
                     type="button"
                     disabled={uploadBusy}
                     onClick={handleProceedFromUpload}
-                    className="w-full min-h-[52px] px-6 rounded-full bg-[#9B6E19] hover:bg-[#875F15] text-white font-semibold text-[15px] transition-colors cursor-pointer shadow-sm"
+                    className="w-full min-h-[46px] sm:min-h-[50px] px-6 rounded-full bg-[#9B6E19] hover:bg-[#875F15] text-white font-semibold text-[14px] sm:text-[15px] transition-colors cursor-pointer shadow-sm"
                   >
                     Ajustar fotos
                   </button>
@@ -1726,7 +1736,7 @@ export const PublicNatalPhotoPage: React.FC = () => {
                     type="button"
                     disabled={uploadBusy}
                     onClick={() => triggerUploadPicker(null)}
-                    className="w-full min-h-[44px] px-6 rounded-full border border-[#9B6E19] text-[#875E12] font-medium text-sm cursor-pointer"
+                    className="w-full min-h-[40px] px-6 rounded-full border border-[#9B6E19] text-[#875E12] font-medium text-sm cursor-pointer"
                   >
                     Trocar todas
                   </button>
@@ -1737,32 +1747,27 @@ export const PublicNatalPhotoPage: React.FC = () => {
         )}
 
         {/* ============================================================
-            TELA 4: ESTÚDIO (cortar, mover, zoom, girar, brilho, contraste, filtros, trocar, reordenar, desfazer)
+            TELA 4: ESTÚDIO (enquadramento: mover, zoom, girar, trocar, reordenar, desfazer)
            ============================================================ */}
         {screen === 'studio' && (
-          <main className="flex-1 flex flex-col items-center px-4 sm:px-5 pt-3 pb-8">
-            <div className="w-full max-w-md flex items-center justify-between min-h-[44px]">
+          <main className="flex-1 h-full min-h-0 flex flex-col items-center justify-between px-4 sm:px-5 pt-2.5 pb-3.5 sm:pb-5 overflow-hidden">
+            <div className="shrink-0 w-full max-w-md flex items-center justify-between min-h-[40px] sm:min-h-[44px]">
               <button
                 type="button"
                 onClick={() => setScreen(captureMode === 'upload' ? 'upload' : 'format')}
                 aria-label="Voltar"
-                className="min-h-[44px] min-w-[44px] -ml-2 rounded-full flex items-center justify-center text-[#5C4A2E] hover:bg-[#EFE4D1] transition-colors cursor-pointer"
+                className="min-h-[40px] min-w-[40px] -ml-2 rounded-full flex items-center justify-center text-[#5C4A2E] hover:bg-[#EFE4D1] transition-colors cursor-pointer"
               >
                 <ArrowLeft className="w-5 h-5" />
               </button>
-              <h2 className="text-[19px] font-bold text-[#231E18]">Ajuste sua foto</h2>
-              <div className="w-[44px]" aria-hidden="true" />
+              <h2 className="text-[17px] sm:text-[19px] font-bold text-[#231E18]">Ajuste sua foto</h2>
+              <div className="w-[40px]" aria-hidden="true" />
             </div>
 
-            <div className="mt-2 w-full max-w-[360px] flex flex-col items-center gap-4">
-              {/* Interactive Canvas Preview matching exact final crop aspect ratio */}
-              <div className="w-full flex flex-col items-center gap-1.5">
-                <div
-                  className={`relative border-2 border-[#B38326] bg-[#E8DFD2] overflow-hidden shadow-[0_10px_28px_rgba(92,68,26,0.12)] ${
-                    format === 'fita' ? 'w-full max-w-[320px]' : 'w-full max-w-[260px]'
-                  }`}
-                  style={{ aspectRatio: String(cellAspectRatio) }}
-                >
+            <div className="flex-1 min-h-0 w-full max-w-[360px] flex flex-col items-center justify-between gap-2 sm:gap-2.5 pt-1">
+              {/* Interactive Canvas Preview scaling cleanly to remaining viewport height */}
+              <div className="flex-1 min-h-0 w-full flex flex-col items-center justify-center gap-1 overflow-hidden">
+                <div className="flex-1 min-h-0 w-full flex items-center justify-center p-1">
                   <canvas
                     ref={previewCanvasRef}
                     onPointerDown={handleCanvasPointerDown}
@@ -1772,27 +1777,28 @@ export const PublicNatalPhotoPage: React.FC = () => {
                     onTouchStart={handleCanvasTouchStart}
                     onTouchMove={handleCanvasTouchMove}
                     onTouchEnd={handleCanvasTouchEnd}
-                    className="w-full h-full block touch-none cursor-grab active:cursor-grabbing select-none"
+                    className="block max-h-full max-w-full w-auto h-auto ring-2 ring-[#B38326] bg-[#E8DFD2] shadow-[0_10px_28px_rgba(92,68,26,0.12)] touch-none cursor-grab active:cursor-grabbing select-none"
+                    style={{ aspectRatio: String(cellAspectRatio) }}
                     aria-label={`Prévia da foto ${activeSlot + 1}. Arraste para mover e enquadrar.`}
                   />
                 </div>
-                <span className="text-[11px] text-[#7A6C56]">
+                <span className="shrink-0 text-[11px] text-[#7A6C56]">
                   Arraste para mover e enquadrar
                 </span>
               </div>
 
-              {/* Photo Slot Selector Pills + Reorder Controls */}
-              <div className="w-full flex flex-col items-center gap-2">
-                <div className="flex items-center justify-center gap-2.5">
+              {/* Photo Slot Selector Pills + Compact Filmstrip */}
+              <div className="shrink-0 w-full flex flex-col items-center gap-1.5">
+                <div className="flex items-center justify-center gap-2">
                   <button
                     type="button"
                     onClick={() => handleMoveSlotOrder(-1)}
                     disabled={activeSlot === 0}
                     aria-label="Mover foto para antes"
                     title="Mover para antes"
-                    className="w-9 h-9 rounded-full border border-[#C9A86A] text-[#875E12] disabled:opacity-35 hover:bg-[#F3E9D6] flex items-center justify-center cursor-pointer transition-colors"
+                    className="w-8 h-8 rounded-full border border-[#C9A86A] text-[#875E12] disabled:opacity-35 hover:bg-[#F3E9D6] flex items-center justify-center cursor-pointer transition-colors"
                   >
-                    <ArrowLeft className="w-4 h-4" />
+                    <ArrowLeft className="w-3.5 h-3.5" />
                   </button>
 
                   {Array.from({ length: TOTAL_PHOTOS }).map((_, idx) => {
@@ -1806,7 +1812,7 @@ export const PublicNatalPhotoPage: React.FC = () => {
                         onClick={() => setActiveSlot(idx)}
                         aria-label={`Editar foto ${idx + 1}`}
                         aria-pressed={selected}
-                        className={`w-9 h-9 rounded-full text-sm font-semibold tabular-nums transition-colors ${
+                        className={`w-8 h-8 rounded-full text-[13px] font-semibold tabular-nums transition-colors ${
                           !hasPhoto
                             ? 'bg-[#F5EDE0] text-[#B3A38B] border border-dashed border-[#D8C7AB] cursor-not-allowed'
                             : selected
@@ -1825,9 +1831,9 @@ export const PublicNatalPhotoPage: React.FC = () => {
                     disabled={activeSlot === TOTAL_PHOTOS - 1}
                     aria-label="Mover foto para depois"
                     title="Mover para depois"
-                    className="w-9 h-9 rounded-full border border-[#C9A86A] text-[#875E12] disabled:opacity-35 hover:bg-[#F3E9D6] flex items-center justify-center cursor-pointer transition-colors"
+                    className="w-8 h-8 rounded-full border border-[#C9A86A] text-[#875E12] disabled:opacity-35 hover:bg-[#F3E9D6] flex items-center justify-center cursor-pointer transition-colors"
                   >
-                    <ArrowRight className="w-4 h-4" />
+                    <ArrowRight className="w-3.5 h-3.5" />
                   </button>
                 </div>
 
@@ -1841,9 +1847,9 @@ export const PublicNatalPhotoPage: React.FC = () => {
                         type="button"
                         disabled={!src}
                         onClick={() => setActiveSlot(idx)}
-                        className={`w-10 h-10 rounded-lg overflow-hidden border-2 transition-all flex items-center justify-center ${
+                        className={`w-8 h-8 rounded-lg overflow-hidden border-2 transition-all flex items-center justify-center ${
                           !src
-                            ? 'border-dashed border-[#D8C7AB] bg-[#F5EDE0] text-[11px] text-[#9B8970] cursor-not-allowed'
+                            ? 'border-dashed border-[#D8C7AB] bg-[#F5EDE0] text-[10px] text-[#9B8970] cursor-not-allowed'
                             : idx === activeSlot
                             ? 'border-[#B38326] scale-105 shadow-sm cursor-pointer'
                             : 'border-[#E2D4BC] opacity-75 hover:opacity-100 cursor-pointer'
@@ -1862,7 +1868,7 @@ export const PublicNatalPhotoPage: React.FC = () => {
 
               {/* Zoom Slider only (framing adjustment — no brightness/contrast/filters) */}
               <div
-                className="w-full space-y-2.5 pt-0.5"
+                className="shrink-0 w-full"
                 onPointerUp={handleSliderEnd}
                 onTouchEnd={handleSliderEnd}
               >
@@ -1880,11 +1886,11 @@ export const PublicNatalPhotoPage: React.FC = () => {
               </div>
 
               {/* Action Pills: Girar, Trocar, Desfazer */}
-              <div className="w-full flex items-center justify-center gap-2.5">
+              <div className="shrink-0 w-full flex items-center justify-center gap-2">
                 <button
                   type="button"
                   onClick={handleRotateActive}
-                  className="min-h-[38px] px-4 rounded-full border border-[#C9A86A] text-[#875E12] hover:bg-[#F3E9D6] text-[13px] font-medium flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                  className="min-h-[34px] px-3.5 rounded-full border border-[#C9A86A] text-[#875E12] hover:bg-[#F3E9D6] text-[12.5px] font-medium flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                 >
                   <RotateCw className="w-3.5 h-3.5" />
                   <span>Girar</span>
@@ -1893,7 +1899,7 @@ export const PublicNatalPhotoPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => studioReplaceInputRef.current?.click()}
-                  className="min-h-[38px] px-4 rounded-full border border-[#C9A86A] text-[#875E12] hover:bg-[#F3E9D6] text-[13px] font-medium flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                  className="min-h-[34px] px-3.5 rounded-full border border-[#C9A86A] text-[#875E12] hover:bg-[#F3E9D6] text-[12.5px] font-medium flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
                   <span>Trocar</span>
@@ -1903,7 +1909,7 @@ export const PublicNatalPhotoPage: React.FC = () => {
                   type="button"
                   onClick={handleUndo}
                   disabled={historyCount === 0}
-                  className="min-h-[38px] px-4 rounded-full border border-[#C9A86A] text-[#875E12] disabled:opacity-40 hover:bg-[#F3E9D6] text-[13px] font-medium flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                  className="min-h-[34px] px-3.5 rounded-full border border-[#C9A86A] text-[#875E12] disabled:opacity-40 hover:bg-[#F3E9D6] text-[12.5px] font-medium flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                 >
                   <Undo2 className="w-3.5 h-3.5" />
                   <span>Desfazer</span>
@@ -1913,14 +1919,14 @@ export const PublicNatalPhotoPage: React.FC = () => {
               {notice && (
                 <div
                   role="status"
-                  className="w-full rounded-2xl bg-[#F3E9D6] border border-[#D8C299] px-3.5 py-2.5 text-xs text-[#3A2F1E] flex items-center justify-between gap-2 text-left"
+                  className="shrink-0 w-full rounded-2xl bg-[#F3E9D6] border border-[#D8C299] px-3 py-2 text-[11px] text-[#3A2F1E] flex items-center justify-between gap-2 text-left"
                 >
-                  <span>{notice}</span>
+                  <span className="leading-snug">{notice}</span>
                   <button
                     type="button"
                     onClick={() => setNotice(null)}
                     aria-label="Fechar aviso"
-                    className="p-0.5 text-[#63584A] cursor-pointer"
+                    className="p-0.5 text-[#63584A] cursor-pointer shrink-0"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
@@ -1932,7 +1938,7 @@ export const PublicNatalPhotoPage: React.FC = () => {
                 type="button"
                 disabled={renderingFinal}
                 onClick={() => void handleFinishStudio()}
-                className="w-full min-h-[52px] px-6 rounded-full bg-[#9B6E19] hover:bg-[#875F15] disabled:opacity-60 active:scale-[0.985] text-white font-semibold text-[15px] transition-all cursor-pointer shadow-sm"
+                className="shrink-0 w-full min-h-[44px] sm:min-h-[48px] px-6 rounded-full bg-[#9B6E19] hover:bg-[#875F15] disabled:opacity-60 active:scale-[0.985] text-white font-semibold text-[14px] sm:text-[15px] transition-all cursor-pointer shadow-sm"
               >
                 {renderingFinal
                   ? 'Montando foto...'
@@ -1959,23 +1965,23 @@ export const PublicNatalPhotoPage: React.FC = () => {
               }
             }}
             aria-label="Toque para revelar sua foto Polaroid"
-            className="flex-1 flex flex-col items-center justify-center px-6 py-10 text-center cursor-pointer select-none focus-visible:outline-none"
+            className="flex-1 h-full min-h-0 flex flex-col items-center justify-center px-5 py-4 sm:py-6 text-center cursor-pointer select-none overflow-hidden focus-visible:outline-none"
           >
-            <div className="w-full flex flex-col items-center">
+            <div className="w-full h-full min-h-0 flex flex-col items-center justify-center gap-4">
               <div
-                className={`relative bg-white shadow-[0_18px_46px_rgba(92,68,26,0.18)] border border-[#EFE6D7] transition-transform duration-700 ease-out ${
+                className={`relative max-w-full bg-white shadow-[0_18px_46px_rgba(92,68,26,0.18)] border border-[#EFE6D7] transition-transform duration-700 ease-out overflow-hidden ${
                   revealStarted ? 'scale-100' : 'scale-[0.97]'
-                } ${
-                  finalResult.format === 'fita'
-                    ? 'w-full max-w-[186px]'
-                    : 'w-full max-w-[330px]'
                 }`}
+                style={{
+                  height: finalResult.format === 'fita' ? 'min(70dvh, 240vw)' : 'min(68dvh, 125vw)',
+                  aspectRatio: finalResult.format === 'fita' ? '1 / 3' : '2 / 3',
+                }}
               >
                 {/* Exact High-Res Polaroid underneath */}
                 <img
                   src={finalResult.dataUrl}
                   alt="Foto Polaroid revelando"
-                  className="w-full h-auto block pointer-events-none"
+                  className="w-full h-full object-contain block pointer-events-none"
                 />
 
                 {/* Developing film chemical overlay that dissolves cleanly upon tap or after 10s */}
@@ -1998,7 +2004,7 @@ export const PublicNatalPhotoPage: React.FC = () => {
               </div>
 
               {!revealStarted && (
-                <div className="mt-6 space-y-1">
+                <div className="shrink-0 space-y-0.5">
                   <p className="text-[13px] font-medium text-[#875E12] tracking-wide animate-cabine-hint">
                     toque para revelar
                   </p>
@@ -2015,22 +2021,22 @@ export const PublicNatalPhotoPage: React.FC = () => {
             TELA 5B: PRONTA ("Sua foto está pronta!")
            ============================================================ */}
         {screen === 'ready' && (
-          <main className="flex-1 flex flex-col items-center justify-center px-5 py-8 sm:py-10 text-center">
-            <div className="w-full max-w-[360px] flex flex-col items-center">
+          <main className="flex-1 h-full min-h-0 flex flex-col items-center justify-between px-4 sm:px-5 pt-3 pb-4 sm:py-6 text-center overflow-hidden">
+            <div className="w-full max-w-[360px] h-full min-h-0 flex flex-col items-center justify-between gap-2.5 sm:gap-3.5">
               <h2
-                className="text-[30px] sm:text-[34px] italic font-normal leading-tight"
+                className="shrink-0 text-[26px] sm:text-[32px] italic font-normal leading-tight"
                 style={{ fontFamily: SERIF_FONT, color: '#B38326' }}
               >
                 {renderError ? 'Ops!' : 'Sua foto está pronta!'}
               </h2>
 
               {renderError ? (
-                <div className="mt-6 w-full rounded-[20px] bg-white p-6 shadow-[0_12px_32px_rgba(92,68,26,0.1)] space-y-4">
+                <div className="my-auto w-full rounded-[20px] bg-white p-6 shadow-[0_12px_32px_rgba(92,68,26,0.1)] space-y-4">
                   <p className="text-sm text-[#231E18] leading-relaxed">{renderError}</p>
                   <button
                     type="button"
                     onClick={handleReturnToStudioFromReady}
-                    className="w-full min-h-[50px] px-6 rounded-full bg-[#9B6E19] hover:bg-[#875F15] text-white font-semibold text-sm cursor-pointer"
+                    className="w-full min-h-[48px] px-6 rounded-full bg-[#9B6E19] hover:bg-[#875F15] text-white font-semibold text-sm cursor-pointer"
                   >
                     Voltar ao estúdio
                   </button>
@@ -2038,17 +2044,11 @@ export const PublicNatalPhotoPage: React.FC = () => {
               ) : (
                 <>
                   {finalResult && (
-                    <div
-                      className={`mt-5 bg-white shadow-[0_18px_44px_rgba(92,68,26,0.16)] border border-[#EFE6D7] ${
-                        finalResult.format === 'fita'
-                          ? 'w-full max-w-[186px]'
-                          : 'w-full max-w-[330px]'
-                      }`}
-                    >
+                    <div className="flex-1 min-h-0 w-full flex items-center justify-center py-0.5 overflow-hidden">
                       <img
                         src={finalResult.dataUrl}
                         alt="2027 Cabine da Virada — Até aqui nos ajudou o Senhor — 1 Samuel 7:12"
-                        className="w-full h-auto block select-none"
+                        className="block max-h-full max-w-full w-auto h-auto object-contain bg-white shadow-[0_16px_40px_rgba(92,68,26,0.16)] border border-[#EFE6D7] select-none"
                       />
                     </div>
                   )}
@@ -2056,63 +2056,67 @@ export const PublicNatalPhotoPage: React.FC = () => {
                   {notice && (
                     <div
                       role="status"
-                      className="mt-4 w-full rounded-2xl bg-[#F3E9D6] border border-[#D8C299] px-3.5 py-2.5 text-xs text-[#3A2F1E] flex items-center justify-between gap-2 text-left"
+                      className="shrink-0 w-full rounded-2xl bg-[#F3E9D6] border border-[#D8C299] px-3 py-2 text-[11px] text-[#3A2F1E] flex items-center justify-between gap-2 text-left"
                     >
                       <span className="leading-snug">{notice}</span>
                       <button
                         type="button"
                         onClick={() => setNotice(null)}
                         aria-label="Fechar aviso"
-                        className="p-1 text-[#63584A] hover:text-[#231E18] cursor-pointer shrink-0"
+                        className="p-0.5 text-[#63584A] hover:text-[#231E18] cursor-pointer shrink-0"
                       >
                         <X className="w-3.5 h-3.5" />
                       </button>
                     </div>
                   )}
 
-                  <div className="mt-5 w-full space-y-2.5">
+                  <div className="shrink-0 w-full space-y-2">
                     <button
                       type="button"
                       onClick={handleSavePhoto}
                       disabled={!finalResult}
-                      className="w-full min-h-[52px] px-6 rounded-full bg-[#9B6E19] hover:bg-[#875F15] disabled:opacity-50 active:scale-[0.985] text-white font-semibold text-[15px] transition-all cursor-pointer whitespace-nowrap shadow-sm"
+                      className="w-full min-h-[44px] sm:min-h-[48px] px-6 rounded-full bg-[#9B6E19] hover:bg-[#875F15] disabled:opacity-50 active:scale-[0.985] text-white font-semibold text-[14px] sm:text-[15px] transition-all cursor-pointer whitespace-nowrap shadow-sm"
                     >
                       Salvar foto
                     </button>
 
-                    <button
-                      type="button"
-                      onClick={handleSharePhoto}
-                      disabled={!finalResult || sharingBusy}
-                      className="w-full min-h-[50px] px-6 rounded-full bg-transparent hover:bg-[#F3E9D6]/60 disabled:opacity-50 border-[1.5px] border-[#9B6E19] text-[#875E12] font-semibold text-[15px] transition-colors cursor-pointer whitespace-nowrap"
-                    >
-                      Compartilhar
-                    </button>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={handleSharePhoto}
+                        disabled={!finalResult || sharingBusy}
+                        className="w-full min-h-[42px] sm:min-h-[44px] px-4 rounded-full bg-transparent hover:bg-[#F3E9D6]/60 disabled:opacity-50 border-[1.5px] border-[#9B6E19] text-[#875E12] font-semibold text-[13px] sm:text-[14px] transition-colors cursor-pointer whitespace-nowrap"
+                      >
+                        Compartilhar
+                      </button>
 
-                    <button
-                      type="button"
-                      onClick={handleOpenStore}
-                      className="w-full min-h-[50px] px-5 rounded-full bg-[#F3E9D6] hover:bg-[#EADBC0] border border-[#C9A86A] text-[#5C4A2E] font-semibold text-[14px] transition-colors cursor-pointer flex items-center justify-center gap-2 whitespace-nowrap"
-                    >
-                      <ShoppingBag className="w-4 h-4 text-[#9B6E19] shrink-0" />
-                      <span>Comprar fotos e quadros na loja</span>
-                    </button>
+                      <button
+                        type="button"
+                        onClick={handleBackToStart}
+                        className="w-full min-h-[42px] sm:min-h-[44px] px-4 rounded-full bg-transparent hover:bg-[#F3E9D6]/60 border-[1.5px] border-[#C9A86A] text-[#5C4A2E] font-semibold text-[13px] sm:text-[14px] transition-colors cursor-pointer whitespace-nowrap"
+                      >
+                        Tirar outra
+                      </button>
+                    </div>
 
-                    <button
-                      type="button"
-                      onClick={handleReturnToStudioFromReady}
-                      className="w-full min-h-[50px] px-6 rounded-full bg-transparent hover:bg-[#F3E9D6]/60 border-[1.5px] border-[#9B6E19] text-[#875E12] font-semibold text-[15px] transition-colors cursor-pointer whitespace-nowrap"
-                    >
-                      Editar
-                    </button>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={handleReturnToStudioFromReady}
+                        className="w-full min-h-[42px] sm:min-h-[44px] px-4 rounded-full bg-transparent hover:bg-[#F3E9D6]/60 border-[1.5px] border-[#9B6E19] text-[#875E12] font-semibold text-[13px] sm:text-[14px] transition-colors cursor-pointer whitespace-nowrap"
+                      >
+                        Editar
+                      </button>
 
-                    <button
-                      type="button"
-                      onClick={handleBackToStart}
-                      className="w-full min-h-[50px] px-6 rounded-full bg-transparent hover:bg-[#F3E9D6]/60 border-[1.5px] border-[#C9A86A] text-[#5C4A2E] font-semibold text-[15px] transition-colors cursor-pointer whitespace-nowrap"
-                    >
-                      Tirar outra
-                    </button>
+                      <button
+                        type="button"
+                        onClick={handleOpenStore}
+                        className="w-full min-h-[42px] sm:min-h-[44px] px-3 rounded-full bg-[#F3E9D6] hover:bg-[#EADBC0] border border-[#C9A86A] text-[#5C4A2E] font-semibold text-[12.5px] sm:text-[13px] transition-colors cursor-pointer flex items-center justify-center gap-1.5 whitespace-nowrap"
+                      >
+                        <ShoppingBag className="w-3.5 h-3.5 text-[#9B6E19] shrink-0" />
+                        <span>Comprar na loja</span>
+                      </button>
+                    </div>
                   </div>
                 </>
               )}
