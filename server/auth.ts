@@ -425,8 +425,6 @@ export const PUBLIC_CREATE_COLLECTIONS = new Set([
   'media_survey_responses',
   'future_projects_survey_responses',
   'christmas_animation_views',
-  'loja_fire_orders',
-  'loja_fire_order_photos',
 ]);
 
 export function checkCollectionPermission(
@@ -464,6 +462,18 @@ export function checkCollectionPermission(
         ok: false,
         status: 403,
         error: 'Apenas administradores podem acessar ou alterar este recurso.',
+      };
+    }
+    return { ok: true, status: 200 };
+  }
+
+  // loja_fire_* writes -> ONLY authorized administrators (new customer orders must use POST /api/loja-fire/orders)
+  if ((col === 'loja_fire_orders' || col === 'loja_fire_order_photos') && action === 'write') {
+    if (!userIsAdmin(user)) {
+      return {
+        ok: false,
+        status: 403,
+        error: 'Apenas administradores autorizados podem alterar pedidos da loja.',
       };
     }
     return { ok: true, status: 200 };

@@ -16,36 +16,29 @@ import {
   navigateToPublicRoute,
 } from '../../utils/publicUrl.js';
 import {
-  NATAL_DESIGN_ORDER,
-  NATAL_DESIGNS,
-  NatalPhotoDesignId,
-  renderNatalModelPreviewDataUrl,
-} from '../../utils/natalPhotoRenderer.js';
+  CABINE_CHURCH_NAME,
+  CABINE_VERSE_REF,
+  CABINE_VERSE_TEXT,
+  renderCabineViradaSamplePreview,
+} from '../../utils/cabineViradaRenderer.js';
 
 export const NatalPhotoAdminPanel: React.FC = () => {
   const { notify } = useApp();
   const [copied, setCopied] = useState(false);
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
   const [qrOpen, setQrOpen] = useState(false);
-  const [previews, setPreviews] = useState<Partial<Record<NatalPhotoDesignId, string>>>({});
+  const [samplePreview, setSamplePreview] = useState<string | null>(null);
 
   const publicLink = useMemo(() => buildPublicUrl('/?cabine=natal'), []);
   const onDevOrigin = useMemo(() => isRunningOnDevPreviewOrigin(), []);
 
   useEffect(() => {
     let active = true;
-    (async () => {
-      try {
-        const results = await Promise.all(
-          NATAL_DESIGN_ORDER.map(
-            async (id) => [id, await renderNatalModelPreviewDataUrl(id, 720)] as const
-          )
-        );
-        if (active) {
-          setPreviews(Object.fromEntries(results) as Partial<Record<NatalPhotoDesignId, string>>);
-        }
-      } catch {}
-    })();
+    void renderCabineViradaSamplePreview(540)
+      .then((dataUrl) => {
+        if (active && dataUrl) setSamplePreview(dataUrl);
+      })
+      .catch(() => {});
     return () => {
       active = false;
     };
@@ -55,7 +48,7 @@ export const NatalPhotoAdminPanel: React.FC = () => {
     const ok = await copyTextSafely(publicLink);
     if (ok) {
       setCopied(true);
-      notify('Link público da Cabine de Natal copiado!', 'success');
+      notify('Link público da Cabine da Virada copiado!', 'success');
       window.setTimeout(() => setCopied(false), 2500);
     } else {
       notify(`Link: ${publicLink}`, 'info');
@@ -83,10 +76,10 @@ export const NatalPhotoAdminPanel: React.FC = () => {
           <div className="space-y-0.5">
             <h2 className="text-base sm:text-lg font-bold text-ptb-text flex items-center gap-2">
               <Camera className="w-5 h-5 text-ptb-gold-text" />
-              <span>Cabine de Fotos · Natal IEADAM Petrópolis B 2026</span>
+              <span>2027 Cabine da Virada · {CABINE_CHURCH_NAME}</span>
             </h2>
             <p className="text-xs text-ptb-text-secondary">
-              Link público com 3 modelos de Polaroid (Post e Story/Status) e editor completo para cortar, mover, girar e ajustar a foto.
+              Link público sem login: 4 fotos na câmera frontal com contagem de 3 segundos, moldura branca 1080×1920 gerada no próprio aparelho.
             </p>
           </div>
           <span className="text-xs text-emerald-700 dark:text-emerald-400 font-medium whitespace-nowrap">
@@ -144,47 +137,38 @@ export const NatalPhotoAdminPanel: React.FC = () => {
         </div>
       </div>
 
-      {/* Preview of the 2 Polaroid Models */}
+      {/* Preview of the single official 2027 2x2 frame */}
       <div className="bg-ptb-card border border-ptb-border rounded-2xl p-4 sm:p-5 space-y-4">
         <h3 className="text-sm font-bold text-ptb-text">
-          Modelos de Polaroid disponíveis na cabine
+          Visual único da foto pronta (1080×1920)
         </h3>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 max-w-5xl">
-          {NATAL_DESIGN_ORDER.map(
-            (id) => {
-            const meta = NATAL_DESIGNS[id];
-            return (
-              <div
-                key={id}
-                className="bg-ptb-bg border border-ptb-border rounded-2xl overflow-hidden flex flex-col"
-              >
-                <div className="aspect-[4/5] bg-ptb-card flex items-center justify-center overflow-hidden">
-                  {previews[id] ? (
-                    <img
-                      src={previews[id]}
-                      alt={`Modelo ${meta.name}`}
-                      referrerPolicy="no-referrer"
-                      className="w-full h-full object-cover"
-                    />
-                  ) : (
-                    <img
-                      src={meta.bgSrc}
-                      alt={`Fundo ${meta.name}`}
-                      referrerPolicy="no-referrer"
-                      className="w-full h-full object-cover opacity-70"
-                    />
-                  )}
-                </div>
-                <div className="p-3 space-y-0.5">
-                  <div className="text-sm font-bold text-ptb-text">{meta.name}</div>
-                  {meta.subtitle && (
-                    <div className="text-xs text-ptb-text-secondary">{meta.subtitle}</div>
-                  )}
-                </div>
+        <div className="flex flex-col sm:flex-row items-center sm:items-start gap-5">
+          <div className="w-full max-w-[240px] rounded-2xl overflow-hidden border border-ptb-border bg-white shadow-sm shrink-0">
+            {samplePreview ? (
+              <img
+                src={samplePreview}
+                alt="Prévia da moldura 2027 Cabine da Virada"
+                className="w-full h-auto block"
+              />
+            ) : (
+              <div className="aspect-[9/16] bg-[#FCF8F0] flex items-center justify-center text-xs text-ptb-text-secondary">
+                Carregando prévia...
               </div>
-            );
-          })}
+            )}
+          </div>
+
+          <div className="space-y-2 text-xs text-ptb-text-secondary max-w-md leading-relaxed">
+            <p className="text-sm font-semibold text-ptb-text">
+              2027 · {CABINE_VERSE_TEXT}
+            </p>
+            <p>
+              {CABINE_VERSE_REF} · {CABINE_CHURCH_NAME}
+            </p>
+            <p>
+              As 4 fotos são organizadas automaticamente em grade 2×2 sem esticar, com moldura branca e salvamento, compartilhamento e impressão direto do aparelho (sem envio ao servidor).
+            </p>
+          </div>
         </div>
       </div>
 
@@ -200,7 +184,7 @@ export const NatalPhotoAdminPanel: React.FC = () => {
             <div className="flex items-center justify-between p-4 border-b border-ptb-border">
               <h3 className="font-bold text-ptb-text text-sm flex items-center gap-2">
                 <QrCode className="w-4 h-4 text-ptb-gold-text" />
-                <span>QR Code — Cabine de Natal</span>
+                <span>QR Code — 2027 Cabine da Virada</span>
               </h3>
               <button
                 type="button"
@@ -215,12 +199,12 @@ export const NatalPhotoAdminPanel: React.FC = () => {
               <div className="p-3 bg-white rounded-2xl inline-block">
                 <img
                   src={qrDataUrl}
-                  alt="QR Code Cabine de Fotos Natal"
+                  alt="QR Code 2027 Cabine da Virada"
                   className="w-56 h-56 object-contain"
                 />
               </div>
               <p className="text-xs text-ptb-text-secondary">
-                Aponte a câmera para abrir a cabine de fotos do Natal IEADAM Petrópolis B 2026.
+                Aponte a câmera para abrir a 2027 Cabine da Virada da {CABINE_CHURCH_NAME}.
               </p>
               <button
                 type="button"

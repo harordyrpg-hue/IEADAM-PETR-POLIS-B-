@@ -944,6 +944,11 @@ export interface ChristmasAnimationViewRecord {
 export type LojaFireProductType = 'polaroid' | 'quadro';
 export type LojaFirePaymentStatus = 'pending' | 'paid';
 export type LojaFireOrderStatus = 'anotado' | 'encomendado' | 'entregue';
+export type LojaFireStoreCampaign = 'natal_2026' | 'ano_novo_2027';
+export type LojaFireStoreProductSlug =
+  | 'combo_quadro_5_fotos'
+  | 'fotos_5_reveladas'
+  | 'quadro_moldura';
 
 export interface LojaFireOrderPhoto {
   id: string;
@@ -960,12 +965,17 @@ export interface LojaFireOrder {
   orderCode: string;
   customerName: string;
   customerPhone: string;
+  storeCampaign?: LojaFireStoreCampaign;
+  productSlug?: LojaFireStoreProductSlug;
+  productName?: string;
   hasPolaroid: boolean;
   polaroidCount: number;
   polaroidPhotoIds: string[];
+  extraPhotoCount?: number;
   hasQuadro: boolean;
   quadroCount: number;
   quadroPhotoIds: string[];
+  framePhotoIndex?: number;
   isRecommendedCombo?: boolean;
   totalAmount: number;
   paymentStatus: LojaFirePaymentStatus;

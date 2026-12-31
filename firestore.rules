@@ -264,9 +264,18 @@ service cloud.firestore {
       allow delete: if isValidChristmasDocId(viewId);
     }
 
-    // 12. Loja Fire - Pedidos de Caixa de Polaroid & Quadros Decorativos
+    // 12. Loja de Ano Novo 2027 & Legado Natal 2026 - Pedidos e Fotos
     function isValidLojaFireId(id) {
       return id is string && id.size() <= 160 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isAuthorizedStoreAdmin() {
+      return isSuperAdminAccount() || (
+        isSignedInUser() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role in ['super_admin', 'media_admin'] &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.status != 'blocked'
+      );
     }
 
     function isValidLojaFireOrder(data) {
@@ -279,8 +288,10 @@ service cloud.firestore {
         ]) &&
         data.keys().hasOnly([
           'id', 'orderCode', 'customerName', 'customerPhone',
-          'hasPolaroid', 'polaroidCount', 'polaroidPhotoIds',
-          'hasQuadro', 'quadroCount', 'quadroPhotoIds', 'isRecommendedCombo',
+          'storeCampaign', 'productSlug', 'productName',
+          'hasPolaroid', 'polaroidCount', 'polaroidPhotoIds', 'extraPhotoCount',
+          'hasQuadro', 'quadroCount', 'quadroPhotoIds', 'framePhotoIndex',
+          'isRecommendedCombo',
           'totalAmount', 'paymentStatus', 'paidAmount',
           'paidConfirmedAt', 'confirmedByAdminUid', 'confirmedByAdminName',
           'orderStatus', 'pixKey', 'deliveryNote', 'createdAt', 'updatedAt'
@@ -289,12 +300,17 @@ service cloud.firestore {
         data.orderCode is string && data.orderCode.size() >= 2 && data.orderCode.size() <= 32 &&
         data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 140 &&
         data.customerPhone is string && data.customerPhone.size() >= 1 && data.customerPhone.size() <= 40 &&
+        (!('storeCampaign' in data) || data.storeCampaign in ['natal_2026', 'ano_novo_2027']) &&
+        (!('productSlug' in data) || data.productSlug in ['combo_quadro_5_fotos', 'fotos_5_reveladas', 'quadro_moldura']) &&
+        (!('productName' in data) || (data.productName is string && data.productName.size() <= 120)) &&
         data.hasPolaroid is bool &&
-        data.polaroidCount is number && data.polaroidCount >= 0 && data.polaroidCount <= 7 &&
-        data.polaroidPhotoIds is list && data.polaroidPhotoIds.size() <= 7 &&
+        data.polaroidCount is number && data.polaroidCount >= 0 && data.polaroidCount <= 20 &&
+        data.polaroidPhotoIds is list && data.polaroidPhotoIds.size() <= 20 &&
+        (!('extraPhotoCount' in data) || (data.extraPhotoCount is number && data.extraPhotoCount >= 0 && data.extraPhotoCount <= 15)) &&
         data.hasQuadro is bool &&
         data.quadroCount is number && data.quadroCount >= 0 && data.quadroCount <= 7 &&
         data.quadroPhotoIds is list && data.quadroPhotoIds.size() <= 7 &&
+        (!('framePhotoIndex' in data) || (data.framePhotoIndex is number && data.framePhotoIndex >= 0 && data.framePhotoIndex <= 7)) &&
         (data.hasPolaroid || data.hasQuadro) &&
         (!('isRecommendedCombo' in data) || data.isRecommendedCombo is bool) &&
         data.totalAmount is number && data.totalAmount >= 10 && data.totalAmount <= 500 &&
@@ -320,7 +336,7 @@ service cloud.firestore {
         data.id is string && data.id.size() <= 160 &&
         data.orderId is string && data.orderId.size() <= 128 &&
         data.productType in ['polaroid', 'quadro'] &&
-        data.index is number && data.index >= 0 && data.index <= 7 &&
+        data.index is number && data.index >= 0 && data.index <= 20 &&
         data.filename is string && data.filename.size() <= 160 &&
         data.dataUrl is string && data.dataUrl.size() >= 10 && data.dataUrl.size() <= 950000 &&
         data.createdAt is string && data.createdAt.size() <= 64;
@@ -328,14 +344,21 @@ service cloud.firestore {
 
     match /loja_fire_orders/{orderId} {
       allow read: if true;
-      allow create, update: if isValidLojaFireId(orderId) && isValidLojaFireOrder(request.resource.data);
-      allow delete: if isValidLojaFireId(orderId);
+      allow create: if isValidLojaFireId(orderId) &&
+        isValidLojaFireOrder(request.resource.data) &&
+        request.resource.data.paymentStatus == 'pending' &&
+        request.resource.data.paidAmount == 0 &&
+        (!('confirmedByAdminUid' in request.resource.data) || request.resource.data.confirmedByAdminUid == null);
+      allow update: if isValidLojaFireId(orderId) &&
+        isAuthorizedStoreAdmin() &&
+        isValidLojaFireOrder(request.resource.data);
+      allow delete: if isValidLojaFireId(orderId) && isAuthorizedStoreAdmin();
     }
 
     match /loja_fire_order_photos/{photoId} {
       allow read: if true;
-      allow create, update: if isValidLojaFireId(photoId) && isValidLojaFireOrderPhoto(request.resource.data);
-      allow delete: if isValidLojaFireId(photoId);
+      allow create: if isValidLojaFireId(photoId) && isValidLojaFireOrderPhoto(request.resource.data);
+      allow update, delete: if isValidLojaFireId(photoId) && isAuthorizedStoreAdmin();
     }
 
     // 13. GALERIA CONFRA FIRE 2026 — Álbum Público com Reconhecimento Facial

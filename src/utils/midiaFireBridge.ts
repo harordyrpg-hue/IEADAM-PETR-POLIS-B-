@@ -24,12 +24,12 @@ export function buildMidiaFireReceiptWhatsAppUrl(params: {
   summary?: string;
 }): string {
   const lines: string[] = [
-    `Olá, ${MIDIA_FIRE_WHATSAPP_LEADER}! Segue o comprovante do meu pedido na Loja MIDIA FIRE:`,
+    `Olá, ${MIDIA_FIRE_WHATSAPP_LEADER}! Segue o comprovante do meu pedido na Loja de Ano Novo 2027 (MIDIA FIRE):`,
   ];
   if (params.orderCode) lines.push(`• Pedido: ${params.orderCode}`);
   if (params.customerName?.trim()) lines.push(`• Nome: ${params.customerName.trim()}`);
-  if (params.customerPhone?.trim()) lines.push(`• Telefone: ${params.customerPhone.trim()}`);
-  if (params.summary?.trim()) lines.push(`• Itens: ${params.summary.trim()}`);
+  if (params.customerPhone?.trim()) lines.push(`• WhatsApp: ${params.customerPhone.trim()}`);
+  if (params.summary?.trim()) lines.push(`• Produto: ${params.summary.trim()}`);
   if (typeof params.totalAmount === 'number' && params.totalAmount > 0) {
     lines.push(
       `• Valor: ${params.totalAmount.toLocaleString('pt-BR', {
@@ -42,45 +42,189 @@ export function buildMidiaFireReceiptWhatsAppUrl(params: {
   return `https://wa.me/${MIDIA_FIRE_WHATSAPP_NUMBER}?text=${text}`;
 }
 
+export const MIDIA_FIRE_STORE_TITLE = 'Loja de Ano Novo 2027';
 export const MIDIA_FIRE_POLAROID_BASE_PRICE = 10;
 export const MIDIA_FIRE_POLAROID_INCLUDED_PHOTOS = 5;
 export const MIDIA_FIRE_POLAROID_EXTRA_PRICE = 2;
-export const MIDIA_FIRE_POLAROID_MAX_PHOTOS = 7;
+export const MIDIA_FIRE_POLAROID_MAX_PHOTOS = 20;
 
 export const MIDIA_FIRE_QUADRO_UNIT_PRICE = 10;
-export const MIDIA_FIRE_QUADRO_MAX_PHOTOS = 7;
+export const MIDIA_FIRE_QUADRO_MAX_PHOTOS = 1;
+export const MIDIA_FIRE_LEGACY_QUADRO_MAX_PHOTOS = 7;
 
 // Backwards-compatible aliases used by earlier modules
 export const MIDIA_FIRE_UNIT_PRICE = MIDIA_FIRE_QUADRO_UNIT_PRICE;
 export const MIDIA_FIRE_MAX_PHOTOS = MIDIA_FIRE_QUADRO_MAX_PHOTOS;
 
-export const MIDIA_FIRE_PRODUCT = {
-  id: 'quadro_decorativo_natal_a4',
-  name: 'Quadro decorativo de Natal',
-  description: 'Quadro decorativo com borda de Papel Cartão, tema natalino, tamanho A4',
-  sizeLabel: 'A4 (21 × 29,7 cm)',
-  borderLabel: 'Borda de Papel Cartão',
-  price: MIDIA_FIRE_QUADRO_UNIT_PRICE,
-  deliveryNote: 'Natal 2026 · Quadro decorativo A4 (Papel Cartão) e/ou Caixinha Polaroid',
+export type AnoNovoProductSlug =
+  | 'combo_quadro_5_fotos'
+  | 'fotos_5_reveladas'
+  | 'quadro_moldura';
+
+export interface AnoNovoProductDef {
+  slug: AnoNovoProductSlug;
+  name: string;
+  subtitle: string;
+  description: string;
+  basePrice: number;
+  priceShortLabel: string;
+  badge?: string;
+  includesFrame: boolean;
+  includesRevealedPhotos: boolean;
+  includedPhotos: number;
+  extraPhotoPrice: number;
+  sizeLabel?: string;
+}
+
+export const ANO_NOVO_PRODUCTS: AnoNovoProductDef[] = [
+  {
+    slug: 'combo_quadro_5_fotos',
+    name: 'Quadro + 5 fotos reveladas',
+    subtitle: 'O presente completo',
+    description:
+      '1 quadro com moldura em papel cartão branco (A4 · 21 × 29,7 cm) + 5 fotos reveladas. Foto extra: +R$ 2,00 cada.',
+    basePrice: 20,
+    priceShortLabel: 'R$ 20',
+    badge: 'Recomendado',
+    includesFrame: true,
+    includesRevealedPhotos: true,
+    includedPhotos: MIDIA_FIRE_POLAROID_INCLUDED_PHOTOS,
+    extraPhotoPrice: MIDIA_FIRE_POLAROID_EXTRA_PRICE,
+    sizeLabel: 'A4 (21 × 29,7 cm) · Papel cartão branco',
+  },
+  {
+    slug: 'fotos_5_reveladas',
+    name: '5 fotos reveladas',
+    subtitle: 'Suas melhores fotos',
+    description:
+      'Pacote com 5 fotos reveladas para guardar seus melhores momentos. Foto extra: +R$ 2,00 cada.',
+    basePrice: 10,
+    priceShortLabel: 'R$ 10',
+    includesFrame: false,
+    includesRevealedPhotos: true,
+    includedPhotos: MIDIA_FIRE_POLAROID_INCLUDED_PHOTOS,
+    extraPhotoPrice: MIDIA_FIRE_POLAROID_EXTRA_PRICE,
+    sizeLabel: '5 fotos inclusas',
+  },
+  {
+    slug: 'quadro_moldura',
+    name: 'Quadro com moldura',
+    subtitle: 'Papel cartão branco · 1 foto',
+    description:
+      'Quadro com moldura em papel cartão branco com 1 foto no tamanho atual (A4 · 21 × 29,7 cm).',
+    basePrice: 10,
+    priceShortLabel: 'R$ 10',
+    includesFrame: true,
+    includesRevealedPhotos: false,
+    includedPhotos: 0,
+    extraPhotoPrice: 0,
+    sizeLabel: 'A4 (21 × 29,7 cm) · Papel cartão branco',
+  },
+];
+
+export const MIDIA_FIRE_COMBO_PRODUCT = {
+  id: 'combo_quadro_5_fotos',
+  name: 'Quadro + 5 fotos reveladas',
+  description: 'O presente completo · Quadro em papel cartão branco (A4) + 5 fotos reveladas',
+  basePrice: 20,
 } as const;
 
 export const MIDIA_FIRE_POLAROID_PRODUCT = {
-  id: 'caixinha_polaroid_natal',
-  name: 'Caixinha de fotos Polaroid',
-  description: 'Uma caixa com 5 fotos Polaroid',
+  id: 'fotos_5_reveladas',
+  name: '5 fotos reveladas',
+  description: 'Suas melhores fotos · 5 fotos inclusas',
   includedPhotos: MIDIA_FIRE_POLAROID_INCLUDED_PHOTOS,
   extraPhotoPrice: MIDIA_FIRE_POLAROID_EXTRA_PRICE,
   maxPhotos: MIDIA_FIRE_POLAROID_MAX_PHOTOS,
-  sizeLabel: 'Caixinha · 5 fotos inclusas',
+  sizeLabel: '5 fotos inclusas',
   price: MIDIA_FIRE_POLAROID_BASE_PRICE,
 } as const;
 
-export const MIDIA_FIRE_COMBO_PRODUCT = {
-  id: 'combo_recomendado_natal',
-  name: 'Caixinha Polaroid + Quadro A4',
-  description: 'Uma caixa com 5 fotos Polaroid e 1 quadro decorativo de Natal tamanho A4',
-  basePrice: MIDIA_FIRE_POLAROID_BASE_PRICE + MIDIA_FIRE_QUADRO_UNIT_PRICE,
+export const MIDIA_FIRE_PRODUCT = {
+  id: 'quadro_moldura',
+  name: 'Quadro com moldura',
+  description: 'Papel cartão branco · 1 foto no tamanho atual (A4 · 21 × 29,7 cm)',
+  sizeLabel: 'A4 (21 × 29,7 cm)',
+  borderLabel: 'Papel cartão branco',
+  price: MIDIA_FIRE_QUADRO_UNIT_PRICE,
+  deliveryNote: 'Ano Novo 2027 · Loja de Ano Novo MIDIA FIRE',
 } as const;
+
+export function getAnoNovoProduct(slug?: string | null): AnoNovoProductDef {
+  return ANO_NOVO_PRODUCTS.find((p) => p.slug === slug) || ANO_NOVO_PRODUCTS[0];
+}
+
+export function calculateAnoNovoOrderTotals(params: {
+  productSlug: AnoNovoProductSlug;
+  revealedPhotosCount: number;
+  hasFramePhoto: boolean;
+}): {
+  product: AnoNovoProductDef;
+  extraPhotos: number;
+  revealedTotal: number;
+  frameTotal: number;
+  totalAmount: number;
+  isValidSelection: boolean;
+  missingMessage: string | null;
+} {
+  const product = getAnoNovoProduct(params.productSlug);
+  const revealedCount = product.includesRevealedPhotos
+    ? Math.max(0, Math.floor(params.revealedPhotosCount || 0))
+    : 0;
+  const extraPhotos = product.includesRevealedPhotos
+    ? Math.max(0, revealedCount - MIDIA_FIRE_POLAROID_INCLUDED_PHOTOS)
+    : 0;
+  const revealedTotal = product.includesRevealedPhotos
+    ? MIDIA_FIRE_POLAROID_BASE_PRICE + extraPhotos * MIDIA_FIRE_POLAROID_EXTRA_PRICE
+    : 0;
+  const frameTotal = product.includesFrame ? MIDIA_FIRE_QUADRO_UNIT_PRICE : 0;
+  const totalAmount = frameTotal + revealedTotal;
+
+  if (product.includesFrame && !params.hasFramePhoto) {
+    return {
+      product,
+      extraPhotos,
+      revealedTotal,
+      frameTotal,
+      totalAmount,
+      isValidSelection: false,
+      missingMessage: 'Adicione a foto do quadro para continuar.',
+    };
+  }
+  if (product.includesRevealedPhotos && revealedCount < MIDIA_FIRE_POLAROID_INCLUDED_PHOTOS) {
+    const missing = MIDIA_FIRE_POLAROID_INCLUDED_PHOTOS - revealedCount;
+    return {
+      product,
+      extraPhotos,
+      revealedTotal,
+      frameTotal,
+      totalAmount,
+      isValidSelection: false,
+      missingMessage: `Adicione mais ${missing} foto${missing > 1 ? 's' : ''} para revelar (mínimo 5).`,
+    };
+  }
+  if (product.includesRevealedPhotos && revealedCount > MIDIA_FIRE_POLAROID_MAX_PHOTOS) {
+    return {
+      product,
+      extraPhotos,
+      revealedTotal,
+      frameTotal,
+      totalAmount,
+      isValidSelection: false,
+      missingMessage: `Limite máximo de ${MIDIA_FIRE_POLAROID_MAX_PHOTOS} fotos por pedido.`,
+    };
+  }
+
+  return {
+    product,
+    extraPhotos,
+    revealedTotal,
+    frameTotal,
+    totalAmount,
+    isValidSelection: true,
+    missingMessage: null,
+  };
+}
 
 export function calculateMidiaFireTotals(params: {
   hasPolaroid: boolean;
@@ -107,7 +251,7 @@ export function calculateMidiaFireTotals(params: {
 
   const quadroActive = Boolean(params.hasQuadro && params.quadroCount > 0);
   const clampedQdr = quadroActive
-    ? Math.min(MIDIA_FIRE_QUADRO_MAX_PHOTOS, Math.max(0, params.quadroCount))
+    ? Math.min(MIDIA_FIRE_LEGACY_QUADRO_MAX_PHOTOS, Math.max(0, params.quadroCount))
     : 0;
   const quadroTotal = quadroActive ? clampedQdr * MIDIA_FIRE_QUADRO_UNIT_PRICE : 0;
 
@@ -127,7 +271,31 @@ export function buildMidiaFireDeliveryNote(params: {
   polaroidCount: number;
   hasQuadro: boolean;
   quadroCount: number;
+  storeCampaign?: 'natal_2026' | 'ano_novo_2027';
 }): string {
+  const isNewYear = params.storeCampaign !== 'natal_2026';
+  if (isNewYear) {
+    const parts: string[] = [];
+    if (params.hasQuadro && params.quadroCount > 0 && params.hasPolaroid && params.polaroidCount > 0) {
+      const extras = Math.max(0, params.polaroidCount - MIDIA_FIRE_POLAROID_INCLUDED_PHOTOS);
+      parts.push(
+        extras > 0
+          ? `Quadro + ${params.polaroidCount} fotos reveladas (${extras} extra${extras > 1 ? 's' : ''})`
+          : 'Quadro + 5 fotos reveladas'
+      );
+    } else if (params.hasPolaroid && params.polaroidCount > 0) {
+      const extras = Math.max(0, params.polaroidCount - MIDIA_FIRE_POLAROID_INCLUDED_PHOTOS);
+      parts.push(
+        extras > 0
+          ? `${params.polaroidCount} fotos reveladas (5 + ${extras} extra${extras > 1 ? 's' : ''})`
+          : '5 fotos reveladas'
+      );
+    } else if (params.hasQuadro && params.quadroCount > 0) {
+      parts.push('Quadro com moldura (papel cartão branco · 1 foto)');
+    }
+    return `Ano Novo 2027 · ${parts.join(' + ') || 'Loja de Ano Novo 2027'}`.slice(0, 200);
+  }
+
   const parts: string[] = [];
   if (params.hasPolaroid && params.polaroidCount > 0) {
     const extras = Math.max(0, params.polaroidCount - MIDIA_FIRE_POLAROID_INCLUDED_PHOTOS);
@@ -178,7 +346,7 @@ export function saveBoothPhotosForStore(
 ): void {
   const trimmed = photos.slice(0, 10);
   memoryPhotos = trimmed;
-  memorySelectedIds = preselectedIds.slice(0, MIDIA_FIRE_QUADRO_MAX_PHOTOS);
+  memorySelectedIds = preselectedIds.slice(0, MIDIA_FIRE_POLAROID_MAX_PHOTOS);
 
   if (typeof window === 'undefined') return;
   try {
@@ -223,9 +391,9 @@ export function encodeMidiaFirePhotoFilename(
   const sizeTag =
     productKind === 'polaroid'
       ? isExtra
-        ? 'Polaroid_Extra'
-        : 'Polaroid_Caixa'
-      : 'A4_21x29.7cm';
+        ? 'Revelada_Extra'
+        : 'Revelada_Inclusa'
+      : 'Quadro_A4_Moldura_Branca';
   const originTag =
     source === 'cabine_post'
       ? 'Cabine_Post_4x5'
@@ -253,8 +421,12 @@ export function parseMidiaFirePhotoMeta(
 } {
   const raw = (filename || '').replace(/\.(jpg|jpeg|png)$/i, '');
   const parts = raw.split('__');
-  const isPolaroid = productType === 'polaroid' || raw.startsWith('Polaroid_');
-  const isExtraPolaroid = raw.startsWith('Polaroid_Extra');
+  const isPolaroid =
+    productType === 'polaroid' ||
+    raw.startsWith('Polaroid_') ||
+    raw.startsWith('Revelada_');
+  const isExtraPolaroid =
+    raw.startsWith('Polaroid_Extra') || raw.startsWith('Revelada_Extra');
 
   if (parts.length >= 3) {
     const originRaw = parts[1];
@@ -265,26 +437,46 @@ export function parseMidiaFirePhotoMeta(
         ? 'Cabine · Story/Status (9:16)'
         : 'Upload do cliente';
     return {
-      sizeLabel: isPolaroid ? 'Foto Polaroid (Caixinha)' : 'Quadro A4 (21 × 29,7 cm)',
+      sizeLabel: isPolaroid ? 'Foto para revelar' : 'Foto do quadro (A4 · Papel cartão branco)',
       originLabel,
       cleanName: parts.slice(2).join(' ').replace(/_/g, ' '),
       isExtraPolaroid,
     };
   }
   return {
-    sizeLabel: isPolaroid ? 'Foto Polaroid (Caixinha)' : 'Quadro A4 (21 × 29,7 cm)',
+    sizeLabel: isPolaroid ? 'Foto para revelar' : 'Foto do quadro (A4 · Papel cartão branco)',
     originLabel: 'Foto enviada',
-    cleanName: raw.replace(/_/g, ' ') || (isPolaroid ? 'Polaroid' : 'Quadro A4'),
+    cleanName: raw.replace(/_/g, ' ') || (isPolaroid ? 'Foto revelada' : 'Quadro'),
     isExtraPolaroid,
   };
 }
 
-export function isMidiaFireOrder(order: { orderCode?: string; deliveryNote?: string }): boolean {
+export function isAnoNovo2027Order(order: {
+  storeCampaign?: string;
+  orderCode?: string;
+  deliveryNote?: string;
+}): boolean {
+  if (order.storeCampaign === 'ano_novo_2027') return true;
+  if (order.storeCampaign === 'natal_2026') return false;
+  const code = (order.orderCode || '').toUpperCase();
+  const note = (order.deliveryNote || '').toLowerCase();
+  return code.startsWith('AN27-') || note.includes('ano novo 2027');
+}
+
+export function isMidiaFireOrder(order: {
+  storeCampaign?: string;
+  orderCode?: string;
+  deliveryNote?: string;
+}): boolean {
   const code = (order.orderCode || '').toUpperCase();
   const note = (order.deliveryNote || '').toLowerCase();
   return (
+    order.storeCampaign === 'ano_novo_2027' ||
+    order.storeCampaign === 'natal_2026' ||
     code.startsWith('MF-') ||
+    code.startsWith('AN27-') ||
     note.includes('papel cartão') ||
-    note.includes('natal 2026')
+    note.includes('natal 2026') ||
+    note.includes('ano novo 2027')
   );
 }

@@ -346,6 +346,34 @@ input[type='range'].studio-range::-moz-range-thumb {
   will-change: transform, opacity;
 }
 
+@keyframes cabine-reveal-bar {
+  0% {
+    transform: scaleX(0.06);
+  }
+  100% {
+    transform: scaleX(1);
+  }
+}
+
+.animate-cabine-reveal-bar {
+  transform-origin: left center;
+  animation: cabine-reveal-bar 2.4s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform;
+}
+
+@media print {
+  @page {
+    size: portrait;
+    margin: 0;
+  }
+  html,
+  body {
+    background: #ffffff !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-pixel-wave,
   .animate-pixel-flash,
@@ -354,7 +382,8 @@ input[type='range'].studio-range::-moz-range-thumb {
   .animate-studio-bob,
   .animate-studio-strip,
   .animate-david-breathe,
-  .animate-qr-beam {
+  .animate-qr-beam,
+  .animate-cabine-reveal-bar {
     animation: none;
   }
 }

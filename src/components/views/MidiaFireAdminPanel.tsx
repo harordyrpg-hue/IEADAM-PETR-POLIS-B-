@@ -36,14 +36,16 @@ import {
   savePreparedImageFiles,
 } from '../../utils/confraPhotoRenderer.js';
 import {
+  ANO_NOVO_PRODUCTS,
   buildWhatsAppUrl,
   formatBRL,
+  isAnoNovo2027Order,
   isMidiaFireOrder,
-  MIDIA_FIRE_COMBO_PRODUCT,
+  MIDIA_FIRE_PIX_BENEFICIARY,
   MIDIA_FIRE_PIX_KEY,
+  MIDIA_FIRE_POLAROID_EXTRA_PRICE,
   MIDIA_FIRE_POLAROID_INCLUDED_PHOTOS,
-  MIDIA_FIRE_POLAROID_PRODUCT,
-  MIDIA_FIRE_PRODUCT,
+  MIDIA_FIRE_STORE_TITLE,
   MIDIA_FIRE_WHATSAPP_DISPLAY,
   MIDIA_FIRE_WHATSAPP_LEADER,
   parseMidiaFirePhotoMeta,
@@ -52,7 +54,7 @@ import { HubHeader, HubMenuRow } from '../ui/HubMenuRow.js';
 import { getDefaultTabForUser } from '../../utils/accessControl.js';
 
 type StoreScreen = 'menu' | 'orders' | 'products' | 'share';
-type OrderFilter = 'all' | 'pending' | 'paid' | 'delivered';
+type OrderFilter = 'all' | 'pending' | 'paid' | 'delivered' | 'natal_2026' | 'ano_novo_2027';
 
 const STATUS_LABELS: Record<LojaFireOrderStatus, string> = {
   anotado: 'Recebido',
@@ -86,10 +88,41 @@ function formatOrderDateTime(iso?: string): string {
   }
 }
 
+function getOrderExtrasCount(order: LojaFireOrder): number {
+  if (typeof order.extraPhotoCount === 'number') {
+    return Math.max(0, order.extraPhotoCount);
+  }
+  return order.hasPolaroid
+    ? Math.max(0, (Number(order.polaroidCount) || 0) - MIDIA_FIRE_POLAROID_INCLUDED_PHOTOS)
+    : 0;
+}
+
 function summarizeOrderItems(order: LojaFireOrder): string {
+  const isNewYear = isAnoNovo2027Order(order);
+  const extras = getOrderExtrasCount(order);
+
+  if (isNewYear) {
+    if (order.productName) {
+      return extras > 0
+        ? `${order.productName} (+${extras} extra${extras > 1 ? 's' : ''})`
+        : order.productName;
+    }
+    if (order.hasQuadro && order.hasPolaroid) {
+      return extras > 0
+        ? `Quadro + 5 fotos reveladas (+${extras} extra${extras > 1 ? 's' : ''})`
+        : 'Quadro + 5 fotos reveladas';
+    }
+    if (order.hasPolaroid) {
+      return extras > 0
+        ? `5 fotos reveladas (+${extras} extra${extras > 1 ? 's' : ''})`
+        : '5 fotos reveladas';
+    }
+    return 'Quadro com moldura';
+  }
+
+  // Legacy Natal 2026 orders keep original labels
   const parts: string[] = [];
   if (order.hasPolaroid && order.polaroidCount > 0) {
-    const extras = Math.max(0, order.polaroidCount - MIDIA_FIRE_POLAROID_INCLUDED_PHOTOS);
     parts.push(
       extras > 0
         ? `Caixinha Polaroid · ${order.polaroidCount} fotos (${extras} extra${extras > 1 ? 's' : ''})`
@@ -99,7 +132,7 @@ function summarizeOrderItems(order: LojaFireOrder): string {
   if (order.hasQuadro && order.quadroCount > 0) {
     parts.push(`${order.quadroCount}× Quadro A4`);
   }
-  return parts.join(' · ') || 'Pedido MIDIA FIRE';
+  return parts.join(' · ') || 'Pedido Natal 2026';
 }
 
 export const MidiaFireAdminPanel: React.FC = () => {
@@ -120,6 +153,8 @@ export const MidiaFireAdminPanel: React.FC = () => {
 
   const publicLink = useMemo(() => buildPublicUrl('/?loja=midia-fire'), []);
   const onDevOrigin = useMemo(() => isRunningOnDevPreviewOrigin(), []);
+  const isAuthorizedStoreAdmin =
+    user?.role === 'super_admin' || user?.role === 'media_admin';
 
   useEffect(() => {
     setLoading(true);
@@ -159,7 +194,20 @@ export const MidiaFireAdminPanel: React.FC = () => {
   const stats = useMemo(() => {
     const paidOrders = orders.filter((o) => o.paymentStatus === 'paid');
     const pendingOrders = orders.filter((o) => o.paymentStatus !== 'paid');
+    const natalPaidOrders = paidOrders.filter((o) => !isAnoNovo2027Order(o));
+    const anoNovoPaidOrders = paidOrders.filter((o) => isAnoNovo2027Order(o));
+    const natalOrdersCount = orders.filter((o) => !isAnoNovo2027Order(o)).length;
+    const anoNovoOrdersCount = orders.filter((o) => isAnoNovo2027Order(o)).length;
+
     const confirmedCashbox = paidOrders.reduce(
+      (sum, o) => sum + (Number(o.paidAmount) || Number(o.totalAmount) || 0),
+      0
+    );
+    const natalCashbox = natalPaidOrders.reduce(
+      (sum, o) => sum + (Number(o.paidAmount) || Number(o.totalAmount) || 0),
+      0
+    );
+    const anoNovoCashbox = anoNovoPaidOrders.reduce(
       (sum, o) => sum + (Number(o.paidAmount) || Number(o.totalAmount) || 0),
       0
     );
@@ -169,16 +217,16 @@ export const MidiaFireAdminPanel: React.FC = () => {
     );
     const polaroidBoxes = orders.filter((o) => o.hasPolaroid && o.polaroidCount > 0).length;
     const polaroidExtrasTotal = orders.reduce(
-      (sum, o) =>
-        sum +
-        (o.hasPolaroid
-          ? Math.max(0, (Number(o.polaroidCount) || 0) - MIDIA_FIRE_POLAROID_INCLUDED_PHOTOS)
-          : 0),
+      (sum, o) => sum + getOrderExtrasCount(o),
       0
     );
     const totalFrames = orders.reduce((sum, o) => sum + (Number(o.quadroCount) || 0), 0);
     return {
       confirmedCashbox,
+      natalCashbox,
+      anoNovoCashbox,
+      natalOrdersCount,
+      anoNovoOrdersCount,
       pendingAmount,
       paidCount: paidOrders.length,
       pendingCount: pendingOrders.length,
@@ -194,11 +242,14 @@ export const MidiaFireAdminPanel: React.FC = () => {
       if (filter === 'pending' && order.paymentStatus === 'paid') return false;
       if (filter === 'paid' && order.paymentStatus !== 'paid') return false;
       if (filter === 'delivered' && order.orderStatus !== 'entregue') return false;
+      if (filter === 'natal_2026' && isAnoNovo2027Order(order)) return false;
+      if (filter === 'ano_novo_2027' && !isAnoNovo2027Order(order)) return false;
       if (q) {
         return (
           order.customerName.toLowerCase().includes(q) ||
           order.customerPhone.toLowerCase().includes(q) ||
-          order.orderCode.toLowerCase().includes(q)
+          order.orderCode.toLowerCase().includes(q) ||
+          summarizeOrderItems(order).toLowerCase().includes(q)
         );
       }
       return true;
@@ -225,7 +276,7 @@ export const MidiaFireAdminPanel: React.FC = () => {
     const ok = await copyTextSafely(publicLink);
     if (ok) {
       setCopiedLink(true);
-      notify('Link da Loja MIDIA FIRE copiado!', 'success');
+      notify(`Link da ${MIDIA_FIRE_STORE_TITLE} copiado!`, 'success');
       window.setTimeout(() => setCopiedLink(false), 2500);
     } else {
       notify(`Link: ${publicLink}`, 'info');
@@ -263,53 +314,77 @@ export const MidiaFireAdminPanel: React.FC = () => {
   };
 
   const handleConfirmPayment = async (order: LojaFireOrder) => {
-    setBusyOrderId(order.id);
-    try {
-      await api.confirmLojaFireOrderPayment(order.id, order.totalAmount, {
-        uid: user?.uid,
-        name: user?.name || user?.email || 'Administrador',
-      });
-      notify(`Pagamento confirmado para ${order.orderCode}!`, 'success');
-    } catch {
-      notify('Erro ao confirmar pagamento.', 'error');
-    } finally {
-      setBusyOrderId(null);
+    if (!isAuthorizedStoreAdmin) {
+      notify('Somente o administrador autorizado pode confirmar pagamentos.', 'error');
+      return;
     }
-  };
-
-  const handleRevertPayment = async (order: LojaFireOrder) => {
     const confirmed = await requestConfirm({
-      title: `Desfazer pagamento de ${order.orderCode}?`,
-      message: `O pedido de ${order.customerName} voltará para aguardando pagamento.`,
-      confirmLabel: 'Desfazer pago',
+      title: `Confirmar pagamento de ${order.orderCode}?`,
+      message: `Você já conferiu o depósito de ${formatBRL(order.totalAmount)} no banco (${MIDIA_FIRE_PIX_KEY}) para ${order.customerName}? Somente pedidos confirmados entram no caixa.`,
+      confirmLabel: 'Confirmar recebimento',
       danger: false,
     });
     if (!confirmed) return;
 
     setBusyOrderId(order.id);
     try {
-      await api.revertLojaFireOrderPayment(order.id);
-      notify(`Pagamento de ${order.orderCode} voltou para pendente.`, 'info');
-    } catch {
-      notify('Erro ao reverter pagamento.', 'error');
+      const updated = await api.confirmLojaFireOrderPayment(order.id);
+      setOrders((prev) => prev.map((o) => (o.id === updated.id ? updated : o)));
+      notify(`Pagamento confirmado para ${order.orderCode}!`, 'success');
+    } catch (err: any) {
+      notify(err?.message || 'Erro ao confirmar pagamento.', 'error');
+    } finally {
+      setBusyOrderId(null);
+    }
+  };
+
+  const handleRevertPayment = async (order: LojaFireOrder) => {
+    if (!isAuthorizedStoreAdmin) {
+      notify('Somente o administrador autorizado pode desfazer confirmações.', 'error');
+      return;
+    }
+    const confirmed = await requestConfirm({
+      title: `Desfazer confirmação de ${order.orderCode}?`,
+      message: `O pedido de ${order.customerName} sairá do caixa e voltará para "Aguardando confirmação".`,
+      confirmLabel: 'Desfazer confirmação',
+      danger: false,
+    });
+    if (!confirmed) return;
+
+    setBusyOrderId(order.id);
+    try {
+      const updated = await api.revertLojaFireOrderPayment(order.id);
+      setOrders((prev) => prev.map((o) => (o.id === updated.id ? updated : o)));
+      notify(`Pedido ${order.orderCode} voltou para Aguardando confirmação.`, 'info');
+    } catch (err: any) {
+      notify(err?.message || 'Erro ao desfazer confirmação.', 'error');
     } finally {
       setBusyOrderId(null);
     }
   };
 
   const handleStatusChange = async (order: LojaFireOrder, nextStatus: LojaFireOrderStatus) => {
+    if (!isAuthorizedStoreAdmin) {
+      notify('Somente administradores podem alterar o status do pedido.', 'error');
+      return;
+    }
     setBusyOrderId(order.id);
     try {
-      await api.updateLojaFireOrderStatus(order.id, nextStatus);
+      const updated = await api.updateLojaFireOrderStatus(order.id, nextStatus);
+      setOrders((prev) => prev.map((o) => (o.id === updated.id ? updated : o)));
       notify(`Status do pedido ${order.orderCode}: ${STATUS_LABELS[nextStatus]}.`, 'success');
-    } catch {
-      notify('Erro ao atualizar status do pedido.', 'error');
+    } catch (err: any) {
+      notify(err?.message || 'Erro ao atualizar status do pedido.', 'error');
     } finally {
       setBusyOrderId(null);
     }
   };
 
   const handleDeleteOrder = async (order: LojaFireOrder) => {
+    if (!isAuthorizedStoreAdmin) {
+      notify('Somente administradores podem excluir pedidos.', 'error');
+      return;
+    }
     const confirmed = await requestConfirm({
       title: `Excluir pedido ${order.orderCode}?`,
       message: `Esta ação remove o pedido de ${order.customerName} e as fotos associadas a ele.`,
@@ -321,13 +396,14 @@ export const MidiaFireAdminPanel: React.FC = () => {
     setBusyOrderId(order.id);
     try {
       await api.deleteLojaFireOrder(order);
+      setOrders((prev) => prev.filter((o) => o.id !== order.id));
       if (activeOrderId === order.id) {
         setActiveOrderId(null);
         setOrderPhotos([]);
       }
       notify(`Pedido ${order.orderCode} excluído.`, 'info');
-    } catch {
-      notify('Erro ao excluir pedido.', 'error');
+    } catch (err: any) {
+      notify(err?.message || 'Erro ao excluir pedido.', 'error');
     } finally {
       setBusyOrderId(null);
     }
@@ -335,17 +411,19 @@ export const MidiaFireAdminPanel: React.FC = () => {
 
   const handleOpenWhatsApp = (order: LojaFireOrder) => {
     const itemsText = summarizeOrderItems(order);
-    const msg = `Olá, ${order.customerName}! Recebemos seu pedido ${order.orderCode} na Loja MIDIA FIRE (${itemsText} — Total: ${formatBRL(order.totalAmount)}). Estamos entrando em contato para confirmar o pagamento e a entrega!`;
+    const storeLabel = isAnoNovo2027Order(order) ? MIDIA_FIRE_STORE_TITLE : 'Loja MIDIA FIRE (Natal 2026)';
+    const msg = `Olá, ${order.customerName}! Sobre seu pedido ${order.orderCode} na ${storeLabel} (${itemsText} — Total: ${formatBRL(order.totalAmount)}): estamos entrando em contato para confirmar o pagamento e a entrega.`;
     const url = buildWhatsAppUrl(order.customerPhone, msg);
     if (openExternalUrl) {
       openExternalUrl(url);
     } else {
-      window.open(url, '_blank', 'noopener,noreferrer');
+      void copyTextSafely(url);
+      notify('Link do WhatsApp copiado!', 'info');
     }
   };
 
   const screenTitleMap: Record<StoreScreen, string> = {
-    menu: 'Loja',
+    menu: 'Loja de Ano Novo 2027',
     orders: 'Pedidos',
     products: 'Produtos',
     share: 'Compartilhar loja',
@@ -370,29 +448,35 @@ export const MidiaFireAdminPanel: React.FC = () => {
         <div className="space-y-4">
           <div className="ptb-highlight-card p-5 sm:p-6 space-y-2.5">
             <div className="text-xs sm:text-sm font-medium ptb-highlight-muted">
-              Caixa confirmado
+              Caixa confirmado (somente pedidos pagos)
             </div>
             <div className="text-3xl sm:text-4xl font-extrabold font-mono tabular-nums text-white tracking-tight">
               {formatBRL(stats.confirmedCashbox)}
             </div>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs sm:text-sm font-mono tabular-nums text-white/90">
               <span>
-                <span className="ptb-highlight-muted font-sans mr-1.5">Aguardando:</span>
+                <span className="ptb-highlight-muted font-sans mr-1.5">Aguardando confirmação:</span>
                 {formatBRL(stats.pendingAmount)}
               </span>
               {orders.length > 0 && (
                 <span className="text-xs ptb-highlight-muted font-sans">
-                  {stats.paidCount} pago(s) · {stats.pendingCount} pendente(s)
+                  {stats.paidCount} confirmado(s) · {stats.pendingCount} aguardando
                 </span>
               )}
             </div>
+            {(stats.natalCashbox > 0 || stats.natalOrdersCount > 0) && (
+              <div className="pt-2 border-t border-white/15 flex flex-wrap gap-x-4 gap-y-1 text-xs font-mono tabular-nums text-white/85">
+                <span>Natal 2026: {formatBRL(stats.natalCashbox)}</span>
+                <span>Ano Novo 2027: {formatBRL(stats.anoNovoCashbox)}</span>
+              </div>
+            )}
           </div>
 
           <div className="space-y-2.5">
             <HubMenuRow
               icon={ShoppingBag}
               title="Pedidos"
-              description="Pagamentos e entregas"
+              description="Confirmação Pix, fotos e entregas"
               badge={orders.length > 0 ? orders.length : undefined}
               onClick={() => setScreen('orders')}
             />
@@ -400,7 +484,7 @@ export const MidiaFireAdminPanel: React.FC = () => {
             <HubMenuRow
               icon={Package}
               title="Produtos"
-              description="Polaroid e quadro A4"
+              description="Quadro + 5 fotos, 5 fotos e Quadro"
               onClick={() => setScreen('products')}
             />
 
@@ -432,9 +516,15 @@ export const MidiaFireAdminPanel: React.FC = () => {
             {(
               [
                 ['all', `Todos (${orders.length})`],
-                ['pending', `Pendentes${stats.pendingCount > 0 ? ` (${stats.pendingCount})` : ''}`],
-                ['paid', `Pagos${stats.paidCount > 0 ? ` (${stats.paidCount})` : ''}`],
+                ['pending', `Aguardando${stats.pendingCount > 0 ? ` (${stats.pendingCount})` : ''}`],
+                ['paid', `Confirmados${stats.paidCount > 0 ? ` (${stats.paidCount})` : ''}`],
                 ['delivered', 'Entregues'],
+                ...(stats.natalOrdersCount > 0
+                  ? ([
+                      ['ano_novo_2027', `Ano Novo (${stats.anoNovoOrdersCount})`],
+                      ['natal_2026', `Natal (${stats.natalOrdersCount})`],
+                    ] as [OrderFilter, string][])
+                  : []),
               ] as [OrderFilter, string][]
             ).map(([key, label]) => (
               <button
@@ -475,7 +565,7 @@ export const MidiaFireAdminPanel: React.FC = () => {
                 Nenhum pedido encontrado
               </div>
               <p className="text-xs text-ptb-text-secondary">
-                Compartilhe o link da loja para receber pedidos de Polaroid e Quadro A4.
+                Compartilhe o link da {MIDIA_FIRE_STORE_TITLE} para receber pedidos.
               </p>
             </div>
           ) : (
@@ -484,6 +574,8 @@ export const MidiaFireAdminPanel: React.FC = () => {
                 const isPaid = order.paymentStatus === 'paid';
                 const isBusy = busyOrderId === order.id;
                 const totalPhotos = (order.polaroidCount || 0) + (order.quadroCount || 0);
+                const extras = getOrderExtrasCount(order);
+                const isNewYear = isAnoNovo2027Order(order);
                 return (
                   <article key={order.id} className="ptb-card p-4 space-y-3">
                     <div className="flex items-start justify-between gap-2">
@@ -502,12 +594,12 @@ export const MidiaFireAdminPanel: React.FC = () => {
                               isPaid ? 'text-emerald-700 dark:text-emerald-400' : 'text-ptb-gold-text'
                             }`}
                           >
-                            {isPaid ? 'Pago' : 'Pendente'}
+                            {isPaid ? 'Confirmado' : 'Aguardando confirmação'}
                           </span>
-                          {order.isRecommendedCombo && (
+                          {!isNewYear && (
                             <>
                               <span className="text-ptb-text-muted" aria-hidden="true">·</span>
-                              <span className="text-ptb-gold-text font-semibold">Combo</span>
+                              <span className="text-ptb-text-muted font-semibold">Natal 2026</span>
                             </>
                           )}
                         </div>
@@ -515,14 +607,27 @@ export const MidiaFireAdminPanel: React.FC = () => {
                         <h3 className="text-base font-extrabold text-ptb-text truncate">
                           {order.customerName}
                         </h3>
-                        <div className="text-xs text-ptb-text-secondary truncate">
+                        <div className="text-xs text-ptb-text-secondary">
                           {summarizeOrderItems(order)}
+                          {extras > 0 ? ` · ${extras} foto${extras > 1 ? 's' : ''} extra` : ''}
                         </div>
+                        <div className="text-[11px] font-mono text-ptb-text-muted tabular-nums">
+                          WhatsApp: {order.customerPhone}
+                        </div>
+                        {isPaid && order.confirmedByAdminName && (
+                          <div className="text-[11px] text-emerald-700 dark:text-emerald-400">
+                            Confirmado por {order.confirmedByAdminName}
+                            {order.paidConfirmedAt ? ` em ${formatOrderDateTime(order.paidConfirmedAt)}` : ''}
+                          </div>
+                        )}
                       </div>
 
                       <div className="text-right shrink-0">
                         <div className="text-lg font-extrabold font-mono tabular-nums text-ptb-text">
                           {formatBRL(order.totalAmount)}
+                        </div>
+                        <div className="text-[11px] text-ptb-text-muted tabular-nums">
+                          {totalPhotos} foto{totalPhotos === 1 ? '' : 's'}
                         </div>
                       </div>
                     </div>
@@ -549,7 +654,7 @@ export const MidiaFireAdminPanel: React.FC = () => {
                         </button>
                       </div>
 
-                      {!isPaid && (
+                      {!isPaid && isAuthorizedStoreAdmin && (
                         <button
                           type="button"
                           disabled={isBusy}
@@ -561,21 +666,23 @@ export const MidiaFireAdminPanel: React.FC = () => {
                         </button>
                       )}
 
-                      <div className="relative">
-                        <select
-                          aria-label={`Status de produção do pedido ${order.orderCode}`}
-                          disabled={isBusy}
-                          value={order.orderStatus}
-                          onChange={(e) =>
-                            void handleStatusChange(order, e.target.value as LojaFireOrderStatus)
-                          }
-                          className="w-full min-h-[42px] px-3 rounded-xl bg-ptb-surface border border-ptb-border text-xs font-bold text-ptb-text text-center focus:outline-none focus:border-ptb-gold cursor-pointer"
-                        >
-                          <option value="anotado">Status: Recebido</option>
-                          <option value="encomendado">Status: Em produção</option>
-                          <option value="entregue">Status: Entregue</option>
-                        </select>
-                      </div>
+                      {isAuthorizedStoreAdmin && (
+                        <div className="relative">
+                          <select
+                            aria-label={`Status de produção do pedido ${order.orderCode}`}
+                            disabled={isBusy}
+                            value={order.orderStatus}
+                            onChange={(e) =>
+                              void handleStatusChange(order, e.target.value as LojaFireOrderStatus)
+                            }
+                            className="w-full min-h-[42px] px-3 rounded-xl bg-ptb-surface border border-ptb-border text-xs font-bold text-ptb-text text-center focus:outline-none focus:border-ptb-gold cursor-pointer"
+                          >
+                            <option value="anotado">Status: Recebido</option>
+                            <option value="encomendado">Status: Em produção</option>
+                            <option value="entregue">Status: Entregue</option>
+                          </select>
+                        </div>
+                      )}
                     </div>
                   </article>
                 );
@@ -590,73 +697,58 @@ export const MidiaFireAdminPanel: React.FC = () => {
         <div className="space-y-4">
           <div className="grid grid-cols-2 gap-3">
             <div className="ptb-card p-4 space-y-1">
-              <div className="text-xs text-ptb-text-secondary">Caixinhas Polaroid</div>
+              <div className="text-xs text-ptb-text-secondary">Pacotes de fotos</div>
               <div className="text-2xl font-extrabold font-mono tabular-nums text-ptb-text">
                 {stats.polaroidBoxes}
               </div>
               <div className="text-[11px] text-ptb-text-muted">
                 {stats.polaroidExtrasTotal > 0
-                  ? `${stats.polaroidExtrasTotal} foto(s) extras`
-                  : '5 fotos inclusas/caixa'}
+                  ? `${stats.polaroidExtrasTotal} foto(s) extras (+${formatBRL(
+                      stats.polaroidExtrasTotal * MIDIA_FIRE_POLAROID_EXTRA_PRICE
+                    )})`
+                  : '5 fotos inclusas/pedido'}
               </div>
             </div>
 
             <div className="ptb-card p-4 space-y-1">
-              <div className="text-xs text-ptb-text-secondary">Quadros A4</div>
+              <div className="text-xs text-ptb-text-secondary">Quadros com moldura</div>
               <div className="text-2xl font-extrabold font-mono tabular-nums text-ptb-text">
                 {stats.totalFrames}
               </div>
-              <div className="text-[11px] text-ptb-text-muted">21 × 29,7 cm</div>
+              <div className="text-[11px] text-ptb-text-muted">Papel cartão branco · A4</div>
             </div>
           </div>
 
           <div className="space-y-3">
-            <div className="ptb-card p-4 flex items-center justify-between gap-4">
-              <div className="space-y-0.5 min-w-0">
-                <div className="text-sm font-bold text-ptb-text">
-                  {MIDIA_FIRE_POLAROID_PRODUCT.name}
+            {ANO_NOVO_PRODUCTS.map((product) => (
+              <div
+                key={product.slug}
+                className="ptb-card p-4 flex items-center justify-between gap-4"
+              >
+                <div className="space-y-0.5 min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-sm font-bold text-ptb-text">{product.name}</span>
+                    {product.badge && (
+                      <span className="text-[11px] font-bold text-ptb-gold-text">
+                        ★ {product.badge}
+                      </span>
+                    )}
+                  </div>
+                  <div className="text-xs text-ptb-text-secondary">
+                    {product.description}
+                  </div>
                 </div>
-                <div className="text-xs text-ptb-text-secondary">
-                  {MIDIA_FIRE_POLAROID_PRODUCT.description} · + {formatBRL(MIDIA_FIRE_POLAROID_PRODUCT.extraPhotoPrice)}/foto extra (até {MIDIA_FIRE_POLAROID_PRODUCT.maxPhotos})
-                </div>
-              </div>
-              <div className="text-base font-extrabold font-mono tabular-nums text-ptb-gold-text shrink-0">
-                {formatBRL(MIDIA_FIRE_POLAROID_PRODUCT.price)}
-              </div>
-            </div>
-
-            <div className="ptb-card p-4 flex items-center justify-between gap-4">
-              <div className="space-y-0.5 min-w-0">
-                <div className="text-sm font-bold text-ptb-text">
-                  {MIDIA_FIRE_PRODUCT.name}
-                </div>
-                <div className="text-xs text-ptb-text-secondary">
-                  {MIDIA_FIRE_PRODUCT.sizeLabel} · {MIDIA_FIRE_PRODUCT.borderLabel}
-                </div>
-              </div>
-              <div className="text-base font-extrabold font-mono tabular-nums text-ptb-gold-text shrink-0">
-                {formatBRL(MIDIA_FIRE_PRODUCT.price)}
-              </div>
-            </div>
-
-            <div className="ptb-card p-4 flex items-center justify-between gap-4">
-              <div className="space-y-0.5 min-w-0">
-                <div className="text-sm font-bold text-ptb-text">
-                  {MIDIA_FIRE_COMBO_PRODUCT.name}
-                </div>
-                <div className="text-xs text-ptb-text-secondary">
-                  {MIDIA_FIRE_COMBO_PRODUCT.description}
+                <div className="text-base font-extrabold font-mono tabular-nums text-ptb-gold-text shrink-0">
+                  {formatBRL(product.basePrice)}
                 </div>
               </div>
-              <div className="text-base font-extrabold font-mono tabular-nums text-ptb-gold-text shrink-0">
-                {formatBRL(MIDIA_FIRE_COMBO_PRODUCT.basePrice)}
-              </div>
-            </div>
+            ))}
           </div>
 
           <div className="ptb-card p-4 space-y-1 text-xs text-ptb-text-secondary">
             <div>
-              Chave Pix: <span className="font-mono font-semibold text-ptb-text">{MIDIA_FIRE_PIX_KEY}</span>
+              Chave Pix ({MIDIA_FIRE_PIX_BENEFICIARY}):{' '}
+              <span className="font-mono font-semibold text-ptb-text">{MIDIA_FIRE_PIX_KEY}</span>
             </div>
             <div>
               Atendimento: <span className="font-semibold text-ptb-text">{MIDIA_FIRE_WHATSAPP_LEADER}</span> ·{' '}
@@ -680,12 +772,12 @@ export const MidiaFireAdminPanel: React.FC = () => {
                 <div className="p-3 bg-white rounded-2xl inline-block border border-ptb-border">
                   <img
                     src={qrDataUrl}
-                    alt="QR Code Loja MIDIA FIRE"
+                    alt="QR Code Loja de Ano Novo 2027"
                     className="w-52 h-52 object-contain"
                   />
                 </div>
                 <p className="text-xs text-ptb-text-secondary max-w-xs mx-auto">
-                  Aponte a câmera para abrir a Loja MIDIA FIRE (Caixinha Polaroid e Quadro decorativo A4).
+                  Aponte a câmera para abrir a {MIDIA_FIRE_STORE_TITLE} (MIDIA FIRE).
                 </p>
               </div>
             ) : (
@@ -767,16 +859,24 @@ export const MidiaFireAdminPanel: React.FC = () => {
                         : 'text-ptb-gold-text'
                     }`}
                   >
-                    {activeOrder.paymentStatus === 'paid' ? 'Pago' : 'Pendente'}
+                    {activeOrder.paymentStatus === 'paid' ? 'Confirmado' : 'Aguardando confirmação'}
                   </span>
                 </div>
                 <h3 className="text-sm sm:text-base font-bold text-ptb-text truncate">
                   {activeOrder.customerName} · {activeOrder.customerPhone}
                 </h3>
-                <p className="text-xs text-ptb-text-secondary truncate">
-                  {summarizeOrderItems(activeOrder)} · Total {formatBRL(activeOrder.totalAmount)}
+                <p className="text-xs text-ptb-text-secondary">
+                  {summarizeOrderItems(activeOrder)}
+                  {getOrderExtrasCount(activeOrder) > 0
+                    ? ` · ${getOrderExtrasCount(activeOrder)} foto(s) extra`
+                    : ''}{' '}
+                  · Total {formatBRL(activeOrder.totalAmount)}
                   {activeOrder.paymentStatus === 'paid' && activeOrder.confirmedByAdminName
-                    ? ` · Confirmado por ${activeOrder.confirmedByAdminName}`
+                    ? ` · Confirmado por ${activeOrder.confirmedByAdminName}${
+                        activeOrder.paidConfirmedAt
+                          ? ` em ${formatOrderDateTime(activeOrder.paidConfirmedAt)}`
+                          : ''
+                      }`
                     : ''}
                 </p>
               </div>
@@ -792,26 +892,28 @@ export const MidiaFireAdminPanel: React.FC = () => {
 
             {/* Order Management Controls inside Details Modal */}
             <div className="px-4 py-3 bg-ptb-bg border-b border-ptb-border flex flex-wrap items-center gap-2 shrink-0">
-              {activeOrder.paymentStatus !== 'paid' ? (
-                <button
-                  type="button"
-                  disabled={busyOrderId === activeOrder.id}
-                  onClick={() => void handleConfirmPayment(activeOrder)}
-                  className="px-3 min-h-[36px] rounded-xl bg-ptb-gold hover:bg-ptb-gold-hover disabled:opacity-50 text-ptb-on-gold text-xs font-bold flex items-center gap-1.5 cursor-pointer"
-                >
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                  <span>Confirmar pagamento</span>
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  disabled={busyOrderId === activeOrder.id}
-                  onClick={() => void handleRevertPayment(activeOrder)}
-                  className="px-3 min-h-[36px] rounded-xl bg-ptb-surface hover:bg-ptb-surface-hover border border-ptb-border disabled:opacity-50 text-ptb-text text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  <span>Desfazer pago</span>
-                </button>
+              {isAuthorizedStoreAdmin && (
+                activeOrder.paymentStatus !== 'paid' ? (
+                  <button
+                    type="button"
+                    disabled={busyOrderId === activeOrder.id}
+                    onClick={() => void handleConfirmPayment(activeOrder)}
+                    className="px-3 min-h-[36px] rounded-xl bg-ptb-gold hover:bg-ptb-gold-hover disabled:opacity-50 text-ptb-on-gold text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    <span>Confirmar pagamento</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={busyOrderId === activeOrder.id}
+                    onClick={() => void handleRevertPayment(activeOrder)}
+                    className="px-3 min-h-[36px] rounded-xl bg-ptb-surface hover:bg-ptb-surface-hover border border-ptb-border disabled:opacity-50 text-ptb-text text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>Desfazer confirmação</span>
+                  </button>
+                )
               )}
 
               <button
@@ -823,29 +925,33 @@ export const MidiaFireAdminPanel: React.FC = () => {
                 <span>WhatsApp</span>
               </button>
 
-              <select
-                aria-label={`Status do pedido ${activeOrder.orderCode}`}
-                disabled={busyOrderId === activeOrder.id}
-                value={activeOrder.orderStatus}
-                onChange={(e) =>
-                  void handleStatusChange(activeOrder, e.target.value as LojaFireOrderStatus)
-                }
-                className="min-h-[36px] px-2.5 rounded-xl bg-ptb-card border border-ptb-border-strong text-xs font-semibold text-ptb-text focus:outline-none focus:border-ptb-gold cursor-pointer"
-              >
-                <option value="anotado">Recebido</option>
-                <option value="encomendado">Em produção</option>
-                <option value="entregue">Entregue</option>
-              </select>
+              {isAuthorizedStoreAdmin && (
+                <>
+                  <select
+                    aria-label={`Status do pedido ${activeOrder.orderCode}`}
+                    disabled={busyOrderId === activeOrder.id}
+                    value={activeOrder.orderStatus}
+                    onChange={(e) =>
+                      void handleStatusChange(activeOrder, e.target.value as LojaFireOrderStatus)
+                    }
+                    className="min-h-[36px] px-2.5 rounded-xl bg-ptb-card border border-ptb-border-strong text-xs font-semibold text-ptb-text focus:outline-none focus:border-ptb-gold cursor-pointer"
+                  >
+                    <option value="anotado">Recebido</option>
+                    <option value="encomendado">Em produção</option>
+                    <option value="entregue">Entregue</option>
+                  </select>
 
-              <button
-                type="button"
-                disabled={busyOrderId === activeOrder.id}
-                onClick={() => void handleDeleteOrder(activeOrder)}
-                className="ml-auto px-3 min-h-[36px] rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-700 dark:text-rose-300 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-                <span>Excluir pedido</span>
-              </button>
+                  <button
+                    type="button"
+                    disabled={busyOrderId === activeOrder.id}
+                    onClick={() => void handleDeleteOrder(activeOrder)}
+                    className="ml-auto px-3 min-h-[36px] rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-700 dark:text-rose-300 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Excluir pedido</span>
+                  </button>
+                </>
+              )}
             </div>
 
             <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-6">
@@ -860,25 +966,23 @@ export const MidiaFireAdminPanel: React.FC = () => {
                 </div>
               ) : (
                 <>
-                  {polaroidModalPhotos.length > 0 && (
+                  {quadroModalPhotos.length > 0 && (
                     <section className="space-y-3">
                       <h4 className="text-xs sm:text-sm font-bold text-ptb-gold-text">
-                        Caixinha de fotos Polaroid ({polaroidModalPhotos.length} foto(s))
+                        Foto do quadro — Papel cartão branco (A4 · 21 × 29,7 cm)
                       </h4>
                       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                        {polaroidModalPhotos.map((photo, idx) => {
-                          const meta = parseMidiaFirePhotoMeta(photo.filename, 'polaroid');
-                          const isExtra =
-                            meta.isExtraPolaroid || idx >= MIDIA_FIRE_POLAROID_INCLUDED_PHOTOS;
+                        {quadroModalPhotos.map((photo, idx) => {
+                          const meta = parseMidiaFirePhotoMeta(photo.filename, 'quadro');
                           return (
                             <div
                               key={photo.id}
-                              className="bg-ptb-bg border border-ptb-border rounded-xl overflow-hidden flex flex-col"
+                              className="bg-ptb-bg border-2 border-ptb-gold/50 rounded-xl overflow-hidden flex flex-col"
                             >
                               <div className="aspect-[4/5] bg-black flex items-center justify-center overflow-hidden">
                                 <img
                                   src={photo.dataUrl}
-                                  alt={`Polaroid ${idx + 1}`}
+                                  alt={`Foto do quadro ${idx + 1}`}
                                   referrerPolicy="no-referrer"
                                   className="w-full h-full object-contain"
                                 />
@@ -886,11 +990,10 @@ export const MidiaFireAdminPanel: React.FC = () => {
                               <div className="p-3 space-y-2">
                                 <div className="space-y-0.5">
                                   <div className="text-xs font-bold text-ptb-text">
-                                    Polaroid {idx + 1}
-                                    {isExtra ? ' · Extra (+R$ 2,00)' : ' · Inclusa na caixa'}
+                                    Foto do quadro{quadroModalPhotos.length > 1 ? ` ${idx + 1}` : ''}
                                   </div>
                                   <div className="text-[11px] text-ptb-text-secondary">
-                                    {meta.originLabel}
+                                    {meta.sizeLabel} · {meta.originLabel}
                                   </div>
                                 </div>
                                 <button
@@ -909,14 +1012,20 @@ export const MidiaFireAdminPanel: React.FC = () => {
                     </section>
                   )}
 
-                  {quadroModalPhotos.length > 0 && (
+                  {polaroidModalPhotos.length > 0 && (
                     <section className="space-y-3">
                       <h4 className="text-xs sm:text-sm font-bold text-ptb-gold-text">
-                        Quadros decorativos de Natal — Tamanho A4 (21 × 29,7 cm)
+                        Fotos para revelar ({polaroidModalPhotos.length} foto{polaroidModalPhotos.length === 1 ? '' : 's'}
+                        {getOrderExtrasCount(activeOrder) > 0
+                          ? ` · ${getOrderExtrasCount(activeOrder)} extra${getOrderExtrasCount(activeOrder) > 1 ? 's' : ''}`
+                          : ''}
+                        )
                       </h4>
                       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                        {quadroModalPhotos.map((photo, idx) => {
-                          const meta = parseMidiaFirePhotoMeta(photo.filename, 'quadro');
+                        {polaroidModalPhotos.map((photo, idx) => {
+                          const meta = parseMidiaFirePhotoMeta(photo.filename, 'polaroid');
+                          const isExtra =
+                            meta.isExtraPolaroid || idx >= MIDIA_FIRE_POLAROID_INCLUDED_PHOTOS;
                           return (
                             <div
                               key={photo.id}
@@ -925,7 +1034,7 @@ export const MidiaFireAdminPanel: React.FC = () => {
                               <div className="aspect-[4/5] bg-black flex items-center justify-center overflow-hidden">
                                 <img
                                   src={photo.dataUrl}
-                                  alt={`Quadro A4 ${idx + 1}`}
+                                  alt={`Foto ${idx + 1} para revelar`}
                                   referrerPolicy="no-referrer"
                                   className="w-full h-full object-contain"
                                 />
@@ -933,7 +1042,8 @@ export const MidiaFireAdminPanel: React.FC = () => {
                               <div className="p-3 space-y-2">
                                 <div className="space-y-0.5">
                                   <div className="text-xs font-bold text-ptb-text">
-                                    Quadro {idx + 1} · {meta.sizeLabel}
+                                    Foto {idx + 1}
+                                    {isExtra ? ' · Extra (+R$ 2,00)' : ' · Inclusa no pacote'}
                                   </div>
                                   <div className="text-[11px] text-ptb-text-secondary">
                                     {meta.originLabel}

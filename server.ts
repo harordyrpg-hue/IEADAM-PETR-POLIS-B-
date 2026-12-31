@@ -1790,6 +1790,9 @@ app.put('/api/db/:col/:id', async (req, res) => {
   if (col === 'studio_albums') {
     return res.status(403).json({ error: 'Use /api/studio-albums para gerenciar álbuns do Estúdio.' });
   }
+  if (col === 'loja_fire_orders' || col === 'loja_fire_order_photos') {
+    return res.status(403).json({ error: 'Use /api/loja-fire/orders para criar ou alterar pedidos da loja.' });
+  }
   const user = getAuthenticatedUser(req);
   const isPublicCreateAllowed = !user && PUBLIC_CREATE_COLLECTIONS.has(col);
   if (!isPublicCreateAllowed) {
@@ -1860,6 +1863,9 @@ app.patch('/api/db/:col/:id', requireAuth, async (req, res) => {
   if (col === 'studio_albums') {
     return res.status(403).json({ error: 'Use /api/studio-albums para gerenciar álbuns do Estúdio.' });
   }
+  if (col === 'loja_fire_orders' || col === 'loja_fire_order_photos') {
+    return res.status(403).json({ error: 'Use /api/loja-fire/orders para alterar pedidos da loja.' });
+  }
   const user = (req as any).authUser as SessionPayload;
   const perm = checkCollectionPermission(col, 'write', user);
   if (!perm.ok) {
@@ -1913,6 +1919,9 @@ app.delete('/api/db/:col/:id', requireAuth, async (req, res) => {
   }
   if (col === 'studio_albums') {
     return res.status(403).json({ error: 'Use /api/studio-albums para gerenciar álbuns do Estúdio.' });
+  }
+  if (col === 'loja_fire_orders' || col === 'loja_fire_order_photos') {
+    return res.status(403).json({ error: 'Use /api/loja-fire/orders para excluir pedidos da loja.' });
   }
   const user = (req as any).authUser as SessionPayload;
   const perm = checkCollectionPermission(col, 'write', user);
@@ -1974,6 +1983,9 @@ app.post('/api/db/batch', requireAuth, async (req, res) => {
     }
     if (op.col === 'studio_albums') {
       return res.status(403).json({ error: 'Use /api/studio-albums para gerenciar álbuns do Estúdio.' });
+    }
+    if (op.col === 'loja_fire_orders' || op.col === 'loja_fire_order_photos') {
+      return res.status(403).json({ error: 'Use /api/loja-fire/orders para gerenciar pedidos da loja.' });
     }
     const perm = checkCollectionPermission(op.col, 'write', user);
     if (!perm.ok) {
@@ -3248,6 +3260,435 @@ app.delete('/api/studio-albums/:id', requireAuth, async (req, res) => {
     return res.json({ success: true });
   } catch (err: any) {
     return res.status(500).json({ error: err?.message || 'Erro ao remover rascunho.' });
+  }
+});
+
+// ==========================================
+// LOJA DE ANO NOVO 2027 — SERVER-SIDE PRICING & ADMIN CONFIRMATION
+// ==========================================
+const LOJA_PIX_KEY_CANONICAL = 'fireegeracao@gmail.com';
+const LOJA_REVEALED_INCLUDED = 5;
+const LOJA_REVEALED_BASE_PRICE = 10;
+const LOJA_REVEALED_EXTRA_PRICE = 2;
+const LOJA_REVEALED_MAX_PHOTOS = 20;
+const LOJA_FRAME_UNIT_PRICE = 10;
+
+const LOJA_PRODUCT_CATALOG_SERVER: Record<
+  'combo_quadro_5_fotos' | 'fotos_5_reveladas' | 'quadro_moldura',
+  { name: string; includesFrame: boolean; includesRevealed: boolean }
+> = {
+  combo_quadro_5_fotos: {
+    name: 'Quadro + 5 fotos reveladas',
+    includesFrame: true,
+    includesRevealed: true,
+  },
+  fotos_5_reveladas: {
+    name: '5 fotos reveladas',
+    includesFrame: false,
+    includesRevealed: true,
+  },
+  quadro_moldura: {
+    name: 'Quadro com moldura',
+    includesFrame: true,
+    includesRevealed: false,
+  },
+};
+
+function isSafeOrderPhotoDataUrl(val: unknown): val is string {
+  if (typeof val !== 'string') return false;
+  if (val.length < 32 || val.length > 950000) return false;
+  return /^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/i.test(val.trim());
+}
+
+function sanitizeOrderFilename(raw: unknown, fallback: string): string {
+  const s = String(raw || '').trim().replace(/[^a-zA-Z0-9._-]/g, '_');
+  return (s || fallback).slice(0, 140);
+}
+
+app.post('/api/loja-fire/orders', async (req, res) => {
+  try {
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
+    const productSlug = String(body.productSlug || '').trim() as keyof typeof LOJA_PRODUCT_CATALOG_SERVER;
+    const product = LOJA_PRODUCT_CATALOG_SERVER[productSlug];
+    if (!product) {
+      return res.status(400).json({ error: 'Produto inválido. Escolha uma opção da Loja de Ano Novo 2027.' });
+    }
+
+    const customerName = String(body.customerName || '').trim().slice(0, 140);
+    const customerPhone = String(body.customerPhone || '').trim().slice(0, 40);
+    const phoneDigits = customerPhone.replace(/\D/g, '');
+
+    if (customerName.length < 3) {
+      return res.status(400).json({ error: 'Informe seu nome completo (mínimo 3 letras).' });
+    }
+    if (phoneDigits.length < 10) {
+      return res.status(400).json({ error: 'Informe um WhatsApp válido com DDD.' });
+    }
+
+    const rawFramePhotos = Array.isArray(body.quadroPhotos) ? body.quadroPhotos : [];
+    const rawRevealedPhotos = Array.isArray(body.polaroidPhotos) ? body.polaroidPhotos : [];
+
+    // Strict per-product photo requirements
+    if (product.includesFrame && rawFramePhotos.length !== 1) {
+      return res.status(400).json({ error: 'Este produto exige exatamente 1 foto para o quadro.' });
+    }
+    if (!product.includesFrame && rawFramePhotos.length > 0) {
+      return res.status(400).json({ error: 'Este produto não inclui quadro com moldura.' });
+    }
+    if (product.includesRevealed && rawRevealedPhotos.length < LOJA_REVEALED_INCLUDED) {
+      return res.status(400).json({
+        error: `Adicione pelo menos ${LOJA_REVEALED_INCLUDED} fotos para revelar.`,
+      });
+    }
+    if (product.includesRevealed && rawRevealedPhotos.length > LOJA_REVEALED_MAX_PHOTOS) {
+      return res.status(400).json({
+        error: `Limite máximo de ${LOJA_REVEALED_MAX_PHOTOS} fotos para revelar por pedido.`,
+      });
+    }
+    if (!product.includesRevealed && rawRevealedPhotos.length > 0) {
+      return res.status(400).json({ error: 'Este produto inclui apenas o quadro com 1 foto.' });
+    }
+
+    // Validate image payloads
+    for (let i = 0; i < rawFramePhotos.length; i++) {
+      if (!isSafeOrderPhotoDataUrl(rawFramePhotos[i]?.dataUrl)) {
+        return res.status(400).json({ error: 'A foto do quadro está inválida ou muito grande. Use JPG ou PNG.' });
+      }
+    }
+    for (let i = 0; i < rawRevealedPhotos.length; i++) {
+      if (!isSafeOrderPhotoDataUrl(rawRevealedPhotos[i]?.dataUrl)) {
+        return res.status(400).json({
+          error: `A foto ${i + 1} para revelar está inválida ou muito grande. Use JPG ou PNG.`,
+        });
+      }
+    }
+
+    // Authoritative SERVER-SIDE pricing (never trusts client totalAmount or paymentStatus)
+    const hasQuadro = product.includesFrame;
+    const hasPolaroid = product.includesRevealed;
+    const polaroidCount = hasPolaroid ? rawRevealedPhotos.length : 0;
+    const quadroCount = hasQuadro ? 1 : 0;
+    const extraPhotoCount = hasPolaroid ? Math.max(0, polaroidCount - LOJA_REVEALED_INCLUDED) : 0;
+    const polaroidTotal = hasPolaroid
+      ? LOJA_REVEALED_BASE_PRICE + extraPhotoCount * LOJA_REVEALED_EXTRA_PRICE
+      : 0;
+    const quadroTotal = hasQuadro ? LOJA_FRAME_UNIT_PRICE : 0;
+    const serverTotalAmount = polaroidTotal + quadroTotal;
+
+    const now = new Date().toISOString();
+    const rand = crypto.randomBytes(3).toString('hex').toUpperCase();
+    const orderId = `an27_${Date.now()}_${rand.toLowerCase()}`;
+    const orderCode = `AN27-${String(Date.now()).slice(-4)}${rand.slice(0, 2)}`;
+
+    const polaroidPhotoIds: string[] = [];
+    const quadroPhotoIds: string[] = [];
+    const photoDocs: any[] = [];
+
+    if (hasPolaroid) {
+      rawRevealedPhotos.forEach((p: any, idx: number) => {
+        const photoId = `${orderId}_polaroid_${idx + 1}`;
+        const isExtra = idx >= LOJA_REVEALED_INCLUDED;
+        const fallbackName = `${isExtra ? 'Revelada_Extra' : 'Revelada_Inclusa'}__Upload__foto_${idx + 1}.jpg`;
+        photoDocs.push({
+          id: photoId,
+          orderId,
+          productType: 'polaroid',
+          index: idx,
+          filename: sanitizeOrderFilename(p.filename, fallbackName),
+          dataUrl: String(p.dataUrl).trim(),
+          createdAt: now,
+        });
+        polaroidPhotoIds.push(photoId);
+      });
+    }
+
+    if (hasQuadro) {
+      const p = rawFramePhotos[0];
+      const photoId = `${orderId}_quadro_1`;
+      photoDocs.push({
+        id: photoId,
+        orderId,
+        productType: 'quadro',
+        index: 0,
+        filename: sanitizeOrderFilename(p.filename, 'Quadro_A4_Moldura_Branca__Upload__foto_quadro.jpg'),
+        dataUrl: String(p.dataUrl).trim(),
+        createdAt: now,
+      });
+      quadroPhotoIds.push(photoId);
+    }
+
+    const deliveryNote = (() => {
+      if (productSlug === 'combo_quadro_5_fotos') {
+        return extraPhotoCount > 0
+          ? `Ano Novo 2027 · Quadro + ${polaroidCount} fotos reveladas (${extraPhotoCount} extra${extraPhotoCount > 1 ? 's' : ''})`
+          : 'Ano Novo 2027 · Quadro + 5 fotos reveladas';
+      }
+      if (productSlug === 'fotos_5_reveladas') {
+        return extraPhotoCount > 0
+          ? `Ano Novo 2027 · ${polaroidCount} fotos reveladas (5 + ${extraPhotoCount} extra${extraPhotoCount > 1 ? 's' : ''})`
+          : 'Ano Novo 2027 · 5 fotos reveladas';
+      }
+      return 'Ano Novo 2027 · Quadro com moldura (papel cartão branco · 1 foto)';
+    })().slice(0, 200);
+
+    const orderRecord = {
+      id: orderId,
+      orderCode,
+      customerName,
+      customerPhone,
+      storeCampaign: 'ano_novo_2027' as const,
+      productSlug,
+      productName: product.name,
+      hasPolaroid,
+      polaroidCount,
+      polaroidPhotoIds,
+      extraPhotoCount,
+      hasQuadro,
+      quadroCount,
+      quadroPhotoIds,
+      framePhotoIndex: hasQuadro ? 0 : undefined,
+      isRecommendedCombo: productSlug === 'combo_quadro_5_fotos',
+      totalAmount: serverTotalAmount,
+      paymentStatus: 'pending' as const,
+      paidAmount: 0,
+      paidConfirmedAt: null,
+      confirmedByAdminUid: null,
+      confirmedByAdminName: null,
+      orderStatus: 'anotado' as const,
+      pixKey: LOJA_PIX_KEY_CANONICAL,
+      deliveryNote,
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    // Strip undefined fields for clean JSON / Firestore storage
+    const cleanOrderRecord = Object.fromEntries(
+      Object.entries(orderRecord).filter(([, v]) => v !== undefined)
+    );
+
+    await localStore.withLock((db) => {
+      if (!db.loja_fire_order_photos) db.loja_fire_order_photos = {};
+      if (!db.loja_fire_orders) db.loja_fire_orders = {};
+      for (const photo of photoDocs) {
+        db.loja_fire_order_photos[photo.id] = photo;
+      }
+      db.loja_fire_orders[orderId] = cleanOrderRecord;
+    });
+
+    // Best-effort mirror to Firestore (never blocks order creation if Firestore is offline/quota-limited)
+    try {
+      const fbDb = getServerFirestore();
+      await Promise.all(
+        photoDocs.map((photo) =>
+          withTimeoutPromise(fbSetDoc(fbDoc(fbDb, 'loja_fire_order_photos', photo.id), photo), 6000).catch(() => {})
+        )
+      );
+      await withTimeoutPromise(
+        fbSetDoc(fbDoc(fbDb, 'loja_fire_orders', orderId), cleanOrderRecord),
+        6000
+      );
+    } catch {}
+
+    localStore.broadcastChange(['loja_fire_orders', 'loja_fire_order_photos']);
+    return res.status(201).json({ order: cleanOrderRecord });
+  } catch (err: any) {
+    return res.status(500).json({ error: err?.message || 'Erro ao registrar pedido.' });
+  }
+});
+
+async function loadLojaOrderForAdmin(orderId: string): Promise<any | null> {
+  const snap = localStore.readSnapshot();
+  const local = snap.loja_fire_orders?.[orderId];
+  if (local) return local;
+  try {
+    const fbDb = getServerFirestore();
+    const docSnap = await withTimeoutPromise(fbGetDoc(fbDoc(fbDb, 'loja_fire_orders', orderId)), 5000);
+    if (docSnap.exists()) {
+      return { ...docSnap.data(), id: docSnap.data()?.id || orderId };
+    }
+  } catch {}
+  return null;
+}
+
+app.post('/api/loja-fire/orders/:id/confirm-payment', requireAuth, async (req, res) => {
+  const session = (req as any).authUser as SessionPayload;
+  if (!userIsAdmin(session)) {
+    return res.status(403).json({
+      error: 'Somente o administrador autorizado pode confirmar pagamentos da loja.',
+    });
+  }
+  const orderId = String(req.params.id || '').trim();
+  if (!orderId || !/^[a-zA-Z0-9_-]{1,128}$/.test(orderId)) {
+    return res.status(400).json({ error: 'Código de pedido inválido.' });
+  }
+
+  try {
+    const seedExisting = await loadLojaOrderForAdmin(orderId);
+    if (!seedExisting) {
+      return res.status(404).json({ error: 'Pedido não encontrado.' });
+    }
+    const now = new Date().toISOString();
+    const result = await localStore.withLock((db) => {
+      if (!db.loja_fire_orders) db.loja_fire_orders = {};
+      const existing = db.loja_fire_orders[orderId] || seedExisting;
+      const lockedTotal = Number(existing.totalAmount) || 0;
+      const updated = {
+        ...existing,
+        id: existing.id || orderId,
+        paymentStatus: 'paid',
+        paidAmount: lockedTotal,
+        paidConfirmedAt: now,
+        confirmedByAdminUid: String(session.uid).slice(0, 128),
+        confirmedByAdminName: String(session.name || session.email || 'Administrador').slice(0, 120),
+        updatedAt: now,
+      };
+      db.loja_fire_orders[orderId] = updated;
+      return updated;
+    });
+
+    try {
+      const fbDb = getServerFirestore();
+      await withTimeoutPromise(fbSetDoc(fbDoc(fbDb, 'loja_fire_orders', orderId), result, { merge: true }), 6000);
+    } catch {}
+
+    localStore.broadcastChange('loja_fire_orders');
+    return res.json({ order: result });
+  } catch (err: any) {
+    return res.status(500).json({ error: err?.message || 'Erro ao confirmar pagamento.' });
+  }
+});
+
+app.post('/api/loja-fire/orders/:id/revert-payment', requireAuth, async (req, res) => {
+  const session = (req as any).authUser as SessionPayload;
+  if (!userIsAdmin(session)) {
+    return res.status(403).json({
+      error: 'Somente o administrador autorizado pode desfazer a confirmação de pagamento.',
+    });
+  }
+  const orderId = String(req.params.id || '').trim();
+  if (!orderId || !/^[a-zA-Z0-9_-]{1,128}$/.test(orderId)) {
+    return res.status(400).json({ error: 'Código de pedido inválido.' });
+  }
+
+  try {
+    const seedExisting = await loadLojaOrderForAdmin(orderId);
+    if (!seedExisting) {
+      return res.status(404).json({ error: 'Pedido não encontrado.' });
+    }
+    const now = new Date().toISOString();
+    const result = await localStore.withLock((db) => {
+      if (!db.loja_fire_orders) db.loja_fire_orders = {};
+      const existing = db.loja_fire_orders[orderId] || seedExisting;
+      const updated = {
+        ...existing,
+        id: existing.id || orderId,
+        paymentStatus: 'pending',
+        paidAmount: 0,
+        paidConfirmedAt: null,
+        confirmedByAdminUid: null,
+        confirmedByAdminName: null,
+        updatedAt: now,
+      };
+      db.loja_fire_orders[orderId] = updated;
+      return updated;
+    });
+
+    try {
+      const fbDb = getServerFirestore();
+      await withTimeoutPromise(fbSetDoc(fbDoc(fbDb, 'loja_fire_orders', orderId), result, { merge: true }), 6000);
+    } catch {}
+
+    localStore.broadcastChange('loja_fire_orders');
+    return res.json({ order: result });
+  } catch (err: any) {
+    return res.status(500).json({ error: err?.message || 'Erro ao desfazer pagamento.' });
+  }
+});
+
+app.post('/api/loja-fire/orders/:id/status', requireAuth, async (req, res) => {
+  const session = (req as any).authUser as SessionPayload;
+  if (!userIsAdmin(session)) {
+    return res.status(403).json({ error: 'Apenas administradores podem atualizar o status do pedido.' });
+  }
+  const orderId = String(req.params.id || '').trim();
+  const nextStatus = String(req.body?.orderStatus || '').trim();
+  if (!['anotado', 'encomendado', 'entregue'].includes(nextStatus)) {
+    return res.status(400).json({ error: 'Status de pedido inválido.' });
+  }
+
+  try {
+    const seedExisting = await loadLojaOrderForAdmin(orderId);
+    if (!seedExisting) {
+      return res.status(404).json({ error: 'Pedido não encontrado.' });
+    }
+    const now = new Date().toISOString();
+    const result = await localStore.withLock((db) => {
+      if (!db.loja_fire_orders) db.loja_fire_orders = {};
+      const existing = db.loja_fire_orders[orderId] || seedExisting;
+      const updated = {
+        ...existing,
+        id: existing.id || orderId,
+        orderStatus: nextStatus,
+        updatedAt: now,
+      };
+      db.loja_fire_orders[orderId] = updated;
+      return updated;
+    });
+
+    try {
+      const fbDb = getServerFirestore();
+      await withTimeoutPromise(fbSetDoc(fbDoc(fbDb, 'loja_fire_orders', orderId), result, { merge: true }), 6000);
+    } catch {}
+
+    localStore.broadcastChange('loja_fire_orders');
+    return res.json({ order: result });
+  } catch (err: any) {
+    return res.status(500).json({ error: err?.message || 'Erro ao atualizar status.' });
+  }
+});
+
+app.delete('/api/loja-fire/orders/:id', requireAuth, async (req, res) => {
+  const session = (req as any).authUser as SessionPayload;
+  if (!userIsAdmin(session)) {
+    return res.status(403).json({ error: 'Apenas administradores podem excluir pedidos.' });
+  }
+  const orderId = String(req.params.id || '').trim();
+  if (!orderId || !/^[a-zA-Z0-9_-]{1,128}$/.test(orderId)) {
+    return res.status(400).json({ error: 'Código de pedido inválido.' });
+  }
+
+  try {
+    let photoIds: string[] = [];
+    await localStore.withLock((db) => {
+      const existing = db.loja_fire_orders?.[orderId];
+      if (existing) {
+        photoIds = [
+          ...(Array.isArray(existing.polaroidPhotoIds) ? existing.polaroidPhotoIds : []),
+          ...(Array.isArray(existing.quadroPhotoIds) ? existing.quadroPhotoIds : []),
+        ];
+        delete db.loja_fire_orders[orderId];
+      }
+      if (db.loja_fire_order_photos) {
+        for (const pid of photoIds) {
+          delete db.loja_fire_order_photos[pid];
+        }
+      }
+    });
+
+    try {
+      const fbDb = getServerFirestore();
+      await Promise.all(
+        photoIds.map((pid) =>
+          withTimeoutPromise(fbDeleteDoc(fbDoc(fbDb, 'loja_fire_order_photos', pid)), 5000).catch(() => {})
+        )
+      );
+      await withTimeoutPromise(fbDeleteDoc(fbDoc(fbDb, 'loja_fire_orders', orderId)), 5000).catch(() => {});
+    } catch {}
+
+    localStore.broadcastChange(['loja_fire_orders', 'loja_fire_order_photos']);
+    return res.json({ success: true });
+  } catch (err: any) {
+    return res.status(500).json({ error: err?.message || 'Erro ao excluir pedido.' });
   }
 });
 

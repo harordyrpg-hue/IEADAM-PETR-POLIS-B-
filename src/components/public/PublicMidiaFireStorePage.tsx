@@ -1,332 +1,288 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowLeft,
   Check,
-  CheckCircle2,
+  ChevronLeft,
+  Clock,
   Copy,
   Loader2,
   MessageCircle,
   Plus,
-  ShoppingBag,
-  Trash2,
-  Upload,
+  Star,
   X,
 } from 'lucide-react';
 import { api } from '../../services/api.js';
 import { LojaFireOrder } from '../../types.js';
 import { compressOrderPhotoForUpload } from '../../utils/confraPhotoRenderer.js';
-import { copyTextSafely, navigateToPublicRoute } from '../../utils/publicUrl.js';
+import { copyTextSafely } from '../../utils/publicUrl.js';
 import {
-  buildMidiaFireDeliveryNote,
+  ANO_NOVO_PRODUCTS,
+  AnoNovoProductSlug,
   buildMidiaFireReceiptWhatsAppUrl,
-  calculateMidiaFireTotals,
+  calculateAnoNovoOrderTotals,
   encodeMidiaFirePhotoFilename,
   formatBRL,
   formatPhoneBR,
+  getAnoNovoProduct,
   loadBoothPhotosForStore,
   MIDIA_FIRE_PIX_BENEFICIARY,
   MIDIA_FIRE_PIX_KEY,
-  MIDIA_FIRE_POLAROID_BASE_PRICE,
   MIDIA_FIRE_POLAROID_EXTRA_PRICE,
   MIDIA_FIRE_POLAROID_INCLUDED_PHOTOS,
   MIDIA_FIRE_POLAROID_MAX_PHOTOS,
-  MIDIA_FIRE_QUADRO_MAX_PHOTOS,
-  MIDIA_FIRE_QUADRO_UNIT_PRICE,
   MIDIA_FIRE_WHATSAPP_DISPLAY,
   MIDIA_FIRE_WHATSAPP_LEADER,
   MidiaFireBoothPhoto,
   MidiaFirePhotoSource,
-  MidiaFireProductKind,
 } from '../../utils/midiaFireBridge.js';
-import heroBannerImg from '../../assets/images/loja_combo_natal_hero_1798080772310.jpg';
-import comboCardImg from '../../assets/images/loja_combo_card_4x3_1798080770202.jpg';
-import polaroidCardImg from '../../assets/images/loja_caixinha_polaroid_limpa_1798080792401.jpg';
-import quadroCardImg from '../../assets/images/loja_quadro_natal_modelo_1798080771061.jpg';
 
-type StoreView = 'home' | 'product' | 'checkout' | 'payment' | 'done';
-type ProductSlug = 'combo' | 'polaroid' | 'quadro';
+type StoreView = 'catalog' | 'order' | 'pix';
 
-interface StorePhotoItem {
+interface ChosenPhoto {
   id: string;
   label: string;
   source: MidiaFirePhotoSource;
   dataUrl: string;
-  isUploaded?: boolean;
 }
 
-interface CatalogItem {
-  slug: ProductSlug;
-  kicker?: string;
-  title: string;
-  meta: string;
-  priceLabel: string;
-  image: string;
-  alt: string;
-}
+const SERIF_FONT = "'Lora', Georgia, serif";
+const SANS_FONT = "'Poppins', system-ui, -apple-system, sans-serif";
 
-const CATALOG_ITEMS: CatalogItem[] = [
-  {
-    slug: 'combo',
-    kicker: 'Recomendado',
-    title: 'Combo Natal',
-    meta: 'Caixinha Polaroid + Quadro A4',
-    priceLabel: 'R$ 20,00+',
-    image: comboCardImg,
-    alt: 'Combo com Quadro decorativo de Natal A4 e Caixinha Polaroid em formato de câmera',
-  },
-  {
-    slug: 'polaroid',
-    title: 'Caixinha Polaroid',
-    meta: '5 fotos · extra +R$ 2,00',
-    priceLabel: 'R$ 10,00',
-    image: polaroidCardImg,
-    alt: 'Caixinha em formato de câmera com fotos Polaroid natalinas',
-  },
-  {
-    slug: 'quadro',
-    title: 'Quadro Natal A4',
-    meta: 'Papel Cartão · 21 × 29,7 cm',
-    priceLabel: 'R$ 10,00',
-    image: quadroCardImg,
-    alt: 'Quadro decorativo de Natal com borda de Papel Cartão tamanho A4',
-  },
-];
+const ProductPreviewArt: React.FC<{ slug: AnoNovoProductSlug }> = ({ slug }) => {
+  const miniCardAngles = ['-6deg', '-3deg', '0deg', '3deg', '6deg'];
+
+  const renderFrame = (compact = false) => (
+    <div
+      className={`bg-white rounded-[4px] shadow-[0_6px_16px_rgba(92,68,26,0.16)] flex flex-col shrink-0 ${
+        compact ? 'w-[66px] sm:w-[74px] p-[5px] pb-[13px]' : 'w-[82px] sm:w-[90px] p-[6px] pb-[16px]'
+      }`}
+    >
+      <div className="w-full aspect-[3/4] rounded-[2px] bg-gradient-to-br from-[#C4B49F] to-[#8C7B67]" />
+    </div>
+  );
+
+  const renderFannedPrints = (compact = false) => (
+    <div className="flex items-center justify-center shrink-0">
+      {miniCardAngles.map((deg, idx) => (
+        <div
+          key={idx}
+          className={`bg-white rounded-[3px] shadow-[0_4px_10px_rgba(92,68,26,0.14)] ${
+            compact
+              ? 'w-[34px] sm:w-[38px] p-[3px] pb-[8px] -mx-[3px]'
+              : 'w-[40px] sm:w-[46px] p-[3.5px] pb-[9px] -mx-[3px]'
+          }`}
+          style={{
+            transform: `rotate(${deg}) translateY(${Math.abs(idx - 2) * 1.5}px)`,
+            zIndex: idx === 2 ? 3 : 2 - Math.abs(idx - 2),
+          }}
+        >
+          <div className="w-full aspect-[3/4] rounded-[1.5px] bg-gradient-to-br from-[#C7B7A3] to-[#8F7D68]" />
+        </div>
+      ))}
+    </div>
+  );
+
+  return (
+    <div className="w-full rounded-[14px] bg-[#F5EDE1] h-[132px] sm:h-[144px] px-4 flex items-center justify-center gap-4 sm:gap-5 overflow-hidden select-none">
+      {slug === 'combo_quadro_5_fotos' && (
+        <>
+          {renderFrame(true)}
+          {renderFannedPrints(true)}
+        </>
+      )}
+      {slug === 'fotos_5_reveladas' && renderFannedPrints(false)}
+      {slug === 'quadro_moldura' && renderFrame(false)}
+    </div>
+  );
+};
 
 export const PublicMidiaFireStorePage: React.FC = () => {
-  const [view, setView] = useState<StoreView>('home');
-  const [activeProduct, setActiveProduct] = useState<ProductSlug>('combo');
-  const [bagOpen, setBagOpen] = useState(false);
+  const [view, setView] = useState<StoreView>('catalog');
+  const [selectedSlug, setSelectedSlug] = useState<AnoNovoProductSlug>('combo_quadro_5_fotos');
 
-  // Active order configuration
-  const [hasPolaroid, setHasPolaroid] = useState<boolean>(false);
-  const [hasQuadro, setHasQuadro] = useState<boolean>(false);
-
-  // Shared photos (Booth + uploads)
+  // Booth photos available in current session (optional shortcut)
   const [boothPhotos, setBoothPhotos] = useState<MidiaFireBoothPhoto[]>([]);
-  const [uploadedPhotos, setUploadedPhotos] = useState<StorePhotoItem[]>([]);
-  const [polaroidSelectedIds, setPolaroidSelectedIds] = useState<string[]>([]);
-  const [quadroSelectedIds, setQuadroSelectedIds] = useState<string[]>([]);
+  const [boothPickerTarget, setBoothPickerTarget] = useState<'frame' | 'revealed' | null>(null);
 
-  // Checkout state
+  // Selected order photos
+  const [framePhoto, setFramePhoto] = useState<ChosenPhoto | null>(null);
+  const [revealedPhotos, setRevealedPhotos] = useState<ChosenPhoto[]>([]);
+  const [uploadingFor, setUploadingFor] = useState<'frame' | 'revealed' | null>(null);
+
+  // Customer info
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
 
-  // Payment & submission
+  // Submission & Pix screen
   const [submitting, setSubmitting] = useState(false);
-  const [submitError, setSubmitError] = useState<string | null>(null);
-  const [pixCopied, setPixCopied] = useState(false);
   const [createdOrder, setCreatedOrder] = useState<LojaFireOrder | null>(null);
+  const [copiedPixKey, setCopiedPixKey] = useState(false);
+  const [copiedSummary, setCopiedSummary] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
-  const [loadingUploadFor, setLoadingUploadFor] = useState<MidiaFireProductKind | null>(null);
 
-  const polaroidInputRef = useRef<HTMLInputElement | null>(null);
-  const quadroInputRef = useRef<HTMLInputElement | null>(null);
-  const catalogRef = useRef<HTMLElement | null>(null);
+  const frameInputRef = useRef<HTMLInputElement | null>(null);
+  const revealedInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Keep page title & cream background cohesive while on this public page
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const prevTitle = document.title;
+    const html = document.documentElement;
+    const body = document.body;
+    const prevHtmlBg = html.style.backgroundColor;
+    const prevBodyBg = body.style.backgroundColor;
+    const prevScheme = html.style.colorScheme;
+
+    document.title = 'Loja de Ano Novo 2027 · MIDIA FIRE';
+    html.style.backgroundColor = '#FCF8F0';
+    html.style.colorScheme = 'light';
+    body.style.backgroundColor = '#FCF8F0';
+
+    return () => {
+      document.title = prevTitle;
+      html.style.backgroundColor = prevHtmlBg;
+      body.style.backgroundColor = prevBodyBg;
+      html.style.colorScheme = prevScheme;
+    };
+  }, []);
 
   useEffect(() => {
     const loaded = loadBoothPhotosForStore();
-    setBoothPhotos(loaded.photos);
     if (loaded.photos.length > 0) {
-      const preId =
-        loaded.selectedIds.find((id) => loaded.photos.some((p) => p.id === id)) ||
-        loaded.photos[0].id;
-      setQuadroSelectedIds([preId]);
-      setPolaroidSelectedIds(
-        loaded.photos.slice(0, MIDIA_FIRE_POLAROID_INCLUDED_PHOTOS).map((p) => p.id)
-      );
-      setHasQuadro(true);
-      setActiveProduct('quadro');
+      setBoothPhotos(loaded.photos);
     }
   }, []);
 
   useEffect(() => {
     if (!notice) return;
-    const t = window.setTimeout(() => setNotice(null), 3200);
-    return () => window.clearTimeout(t);
+    const id = window.setTimeout(() => setNotice(null), 3500);
+    return () => window.clearTimeout(id);
   }, [notice]);
 
-  const allPhotos = useMemo<StorePhotoItem[]>(() => {
-    const fromBooth: StorePhotoItem[] = boothPhotos.map((p) => ({
-      id: p.id,
-      label: p.label || 'Foto da Cabine',
-      source: p.source,
-      dataUrl: p.dataUrl,
-    }));
-    return [...fromBooth, ...uploadedPhotos];
-  }, [boothPhotos, uploadedPhotos]);
+  const activeProduct = useMemo(() => getAnoNovoProduct(selectedSlug), [selectedSlug]);
 
-  const photoById = useMemo(() => new Map(allPhotos.map((p) => [p.id, p])), [allPhotos]);
-
-  const polaroidPhotos = useMemo(
+  const pricing = useMemo(
     () =>
-      polaroidSelectedIds
-        .map((id) => photoById.get(id))
-        .filter((item): item is StorePhotoItem => Boolean(item)),
-    [polaroidSelectedIds, photoById]
-  );
-
-  const quadroPhotos = useMemo(
-    () =>
-      quadroSelectedIds
-        .map((id) => photoById.get(id))
-        .filter((item): item is StorePhotoItem => Boolean(item)),
-    [quadroSelectedIds, photoById]
-  );
-
-  const totals = useMemo(
-    () =>
-      calculateMidiaFireTotals({
-        hasPolaroid,
-        polaroidCount: polaroidPhotos.length,
-        hasQuadro,
-        quadroCount: quadroPhotos.length,
+      calculateAnoNovoOrderTotals({
+        productSlug: selectedSlug,
+        revealedPhotosCount: revealedPhotos.length,
+        hasFramePhoto: Boolean(framePhoto),
       }),
-    [hasPolaroid, polaroidPhotos.length, hasQuadro, quadroPhotos.length]
+    [selectedSlug, revealedPhotos.length, framePhoto]
   );
 
-  const bagItemCount =
-    (totals.polaroidActive ? 1 : 0) + (totals.quadroActive ? quadroPhotos.length : 0);
-
-  const openProduct = (slug: ProductSlug) => {
-    setBagOpen(false);
-    setActiveProduct(slug);
-    if (slug === 'combo') {
-      setHasPolaroid(true);
-      setHasQuadro(true);
-    } else if (slug === 'polaroid') {
-      setHasPolaroid(true);
-      if (quadroSelectedIds.length === 0) setHasQuadro(false);
-    } else {
-      setHasQuadro(true);
-      if (polaroidSelectedIds.length === 0) setHasPolaroid(false);
-    }
-    setView('product');
+  const handleSelectProduct = (slug: AnoNovoProductSlug) => {
+    setSelectedSlug(slug);
+    setFormError(null);
+    setView('order');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const toggleProductInOrder = (kind: MidiaFireProductKind) => {
-    if (kind === 'polaroid') {
-      setHasPolaroid(true);
-      if (hasQuadro) setActiveProduct('combo');
-    } else {
-      setHasQuadro(true);
-      if (hasPolaroid) setActiveProduct('combo');
+  const handleUploadFramePhoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    setUploadingFor('frame');
+    setFormError(null);
+    const objectUrl = URL.createObjectURL(file);
+    try {
+      const compressed = await compressOrderPhotoForUpload(objectUrl);
+      setFramePhoto({
+        id: `frame_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        label: file.name.replace(/\.[^/.]+$/, '').slice(0, 32) || 'foto_quadro',
+        source: 'upload',
+        dataUrl: compressed,
+      });
+    } catch {
+      setFormError('Não foi possível ler a foto do quadro. Use JPG ou PNG.');
+    } finally {
+      URL.revokeObjectURL(objectUrl);
+      setUploadingFor(null);
     }
   };
 
-  const removeProductFromBag = (kind: MidiaFireProductKind) => {
-    if (kind === 'polaroid') {
-      setHasPolaroid(false);
-      if (hasQuadro) setActiveProduct('quadro');
-    } else {
-      setHasQuadro(false);
-      if (hasPolaroid) setActiveProduct('polaroid');
-    }
-  };
-
-  const togglePolaroidPhoto = (id: string) => {
-    setHasPolaroid(true);
-    setPolaroidSelectedIds((prev) => {
-      if (prev.includes(id)) return prev.filter((item) => item !== id);
-      if (prev.length >= MIDIA_FIRE_POLAROID_MAX_PHOTOS) {
-        setNotice(`Máximo de ${MIDIA_FIRE_POLAROID_MAX_PHOTOS} fotos por caixinha.`);
-        return prev;
-      }
-      return [...prev, id];
-    });
-  };
-
-  const toggleQuadroPhoto = (id: string) => {
-    setHasQuadro(true);
-    setQuadroSelectedIds((prev) => {
-      if (prev.includes(id)) return prev.filter((item) => item !== id);
-      if (prev.length >= MIDIA_FIRE_QUADRO_MAX_PHOTOS) {
-        setNotice(`Máximo de ${MIDIA_FIRE_QUADRO_MAX_PHOTOS} quadros por pedido.`);
-        return prev;
-      }
-      return [...prev, id];
-    });
-  };
-
-  const handleUploadFiles = async (
-    target: MidiaFireProductKind,
-    e: React.ChangeEvent<HTMLInputElement>
-  ) => {
+  const handleUploadRevealedPhotos = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || []);
     e.target.value = '';
     if (files.length === 0) return;
 
-    const currentIds = target === 'polaroid' ? polaroidSelectedIds : quadroSelectedIds;
-    const maxAllowed =
-      target === 'polaroid' ? MIDIA_FIRE_POLAROID_MAX_PHOTOS : MIDIA_FIRE_QUADRO_MAX_PHOTOS;
-    const availableSlots = Math.max(0, maxAllowed - currentIds.length);
+    const availableSlots = Math.max(0, MIDIA_FIRE_POLAROID_MAX_PHOTOS - revealedPhotos.length);
     if (availableSlots <= 0) {
-      setNotice(`Limite de ${maxAllowed} fotos atingido.`);
+      setNotice(`Limite máximo de ${MIDIA_FIRE_POLAROID_MAX_PHOTOS} fotos por pedido.`);
       return;
     }
 
     const toProcess = files.slice(0, availableSlots);
-    setLoadingUploadFor(target);
+    setUploadingFor('revealed');
+    setFormError(null);
     try {
-      const added: StorePhotoItem[] = [];
+      const added: ChosenPhoto[] = [];
       for (const file of toProcess) {
         const objectUrl = URL.createObjectURL(file);
         try {
           const compressed = await compressOrderPhotoForUpload(objectUrl);
           added.push({
-            id: `up_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-            label: file.name.replace(/\.[^/.]+$/, '').slice(0, 28) || 'Foto',
+            id: `rev_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+            label: file.name.replace(/\.[^/.]+$/, '').slice(0, 32) || 'foto',
             source: 'upload',
             dataUrl: compressed,
-            isUploaded: true,
           });
         } finally {
           URL.revokeObjectURL(objectUrl);
         }
       }
-
       if (added.length > 0) {
-        setUploadedPhotos((prev) => [...prev, ...added]);
-        const newIds = added.map((a) => a.id);
-        if (target === 'polaroid') {
-          setHasPolaroid(true);
-          setPolaroidSelectedIds((prev) =>
-            [...prev, ...newIds].slice(0, MIDIA_FIRE_POLAROID_MAX_PHOTOS)
-          );
-        } else {
-          setHasQuadro(true);
-          setQuadroSelectedIds((prev) =>
-            [...prev, ...newIds].slice(0, MIDIA_FIRE_QUADRO_MAX_PHOTOS)
-          );
-        }
+        setRevealedPhotos((prev) => [...prev, ...added].slice(0, MIDIA_FIRE_POLAROID_MAX_PHOTOS));
+      }
+      if (files.length > availableSlots) {
+        setNotice(`Limite de ${MIDIA_FIRE_POLAROID_MAX_PHOTOS} fotos atingido.`);
       }
     } catch {
-      setNotice('Erro ao ler a imagem. Use JPG ou PNG.');
+      setFormError('Não foi possível ler uma das fotos. Use JPG ou PNG.');
     } finally {
-      setLoadingUploadFor(null);
+      setUploadingFor(null);
     }
   };
 
-  const handleRemoveUploadedPhoto = (id: string) => {
-    setUploadedPhotos((prev) => prev.filter((item) => item.id !== id));
-    setPolaroidSelectedIds((prev) => prev.filter((item) => item !== id));
-    setQuadroSelectedIds((prev) => prev.filter((item) => item !== id));
-  };
-
-  const goToCheckout = () => {
-    if (!totals.polaroidActive && !totals.quadroActive) {
-      setNotice('Selecione ao menos 1 foto.');
+  const handlePickBoothPhoto = (booth: MidiaFireBoothPhoto) => {
+    const chosen: ChosenPhoto = {
+      id: `booth_${booth.id}_${Date.now()}`,
+      label: booth.label || 'foto_cabine',
+      source: booth.source,
+      dataUrl: booth.dataUrl,
+    };
+    if (boothPickerTarget === 'frame') {
+      setFramePhoto(chosen);
+      setBoothPickerTarget(null);
+      setFormError(null);
       return;
     }
-    setBagOpen(false);
-    setFormError(null);
-    setView('checkout');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (boothPickerTarget === 'revealed') {
+      if (revealedPhotos.length >= MIDIA_FIRE_POLAROID_MAX_PHOTOS) {
+        setNotice(`Limite de ${MIDIA_FIRE_POLAROID_MAX_PHOTOS} fotos atingido.`);
+        return;
+      }
+      setRevealedPhotos((prev) => [...prev, chosen].slice(0, MIDIA_FIRE_POLAROID_MAX_PHOTOS));
+      setFormError(null);
+      setNotice('Foto da cabine adicionada!');
+    }
   };
 
-  const handleCheckoutSubmit = (e: React.FormEvent) => {
+  const handleRemoveRevealedPhoto = (id: string) => {
+    setRevealedPhotos((prev) => prev.filter((p) => p.id !== id));
+  };
+
+  const handleSubmitOrder = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
+    setFormError(null);
+
+    if (!pricing.isValidSelection) {
+      setFormError(pricing.missingMessage || 'Adicione as fotos obrigatórias para continuar.');
+      return;
+    }
+
     const cleanName = customerName.trim();
     const phoneDigits = customerPhone.replace(/\D/g, '');
     if (cleanName.length < 3) {
@@ -337,964 +293,571 @@ export const PublicMidiaFireStorePage: React.FC = () => {
       setFormError('Informe um WhatsApp válido com DDD.');
       return;
     }
-    if (!totals.polaroidActive && !totals.quadroActive) {
-      setView('home');
-      return;
-    }
-    setFormError(null);
-    setSubmitError(null);
-    setView('payment');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
 
-  const handleCopyPixAndSubmitOrder = async () => {
-    if (submitting) return;
     setSubmitting(true);
-    setSubmitError(null);
-
-    const copied = await copyTextSafely(MIDIA_FIRE_PIX_KEY);
-    if (copied) setPixCopied(true);
-
     try {
-      const prepareList = async (
-        items: StorePhotoItem[],
-        kind: MidiaFireProductKind
-      ): Promise<{ filename: string; dataUrl: string }[]> => {
-        const out: { filename: string; dataUrl: string }[] = [];
-        for (let i = 0; i < items.length; i++) {
-          const item = items[i];
-          let safeDataUrl = item.dataUrl;
-          if (!safeDataUrl.startsWith('data:image/jpeg') || safeDataUrl.length > 740000) {
-            safeDataUrl = await compressOrderPhotoForUpload(safeDataUrl);
-          }
-          const isExtra =
-            kind === 'polaroid' && i >= MIDIA_FIRE_POLAROID_INCLUDED_PHOTOS;
-          out.push({
+      const prepareImage = async (item: ChosenPhoto): Promise<string> => {
+        if (
+          /^data:image\/jpeg;base64,/i.test(item.dataUrl) &&
+          item.dataUrl.length <= 920000
+        ) {
+          return item.dataUrl;
+        }
+        return await compressOrderPhotoForUpload(item.dataUrl);
+      };
+
+      const quadroPayload: { filename: string; dataUrl: string }[] = [];
+      if (activeProduct.includesFrame && framePhoto) {
+        quadroPayload.push({
+          filename: encodeMidiaFirePhotoFilename(
+            framePhoto.source,
+            0,
+            framePhoto.label,
+            'quadro',
+            false
+          ),
+          dataUrl: await prepareImage(framePhoto),
+        });
+      }
+
+      const revealedPayload: { filename: string; dataUrl: string }[] = [];
+      if (activeProduct.includesRevealedPhotos) {
+        for (let i = 0; i < revealedPhotos.length; i++) {
+          const item = revealedPhotos[i];
+          revealedPayload.push({
             filename: encodeMidiaFirePhotoFilename(
               item.source,
               i,
               item.label,
-              kind,
-              isExtra
+              'polaroid',
+              i >= MIDIA_FIRE_POLAROID_INCLUDED_PHOTOS
             ),
-            dataUrl: safeDataUrl,
+            dataUrl: await prepareImage(item),
           });
         }
-        return out;
-      };
+      }
 
-      const preparedPolaroids = totals.polaroidActive
-        ? await prepareList(polaroidPhotos, 'polaroid')
-        : [];
-      const preparedQuadros = totals.quadroActive
-        ? await prepareList(quadroPhotos, 'quadro')
-        : [];
-
-      const deliveryNote = buildMidiaFireDeliveryNote({
-        hasPolaroid: totals.polaroidActive,
-        polaroidCount: preparedPolaroids.length,
-        hasQuadro: totals.quadroActive,
-        quadroCount: preparedQuadros.length,
-      });
-
+      // Server validates photo counts, calculates the canonical price, and forces paymentStatus = 'pending'
       const order = await api.submitLojaFireOrder({
-        customerName: customerName.trim(),
+        productSlug: selectedSlug,
+        customerName: cleanName,
         customerPhone: customerPhone.trim(),
-        hasPolaroid: totals.polaroidActive,
-        polaroidPhotos: preparedPolaroids,
-        hasQuadro: totals.quadroActive,
-        quadroPhotos: preparedQuadros,
-        isRecommendedCombo: totals.isRecommendedCombo,
-        pixKey: MIDIA_FIRE_PIX_KEY,
-        orderCodePrefix: 'MF',
-        deliveryNote,
+        quadroPhotos: quadroPayload,
+        polaroidPhotos: revealedPayload,
       });
 
       setCreatedOrder(order);
-      setView('done');
+      setCopiedPixKey(false);
+      setCopiedSummary(false);
+      setView('pix');
       window.scrollTo({ top: 0, behavior: 'smooth' });
-    } catch {
-      setSubmitError('Falha ao enviar o pedido. Tente novamente.');
+    } catch (err: any) {
+      setFormError(err?.message || 'Não foi possível enviar o pedido. Tente novamente.');
     } finally {
       setSubmitting(false);
     }
   };
 
-  const handleCopyPixOnly = async () => {
-    const ok = await copyTextSafely(MIDIA_FIRE_PIX_KEY);
+  const handleCopyPixKey = async () => {
+    const pixKey = createdOrder?.pixKey || MIDIA_FIRE_PIX_KEY;
+    const ok = await copyTextSafely(pixKey);
     if (ok) {
-      setPixCopied(true);
-      window.setTimeout(() => setPixCopied(false), 3000);
+      setCopiedPixKey(true);
+      setNotice('Chave Pix copiada!');
+      window.setTimeout(() => setCopiedPixKey(false), 3000);
     }
   };
 
-  const handleResetToStore = () => {
+  const handleCopyOrderData = async () => {
+    if (!createdOrder) return;
+    const text = `Pix: ${createdOrder.pixKey || MIDIA_FIRE_PIX_KEY} | Valor: ${formatBRL(
+      createdOrder.totalAmount
+    )} | Pedido: ${createdOrder.orderCode}`;
+    const ok = await copyTextSafely(text);
+    if (ok) {
+      setCopiedSummary(true);
+      setNotice('Valor, código e chave Pix copiados!');
+      window.setTimeout(() => setCopiedSummary(false), 3000);
+    }
+  };
+
+  const handleStartNewOrder = () => {
     setCreatedOrder(null);
-    setPixCopied(false);
-    setSubmitError(null);
-    setView('home');
+    setFramePhoto(null);
+    setRevealedPhotos([]);
+    setFormError(null);
+    setCopiedPixKey(false);
+    setCopiedSummary(false);
+    setView('catalog');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const openPhotoBooth = () => {
-    setBagOpen(false);
-    navigateToPublicRoute('cabine-natal');
-  };
-
-  const activeCatalogMeta =
-    CATALOG_ITEMS.find((i) => i.slug === activeProduct) || CATALOG_ITEMS[0];
-  const pdpImage =
-    activeProduct === 'polaroid'
-      ? polaroidCardImg
-      : activeProduct === 'quadro'
-      ? quadroCardImg
-      : comboCardImg;
-
-  const showPolaroidSection =
-    activeProduct === 'polaroid' || activeProduct === 'combo' || hasPolaroid;
-  const showQuadroSection =
-    activeProduct === 'quadro' || activeProduct === 'combo' || hasQuadro;
+  const emptyPlaceholderSlots = Math.max(0, MIDIA_FIRE_POLAROID_INCLUDED_PHOTOS - revealedPhotos.length);
 
   return (
     <div
-      className="min-h-screen min-h-[100dvh] bg-[#050B16] text-[#F4F1E8] flex flex-col overflow-x-hidden"
-      style={{ fontFamily: '"Plus Jakarta Sans", system-ui, sans-serif' }}
+      className="min-h-screen min-h-[100dvh] w-full bg-[#FCF8F0] text-[#231E18] flex flex-col"
+      style={{ fontFamily: SANS_FONT }}
     >
       {/* Hidden File Inputs */}
       <input
-        ref={polaroidInputRef}
+        ref={frameInputRef}
         type="file"
         accept="image/*"
-        multiple
-        onChange={(e) => void handleUploadFiles('polaroid', e)}
+        onChange={(e) => void handleUploadFramePhoto(e)}
         className="sr-only"
       />
       <input
-        ref={quadroInputRef}
+        ref={revealedInputRef}
         type="file"
         accept="image/*"
         multiple
-        onChange={(e) => void handleUploadFiles('quadro', e)}
+        onChange={(e) => void handleUploadRevealedPhotos(e)}
         className="sr-only"
       />
 
-      {/* Minimal 3-Zone Header */}
-      <header className="sticky top-0 z-30 h-16 bg-[#050B16]/90 backdrop-blur-md border-b border-white/[0.08]">
-        <div className="max-w-7xl mx-auto h-full px-5 sm:px-8 flex items-center justify-between gap-8">
-          <button
-            type="button"
-            onClick={() => {
-              setBagOpen(false);
-              if (view === 'done') handleResetToStore();
-              else setView('home');
-            }}
-            className="text-base sm:text-lg font-bold tracking-[0.14em] text-[#F4F1E8] whitespace-nowrap shrink-0 cursor-pointer"
-            style={{ fontFamily: '"Cinzel", Georgia, serif' }}
-          >
-            MIDIA FIRE
-          </button>
-
-          <nav className="hidden md:flex items-center gap-8 text-sm text-slate-300">
-            <button
-              type="button"
-              onClick={() => {
-                setBagOpen(false);
-                setView('home');
-                window.setTimeout(() => {
-                  catalogRef.current?.scrollIntoView({ behavior: 'smooth' });
-                }, 40);
-              }}
-              className="hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              Produtos
-            </button>
-            <button
-              type="button"
-              onClick={() => openProduct('combo')}
-              className="hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              Combo
-            </button>
-            <button
-              type="button"
-              onClick={openPhotoBooth}
-              className="hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              Cabine
-            </button>
-          </nav>
-
-          <button
-            type="button"
-            onClick={() => {
-              if (view === 'done') handleResetToStore();
-              else setBagOpen(true);
-            }}
-            aria-label="Abrir sacola"
-            className="flex items-center gap-2 text-sm font-medium text-[#F4F1E8] hover:text-[#DFBE6F] transition-colors whitespace-nowrap shrink-0 cursor-pointer tabular-nums"
-          >
-            <ShoppingBag className="w-[18px] h-[18px] stroke-[1.75]" />
-            <span>
-              {view === 'done' ? 'Loja' : bagItemCount > 0 ? `Sacola (${bagItemCount})` : 'Sacola'}
-            </span>
-          </button>
-        </div>
-      </header>
-
-      {/* Quiet Toast */}
+      {/* Quiet feedback toast */}
       {notice && (
-        <div className="fixed top-20 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 bg-[#0E1B33] border border-[#DFBE6F]/40 text-xs sm:text-sm text-[#F4F1E8] shadow-xl flex items-center gap-3 whitespace-nowrap">
+        <div
+          role="status"
+          className="fixed top-4 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full bg-[#231E18] text-[#FCF8F0] text-xs font-medium shadow-lg flex items-center gap-2 whitespace-nowrap"
+        >
           <span>{notice}</span>
           <button
             type="button"
             onClick={() => setNotice(null)}
-            aria-label="Fechar"
-            className="text-slate-400 hover:text-white cursor-pointer"
+            aria-label="Fechar aviso"
+            className="text-white/70 hover:text-white cursor-pointer"
           >
             <X className="w-3.5 h-3.5" />
           </button>
         </div>
       )}
 
-      <main className="flex-1 flex flex-col">
+      <main className="flex-1 w-full max-w-[440px] mx-auto px-5 py-7 sm:py-10 flex flex-col">
         {/* ============================================================
-            STOREFRONT HOME: Full-bleed Hero + Unboxed 3-Column Catalog
-            ============================================================ */}
-        {view === 'home' && (
-          <>
-            {/* Editorial Campaign Hero */}
-            <section className="relative w-full min-h-[460px] sm:min-h-[540px] lg:min-h-[600px] flex items-end md:items-center overflow-hidden bg-[#040914]">
-              <img
-                src={heroBannerImg}
-                alt="Quadro decorativo de Natal A4 e Caixinha Polaroid em formato de câmera"
-                referrerPolicy="no-referrer"
-                className="absolute inset-0 w-full h-full object-cover object-[72%_center] md:object-center"
-              />
+            TELA 1: LOJA (CATÁLOGO DE ANO NOVO 2027)
+           ============================================================ */}
+        {view === 'catalog' && (
+          <div className="space-y-6">
+            <header className="text-center space-y-1 pt-1">
               <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#050B16] via-[#050B16]/55 to-transparent md:bg-gradient-to-r md:from-[#050B16]/95 md:via-[#050B16]/55 md:to-transparent"
-              />
-
-              <div className="relative z-10 max-w-7xl mx-auto w-full px-5 sm:px-8 py-12 sm:py-20">
-                <div className="max-w-md space-y-5">
-                  <p className="text-xs tracking-[0.2em] uppercase text-[#DFBE6F]">
-                    Natal 2026
-                  </p>
-                  <h1
-                    className="text-4xl sm:text-5xl lg:text-[3.5rem] font-semibold leading-[1.08] tracking-tight text-[#F4F1E8] text-balance"
-                    style={{ fontFamily: '"Cinzel", Georgia, serif' }}
-                  >
-                    Lembranças para guardar
-                  </h1>
-                  <p className="text-sm sm:text-base text-slate-300">
-                    Caixinha Polaroid e Quadro A4 em Papel Cartão.
-                  </p>
-                  <div className="flex items-center gap-6 pt-1">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        catalogRef.current?.scrollIntoView({ behavior: 'smooth' })
-                      }
-                      className="min-h-[46px] px-7 bg-[#DFBE6F] hover:bg-[#EBCE86] text-[#050B16] text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap"
-                    >
-                      Ver produtos
-                    </button>
-                    <button
-                      type="button"
-                      onClick={openPhotoBooth}
-                      className="text-sm text-slate-200 hover:text-[#DFBE6F] underline underline-offset-8 decoration-white/30 hover:decoration-[#DFBE6F] transition-colors cursor-pointer whitespace-nowrap"
-                    >
-                      Cabine de fotos
-                    </button>
-                  </div>
-                </div>
+                className="text-[52px] sm:text-[58px] leading-none font-normal tracking-tight tabular-nums"
+                style={{ fontFamily: SERIF_FONT, color: '#B38326' }}
+              >
+                2027
               </div>
-            </section>
+              <h1 className="text-[16px] sm:text-[17px] font-bold tracking-[0.06em] uppercase text-[#B38326] pt-0.5">
+                Loja de Ano Novo
+              </h1>
+              <p className="text-xs tracking-[0.08em] uppercase text-[#6E6355]">
+                MIDIA FIRE
+              </p>
+            </header>
 
-            {/* Unboxed 3-Column Storefront Collection */}
-            <section
-              ref={catalogRef}
-              id="produtos"
-              className="max-w-7xl mx-auto w-full px-5 sm:px-8 py-16 sm:py-24 scroll-mt-16"
-            >
-              <div className="flex items-baseline justify-between gap-4 pb-8 border-b border-white/[0.08]">
-                <h2
-                  className="text-xl sm:text-2xl font-semibold text-[#F4F1E8]"
-                  style={{ fontFamily: '"Cinzel", Georgia, serif' }}
-                >
-                  Coleção de Natal
-                </h2>
-                {boothPhotos.length > 0 && (
+            <div className="space-y-4">
+              {ANO_NOVO_PRODUCTS.map((product) => {
+                const isRecommended = Boolean(product.badge);
+                return (
                   <button
+                    key={product.slug}
                     type="button"
-                    onClick={() => openProduct('quadro')}
-                    className="text-xs sm:text-sm text-[#DFBE6F] hover:underline underline-offset-4 cursor-pointer whitespace-nowrap"
+                    onClick={() => handleSelectProduct(product.slug)}
+                    className={`w-full text-left bg-white rounded-[20px] p-4 transition-all active:scale-[0.99] cursor-pointer block ${
+                      isRecommended
+                        ? 'border-[1.8px] border-[#B38326] shadow-[0_10px_28px_rgba(179,131,38,0.12)] hover:shadow-[0_12px_32px_rgba(179,131,38,0.18)]'
+                        : 'border border-[#E8DEC9] shadow-[0_4px_16px_rgba(92,68,26,0.05)] hover:border-[#CDB892]'
+                    }`}
                   >
-                    {boothPhotos.length} foto(s) da cabine prontas
-                  </button>
-                )}
-              </div>
+                    {product.badge && (
+                      <div className="mb-3">
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#9B6E19] text-white text-[11px] font-semibold leading-none">
+                          <Star className="w-3 h-3 fill-white text-white" />
+                          <span>{product.badge}</span>
+                        </span>
+                      </div>
+                    )}
 
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-x-8 gap-y-12 pt-10 items-stretch">
-                {CATALOG_ITEMS.map((item) => (
-                  <article key={item.slug} className="group flex flex-col">
-                    <button
-                      type="button"
-                      onClick={() => openProduct(item.slug)}
-                      className="block w-full aspect-[4/3] overflow-hidden bg-[#0A1529] cursor-pointer"
-                    >
-                      <img
-                        src={item.image}
-                        alt={item.alt}
-                        referrerPolicy="no-referrer"
-                        className="w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03]"
-                      />
-                    </button>
+                    <ProductPreviewArt slug={product.slug} />
 
-                    <div className="pt-5 flex-1 flex flex-col justify-between gap-4">
-                      <div className="space-y-1">
-                        <div className="flex items-baseline justify-between gap-3">
-                          <h3 className="text-base sm:text-lg font-semibold text-[#F4F1E8]">
-                            {item.title}
-                          </h3>
-                          <span className="text-sm sm:text-base font-medium font-mono tabular-nums text-[#DFBE6F] shrink-0">
-                            {item.priceLabel}
-                          </span>
-                        </div>
-                        <p className="text-xs sm:text-sm text-slate-400">
-                          {item.kicker ? (
-                            <>
-                              <span className="text-[#DFBE6F]">{item.kicker}</span>
-                              <span className="mx-1.5" aria-hidden="true">·</span>
-                            </>
-                          ) : null}
-                          {item.meta}
+                    <div className="mt-3.5 flex items-baseline justify-between gap-3">
+                      <div className="min-w-0">
+                        <h2 className="text-[15px] sm:text-[16px] font-bold text-[#231E18] leading-snug">
+                          {product.name}
+                        </h2>
+                        <p className="text-xs text-[#6E6355] mt-0.5 leading-snug">
+                          {product.subtitle}
                         </p>
                       </div>
-
-                      <button
-                        type="button"
-                        onClick={() => openProduct(item.slug)}
-                        className="self-start text-sm font-medium text-[#F4F1E8] hover:text-[#DFBE6F] border-b border-white/25 hover:border-[#DFBE6F] pb-1 transition-colors cursor-pointer whitespace-nowrap"
-                      >
-                        Comprar
-                      </button>
+                      <span className="text-[18px] sm:text-[19px] font-bold text-[#9B6E19] tabular-nums shrink-0">
+                        {product.priceShortLabel}
+                      </span>
                     </div>
-                  </article>
-                ))}
-              </div>
-            </section>
-          </>
+                  </button>
+                );
+              })}
+            </div>
+
+            <footer className="text-center text-[11px] text-[#6E6355] space-y-1 pt-2 pb-4 leading-relaxed">
+              <p>Foto extra (além das 5 reveladas): +R$ 2,00 cada</p>
+              <p>IEADAM Petrópolis B · MIDIA FIRE</p>
+            </footer>
+          </div>
         )}
 
         {/* ============================================================
-            PRODUCT DETAIL VIEW (PDP — Clean 2-Column Split)
-            ============================================================ */}
-        {view === 'product' && (
-          <section className="max-w-7xl mx-auto w-full px-5 sm:px-8 py-8 sm:py-12 pb-28 lg:pb-20">
-            <button
-              type="button"
-              onClick={() => setView('home')}
-              className="mb-8 inline-flex items-center gap-2 text-sm text-slate-400 hover:text-[#F4F1E8] transition-colors cursor-pointer"
-            >
-              <ArrowLeft className="w-4 h-4" />
-              <span>Voltar</span>
-            </button>
+            TELA 2: SEU PEDIDO
+           ============================================================ */}
+        {view === 'order' && (
+          <form onSubmit={handleSubmitOrder} className="space-y-4 pb-8">
+            <header className="flex items-center gap-1 pb-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setFormError(null);
+                  setView('catalog');
+                }}
+                className="inline-flex items-center gap-1 min-h-[44px] pr-3 -ml-1.5 text-[20px] font-bold text-[#231E18] hover:text-[#9B6E19] transition-colors cursor-pointer"
+              >
+                <ChevronLeft className="w-5 h-5" />
+                <span>Seu pedido</span>
+              </button>
+            </header>
 
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-start">
-              {/* Left: Sticky Product Photography */}
-              <div className="lg:col-span-6 lg:sticky lg:top-24 space-y-4">
-                <div className="aspect-[4/3] w-full overflow-hidden bg-[#0A1529]">
-                  <img
-                    src={pdpImage}
-                    alt={activeCatalogMeta.alt}
-                    referrerPolicy="no-referrer"
-                    className="w-full h-full object-cover"
-                  />
+            {/* Selected Product Summary Card */}
+            <div className="bg-white border border-[#E8DEC9] rounded-[18px] p-4">
+              <div className="flex items-baseline justify-between gap-3">
+                <div className="text-[15px] font-bold text-[#231E18] leading-snug">
+                  {activeProduct.name}
                 </div>
-                <div className="flex items-center gap-3 overflow-x-auto pb-1">
-                  {CATALOG_ITEMS.map((item) => {
-                    const isCurrent = activeProduct === item.slug;
-                    return (
-                      <button
-                        key={item.slug}
-                        type="button"
-                        onClick={() => {
-                          setActiveProduct(item.slug);
-                          if (item.slug === 'combo') {
-                            setHasPolaroid(true);
-                            setHasQuadro(true);
-                          } else if (item.slug === 'polaroid') {
-                            setHasPolaroid(true);
-                            if (quadroSelectedIds.length === 0) setHasQuadro(false);
-                          } else {
-                            setHasQuadro(true);
-                            if (polaroidSelectedIds.length === 0) setHasPolaroid(false);
-                          }
-                        }}
-                        className={`text-xs pb-1.5 whitespace-nowrap shrink-0 border-b transition-colors cursor-pointer ${
-                          isCurrent
-                            ? 'text-[#DFBE6F] border-[#DFBE6F]'
-                            : 'text-slate-400 border-transparent hover:text-white'
-                        }`}
-                      >
-                        {item.title}
-                      </button>
-                    );
-                  })}
+                <div className="text-[16px] font-bold text-[#9B6E19] tabular-nums shrink-0">
+                  {formatBRL(pricing.totalAmount)}
                 </div>
               </div>
-
-              {/* Right: Contiguous Purchase Module */}
-              <div className="lg:col-span-6 space-y-8">
-                <div className="space-y-2 pb-6 border-b border-white/[0.08]">
-                  {activeCatalogMeta.kicker && (
-                    <p className="text-xs tracking-[0.14em] uppercase text-[#DFBE6F]">
-                      {activeCatalogMeta.kicker}
-                    </p>
-                  )}
-                  <h1
-                    className="text-3xl sm:text-4xl font-semibold text-[#F4F1E8]"
-                    style={{ fontFamily: '"Cinzel", Georgia, serif' }}
-                  >
-                    {activeCatalogMeta.title}
-                  </h1>
-                  <div className="flex items-baseline gap-3 pt-1">
-                    <span className="text-2xl font-medium font-mono tabular-nums text-[#DFBE6F]">
-                      {totals.totalAmount > 0
-                        ? formatBRL(totals.totalAmount)
-                        : activeCatalogMeta.priceLabel}
-                    </span>
-                    <span className="text-xs text-slate-400">{activeCatalogMeta.meta}</span>
-                  </div>
-                </div>
-
-                {/* Polaroid Photo Selector */}
-                {showPolaroidSection && (
-                  <div className="space-y-4">
-                    <div className="flex items-baseline justify-between gap-4">
-                      <div>
-                        <h2 className="text-sm font-semibold text-[#F4F1E8]">
-                          Caixinha Polaroid
-                        </h2>
-                        <p className="text-xs text-slate-400 tabular-nums mt-0.5">
-                          {polaroidPhotos.length}/{MIDIA_FIRE_POLAROID_INCLUDED_PHOTOS} inclusas
-                          {totals.polaroidExtras > 0
-                            ? ` · +${totals.polaroidExtras} extra (+${formatBRL(
-                                totals.polaroidExtras * MIDIA_FIRE_POLAROID_EXTRA_PRICE
-                              )})`
-                            : ` · extra +R$ 2,00 (máx. ${MIDIA_FIRE_POLAROID_MAX_PHOTOS})`}
-                        </p>
-                      </div>
-                      <div className="flex items-center gap-4 shrink-0">
-                        {showQuadroSection && (
-                          <button
-                            type="button"
-                            onClick={() => removeProductFromBag('polaroid')}
-                            className="text-xs text-slate-500 hover:text-rose-300 cursor-pointer whitespace-nowrap"
-                          >
-                            Remover
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          disabled={
-                            loadingUploadFor !== null ||
-                            polaroidSelectedIds.length >= MIDIA_FIRE_POLAROID_MAX_PHOTOS
-                          }
-                          onClick={() => polaroidInputRef.current?.click()}
-                          className="inline-flex items-center gap-1.5 text-xs font-medium text-[#DFBE6F] hover:text-[#EBCE86] disabled:opacity-40 cursor-pointer whitespace-nowrap"
-                        >
-                          {loadingUploadFor === 'polaroid' ? (
-                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                          ) : (
-                            <Upload className="w-3.5 h-3.5" />
-                          )}
-                          <span>Subir fotos</span>
-                        </button>
-                      </div>
-                    </div>
-
-                    {allPhotos.length === 0 ? (
-                      <div className="flex flex-wrap gap-3 py-2">
-                        <button
-                          type="button"
-                          onClick={() => polaroidInputRef.current?.click()}
-                          className="min-h-[44px] px-5 bg-[#0A1529] hover:bg-[#10203D] border border-white/15 text-sm text-[#F4F1E8] transition-colors cursor-pointer"
-                        >
-                          Escolher do celular
-                        </button>
-                        <button
-                          type="button"
-                          onClick={openPhotoBooth}
-                          className="min-h-[44px] px-4 text-sm text-slate-300 hover:text-[#DFBE6F] underline underline-offset-4 cursor-pointer"
-                        >
-                          Tirar na cabine
-                        </button>
-                      </div>
-                    ) : (
-                      <div className="grid grid-cols-3 sm:grid-cols-4 gap-2.5">
-                        {allPhotos.map((photo) => {
-                          const idx = polaroidSelectedIds.indexOf(photo.id);
-                          const isSel = idx >= 0;
-                          const isExtra =
-                            isSel && idx >= MIDIA_FIRE_POLAROID_INCLUDED_PHOTOS;
-                          return (
-                            <div key={`p_${photo.id}`} className="relative group">
-                              <button
-                                type="button"
-                                onClick={() => togglePolaroidPhoto(photo.id)}
-                                className={`relative block w-full aspect-[4/5] overflow-hidden bg-black cursor-pointer transition-opacity ${
-                                  isSel
-                                    ? 'ring-2 ring-[#DFBE6F]'
-                                    : 'opacity-70 hover:opacity-100'
-                                }`}
-                              >
-                                <img
-                                  src={photo.dataUrl}
-                                  alt={photo.label}
-                                  referrerPolicy="no-referrer"
-                                  className="w-full h-full object-cover"
-                                />
-                                {isSel && (
-                                  <span className="absolute top-1.5 right-1.5 min-w-[22px] h-[22px] px-1 bg-[#DFBE6F] text-[#050B16] text-[11px] font-bold flex items-center justify-center">
-                                    {idx + 1}
-                                  </span>
-                                )}
-                                {isExtra && (
-                                  <span className="absolute bottom-0 inset-x-0 bg-[#050B16]/85 text-[#DFBE6F] text-[10px] font-medium py-0.5 text-center">
-                                    +R$ 2
-                                  </span>
-                                )}
-                              </button>
-                              {photo.isUploaded && (
-                                <button
-                                  type="button"
-                                  onClick={() => handleRemoveUploadedPhoto(photo.id)}
-                                  aria-label="Remover foto"
-                                  className="absolute top-1.5 left-1.5 p-1 bg-black/70 text-white hover:text-rose-300 cursor-pointer"
-                                >
-                                  <X className="w-3 h-3" />
-                                </button>
-                              )}
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
+              <div className="text-xs text-[#6E6355] mt-1 tabular-nums">
+                {pricing.extraPhotos > 0 ? (
+                  <>
+                    Base {formatBRL(activeProduct.basePrice)} + {pricing.extraPhotos}{' '}
+                    {pricing.extraPhotos === 1 ? 'foto extra' : 'fotos extras'} (+
+                    {formatBRL(pricing.extraPhotos * MIDIA_FIRE_POLAROID_EXTRA_PRICE)})
+                  </>
+                ) : (
+                  activeProduct.subtitle
                 )}
-
-                {showPolaroidSection && showQuadroSection && (
-                  <div className="border-t border-white/[0.08]" />
-                )}
-
-                {/* Quadro A4 Photo Selector */}
-                {showQuadroSection && (
-                  <div className="space-y-4">
-                    <div className="flex items-baseline justify-between gap-4">
-                      <div>
-                        <h2 className="text-sm font-semibold text-[#F4F1E8]">
-                          Quadro Natal A4
-                        </h2>
-                        <p className="text-xs text-slate-400 tabular-nums mt-0.5">
-                          {quadroPhotos.length} foto(s) · 1 foto = 1 quadro (R$ 10,00 cada)
-                        </p>
-                      </div>
-                      <div className="flex items-center gap-4 shrink-0">
-                        {showPolaroidSection && (
-                          <button
-                            type="button"
-                            onClick={() => removeProductFromBag('quadro')}
-                            className="text-xs text-slate-500 hover:text-rose-300 cursor-pointer whitespace-nowrap"
-                          >
-                            Remover
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          disabled={
-                            loadingUploadFor !== null ||
-                            quadroSelectedIds.length >= MIDIA_FIRE_QUADRO_MAX_PHOTOS
-                          }
-                          onClick={() => quadroInputRef.current?.click()}
-                          className="inline-flex items-center gap-1.5 text-xs font-medium text-[#DFBE6F] hover:text-[#EBCE86] disabled:opacity-40 cursor-pointer whitespace-nowrap"
-                        >
-                          {loadingUploadFor === 'quadro' ? (
-                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                          ) : (
-                            <Upload className="w-3.5 h-3.5" />
-                          )}
-                          <span>Subir fotos</span>
-                        </button>
-                      </div>
-                    </div>
-
-                    {allPhotos.length === 0 ? (
-                      <div className="flex flex-wrap gap-3 py-2">
-                        <button
-                          type="button"
-                          onClick={() => quadroInputRef.current?.click()}
-                          className="min-h-[44px] px-5 bg-[#0A1529] hover:bg-[#10203D] border border-white/15 text-sm text-[#F4F1E8] transition-colors cursor-pointer"
-                        >
-                          Escolher do celular
-                        </button>
-                        <button
-                          type="button"
-                          onClick={openPhotoBooth}
-                          className="min-h-[44px] px-4 text-sm text-slate-300 hover:text-[#DFBE6F] underline underline-offset-4 cursor-pointer"
-                        >
-                          Tirar na cabine
-                        </button>
-                      </div>
-                    ) : (
-                      <div className="grid grid-cols-3 sm:grid-cols-4 gap-2.5">
-                        {allPhotos.map((photo) => {
-                          const idx = quadroSelectedIds.indexOf(photo.id);
-                          const isSel = idx >= 0;
-                          return (
-                            <div key={`q_${photo.id}`} className="relative group">
-                              <button
-                                type="button"
-                                onClick={() => toggleQuadroPhoto(photo.id)}
-                                className={`relative block w-full aspect-[4/5] overflow-hidden bg-black cursor-pointer transition-opacity ${
-                                  isSel
-                                    ? 'ring-2 ring-[#DFBE6F]'
-                                    : 'opacity-70 hover:opacity-100'
-                                }`}
-                              >
-                                <img
-                                  src={photo.dataUrl}
-                                  alt={photo.label}
-                                  referrerPolicy="no-referrer"
-                                  className="w-full h-full object-cover"
-                                />
-                                {isSel && (
-                                  <span className="absolute top-1.5 right-1.5 min-w-[22px] h-[22px] px-1 bg-[#DFBE6F] text-[#050B16] text-[11px] font-bold flex items-center justify-center">
-                                    {idx + 1}
-                                  </span>
-                                )}
-                              </button>
-                              {photo.isUploaded && (
-                                <button
-                                  type="button"
-                                  onClick={() => handleRemoveUploadedPhoto(photo.id)}
-                                  aria-label="Remover foto"
-                                  className="absolute top-1.5 left-1.5 p-1 bg-black/70 text-white hover:text-rose-300 cursor-pointer"
-                                >
-                                  <X className="w-3 h-3" />
-                                </button>
-                              )}
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {/* Quiet Single-Line Upsell to Complete Combo */}
-                {(!showPolaroidSection || !showQuadroSection) && (
-                  <div className="pt-4 border-t border-white/[0.08]">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        toggleProductInOrder(showPolaroidSection ? 'quadro' : 'polaroid')
-                      }
-                      className="inline-flex items-center gap-2 text-sm text-slate-300 hover:text-[#DFBE6F] transition-colors cursor-pointer"
-                    >
-                      <Plus className="w-4 h-4 text-[#DFBE6F]" />
-                      <span>
-                        {showPolaroidSection
-                          ? `Adicionar Quadro Natal A4 (+${formatBRL(MIDIA_FIRE_QUADRO_UNIT_PRICE)})`
-                          : `Adicionar Caixinha Polaroid (+${formatBRL(MIDIA_FIRE_POLAROID_BASE_PRICE)})`}
-                      </span>
-                    </button>
-                  </div>
-                )}
-
-                {/* Primary Purchase Action */}
-                <div className="pt-6 border-t border-white/[0.08] space-y-3">
-                  <button
-                    type="button"
-                    disabled={totals.totalAmount === 0}
-                    onClick={goToCheckout}
-                    className="w-full min-h-[52px] px-6 bg-[#DFBE6F] hover:bg-[#EBCE86] disabled:opacity-35 text-[#050B16] text-sm font-semibold transition-colors cursor-pointer tabular-nums"
-                  >
-                    {totals.totalAmount > 0
-                      ? `Finalizar pedido · ${formatBRL(totals.totalAmount)}`
-                      : 'Selecione ao menos 1 foto'}
-                  </button>
-                </div>
               </div>
             </div>
-          </section>
-        )}
 
-        {/* ============================================================
-            CHECKOUT
-            ============================================================ */}
-        {view === 'checkout' && (
-          <section className="max-w-5xl mx-auto w-full px-5 sm:px-8 py-10 sm:py-16">
-            <button
-              type="button"
-              onClick={() => setView('product')}
-              className="mb-8 inline-flex items-center gap-2 text-sm text-slate-400 hover:text-[#F4F1E8] cursor-pointer"
-            >
-              <ArrowLeft className="w-4 h-4" />
-              <span>Voltar</span>
-            </button>
-
-            <h1
-              className="text-2xl sm:text-3xl font-semibold text-[#F4F1E8] pb-8 border-b border-white/[0.08]"
-              style={{ fontFamily: '"Cinzel", Georgia, serif' }}
-            >
-              Finalizar pedido
-            </h1>
-
-            <div className="grid grid-cols-1 md:grid-cols-12 gap-12 pt-10 items-start">
-              <form onSubmit={handleCheckoutSubmit} className="md:col-span-7 space-y-6">
-                <div className="space-y-2">
-                  <label htmlFor="mf-name" className="block text-xs text-slate-400">
-                    Nome completo
-                  </label>
-                  <input
-                    id="mf-name"
-                    type="text"
-                    required
-                    maxLength={120}
-                    value={customerName}
-                    onChange={(e) => setCustomerName(e.target.value)}
-                    placeholder="Seu nome"
-                    className="w-full min-h-[48px] px-4 bg-[#0A1529] border border-white/15 focus:border-[#DFBE6F] focus:outline-none text-sm text-[#F4F1E8] placeholder:text-slate-500"
-                  />
-                </div>
-
-                <div className="space-y-2">
-                  <label htmlFor="mf-phone" className="block text-xs text-slate-400">
-                    WhatsApp
-                  </label>
-                  <input
-                    id="mf-phone"
-                    type="tel"
-                    required
-                    inputMode="tel"
-                    maxLength={16}
-                    value={customerPhone}
-                    onChange={(e) => setCustomerPhone(formatPhoneBR(e.target.value))}
-                    placeholder="(92) 99999-9999"
-                    className="w-full min-h-[48px] px-4 bg-[#0A1529] border border-white/15 focus:border-[#DFBE6F] focus:outline-none text-sm text-[#F4F1E8] placeholder:text-slate-500 font-mono tabular-nums"
-                  />
-                </div>
-
-                {formError && (
-                  <p className="text-xs text-rose-300">{formError}</p>
-                )}
-
-                <button
-                  type="submit"
-                  className="w-full min-h-[52px] px-6 bg-[#DFBE6F] hover:bg-[#EBCE86] text-[#050B16] text-sm font-semibold transition-colors cursor-pointer"
-                >
-                  Ir para pagamento Pix
-                </button>
-              </form>
-
-              <aside className="md:col-span-5 space-y-5">
-                <h2 className="text-xs tracking-[0.14em] uppercase text-slate-400">
-                  Resumo
-                </h2>
-
-                {totals.polaroidActive && (
-                  <div className="space-y-2.5 pb-4 border-b border-white/[0.08]">
-                    <div className="flex items-baseline justify-between gap-3 text-sm">
-                      <span className="text-[#F4F1E8]">
-                        Caixinha Polaroid ({polaroidPhotos.length})
-                      </span>
-                      <span className="font-mono tabular-nums text-[#DFBE6F]">
-                        {formatBRL(totals.polaroidTotal)}
-                      </span>
-                    </div>
-                    <div className="flex flex-wrap gap-1.5">
-                      {polaroidPhotos.map((p, idx) => (
-                        <img
-                          key={`ck_p_${p.id}_${idx}`}
-                          src={p.dataUrl}
-                          alt={p.label}
-                          referrerPolicy="no-referrer"
-                          className="w-10 h-12 object-cover bg-black"
-                        />
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {totals.quadroActive && (
-                  <div className="space-y-2.5 pb-4 border-b border-white/[0.08]">
-                    <div className="flex items-baseline justify-between gap-3 text-sm">
-                      <span className="text-[#F4F1E8]">
-                        {quadroPhotos.length}× Quadro Natal A4
-                      </span>
-                      <span className="font-mono tabular-nums text-[#DFBE6F]">
-                        {formatBRL(totals.quadroTotal)}
-                      </span>
-                    </div>
-                    <div className="flex flex-wrap gap-1.5">
-                      {quadroPhotos.map((p, idx) => (
-                        <img
-                          key={`ck_q_${p.id}_${idx}`}
-                          src={p.dataUrl}
-                          alt={p.label}
-                          referrerPolicy="no-referrer"
-                          className="w-10 h-12 object-cover bg-black"
-                        />
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                <div className="flex items-baseline justify-between pt-1">
-                  <span className="text-sm text-slate-300">Total</span>
-                  <span className="text-2xl font-medium font-mono tabular-nums text-[#DFBE6F]">
-                    {formatBRL(totals.totalAmount)}
+            {/* Frame Photo Card (1 required photo for products 1 and 3) */}
+            {activeProduct.includesFrame && (
+              <div className="bg-white border border-[#E8DEC9] rounded-[18px] p-4 space-y-3">
+                <div className="flex items-baseline justify-between gap-2">
+                  <h2 className="text-[14px] font-bold text-[#231E18]">Foto do quadro</h2>
+                  <span className="text-[11px] text-[#6E6355]">
+                    {framePhoto ? '1 de 1' : '0 de 1 · obrigatória'}
                   </span>
                 </div>
-              </aside>
+
+                <div className="flex items-center gap-4">
+                  <div className="bg-white rounded-[6px] p-1.5 pb-4 shadow-[0_6px_18px_rgba(92,68,26,0.12)] border border-[#ECE4D5] w-[92px] shrink-0">
+                    <div className="w-full aspect-[3/4] rounded-[2px] overflow-hidden bg-[#EDE4D6] flex items-center justify-center">
+                      {framePhoto ? (
+                        <img
+                          src={framePhoto.dataUrl}
+                          alt="Foto escolhida para o quadro"
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <Plus className="w-5 h-5 text-[#9B8D79]" />
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="flex flex-col items-start gap-2 min-w-0">
+                    <button
+                      type="button"
+                      disabled={uploadingFor !== null}
+                      onClick={() => frameInputRef.current?.click()}
+                      className="text-sm font-semibold text-[#9B6E19] hover:text-[#7E5711] disabled:opacity-50 cursor-pointer flex items-center gap-1.5"
+                    >
+                      {uploadingFor === 'frame' ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : null}
+                      <span>{framePhoto ? 'Trocar foto' : 'Escolher foto'}</span>
+                    </button>
+
+                    {boothPhotos.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setBoothPickerTarget('frame')}
+                        className="text-xs font-medium text-[#6E6355] hover:text-[#231E18] underline underline-offset-4 cursor-pointer"
+                      >
+                        Usar foto da cabine
+                      </button>
+                    )}
+
+                    <p className="text-[11px] text-[#6E6355] leading-snug">
+                      Papel cartão branco · A4 (21 × 29,7 cm)
+                    </p>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Revealed Photos Card (min 5 required for products 1 and 2, +R$ 2 per extra) */}
+            {activeProduct.includesRevealedPhotos && (
+              <div className="bg-white border border-[#E8DEC9] rounded-[18px] p-4 space-y-3">
+                <div className="flex items-baseline justify-between gap-2 flex-wrap">
+                  <h2 className="text-[14px] font-bold text-[#231E18] tabular-nums">
+                    {revealedPhotos.length <= MIDIA_FIRE_POLAROID_INCLUDED_PHOTOS
+                      ? `5 fotos para revelar · ${revealedPhotos.length} de 5`
+                      : `${revealedPhotos.length} fotos para revelar · ${pricing.extraPhotos} ${
+                          pricing.extraPhotos === 1 ? 'extra' : 'extras'
+                        }`}
+                  </h2>
+                  {pricing.extraPhotos > 0 && (
+                    <span className="text-xs font-bold text-[#9B6E19] tabular-nums">
+                      +{formatBRL(pricing.extraPhotos * MIDIA_FIRE_POLAROID_EXTRA_PRICE)}
+                    </span>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-5 gap-2">
+                  {revealedPhotos.map((photo, idx) => {
+                    const isExtra = idx >= MIDIA_FIRE_POLAROID_INCLUDED_PHOTOS;
+                    return (
+                      <div key={photo.id} className="relative aspect-[3/4]">
+                        <img
+                          src={photo.dataUrl}
+                          alt={`Foto ${idx + 1} para revelar`}
+                          className={`w-full h-full object-cover rounded-[8px] ${
+                            isExtra ? 'ring-2 ring-[#B38326]' : ''
+                          }`}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveRevealedPhoto(photo.id)}
+                          aria-label={`Remover foto ${idx + 1}`}
+                          className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-[#231E18] text-white flex items-center justify-center shadow cursor-pointer"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                        {isExtra && (
+                          <span className="absolute bottom-0 inset-x-0 rounded-b-[8px] bg-[#9B6E19]/90 text-white text-[9px] font-bold text-center leading-tight py-0.5 tabular-nums">
+                            +R$2
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })}
+
+                  {Array.from({ length: emptyPlaceholderSlots }).map((_, idx) => (
+                    <button
+                      key={`slot_${idx}`}
+                      type="button"
+                      disabled={uploadingFor !== null}
+                      onClick={() => revealedInputRef.current?.click()}
+                      aria-label={`Adicionar foto para revelar ${revealedPhotos.length + idx + 1}`}
+                      className="aspect-[3/4] rounded-[8px] border border-dashed border-[#D3C2A3] bg-[#FAF4EA] hover:border-[#B38326] flex items-center justify-center text-[#9B8D79] hover:text-[#9B6E19] transition-colors cursor-pointer"
+                    >
+                      <Plus className="w-4 h-4" />
+                    </button>
+                  ))}
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                  <button
+                    type="button"
+                    disabled={
+                      uploadingFor !== null ||
+                      revealedPhotos.length >= MIDIA_FIRE_POLAROID_MAX_PHOTOS
+                    }
+                    onClick={() => revealedInputRef.current?.click()}
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#9B6E19] hover:text-[#7E5711] disabled:opacity-45 cursor-pointer"
+                  >
+                    {uploadingFor === 'revealed' ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Plus className="w-3.5 h-3.5" />
+                    )}
+                    <span>
+                      {revealedPhotos.length < MIDIA_FIRE_POLAROID_INCLUDED_PHOTOS
+                        ? 'Adicionar fotos'
+                        : 'Adicionar foto extra (+R$ 2)'}
+                    </span>
+                  </button>
+
+                  {boothPhotos.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setBoothPickerTarget('revealed')}
+                      className="text-xs font-medium text-[#6E6355] hover:text-[#231E18] underline underline-offset-4 cursor-pointer"
+                    >
+                      Usar da cabine
+                    </button>
+                  )}
+                </div>
+
+                <p className="text-[11px] text-[#6E6355]">
+                  Mínimo de 5 fotos. Cada foto além das 5 custa R$ 2,00.
+                </p>
+              </div>
+            )}
+
+            {/* Customer Name Input */}
+            <div className="bg-white border border-[#E8DEC9] rounded-[16px] overflow-hidden focus-within:border-[#B38326] transition-colors">
+              <input
+                type="text"
+                aria-label="Seu nome"
+                placeholder="Seu nome"
+                maxLength={140}
+                value={customerName}
+                onChange={(e) => setCustomerName(e.target.value)}
+                className="w-full min-h-[50px] px-4 bg-transparent text-[14px] text-[#231E18] placeholder:text-[#7A6F60] focus:outline-none"
+              />
             </div>
-          </section>
+
+            {/* Customer WhatsApp Input */}
+            <div className="bg-white border border-[#E8DEC9] rounded-[16px] overflow-hidden focus-within:border-[#B38326] transition-colors">
+              <input
+                type="tel"
+                inputMode="tel"
+                aria-label="WhatsApp"
+                placeholder="WhatsApp"
+                maxLength={16}
+                value={customerPhone}
+                onChange={(e) => setCustomerPhone(formatPhoneBR(e.target.value))}
+                className="w-full min-h-[50px] px-4 bg-transparent text-[14px] text-[#231E18] placeholder:text-[#7A6F60] tabular-nums focus:outline-none"
+              />
+            </div>
+
+            {formError && (
+              <p
+                role="alert"
+                className="text-xs font-medium text-[#9F2C24] bg-[#FDF0EE] border border-[#ECC6C1] rounded-xl px-3.5 py-2.5 leading-snug"
+              >
+                {formError}
+              </p>
+            )}
+
+            <button
+              type="submit"
+              disabled={submitting || uploadingFor !== null}
+              className="w-full min-h-[54px] px-6 rounded-full bg-[#9B6E19] hover:bg-[#845C14] disabled:opacity-55 active:scale-[0.985] text-white font-semibold text-[15px] tracking-wide flex items-center justify-center gap-2 transition-all cursor-pointer tabular-nums shadow-sm"
+            >
+              {submitting ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>Registrando pedido...</span>
+                </>
+              ) : (
+                <span>Pagar {formatBRL(pricing.totalAmount)} no Pix</span>
+              )}
+            </button>
+          </form>
         )}
 
         {/* ============================================================
-            PIX PAYMENT
-            ============================================================ */}
-        {view === 'payment' && (
-          <section className="max-w-lg mx-auto w-full px-5 sm:px-8 py-12 sm:py-20 space-y-8">
-            <button
-              type="button"
-              disabled={submitting}
-              onClick={() => setView('checkout')}
-              className="inline-flex items-center gap-2 text-sm text-slate-400 hover:text-[#F4F1E8] cursor-pointer disabled:opacity-40"
-            >
-              <ArrowLeft className="w-4 h-4" />
-              <span>Voltar</span>
-            </button>
-
-            <div className="space-y-2">
-              <p className="text-xs tracking-[0.14em] uppercase text-[#DFBE6F]">
-                Pix
-              </p>
+            TELA 3: PIX & AGUARDANDO CONFIRMAÇÃO
+           ============================================================ */}
+        {view === 'pix' && createdOrder && (
+          <div className="space-y-5 pb-10">
+            <header className="text-center space-y-2 pt-2">
+              <div className="w-12 h-12 rounded-full bg-[#F3E6CD] text-[#8E6415] flex items-center justify-center mx-auto">
+                <Clock className="w-6 h-6" />
+              </div>
               <h1
-                className="text-3xl font-semibold text-[#F4F1E8]"
-                style={{ fontFamily: '"Cinzel", Georgia, serif' }}
+                className="text-[28px] leading-tight italic font-normal text-[#B38326]"
+                style={{ fontFamily: SERIF_FONT }}
               >
-                Pagamento
+                Aguardando confirmação
               </h1>
-            </div>
+              <p className="text-xs text-[#6E6355] max-w-[320px] mx-auto leading-relaxed">
+                Seu pedido foi registrado. Faça o Pix abaixo — a confirmação é feita manualmente pela equipe após conferir o depósito no banco.
+              </p>
+            </header>
 
-            <div className="space-y-3 py-5 border-y border-white/[0.08] text-sm">
-              <div className="flex justify-between gap-2">
-                <span className="text-slate-400">Cliente</span>
-                <span className="text-[#F4F1E8] truncate">{customerName}</span>
+            {/* Server-calculated Order Summary */}
+            <div className="bg-white border border-[#E8DEC9] rounded-[18px] p-4 space-y-3 text-sm">
+              <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-[#EFE6D6]">
+                <span className="text-xs text-[#6E6355]">Código do pedido</span>
+                <span className="font-mono font-bold text-[#231E18] tracking-wide tabular-nums">
+                  {createdOrder.orderCode}
+                </span>
               </div>
-              <div className="flex justify-between gap-2">
-                <span className="text-slate-400">WhatsApp</span>
-                <span className="font-mono tabular-nums text-slate-200">{customerPhone}</span>
+
+              <div className="flex items-start justify-between gap-3 text-xs">
+                <span className="text-[#6E6355] shrink-0">Produto</span>
+                <span className="text-right font-semibold text-[#231E18]">
+                  {createdOrder.productName || getAnoNovoProduct(createdOrder.productSlug).name}
+                  {(createdOrder.extraPhotoCount || 0) > 0
+                    ? ` (+${createdOrder.extraPhotoCount} foto${
+                        (createdOrder.extraPhotoCount || 0) > 1 ? 's' : ''
+                      } extra)`
+                    : ''}
+                </span>
               </div>
-              <div className="flex justify-between gap-2 pt-3 border-t border-white/[0.08] items-baseline">
-                <span className="text-slate-300">Total</span>
-                <span className="text-2xl font-medium font-mono tabular-nums text-[#DFBE6F]">
-                  {formatBRL(totals.totalAmount)}
+
+              <div className="flex items-center justify-between gap-3 text-xs">
+                <span className="text-[#6E6355]">Cliente</span>
+                <span className="font-medium text-[#231E18] truncate">
+                  {createdOrder.customerName}
+                </span>
+              </div>
+
+              <div className="flex items-center justify-between gap-3 text-xs">
+                <span className="text-[#6E6355]">WhatsApp</span>
+                <span className="font-mono tabular-nums text-[#231E18]">
+                  {createdOrder.customerPhone}
+                </span>
+              </div>
+
+              <div className="flex items-center justify-between gap-3 text-xs">
+                <span className="text-[#6E6355]">Status</span>
+                <span className="font-bold text-[#8E6415]">Aguardando confirmação</span>
+              </div>
+
+              <div className="flex items-baseline justify-between gap-2 pt-3 border-t border-[#EFE6D6]">
+                <span className="text-sm font-medium text-[#231E18]">Valor total</span>
+                <span className="text-2xl font-bold font-mono tabular-nums text-[#9B6E19]">
+                  {formatBRL(createdOrder.totalAmount)}
                 </span>
               </div>
             </div>
 
-            <div className="space-y-1.5">
-              <p className="text-xs text-slate-400">
-                Chave Pix · {MIDIA_FIRE_PIX_BENEFICIARY}
-              </p>
-              <div className="p-4 bg-[#0A1529] border border-[#DFBE6F]/35 font-mono text-sm text-[#F4F1E8] break-all select-all flex items-center justify-between gap-3">
-                <span>{MIDIA_FIRE_PIX_KEY}</span>
-                {pixCopied && <Check className="w-4 h-4 text-emerald-400 shrink-0" />}
+            {/* Pix Key Box */}
+            <div className="bg-white border-[1.6px] border-[#B38326] rounded-[18px] p-4 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold text-[#231E18]">
+                  Chave Pix · {MIDIA_FIRE_PIX_BENEFICIARY}
+                </span>
+                <span className="text-[11px] font-mono text-[#6E6355]">E-mail</span>
               </div>
-            </div>
 
-            {submitError && <p className="text-xs text-rose-300">{submitError}</p>}
+              <div className="bg-[#FAF4EA] border border-[#E6D7BC] rounded-xl px-3.5 py-3 font-mono text-sm font-semibold text-[#231E18] break-all select-all text-center">
+                {createdOrder.pixKey || MIDIA_FIRE_PIX_KEY}
+              </div>
 
-            <div className="space-y-3">
               <button
                 type="button"
-                disabled={submitting}
-                onClick={() => void handleCopyPixAndSubmitOrder()}
-                className="w-full min-h-[54px] px-6 bg-[#DFBE6F] hover:bg-[#EBCE86] disabled:opacity-50 text-[#050B16] text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                onClick={() => void handleCopyPixKey()}
+                className="w-full min-h-[50px] px-5 rounded-full bg-[#9B6E19] hover:bg-[#845C14] text-white font-semibold text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer"
               >
-                {submitting ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>Enviando...</span>
-                  </>
-                ) : (
-                  <>
-                    <Copy className="w-4 h-4" />
-                    <span>Copiar Pix e enviar pedido</span>
-                  </>
-                )}
+                {copiedPixKey ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+                <span>{copiedPixKey ? 'Chave Pix copiada!' : 'Copiar chave Pix'}</span>
               </button>
 
-              <a
-                href={buildMidiaFireReceiptWhatsAppUrl({
-                  customerName,
-                  customerPhone,
-                  totalAmount: totals.totalAmount,
-                  summary: buildMidiaFireDeliveryNote({
-                    hasPolaroid: totals.polaroidActive,
-                    polaroidCount: polaroidPhotos.length,
-                    hasQuadro: totals.quadroActive,
-                    quadroCount: quadroPhotos.length,
-                  }),
-                })}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="w-full min-h-[48px] px-6 bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold flex items-center justify-center gap-2 transition-colors"
+              <button
+                type="button"
+                onClick={() => void handleCopyOrderData()}
+                className="w-full min-h-[42px] px-4 rounded-full bg-transparent border border-[#B38326] text-[#875E12] hover:bg-[#F7EEDB] text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
               >
-                <MessageCircle className="w-4 h-4 shrink-0" />
-                <span>Enviar comprovante via WhatsApp</span>
-              </a>
-              <p className="text-center text-xs text-slate-400">
-                {MIDIA_FIRE_WHATSAPP_LEADER} · {MIDIA_FIRE_WHATSAPP_DISPLAY}
-              </p>
-            </div>
-          </section>
-        )}
-
-        {/* ============================================================
-            CONFIRMATION
-            ============================================================ */}
-        {view === 'done' && createdOrder && (
-          <section className="max-w-md mx-auto w-full px-5 sm:px-8 py-16 sm:py-24 text-center space-y-6">
-            <CheckCircle2 className="w-10 h-10 text-[#DFBE6F] mx-auto stroke-[1.6]" />
-
-            <div className="space-y-2">
-              <p className="text-xs font-mono tabular-nums text-[#DFBE6F]">
-                {createdOrder.orderCode}
-              </p>
-              <h1
-                className="text-2xl sm:text-3xl font-semibold text-[#F4F1E8]"
-                style={{ fontFamily: '"Cinzel", Georgia, serif' }}
-              >
-                Pedido enviado
-              </h1>
-              <p className="text-sm text-slate-300 leading-relaxed pt-1">
-                Seu pedido foi enviado para a equipe, aguarde o contato do nosso vendedor.
-              </p>
+                {copiedSummary ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                <span>{copiedSummary ? 'Dados copiados!' : 'Copiar valor, código e Pix'}</span>
+              </button>
             </div>
 
-            <div className="py-4 border-y border-white/[0.08] flex items-baseline justify-between text-sm">
-              <span className="text-slate-400">Total</span>
-              <span className="text-lg font-medium font-mono tabular-nums text-[#DFBE6F]">
-                {formatBRL(createdOrder.totalAmount)}
-              </span>
-            </div>
-
-            <div className="space-y-3 pt-2">
+            {/* Receipt WhatsApp shortcut */}
+            <div className="space-y-2.5">
               <a
                 href={buildMidiaFireReceiptWhatsAppUrl({
                   orderCode: createdOrder.orderCode,
@@ -1305,181 +868,72 @@ export const PublicMidiaFireStorePage: React.FC = () => {
                 })}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="w-full min-h-[52px] px-5 bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold flex items-center justify-center gap-2 transition-colors"
+                className="w-full min-h-[48px] px-5 rounded-full bg-[#1C7C47] hover:bg-[#16663A] text-white text-sm font-semibold flex items-center justify-center gap-2 transition-colors"
               >
                 <MessageCircle className="w-4 h-4 shrink-0" />
-                <span>Enviar comprovante via WhatsApp</span>
+                <span>Enviar comprovante no WhatsApp</span>
               </a>
-              <p className="text-xs text-slate-400">
+              <p className="text-center text-[11px] text-[#6E6355]">
                 {MIDIA_FIRE_WHATSAPP_LEADER} · {MIDIA_FIRE_WHATSAPP_DISPLAY}
               </p>
 
               <button
                 type="button"
-                onClick={() => void handleCopyPixOnly()}
-                className="w-full min-h-[48px] bg-[#DFBE6F] hover:bg-[#EBCE86] text-[#050B16] text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer"
-              >
-                {pixCopied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
-                <span>{pixCopied ? 'Pix copiado' : 'Copiar Pix novamente'}</span>
-              </button>
-              <button
-                type="button"
-                onClick={handleResetToStore}
-                className="w-full min-h-[44px] text-sm text-slate-300 hover:text-white cursor-pointer"
+                onClick={handleStartNewOrder}
+                className="w-full min-h-[44px] text-xs font-semibold text-[#6E6355] hover:text-[#231E18] cursor-pointer"
               >
                 Voltar à loja
               </button>
             </div>
-          </section>
+          </div>
         )}
       </main>
 
-      {/* Slide-Over Shopping Bag Drawer */}
-      {bagOpen && (
-        <div className="fixed inset-0 z-50 flex justify-end">
+      {/* Optional Booth Photo Picker Modal */}
+      {boothPickerTarget && (
+        <div
+          className="fixed inset-0 z-50 bg-black/65 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-4"
+          onClick={() => setBoothPickerTarget(null)}
+        >
           <div
-            onClick={() => setBagOpen(false)}
-            className="absolute inset-0 bg-black/65 backdrop-blur-[2px]"
-          />
-          <aside className="relative z-10 w-full max-w-sm bg-[#081224] border-l border-white/10 h-full flex flex-col">
-            <div className="h-16 px-6 flex items-center justify-between border-b border-white/[0.08]">
-              <h2
-                className="text-base font-semibold tracking-wide text-[#F4F1E8]"
-                style={{ fontFamily: '"Cinzel", Georgia, serif' }}
-              >
-                Sacola
-              </h2>
+            className="w-full max-w-md bg-[#FCF8F0] rounded-[22px] p-5 space-y-4 max-h-[80dvh] flex flex-col shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-sm font-bold text-[#231E18]">
+                {boothPickerTarget === 'frame'
+                  ? 'Escolher foto da cabine para o quadro'
+                  : 'Adicionar fotos da cabine'}
+              </h3>
               <button
                 type="button"
-                onClick={() => setBagOpen(false)}
-                aria-label="Fechar sacola"
-                className="p-1 text-slate-400 hover:text-white cursor-pointer"
+                onClick={() => setBoothPickerTarget(null)}
+                aria-label="Fechar"
+                className="p-1 text-[#6E6355] hover:text-[#231E18] cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto p-6 space-y-6">
-              {!totals.polaroidActive && !totals.quadroActive ? (
-                <div className="py-12 text-center space-y-4">
-                  <p className="text-sm text-slate-400">Sua sacola está vazia.</p>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setBagOpen(false);
-                      setView('home');
-                    }}
-                    className="text-sm text-[#DFBE6F] underline underline-offset-4 cursor-pointer"
-                  >
-                    Ver produtos
-                  </button>
-                </div>
-              ) : (
-                <>
-                  {totals.polaroidActive && (
-                    <div className="space-y-2.5 pb-5 border-b border-white/[0.08]">
-                      <div className="flex items-start justify-between gap-3">
-                        <div>
-                          <div className="text-sm font-medium text-[#F4F1E8]">
-                            Caixinha Polaroid
-                          </div>
-                          <div className="text-xs text-slate-400 tabular-nums">
-                            {polaroidPhotos.length} fotos
-                            {totals.polaroidExtras > 0 ? ` (+${totals.polaroidExtras} extra)` : ''}
-                          </div>
-                        </div>
-                        <div className="flex items-center gap-3">
-                          <span className="text-sm font-mono tabular-nums text-[#DFBE6F]">
-                            {formatBRL(totals.polaroidTotal)}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => removeProductFromBag('polaroid')}
-                            aria-label="Remover Caixinha Polaroid"
-                            className="text-slate-500 hover:text-rose-300 cursor-pointer"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  )}
-
-                  {totals.quadroActive && (
-                    <div className="space-y-2.5 pb-5 border-b border-white/[0.08]">
-                      <div className="flex items-start justify-between gap-3">
-                        <div>
-                          <div className="text-sm font-medium text-[#F4F1E8]">
-                            Quadro Natal A4
-                          </div>
-                          <div className="text-xs text-slate-400 tabular-nums">
-                            {quadroPhotos.length}× unidade(s)
-                          </div>
-                        </div>
-                        <div className="flex items-center gap-3">
-                          <span className="text-sm font-mono tabular-nums text-[#DFBE6F]">
-                            {formatBRL(totals.quadroTotal)}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => removeProductFromBag('quadro')}
-                            aria-label="Remover Quadro Natal A4"
-                            className="text-slate-500 hover:text-rose-300 cursor-pointer"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  )}
-                </>
-              )}
-            </div>
-
-            {totals.totalAmount > 0 && (
-              <div className="p-6 border-t border-white/[0.08] space-y-4">
-                <div className="flex items-baseline justify-between">
-                  <span className="text-sm text-slate-300">Subtotal</span>
-                  <span className="text-xl font-medium font-mono tabular-nums text-[#DFBE6F]">
-                    {formatBRL(totals.totalAmount)}
-                  </span>
-                </div>
+            <div className="grid grid-cols-3 gap-2.5 overflow-y-auto">
+              {boothPhotos.map((bp) => (
                 <button
+                  key={bp.id}
                   type="button"
-                  onClick={goToCheckout}
-                  className="w-full min-h-[48px] bg-[#DFBE6F] hover:bg-[#EBCE86] text-[#050B16] text-sm font-semibold cursor-pointer"
+                  onClick={() => handlePickBoothPhoto(bp)}
+                  className="aspect-[3/4] rounded-xl overflow-hidden bg-[#E5DDD0] border border-[#D8CBB3] hover:border-[#B38326] cursor-pointer"
                 >
-                  Finalizar pedido
+                  <img
+                    src={bp.dataUrl}
+                    alt={bp.label}
+                    className="w-full h-full object-cover"
+                  />
                 </button>
-              </div>
-            )}
-          </aside>
-        </div>
-      )}
-
-      {/* Minimal Mobile Buy Bar on PDP only */}
-      {view === 'product' && totals.totalAmount > 0 && (
-        <div className="lg:hidden fixed inset-x-0 bottom-0 z-30 bg-[#050B16]/95 backdrop-blur-md border-t border-white/10 px-5 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] flex items-center justify-between gap-4">
-          <div className="text-lg font-medium font-mono tabular-nums text-[#DFBE6F]">
-            {formatBRL(totals.totalAmount)}
+              ))}
+            </div>
           </div>
-          <button
-            type="button"
-            onClick={goToCheckout}
-            className="min-h-[44px] px-6 bg-[#DFBE6F] text-[#050B16] text-sm font-semibold cursor-pointer whitespace-nowrap"
-          >
-            Finalizar pedido
-          </button>
         </div>
       )}
-
-      {/* Clean Editorial Footer */}
-      <footer className="border-t border-white/[0.08] py-8 px-5 sm:px-8 text-center space-y-1">
-        <p className="text-xs text-slate-300">Natal IEADAM Petrópolis B 2026</p>
-        <p className="text-[11px] text-slate-500">
-          desenvolvido por Pedro Henrique - Mídia PTB
-        </p>
-      </footer>
     </div>
   );
 };

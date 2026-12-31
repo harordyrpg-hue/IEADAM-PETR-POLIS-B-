@@ -12,7 +12,7 @@ export const PhotoBoothView: React.FC = () => {
         <div>
           <h1 className="text-xl font-bold text-ptb-text">Cabine de Fotos</h1>
           <p className="text-xs text-ptb-text-secondary mt-0.5">
-            Gerencie a cabine de fotos de Natal.
+            Gerencie a 2027 Cabine da Virada.
           </p>
         </div>
       </div>
