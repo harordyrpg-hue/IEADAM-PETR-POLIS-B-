@@ -3,11 +3,13 @@ import {
   AlertCircle,
   ArrowLeft,
   ArrowRight,
+  Camera,
   ImagePlus,
   RefreshCw,
   RotateCw,
   ShoppingBag,
   SlidersHorizontal,
+  SwitchCamera,
   Undo2,
   X,
 } from 'lucide-react';
@@ -217,11 +219,15 @@ export const PublicNatalPhotoPage: React.FC = () => {
   const [historyCount, setHistoryCount] = useState<number>(0);
 
   // Camera Capture State
+  const [cameraFacing, setCameraFacing] = useState<'user' | 'environment'>('user');
   const [currentShotIndex, setCurrentShotIndex] = useState<number>(0);
   const [countdown, setCountdown] = useState<number | null>(null);
   const [flashActive, setFlashActive] = useState<boolean>(false);
   const [cameraReady, setCameraReady] = useState<boolean>(false);
   const [cameraError, setCameraError] = useState<CameraErrorKind | null>(null);
+  const [switchingCamera, setSwitchingCamera] = useState<boolean>(false);
+  const cameraFacingRef = useRef<'user' | 'environment'>('user');
+  const photosRef = useRef<string[]>([]);
 
   // Upload State
   const [uploadSlots, setUploadSlots] = useState<(string | null)[]>([null, null, null, null]);
@@ -416,7 +422,15 @@ export const PublicNatalPhotoPage: React.FC = () => {
     };
   }, [screen, activePhotoSrc, activeEdit, format]);
 
-  // Camera Frame Capture
+  useEffect(() => {
+    cameraFacingRef.current = cameraFacing;
+  }, [cameraFacing]);
+
+  useEffect(() => {
+    photosRef.current = photos;
+  }, [photos]);
+
+  // Camera Frame Capture (mirrors ONLY the front camera, never the rear camera)
   const captureCurrentFrame = useCallback((): string | null => {
     const vid = videoRef.current;
     if (!vid || !vid.videoWidth || !vid.videoHeight) return null;
@@ -432,9 +446,10 @@ export const PublicNatalPhotoPage: React.FC = () => {
     const ctx = canvas.getContext('2d');
     if (!ctx) return null;
 
-    // Mirror horizontally to match front camera preview accurately
-    ctx.translate(dw, 0);
-    ctx.scale(-1, 1);
+    if (cameraFacingRef.current === 'user') {
+      ctx.translate(dw, 0);
+      ctx.scale(-1, 1);
+    }
     ctx.drawImage(vid, 0, 0, dw, dh);
 
     return canvas.toDataURL('image/jpeg', 0.92);
@@ -467,193 +482,201 @@ export const PublicNatalPhotoPage: React.FC = () => {
     setScreen('studio');
   }, []);
 
-  const runFourPhotoSequence = useCallback(
-    (activeSessionId: number) => {
-      const captured: string[] = [];
+  // Manual shutter trigger: starts 8-second countdown ONLY after pressing "Tirar foto (8 segundos)"
+  const handleTriggerSingleShot = useCallback(() => {
+    if (!cameraReady || countdown !== null || switchingCamera) return;
+    if (photosRef.current.length >= TOTAL_PHOTOS) return;
 
-      const runSingleShot = (shotIdx: number) => {
-        if (sessionIdRef.current !== activeSessionId) return;
-        setCurrentShotIndex(shotIdx);
-        let remaining = COUNTDOWN_SECONDS;
+    const activeSessionId = sessionIdRef.current;
+    const shotIdx = photosRef.current.length;
+    setCurrentShotIndex(shotIdx);
+
+    let remaining = COUNTDOWN_SECONDS;
+    setCountdown(remaining);
+
+    const finalizeCapture = (frame: string) => {
+      if (sessionIdRef.current !== activeSessionId) return;
+      const nextPhotos = [...photosRef.current, frame].slice(0, TOTAL_PHOTOS);
+      photosRef.current = nextPhotos;
+      setPhotos(nextPhotos);
+      setCurrentShotIndex(Math.min(nextPhotos.length, TOTAL_PHOTOS - 1));
+
+      if (nextPhotos.length >= TOTAL_PHOTOS) {
+        scheduleTimeout(() => {
+          if (sessionIdRef.current === activeSessionId) {
+            openStudioWithPhotos(nextPhotos);
+          }
+        }, 320);
+      }
+    };
+
+    const tick = () => {
+      if (sessionIdRef.current !== activeSessionId) return;
+      remaining -= 1;
+      if (remaining > 0) {
         setCountdown(remaining);
-
-        const tick = () => {
+        scheduleTimeout(tick, 1000);
+      } else {
+        setCountdown(null);
+        setFlashActive(true);
+        const frame = captureCurrentFrame();
+        scheduleTimeout(() => {
           if (sessionIdRef.current !== activeSessionId) return;
-          remaining -= 1;
-          if (remaining > 0) {
-            setCountdown(remaining);
-            scheduleTimeout(tick, 1000);
-          } else {
-            setCountdown(null);
-            setFlashActive(true);
-            const frame = captureCurrentFrame();
-            scheduleTimeout(() => {
-              if (sessionIdRef.current !== activeSessionId) return;
-              setFlashActive(false);
-            }, 180);
+          setFlashActive(false);
+        }, 180);
 
-            if (frame) {
-              captured.push(frame);
-              setPhotos([...captured]);
-            } else {
-              scheduleTimeout(() => {
-                if (sessionIdRef.current !== activeSessionId) return;
-                const retryFrame = captureCurrentFrame();
-                if (!retryFrame) {
-                  setCameraError('busy');
-                  setCameraReady(false);
-                  return;
-                }
-                captured.push(retryFrame);
-                setPhotos([...captured]);
-                if (captured.length >= TOTAL_PHOTOS) {
-                  scheduleTimeout(() => {
-                    if (sessionIdRef.current === activeSessionId) {
-                      openStudioWithPhotos(captured);
-                    }
-                  }, 320);
-                } else {
-                  scheduleTimeout(() => runSingleShot(captured.length), 480);
-                }
-              }, 220);
+        if (frame) {
+          finalizeCapture(frame);
+        } else {
+          scheduleTimeout(() => {
+            if (sessionIdRef.current !== activeSessionId) return;
+            const retryFrame = captureCurrentFrame();
+            if (!retryFrame) {
+              setCameraError('busy');
+              setCameraReady(false);
               return;
             }
+            finalizeCapture(retryFrame);
+          }, 220);
+        }
+      }
+    };
 
-            if (captured.length >= TOTAL_PHOTOS) {
-              scheduleTimeout(() => {
-                if (sessionIdRef.current === activeSessionId) {
-                  openStudioWithPhotos(captured);
-                }
-              }, 320);
+    scheduleTimeout(tick, 1000);
+  }, [cameraReady, captureCurrentFrame, countdown, openStudioWithPhotos, scheduleTimeout, switchingCamera]);
+
+  const startCameraFlow = useCallback(
+    async (desiredFacing?: 'user' | 'environment', preservePhotos = false) => {
+      const targetFacing = desiredFacing || cameraFacingRef.current || 'user';
+      stopCamera();
+      const mySessionId = sessionIdRef.current;
+
+      setCameraFacing(targetFacing);
+      cameraFacingRef.current = targetFacing;
+      setScreen('camera');
+      if (!preservePhotos) {
+        setPhotos([]);
+        photosRef.current = [];
+        setCurrentShotIndex(0);
+      }
+      setCameraError(null);
+      setCameraReady(false);
+      setSwitchingCamera(preservePhotos);
+      setFinalResult(null);
+      setRenderError(null);
+      setNotice(null);
+      setIosSaveModalOpen(false);
+
+      if (
+        typeof navigator === 'undefined' ||
+        !navigator.mediaDevices ||
+        typeof navigator.mediaDevices.getUserMedia !== 'function'
+      ) {
+        setSwitchingCamera(false);
+        setCameraError('unsupported');
+        return;
+      }
+
+      let stream: MediaStream | null = null;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: { ideal: targetFacing },
+            width: { ideal: 1280 },
+            height: { ideal: 1600 },
+          },
+          audio: false,
+        });
+      } catch (err: any) {
+        const name = String(err?.name || '');
+        if (name === 'OverconstrainedError' || name === 'ConstraintNotSatisfiedError') {
+          try {
+            stream = await navigator.mediaDevices.getUserMedia({
+              video: { facingMode: targetFacing },
+              audio: false,
+            });
+          } catch (fallbackErr: any) {
+            if (sessionIdRef.current !== mySessionId) return;
+            setSwitchingCamera(false);
+            const fbName = String(fallbackErr?.name || '');
+            if (fbName === 'NotAllowedError' || fbName === 'PermissionDeniedError') {
+              setCameraError('denied');
+            } else if (fbName === 'NotFoundError' || fbName === 'DevicesNotFoundError') {
+              setCameraError('not_found');
+            } else if (fbName === 'NotReadableError' || fbName === 'TrackStartError') {
+              setCameraError('busy');
             } else {
-              scheduleTimeout(() => runSingleShot(captured.length), 480);
+              setCameraError('unknown');
             }
+            return;
           }
-        };
-
-        scheduleTimeout(tick, 1000);
-      };
-
-      runSingleShot(0);
-    },
-    [captureCurrentFrame, openStudioWithPhotos, scheduleTimeout]
-  );
-
-  const startCameraFlow = useCallback(async () => {
-    stopCamera();
-    const mySessionId = sessionIdRef.current;
-
-    setScreen('camera');
-    setPhotos([]);
-    setCurrentShotIndex(0);
-    setCameraError(null);
-    setCameraReady(false);
-    setFinalResult(null);
-    setRenderError(null);
-    setNotice(null);
-    setIosSaveModalOpen(false);
-
-    if (
-      typeof navigator === 'undefined' ||
-      !navigator.mediaDevices ||
-      typeof navigator.mediaDevices.getUserMedia !== 'function'
-    ) {
-      setCameraError('unsupported');
-      return;
-    }
-
-    let stream: MediaStream | null = null;
-    try {
-      stream = await navigator.mediaDevices.getUserMedia({
-        video: {
-          facingMode: { ideal: 'user' },
-          width: { ideal: 1280 },
-          height: { ideal: 1600 },
-        },
-        audio: false,
-      });
-    } catch (err: any) {
-      const name = String(err?.name || '');
-      if (name === 'OverconstrainedError' || name === 'ConstraintNotSatisfiedError') {
-        try {
-          stream = await navigator.mediaDevices.getUserMedia({
-            video: { facingMode: 'user' },
-            audio: false,
-          });
-        } catch (fallbackErr: any) {
+        } else {
           if (sessionIdRef.current !== mySessionId) return;
-          const fbName = String(fallbackErr?.name || '');
-          if (fbName === 'NotAllowedError' || fbName === 'PermissionDeniedError') {
+          setSwitchingCamera(false);
+          if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
             setCameraError('denied');
-          } else if (fbName === 'NotFoundError' || fbName === 'DevicesNotFoundError') {
+          } else if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
             setCameraError('not_found');
-          } else if (fbName === 'NotReadableError' || fbName === 'TrackStartError') {
+          } else if (name === 'NotReadableError' || name === 'TrackStartError') {
             setCameraError('busy');
           } else {
             setCameraError('unknown');
           }
           return;
         }
-      } else {
+      }
+
+      if (sessionIdRef.current !== mySessionId) {
+        stream.getTracks().forEach((t) => {
+          try {
+            t.stop();
+          } catch {}
+        });
+        return;
+      }
+
+      streamRef.current = stream;
+
+      const attachAndWait = () => {
         if (sessionIdRef.current !== mySessionId) return;
-        if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
-          setCameraError('denied');
-        } else if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
-          setCameraError('not_found');
-        } else if (name === 'NotReadableError' || name === 'TrackStartError') {
-          setCameraError('busy');
-        } else {
-          setCameraError('unknown');
+        const vid = videoRef.current;
+        if (!vid) {
+          scheduleTimeout(attachAndWait, 40);
+          return;
         }
-        return;
-      }
-    }
+        vid.srcObject = stream;
+        vid.setAttribute('playsinline', 'true');
+        vid.setAttribute('webkit-playsinline', 'true');
 
-    if (sessionIdRef.current !== mySessionId) {
-      stream.getTracks().forEach((t) => {
-        try {
-          t.stop();
-        } catch {}
-      });
-      return;
-    }
+        let readyHandled = false;
+        const handleReady = () => {
+          if (sessionIdRef.current !== mySessionId || readyHandled) return;
+          if (vid.videoWidth > 0 && vid.videoHeight > 0) {
+            readyHandled = true;
+            setCameraReady(true);
+            setSwitchingCamera(false);
+          }
+        };
 
-    streamRef.current = stream;
+        vid.onloadedmetadata = handleReady;
+        vid.oncanplay = handleReady;
+        vid.play().then(handleReady).catch(() => {
+          handleReady();
+        });
 
-    const attachAndStart = () => {
-      if (sessionIdRef.current !== mySessionId) return;
-      const vid = videoRef.current;
-      if (!vid) {
-        scheduleTimeout(attachAndStart, 40);
-        return;
-      }
-      vid.srcObject = stream;
-      vid.setAttribute('playsinline', 'true');
-      vid.setAttribute('webkit-playsinline', 'true');
-
-      let sequenceStarted = false;
-      const handleReady = () => {
-        if (sessionIdRef.current !== mySessionId || sequenceStarted) return;
-        if (vid.videoWidth > 0 && vid.videoHeight > 0) {
-          sequenceStarted = true;
-          setCameraReady(true);
-          scheduleTimeout(() => {
-            runFourPhotoSequence(mySessionId);
-          }, 380);
-        }
+        scheduleTimeout(handleReady, 900);
       };
 
-      vid.onloadedmetadata = handleReady;
-      vid.oncanplay = handleReady;
-      vid.play().then(handleReady).catch(() => {
-        handleReady();
-      });
+      attachAndWait();
+    },
+    [scheduleTimeout, stopCamera]
+  );
 
-      scheduleTimeout(handleReady, 900);
-    };
-
-    attachAndStart();
-  }, [runFourPhotoSequence, scheduleTimeout, stopCamera]);
+  const handleSwitchCamera = () => {
+    if (countdown !== null || switchingCamera) return;
+    const nextFacing = cameraFacingRef.current === 'user' ? 'environment' : 'user';
+    void startCameraFlow(nextFacing, true);
+  };
 
   // Screen navigation actions
   const handleChooseMode = (mode: CaptureMode) => {
@@ -1200,16 +1223,6 @@ export const PublicNatalPhotoPage: React.FC = () => {
       });
   };
 
-  const handlePrintPhoto = () => {
-    if (!finalResult) return;
-    setNotice(null);
-    try {
-      window.print();
-    } catch {
-      setNotice('Impressão indisponível neste aparelho. Use "Salvar foto".');
-    }
-  };
-
   const handleReturnToStudioFromReady = () => {
     setNotice(null);
     setRenderError(null);
@@ -1280,25 +1293,8 @@ export const PublicNatalPhotoPage: React.FC = () => {
         className="hidden"
       />
 
-      {/* Print-only exact 10×15 cm output:
-          - Quadro: full 10×15 cm (1200×1800)
-          - Fita:   2 copies side by side on 10×15 cm (1200×1800) with dashed center cut line */}
-      {finalResult && (
-        <div className="hidden print:block print:fixed print:inset-0 print:bg-white print:w-[10cm] print:h-[15cm] print:z-[999]">
-          <img
-            src={finalResult.printDataUrl}
-            alt={
-              finalResult.format === 'fita'
-                ? '2027 Cabine da Virada — duas fitas lado a lado 10x15 cm'
-                : '2027 Cabine da Virada — quadro 10x15 cm'
-            }
-            className="w-[10cm] h-[15cm] object-contain block"
-          />
-        </div>
-      )}
-
-      {/* Non-print UI */}
-      <div className="print:hidden flex-1 flex flex-col w-full">
+      {/* Main UI */}
+      <div className="flex-1 flex flex-col w-full">
         {/* ============================================================
             TELA 1: INÍCIO
            ============================================================ */}
@@ -1421,7 +1417,7 @@ export const PublicNatalPhotoPage: React.FC = () => {
         )}
 
         {/* ============================================================
-            TELA 3A: CÂMERA FRONTAL (4 FOTOS · CONTAGEM DE 8 SEGUNDOS)
+            TELA 3A: CÂMERA FRONTAL / TRASEIRA (DISPARO MANUAL · 8 SEGUNDOS)
            ============================================================ */}
         {screen === 'camera' && (
           <main className="flex-1 flex flex-col items-center justify-between px-4 sm:px-6 pt-4 pb-6 min-h-[100dvh]">
@@ -1442,11 +1438,28 @@ export const PublicNatalPhotoPage: React.FC = () => {
                 {cameraError
                   ? 'Acesso à câmera'
                   : !cameraReady
-                  ? 'Abrindo câmera...'
-                  : `Foto ${Math.min(currentShotIndex + 1, TOTAL_PHOTOS)} de ${TOTAL_PHOTOS} · faça a pose!`}
+                  ? switchingCamera
+                    ? 'Trocando câmera...'
+                    : 'Abrindo câmera...'
+                  : countdown !== null
+                  ? `Foto ${Math.min(currentShotIndex + 1, TOTAL_PHOTOS)} de ${TOTAL_PHOTOS} · faça a pose!`
+                  : `Foto ${Math.min(photos.length + 1, TOTAL_PHOTOS)} de ${TOTAL_PHOTOS} · ${cameraFacing === 'user' ? 'Frontal' : 'Traseira'}`}
               </div>
 
-              <div className="w-[44px] shrink-0" aria-hidden="true" />
+              {!cameraError ? (
+                <button
+                  type="button"
+                  onClick={handleSwitchCamera}
+                  disabled={countdown !== null || switchingCamera}
+                  aria-label={cameraFacing === 'user' ? 'Usar câmera traseira' : 'Usar câmera frontal'}
+                  title={cameraFacing === 'user' ? 'Trocar para câmera traseira' : 'Trocar para câmera frontal'}
+                  className="min-h-[44px] min-w-[44px] -mr-2 rounded-full flex items-center justify-center text-white/90 hover:text-white hover:bg-white/10 disabled:opacity-40 transition-colors cursor-pointer shrink-0"
+                >
+                  <SwitchCamera className="w-5 h-5" />
+                </button>
+              ) : (
+                <div className="w-[44px] shrink-0" aria-hidden="true" />
+              )}
             </div>
 
             {cameraError ? (
@@ -1481,7 +1494,7 @@ export const PublicNatalPhotoPage: React.FC = () => {
                         </button>
                         <button
                           type="button"
-                          onClick={() => void startCameraFlow()}
+                          onClick={() => void startCameraFlow(cameraFacingRef.current, photosRef.current.length > 0)}
                           className="w-full min-h-[46px] px-6 rounded-full border border-white/25 hover:bg-white/10 text-white font-medium text-sm transition-colors cursor-pointer whitespace-nowrap"
                         >
                           Tentar novamente
@@ -1501,13 +1514,13 @@ export const PublicNatalPhotoPage: React.FC = () => {
             ) : (
               <>
                 <div className="w-full max-w-[420px] flex-1 flex items-center justify-center my-2 min-h-0">
-                  <div className="relative w-full h-full max-h-[72dvh] aspect-[3/4] rounded-[26px] overflow-hidden bg-[#26211A]">
+                  <div className="relative w-full h-full max-h-[64dvh] aspect-[3/4] rounded-[26px] overflow-hidden bg-[#26211A]">
                     <video
                       ref={videoRef}
                       playsInline
                       muted
                       autoPlay
-                      className="w-full h-full object-cover scale-x-[-1]"
+                      className={`w-full h-full object-cover ${cameraFacing === 'user' ? 'scale-x-[-1]' : ''}`}
                     />
 
                     {countdown !== null && (
@@ -1523,7 +1536,11 @@ export const PublicNatalPhotoPage: React.FC = () => {
 
                     {!cameraReady && (
                       <div className="absolute inset-0 flex flex-col items-center justify-center bg-[#26211A] text-[#E6DDD0] text-sm gap-2 px-6 text-center">
-                        <span>Permitir acesso à câmera frontal...</span>
+                        <span>
+                          {switchingCamera
+                            ? 'Trocando câmera...'
+                            : `Permitir acesso à câmera ${cameraFacing === 'user' ? 'frontal' : 'traseira'}...`}
+                        </span>
                       </div>
                     )}
 
@@ -1536,24 +1553,40 @@ export const PublicNatalPhotoPage: React.FC = () => {
                   </div>
                 </div>
 
-                {/* 4 Progress Dots */}
-                <div
-                  className="flex items-center justify-center gap-3 pt-2"
-                  role="status"
-                  aria-label={`${photos.length} de ${TOTAL_PHOTOS} fotos tiradas`}
-                >
-                  {Array.from({ length: TOTAL_PHOTOS }).map((_, idx) => {
-                    const isCaptured = idx < photos.length;
-                    const isActive = idx === photos.length && cameraReady;
-                    return (
-                      <span
-                        key={idx}
-                        className={`w-3 h-3 rounded-full transition-colors duration-200 ${
-                          isCaptured || isActive ? 'bg-[#D9A438]' : 'bg-[#574E42]'
-                        }`}
-                      />
-                    );
-                  })}
+                {/* Manual Shutter Trigger + Camera Switch + 4 Progress Dots */}
+                <div className="w-full max-w-[360px] flex flex-col items-center gap-3 pt-2">
+                  <button
+                    type="button"
+                    onClick={handleTriggerSingleShot}
+                    disabled={!cameraReady || countdown !== null || switchingCamera || photos.length >= TOTAL_PHOTOS}
+                    className="w-full min-h-[54px] px-6 rounded-full bg-[#B38326] hover:bg-[#9C711F] disabled:opacity-55 active:scale-[0.985] text-white font-semibold text-[15px] flex items-center justify-center gap-2 transition-all cursor-pointer whitespace-nowrap shadow-lg"
+                  >
+                    <Camera className="w-5 h-5 shrink-0" />
+                    <span>
+                      {countdown !== null
+                        ? `Preparando... (${countdown}s)`
+                        : 'Tirar foto (8 segundos)'}
+                    </span>
+                  </button>
+
+                  <div
+                    className="flex items-center justify-center gap-3"
+                    role="status"
+                    aria-label={`${photos.length} de ${TOTAL_PHOTOS} fotos tiradas`}
+                  >
+                    {Array.from({ length: TOTAL_PHOTOS }).map((_, idx) => {
+                      const isCaptured = idx < photos.length;
+                      const isActive = idx === photos.length && cameraReady;
+                      return (
+                        <span
+                          key={idx}
+                          className={`w-3 h-3 rounded-full transition-colors duration-200 ${
+                            isCaptured || isActive ? 'bg-[#D9A438]' : 'bg-[#574E42]'
+                          }`}
+                        />
+                      );
+                    })}
+                  </div>
                 </div>
               </>
             )}
@@ -2064,39 +2097,23 @@ export const PublicNatalPhotoPage: React.FC = () => {
                       <ShoppingBag className="w-4 h-4 text-[#9B6E19] shrink-0" />
                       <span>Comprar fotos e quadros na loja</span>
                     </button>
-                  </div>
 
-                  <div className="mt-2.5 flex items-center justify-center gap-1.5 text-[13px] text-[#63584A] flex-wrap">
                     <button
                       type="button"
                       onClick={handleReturnToStudioFromReady}
-                      className="min-h-[42px] px-2.5 hover:text-[#231E18] font-medium transition-colors cursor-pointer whitespace-nowrap"
+                      className="w-full min-h-[50px] px-6 rounded-full bg-transparent hover:bg-[#F3E9D6]/60 border-[1.5px] border-[#9B6E19] text-[#875E12] font-semibold text-[15px] transition-colors cursor-pointer whitespace-nowrap"
                     >
                       Editar
                     </button>
-                    <span aria-hidden="true">·</span>
-                    <button
-                      type="button"
-                      onClick={handlePrintPhoto}
-                      className="min-h-[42px] px-2.5 hover:text-[#231E18] font-medium transition-colors cursor-pointer whitespace-nowrap"
-                    >
-                      Imprimir
-                    </button>
-                    <span aria-hidden="true">·</span>
+
                     <button
                       type="button"
                       onClick={handleBackToStart}
-                      className="min-h-[42px] px-2.5 hover:text-[#231E18] font-medium transition-colors cursor-pointer whitespace-nowrap"
+                      className="w-full min-h-[50px] px-6 rounded-full bg-transparent hover:bg-[#F3E9D6]/60 border-[1.5px] border-[#C9A86A] text-[#5C4A2E] font-semibold text-[15px] transition-colors cursor-pointer whitespace-nowrap"
                     >
                       Tirar outra
                     </button>
                   </div>
-
-                  {finalResult?.format === 'fita' && (
-                    <p className="mt-1 text-[11px] text-[#8E816E]">
-                      Ao imprimir, saem 2 fitas lado a lado em 10×15 cm para cortar.
-                    </p>
-                  )}
                 </>
               )}
             </div>
