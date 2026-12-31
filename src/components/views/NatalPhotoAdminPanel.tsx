@@ -79,7 +79,7 @@ export const NatalPhotoAdminPanel: React.FC = () => {
               <span>2027 Cabine da Virada · {CABINE_CHURCH_NAME}</span>
             </h2>
             <p className="text-xs text-ptb-text-secondary">
-              Link público sem login: 4 fotos na câmera frontal com contagem de 3 segundos, moldura branca 1080×1920 gerada no próprio aparelho.
+              Link público sem login: câmera frontal (contagem de 8s) ou envio do celular, formatos Quadro (2×2) e Fita, estúdio de ajustes e revelação Polaroid no próprio aparelho.
             </p>
           </div>
           <span className="text-xs text-emerald-700 dark:text-emerald-400 font-medium whitespace-nowrap">
@@ -137,22 +137,22 @@ export const NatalPhotoAdminPanel: React.FC = () => {
         </div>
       </div>
 
-      {/* Preview of the single official 2027 2x2 frame */}
+      {/* Preview of the Polaroid Quadro 10x15 frame */}
       <div className="bg-ptb-card border border-ptb-border rounded-2xl p-4 sm:p-5 space-y-4">
         <h3 className="text-sm font-bold text-ptb-text">
-          Visual único da foto pronta (1080×1920)
+          Visual Polaroid (Quadro 10×15 cm e Fita)
         </h3>
 
         <div className="flex flex-col sm:flex-row items-center sm:items-start gap-5">
-          <div className="w-full max-w-[240px] rounded-2xl overflow-hidden border border-ptb-border bg-white shadow-sm shrink-0">
+          <div className="w-full max-w-[240px] rounded-xl overflow-hidden border border-ptb-border bg-white shadow-sm shrink-0">
             {samplePreview ? (
               <img
                 src={samplePreview}
-                alt="Prévia da moldura 2027 Cabine da Virada"
+                alt="Prévia da moldura Polaroid 2027 Cabine da Virada"
                 className="w-full h-auto block"
               />
             ) : (
-              <div className="aspect-[9/16] bg-[#FCF8F0] flex items-center justify-center text-xs text-ptb-text-secondary">
+              <div className="aspect-[2/3] bg-[#FCF8F0] flex items-center justify-center text-xs text-ptb-text-secondary">
                 Carregando prévia...
               </div>
             )}
@@ -160,13 +160,13 @@ export const NatalPhotoAdminPanel: React.FC = () => {
 
           <div className="space-y-2 text-xs text-ptb-text-secondary max-w-md leading-relaxed">
             <p className="text-sm font-semibold text-ptb-text">
-              2027 · {CABINE_VERSE_TEXT}
+              2027 · Até aqui {CABINE_VERSE_TEXT}
             </p>
             <p>
               {CABINE_VERSE_REF} · {CABINE_CHURCH_NAME}
             </p>
             <p>
-              As 4 fotos são organizadas automaticamente em grade 2×2 sem esticar, com moldura branca e salvamento, compartilhamento e impressão direto do aparelho (sem envio ao servidor).
+              Processamento 100% no aparelho (sem envio ao servidor). O Quadro imprime em 10×15 cm e a Fita gera duas cópias lado a lado em 10×15 cm com guia pontilhada para corte.
             </p>
           </div>
         </div>

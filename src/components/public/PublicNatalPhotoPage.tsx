@@ -1,55 +1,274 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, AlertCircle, X } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AlertCircle,
+  ArrowLeft,
+  ArrowRight,
+  ImagePlus,
+  RefreshCw,
+  RotateCw,
+  Undo2,
+  X,
+} from 'lucide-react';
 import {
   CABINE_CHURCH_NAME,
+  CABINE_FILTER_OPTIONS,
+  CABINE_VERSE_LEAD,
   CABINE_VERSE_REF,
   CABINE_VERSE_TEXT,
+  CabineFilter,
+  CabineFormat,
+  CabinePhotoEdit,
+  CabineRotation,
+  DEFAULT_PHOTO_EDIT,
+  FITA_LAYOUT,
+  QUADRO_LAYOUT,
   RenderedCabineResult,
-  renderCabineVirada2027,
+  computeCoverPlacement,
+  decodeUploadedPhotoFile,
+  drawEditedPhotoCell,
+  getCellAspectRatio,
+  renderCabinePolaroid,
 } from '../../utils/cabineViradaRenderer.js';
 import {
   isAppleMobileDevice,
+  loadImageElement,
   savePreparedImageFiles,
 } from '../../utils/confraPhotoRenderer.js';
 
-type BoothScreen = 'start' | 'camera' | 'revealing' | 'ready';
-
+type BoothScreen = 'start' | 'format' | 'camera' | 'upload' | 'studio' | 'reveal' | 'ready';
+type CaptureMode = 'camera' | 'upload';
 type CameraErrorKind = 'denied' | 'not_found' | 'busy' | 'unsupported' | 'unknown';
 
+interface StudioSnapshot {
+  photos: string[];
+  edits: CabinePhotoEdit[];
+}
+
 const TOTAL_PHOTOS = 4;
-const COUNTDOWN_SECONDS = 3;
-const REVEAL_DURATION_MS = 2400; // Strictly <= 3s
+const COUNTDOWN_SECONDS = 8;
+const AUTO_REVEAL_MS = 10000;
+const REVEAL_ANIM_MS = 950;
+const MAX_HISTORY = 35;
 
 const SERIF_FONT = "'Lora', Georgia, serif";
 const SANS_FONT = "'Poppins', system-ui, -apple-system, sans-serif";
 
+const PREVIEW_GRADIENTS = [
+  'bg-gradient-to-br from-[#C8B9A6] to-[#98856F]',
+  'bg-gradient-to-br from-[#BFB09C] to-[#8F7C66]',
+  'bg-gradient-to-br from-[#C2B3A0] to-[#93806B]',
+  'bg-gradient-to-br from-[#B8A793] to-[#86745E]',
+];
+
+function createDefaultEdits(): CabinePhotoEdit[] {
+  return Array.from({ length: TOTAL_PHOTOS }, () => ({ ...DEFAULT_PHOTO_EDIT }));
+}
+
+function cloneEdits(edits: CabinePhotoEdit[]): CabinePhotoEdit[] {
+  return edits.map((e) => ({ ...e }));
+}
+
+/**
+ * Crisp mini Polaroid art card used purely on Início and Escolha o formato screens.
+ */
+const PolaroidMockCard: React.FC<{ variant: CabineFormat; size?: 'hero' | 'picker' }> = ({
+  variant,
+  size = 'picker',
+}) => {
+  if (variant === 'quadro') {
+    const widthClass = size === 'hero' ? 'w-[144px] sm:w-[162px] p-2 pb-2.5' : 'w-[186px] sm:w-[210px] p-2.5 pb-3';
+    return (
+      <div
+        className={`${widthClass} bg-white shadow-[0_14px_34px_rgba(92,68,26,0.16)] border border-[#EFE6D7] select-none`}
+      >
+        <div className="grid grid-cols-2 gap-1">
+          {PREVIEW_GRADIENTS.map((cls, i) => (
+            <div key={i} className={`aspect-[524/680] ${cls}`} />
+          ))}
+        </div>
+        <div className="pt-2 pb-0.5 flex items-center justify-center gap-1.5 leading-none">
+          <span
+            className={`${size === 'hero' ? 'text-[16px]' : 'text-[22px]'} italic font-normal text-[#B38326]`}
+            style={{ fontFamily: SERIF_FONT }}
+          >
+            2027
+          </span>
+          <div className="text-left leading-[1.15]">
+            <div
+              className={`${size === 'hero' ? 'text-[7px]' : 'text-[9px]'} font-bold text-[#B38326] tracking-wide`}
+            >
+              {CABINE_VERSE_LEAD}
+            </div>
+            <div className={`${size === 'hero' ? 'text-[5.5px]' : 'text-[7px]'} text-[#5C4A2E]`}>
+              {CABINE_VERSE_TEXT}
+            </div>
+            <div className={`${size === 'hero' ? 'text-[5px]' : 'text-[6px]'} text-[#7A6C56]`}>
+              {CABINE_VERSE_REF}
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const widthClass = size === 'hero' ? 'w-[74px] sm:w-[82px] p-1.5 pb-2' : 'w-[86px] sm:w-[96px] p-1.5 pb-2.5';
+  return (
+    <div
+      className={`${widthClass} bg-white shadow-[0_14px_34px_rgba(92,68,26,0.16)] border border-[#EFE6D7] select-none`}
+    >
+      <div className="flex flex-col gap-1">
+        {PREVIEW_GRADIENTS.map((cls, i) => (
+          <div key={i} className={`aspect-[504/359] w-full ${cls}`} />
+        ))}
+      </div>
+      <div className="pt-1.5 flex items-center justify-center gap-1 leading-none">
+        <span
+          className={`${size === 'hero' ? 'text-[10px]' : 'text-[12px]'} italic font-normal text-[#B38326]`}
+          style={{ fontFamily: SERIF_FONT }}
+        >
+          2027
+        </span>
+        <div className="text-left leading-[1.12]">
+          <div className={`${size === 'hero' ? 'text-[4.5px]' : 'text-[5.2px]'} font-bold text-[#B38326]`}>
+            {CABINE_VERSE_LEAD}
+          </div>
+          <div className={`${size === 'hero' ? 'text-[3.5px]' : 'text-[4px]'} text-[#5C4A2E] whitespace-nowrap`}>
+            {CABINE_VERSE_TEXT}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+interface GoldSliderProps {
+  id: string;
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  step?: number;
+  displayValue?: string;
+  onStartAdjust: () => void;
+  onChange: (value: number) => void;
+}
+
+const GoldSlider: React.FC<GoldSliderProps> = ({
+  id,
+  label,
+  value,
+  min,
+  max,
+  step = 1,
+  displayValue,
+  onStartAdjust,
+  onChange,
+}) => {
+  const pct = Math.max(0, Math.min(100, ((value - min) / (max - min)) * 100));
+  return (
+    <div className="space-y-1.5">
+      <div className="flex items-center justify-between text-[12px] font-medium text-[#3A2F1E]">
+        <label htmlFor={id}>{label}</label>
+        {displayValue && <span className="tabular-nums text-[#7A6C56]">{displayValue}</span>}
+      </div>
+      <div className="relative flex items-center h-6">
+        <div className="w-full h-1.5 rounded-full bg-[#E5D7BC] overflow-hidden pointer-events-none">
+          <div
+            className="h-full bg-[#B38326] rounded-full"
+            style={{ width: `${pct}%` }}
+          />
+        </div>
+        <input
+          id={id}
+          type="range"
+          min={min}
+          max={max}
+          step={step}
+          value={value}
+          onPointerDown={onStartAdjust}
+          onFocus={onStartAdjust}
+          onChange={(e) => onChange(parseFloat(e.target.value))}
+          className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-4 h-4 rounded-full bg-[#B38326] border-2 border-white shadow-[0_1px_4px_rgba(0,0,0,0.22)]"
+          style={{ left: `${pct}%` }}
+        />
+      </div>
+    </div>
+  );
+};
+
 export const PublicNatalPhotoPage: React.FC = () => {
   const [screen, setScreen] = useState<BoothScreen>('start');
-  const [capturedPhotos, setCapturedPhotos] = useState<string[]>([]);
+  const [captureMode, setCaptureMode] = useState<CaptureMode>('camera');
+  const [format, setFormat] = useState<CabineFormat>('quadro');
+
+  // Photos & Studio State
+  const [photos, setPhotos] = useState<string[]>([]);
+  const [edits, setEdits] = useState<CabinePhotoEdit[]>(() => createDefaultEdits());
+  const [activeSlot, setActiveSlot] = useState<number>(0);
+  const [historyCount, setHistoryCount] = useState<number>(0);
+
+  // Camera Capture State
   const [currentShotIndex, setCurrentShotIndex] = useState<number>(0);
   const [countdown, setCountdown] = useState<number | null>(null);
   const [flashActive, setFlashActive] = useState<boolean>(false);
   const [cameraReady, setCameraReady] = useState<boolean>(false);
   const [cameraError, setCameraError] = useState<CameraErrorKind | null>(null);
-  const [revealProgressVisible, setRevealProgressVisible] = useState<boolean>(false);
-  const [renderError, setRenderError] = useState<string | null>(null);
 
+  // Upload State
+  const [uploadSlots, setUploadSlots] = useState<(string | null)[]>([null, null, null, null]);
+  const [uploadBusy, setUploadBusy] = useState<boolean>(false);
+  const [uploadWarning, setUploadWarning] = useState<string | null>(null);
+
+  // Reveal & Ready State
+  const [renderingFinal, setRenderingFinal] = useState<boolean>(false);
   const [finalResult, setFinalResult] = useState<RenderedCabineResult | null>(null);
+  const [renderError, setRenderError] = useState<string | null>(null);
+  const [revealStarted, setRevealStarted] = useState<boolean>(false);
+  const [revealSecondsLeft, setRevealSecondsLeft] = useState<number>(10);
+
   const [notice, setNotice] = useState<string | null>(null);
   const [iosSaveModalOpen, setIosSaveModalOpen] = useState<boolean>(false);
   const [sharingBusy, setSharingBusy] = useState<boolean>(false);
 
+  // Refs
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const sessionIdRef = useRef<number>(0);
   const timersRef = useRef<number[]>([]);
+  const historyRef = useRef<StudioSnapshot[]>([]);
+  const sliderSnapshotPendingRef = useRef<boolean>(false);
+  const imgCacheRef = useRef<Map<string, HTMLImageElement>>(new Map());
+  const previewCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const dragStateRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    startPanX: number;
+    startPanY: number;
+    maxShiftX: number;
+    maxShiftY: number;
+    pushedUndo: boolean;
+  } | null>(null);
+  const multiTouchPinchRef = useRef<{
+    startDist: number;
+    startZoom: number;
+    pushedUndo: boolean;
+  } | null>(null);
+  const uploadInputRef = useRef<HTMLInputElement | null>(null);
+  const uploadReplaceTargetRef = useRef<number | null>(null);
+  const studioReplaceInputRef = useRef<HTMLInputElement | null>(null);
   const finalResultRef = useRef<RenderedCabineResult | null>(null);
+  const revealTriggeredRef = useRef<boolean>(false);
 
   useEffect(() => {
     finalResultRef.current = finalResult;
   }, [finalResult]);
 
-  // Keep page title & soft cream body background synced while on this public page
+  // Keep page title & body background synced
   useEffect(() => {
     if (typeof document === 'undefined') return;
     const prevTitle = document.title;
@@ -116,105 +335,136 @@ export const PublicNatalPhotoPage: React.FC = () => {
   useEffect(() => {
     return () => {
       stopCamera();
+      imgCacheRef.current.clear();
     };
   }, [stopCamera]);
 
   useEffect(() => {
     if (!notice) return;
-    const id = window.setTimeout(() => setNotice(null), 4200);
+    const id = window.setTimeout(() => setNotice(null), 4600);
     return () => window.clearTimeout(id);
   }, [notice]);
 
+  // Undo History Helpers
+  const pushUndoSnapshot = useCallback((currentPhotos: string[], currentEdits: CabinePhotoEdit[]) => {
+    const next: StudioSnapshot = {
+      photos: [...currentPhotos],
+      edits: cloneEdits(currentEdits),
+    };
+    historyRef.current = [...historyRef.current.slice(-(MAX_HISTORY - 1)), next];
+    setHistoryCount(historyRef.current.length);
+  }, []);
+
+  const handleUndo = useCallback(() => {
+    const prev = historyRef.current.pop();
+    if (!prev) return;
+    setHistoryCount(historyRef.current.length);
+    setPhotos(prev.photos);
+    setEdits(prev.edits);
+    sliderSnapshotPendingRef.current = false;
+  }, []);
+
+  // Draw active Studio photo preview using the EXACT same renderer as final Polaroid export
+  const activePhotoSrc = photos[activeSlot] || '';
+  const activeEdit = edits[activeSlot] || DEFAULT_PHOTO_EDIT;
+  const cellAspectRatio = useMemo(() => getCellAspectRatio(format), [format]);
+
+  useEffect(() => {
+    if (screen !== 'studio' || !activePhotoSrc) return;
+    const canvas = previewCanvasRef.current;
+    if (!canvas) return;
+
+    const previewW = format === 'fita' ? 504 : 524;
+    const previewH = format === 'fita' ? 359 : 680;
+    if (canvas.width !== previewW || canvas.height !== previewH) {
+      canvas.width = previewW;
+      canvas.height = previewH;
+    }
+
+    let cancelled = false;
+
+    const paint = (img: HTMLImageElement) => {
+      if (cancelled) return;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.fillStyle = '#E8DFD2';
+      ctx.fillRect(0, 0, previewW, previewH);
+      drawEditedPhotoCell(ctx, img, activeEdit, 0, 0, previewW, previewH);
+    };
+
+    const cached = imgCacheRef.current.get(activePhotoSrc);
+    if (cached) {
+      paint(cached);
+    } else {
+      void loadImageElement(activePhotoSrc)
+        .then((img) => {
+          imgCacheRef.current.set(activePhotoSrc, img);
+          paint(img);
+        })
+        .catch(() => {});
+    }
+
+    return () => {
+      cancelled = true;
+    };
+  }, [screen, activePhotoSrc, activeEdit, format]);
+
+  // Camera Frame Capture
   const captureCurrentFrame = useCallback((): string | null => {
     const vid = videoRef.current;
     if (!vid || !vid.videoWidth || !vid.videoHeight) return null;
 
+    const maxEdge = 1600;
+    const scale = Math.min(1, maxEdge / Math.max(vid.videoWidth, vid.videoHeight));
+    const dw = Math.max(1, Math.round(vid.videoWidth * scale));
+    const dh = Math.max(1, Math.round(vid.videoHeight * scale));
+
     const canvas = document.createElement('canvas');
-    canvas.width = vid.videoWidth;
-    canvas.height = vid.videoHeight;
+    canvas.width = dw;
+    canvas.height = dh;
     const ctx = canvas.getContext('2d');
     if (!ctx) return null;
 
     // Mirror horizontally to match front camera preview accurately
-    ctx.translate(canvas.width, 0);
+    ctx.translate(dw, 0);
     ctx.scale(-1, 1);
-    ctx.drawImage(vid, 0, 0, canvas.width, canvas.height);
+    ctx.drawImage(vid, 0, 0, dw, dh);
 
     return canvas.toDataURL('image/jpeg', 0.92);
   }, []);
 
-  const beginRevealPhase = useCallback(
-    (photos: string[], activeSessionId: number) => {
-      // Stop camera immediately once the 4th photo is captured
-      if (streamRef.current) {
-        streamRef.current.getTracks().forEach((t) => {
-          try {
-            t.stop();
-          } catch {}
-        });
-        streamRef.current = null;
-      }
-      if (videoRef.current) {
+  const openStudioWithPhotos = useCallback((nextPhotos: string[]) => {
+    // Stop camera tracks immediately when entering studio
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((t) => {
         try {
-          videoRef.current.srcObject = null;
+          t.stop();
         } catch {}
-      }
-
-      setCapturedPhotos(photos);
-      setRenderError(null);
-      setFinalResult(null);
-      setRevealProgressVisible(false);
-      setScreen('revealing');
-      setNotice(null);
-
-      // Gentle reveal fade trigger
-      window.requestAnimationFrame(() => {
-        if (sessionIdRef.current === activeSessionId) {
-          setRevealProgressVisible(true);
-        }
       });
+      streamRef.current = null;
+    }
+    if (videoRef.current) {
+      try {
+        videoRef.current.srcObject = null;
+      } catch {}
+    }
 
-      const startedAt = Date.now();
-      let rendered: RenderedCabineResult | null = null;
-      let renderFailed = false;
-
-      const finishIfReady = () => {
-        if (sessionIdRef.current !== activeSessionId) return;
-        if (renderFailed) {
-          setRenderError('Não foi possível montar a imagem no aparelho. Tente tirar outra foto.');
-          setScreen('ready');
-          return;
-        }
-        if (rendered) {
-          setFinalResult(rendered);
-          setScreen('ready');
-        }
-      };
-
-      void renderCabineVirada2027(photos)
-        .then((res) => {
-          if (sessionIdRef.current !== activeSessionId) return;
-          rendered = res;
-          const elapsed = Date.now() - startedAt;
-          const waitMore = Math.max(0, REVEAL_DURATION_MS - elapsed);
-          if (waitMore === 0) {
-            finishIfReady();
-          } else {
-            scheduleTimeout(finishIfReady, waitMore);
-          }
-        })
-        .catch(() => {
-          if (sessionIdRef.current !== activeSessionId) return;
-          renderFailed = true;
-          finishIfReady();
-        });
-    },
-    [scheduleTimeout]
-  );
+    historyRef.current = [];
+    setHistoryCount(0);
+    setPhotos(nextPhotos.slice(0, TOTAL_PHOTOS));
+    setEdits(createDefaultEdits());
+    setActiveSlot(0);
+    setNotice(null);
+    setRenderError(null);
+    setFinalResult(null);
+    setScreen('studio');
+  }, []);
 
   const runFourPhotoSequence = useCallback(
     (activeSessionId: number) => {
-      const photos: string[] = [];
+      const captured: string[] = [];
 
       const runSingleShot = (shotIdx: number) => {
         if (sessionIdRef.current !== activeSessionId) return;
@@ -238,10 +488,9 @@ export const PublicNatalPhotoPage: React.FC = () => {
             }, 180);
 
             if (frame) {
-              photos.push(frame);
-              setCapturedPhotos([...photos]);
+              captured.push(frame);
+              setPhotos([...captured]);
             } else {
-              // Retry once briefly if video frame wasn't painted yet
               scheduleTimeout(() => {
                 if (sessionIdRef.current !== activeSessionId) return;
                 const retryFrame = captureCurrentFrame();
@@ -250,21 +499,29 @@ export const PublicNatalPhotoPage: React.FC = () => {
                   setCameraReady(false);
                   return;
                 }
-                photos.push(retryFrame);
-                setCapturedPhotos([...photos]);
-                if (photos.length >= TOTAL_PHOTOS) {
-                  scheduleTimeout(() => beginRevealPhase(photos, activeSessionId), 360);
+                captured.push(retryFrame);
+                setPhotos([...captured]);
+                if (captured.length >= TOTAL_PHOTOS) {
+                  scheduleTimeout(() => {
+                    if (sessionIdRef.current === activeSessionId) {
+                      openStudioWithPhotos(captured);
+                    }
+                  }, 320);
                 } else {
-                  scheduleTimeout(() => runSingleShot(photos.length), 520);
+                  scheduleTimeout(() => runSingleShot(captured.length), 480);
                 }
               }, 220);
               return;
             }
 
-            if (photos.length >= TOTAL_PHOTOS) {
-              scheduleTimeout(() => beginRevealPhase(photos, activeSessionId), 360);
+            if (captured.length >= TOTAL_PHOTOS) {
+              scheduleTimeout(() => {
+                if (sessionIdRef.current === activeSessionId) {
+                  openStudioWithPhotos(captured);
+                }
+              }, 320);
             } else {
-              scheduleTimeout(() => runSingleShot(photos.length), 520);
+              scheduleTimeout(() => runSingleShot(captured.length), 480);
             }
           }
         };
@@ -274,7 +531,7 @@ export const PublicNatalPhotoPage: React.FC = () => {
 
       runSingleShot(0);
     },
-    [beginRevealPhase, captureCurrentFrame, scheduleTimeout]
+    [captureCurrentFrame, openStudioWithPhotos, scheduleTimeout]
   );
 
   const startCameraFlow = useCallback(async () => {
@@ -282,7 +539,7 @@ export const PublicNatalPhotoPage: React.FC = () => {
     const mySessionId = sessionIdRef.current;
 
     setScreen('camera');
-    setCapturedPhotos([]);
+    setPhotos([]);
     setCurrentShotIndex(0);
     setCameraError(null);
     setCameraReady(false);
@@ -358,7 +615,6 @@ export const PublicNatalPhotoPage: React.FC = () => {
 
     streamRef.current = stream;
 
-    // Wait one tick so <video> element is mounted in DOM
     const attachAndStart = () => {
       if (sessionIdRef.current !== mySessionId) return;
       const vid = videoRef.current;
@@ -376,10 +632,9 @@ export const PublicNatalPhotoPage: React.FC = () => {
         if (vid.videoWidth > 0 && vid.videoHeight > 0) {
           sequenceStarted = true;
           setCameraReady(true);
-          // Give the user a tiny beat to see their reflection before counting 3-2-1
           scheduleTimeout(() => {
             runFourPhotoSequence(mySessionId);
-          }, 420);
+          }, 380);
         }
       };
 
@@ -389,29 +644,413 @@ export const PublicNatalPhotoPage: React.FC = () => {
         handleReady();
       });
 
-      // Fallback readiness check if metadata event already fired
       scheduleTimeout(handleReady, 900);
     };
 
     attachAndStart();
   }, [runFourPhotoSequence, scheduleTimeout, stopCamera]);
 
+  // Screen navigation actions
+  const handleChooseMode = (mode: CaptureMode) => {
+    setCaptureMode(mode);
+    setNotice(null);
+    setUploadWarning(null);
+    setScreen('format');
+  };
+
+  const handleChooseFormat = (selected: CabineFormat) => {
+    setFormat(selected);
+    setNotice(null);
+    setUploadWarning(null);
+    if (captureMode === 'camera') {
+      void startCameraFlow();
+    } else {
+      setScreen('upload');
+    }
+  };
+
+  const handleSwitchToUploadFromCamera = () => {
+    stopCamera();
+    setCaptureMode('upload');
+    setUploadWarning(null);
+    setScreen('upload');
+  };
+
   const handleBackToStart = () => {
     stopCamera();
-    setCapturedPhotos([]);
+    setPhotos([]);
+    setUploadSlots([null, null, null, null]);
+    setEdits(createDefaultEdits());
+    historyRef.current = [];
+    setHistoryCount(0);
     setFinalResult(null);
     setRenderError(null);
     setCameraError(null);
+    setUploadWarning(null);
     setNotice(null);
+    imgCacheRef.current.clear();
     setScreen('start');
   };
 
+  // Upload handlers (supports iPhone HEIC/JPG/PNG/WebP with clear Portuguese error messages)
+  const triggerUploadPicker = (targetSlot: number | null) => {
+    uploadReplaceTargetRef.current = targetSlot;
+    if (uploadInputRef.current) {
+      uploadInputRef.current.value = '';
+      uploadInputRef.current.multiple = targetSlot === null;
+      uploadInputRef.current.click();
+    }
+  };
+
+  const handleUploadFilesChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const fileList = e.target.files;
+    if (!fileList || fileList.length === 0) return;
+
+    const files = Array.from(fileList);
+    const targetSlot = uploadReplaceTargetRef.current;
+    uploadReplaceTargetRef.current = null;
+
+    setUploadBusy(true);
+    setUploadWarning(null);
+
+    const errors: string[] = [];
+    const nextSlots = [...uploadSlots];
+
+    if (targetSlot !== null) {
+      try {
+        const decoded = await decodeUploadedPhotoFile(files[0]);
+        nextSlots[targetSlot] = decoded;
+      } catch (err: any) {
+        errors.push(err?.message || 'Não foi possível abrir a foto selecionada.');
+      }
+    } else {
+      // Fill empty slots first, then overwrite from slot 0 if user picked 4+ fresh photos
+      const emptyIndices = nextSlots
+        .map((v, idx) => (v === null ? idx : -1))
+        .filter((idx) => idx >= 0);
+
+      let cursor = 0;
+      for (const file of files) {
+        let slotIdx: number;
+        if (emptyIndices.length > 0 && cursor < emptyIndices.length) {
+          slotIdx = emptyIndices[cursor];
+        } else if (cursor < TOTAL_PHOTOS) {
+          slotIdx = cursor;
+        } else {
+          break;
+        }
+
+        try {
+          const decoded = await decodeUploadedPhotoFile(file);
+          nextSlots[slotIdx] = decoded;
+          cursor += 1;
+        } catch (err: any) {
+          errors.push(err?.message || `Não foi possível abrir "${file.name}".`);
+        }
+      }
+    }
+
+    setUploadSlots(nextSlots);
+    setUploadBusy(false);
+
+    if (errors.length > 0) {
+      setUploadWarning(errors[0]);
+    }
+  };
+
+  const handleRemoveUploadSlot = (idx: number) => {
+    setUploadSlots((prev) => {
+      const copy = [...prev];
+      copy[idx] = null;
+      return copy;
+    });
+  };
+
+  const uploadCount = uploadSlots.filter(Boolean).length;
+
+  const handleProceedFromUpload = () => {
+    const complete = uploadSlots.filter((s): s is string => Boolean(s));
+    if (complete.length < TOTAL_PHOTOS) return;
+    openStudioWithPhotos(complete);
+  };
+
+  // Studio Editing Helpers
+  const updateActiveEdit = (patch: Partial<CabinePhotoEdit>, recordUndo = false) => {
+    if (recordUndo) {
+      pushUndoSnapshot(photos, edits);
+    }
+    setEdits((prev) => {
+      const next = cloneEdits(prev);
+      next[activeSlot] = {
+        ...next[activeSlot],
+        ...patch,
+      };
+      return next;
+    });
+  };
+
+  const handleSliderStart = () => {
+    if (!sliderSnapshotPendingRef.current) {
+      pushUndoSnapshot(photos, edits);
+      sliderSnapshotPendingRef.current = true;
+    }
+  };
+
+  const handleSliderChange = (patch: Partial<CabinePhotoEdit>) => {
+    updateActiveEdit(patch, false);
+  };
+
+  const handleSliderEnd = () => {
+    sliderSnapshotPendingRef.current = false;
+  };
+
+  const handleRotateActive = () => {
+    pushUndoSnapshot(photos, edits);
+    const nextRotation = ((activeEdit.rotation + 90) % 360) as CabineRotation;
+    setEdits((prev) => {
+      const next = cloneEdits(prev);
+      next[activeSlot] = {
+        ...next[activeSlot],
+        rotation: nextRotation,
+        panX: 0,
+        panY: 0,
+      };
+      return next;
+    });
+  };
+
+  const handleFilterSelect = (filter: CabineFilter) => {
+    if (activeEdit.filter === filter) return;
+    pushUndoSnapshot(photos, edits);
+    updateActiveEdit({ filter }, false);
+  };
+
+  const handleMoveSlotOrder = (direction: -1 | 1) => {
+    const targetIdx = activeSlot + direction;
+    if (targetIdx < 0 || targetIdx >= TOTAL_PHOTOS) return;
+    pushUndoSnapshot(photos, edits);
+
+    setPhotos((prev) => {
+      const next = [...prev];
+      const temp = next[activeSlot];
+      next[activeSlot] = next[targetIdx];
+      next[targetIdx] = temp;
+      return next;
+    });
+
+    setEdits((prev) => {
+      const next = cloneEdits(prev);
+      const temp = next[activeSlot];
+      next[activeSlot] = next[targetIdx];
+      next[targetIdx] = temp;
+      return next;
+    });
+
+    setActiveSlot(targetIdx);
+  };
+
+  const handleStudioReplaceFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    e.target.value = '';
+    setNotice(null);
+    try {
+      const decoded = await decodeUploadedPhotoFile(file);
+      pushUndoSnapshot(photos, edits);
+      setPhotos((prev) => {
+        const next = [...prev];
+        next[activeSlot] = decoded;
+        return next;
+      });
+      setEdits((prev) => {
+        const next = cloneEdits(prev);
+        next[activeSlot] = { ...DEFAULT_PHOTO_EDIT };
+        return next;
+      });
+    } catch (err: any) {
+      setNotice(err?.message || 'Não foi possível abrir esta foto.');
+    }
+  };
+
+  // Interactive Pointer Panning inside Studio Canvas
+  const handleCanvasPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const canvas = previewCanvasRef.current;
+    const cached = imgCacheRef.current.get(activePhotoSrc);
+    if (!canvas || !cached) return;
+
+    const rect = canvas.getBoundingClientRect();
+    const layoutW = format === 'fita' ? FITA_LAYOUT.cellWidth : QUADRO_LAYOUT.cellWidth;
+    const layoutH = format === 'fita' ? FITA_LAYOUT.cellHeight : QUADRO_LAYOUT.cellHeight;
+    const placement = computeCoverPlacement(
+      cached.naturalWidth || cached.width,
+      cached.naturalHeight || cached.height,
+      layoutW,
+      layoutH,
+      activeEdit.zoom,
+      activeEdit.panX,
+      activeEdit.panY,
+      activeEdit.rotation
+    );
+
+    const scaleToCssX = rect.width / layoutW;
+    const scaleToCssY = rect.height / layoutH;
+
+    canvas.setPointerCapture(e.pointerId);
+    dragStateRef.current = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      startPanX: activeEdit.panX,
+      startPanY: activeEdit.panY,
+      maxShiftX: placement.maxShiftX * scaleToCssX,
+      maxShiftY: placement.maxShiftY * scaleToCssY,
+      pushedUndo: false,
+    };
+  };
+
+  const handleCanvasPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const drag = dragStateRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+
+    const dx = e.clientX - drag.startX;
+    const dy = e.clientY - drag.startY;
+    if (Math.abs(dx) < 2 && Math.abs(dy) < 2) return;
+
+    if (!drag.pushedUndo) {
+      pushUndoSnapshot(photos, edits);
+      drag.pushedUndo = true;
+    }
+
+    const nextPanX =
+      drag.maxShiftX > 1
+        ? Math.max(-1, Math.min(1, drag.startPanX + dx / drag.maxShiftX))
+        : 0;
+    const nextPanY =
+      drag.maxShiftY > 1
+        ? Math.max(-1, Math.min(1, drag.startPanY + dy / drag.maxShiftY))
+        : 0;
+
+    setEdits((prev) => {
+      const next = cloneEdits(prev);
+      next[activeSlot] = {
+        ...next[activeSlot],
+        panX: nextPanX,
+        panY: nextPanY,
+      };
+      return next;
+    });
+  };
+
+  const handleCanvasPointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const drag = dragStateRef.current;
+    if (drag && drag.pointerId === e.pointerId) {
+      try {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      } catch {}
+      dragStateRef.current = null;
+    }
+  };
+
+  // Optional 2-finger pinch-to-zoom on touch screens
+  const handleCanvasTouchStart = (e: React.TouchEvent<HTMLCanvasElement>) => {
+    if (e.touches.length === 2) {
+      const dx = e.touches[0].clientX - e.touches[1].clientX;
+      const dy = e.touches[0].clientY - e.touches[1].clientY;
+      multiTouchPinchRef.current = {
+        startDist: Math.hypot(dx, dy),
+        startZoom: activeEdit.zoom,
+        pushedUndo: false,
+      };
+    }
+  };
+
+  const handleCanvasTouchMove = (e: React.TouchEvent<HTMLCanvasElement>) => {
+    if (e.touches.length === 2 && multiTouchPinchRef.current) {
+      const dx = e.touches[0].clientX - e.touches[1].clientX;
+      const dy = e.touches[0].clientY - e.touches[1].clientY;
+      const dist = Math.hypot(dx, dy);
+      const ratio = dist / Math.max(10, multiTouchPinchRef.current.startDist);
+      const nextZoom = Math.max(1, Math.min(3, multiTouchPinchRef.current.startZoom * ratio));
+
+      if (!multiTouchPinchRef.current.pushedUndo) {
+        pushUndoSnapshot(photos, edits);
+        multiTouchPinchRef.current.pushedUndo = true;
+      }
+
+      setEdits((prev) => {
+        const next = cloneEdits(prev);
+        next[activeSlot] = {
+          ...next[activeSlot],
+          zoom: Number(nextZoom.toFixed(2)),
+        };
+        return next;
+      });
+    }
+  };
+
+  const handleCanvasTouchEnd = (e: React.TouchEvent<HTMLCanvasElement>) => {
+    if (e.touches.length < 2) {
+      multiTouchPinchRef.current = null;
+    }
+  };
+
+  // Finish Studio -> Render High-Res Polaroid -> Interactive Tap-to-Reveal (or 10s auto-reveal)
+  const triggerRevealNow = useCallback(() => {
+    if (revealTriggeredRef.current) return;
+    revealTriggeredRef.current = true;
+    clearAllTimers();
+    setRevealStarted(true);
+    scheduleTimeout(() => {
+      setScreen('ready');
+    }, REVEAL_ANIM_MS);
+  }, [clearAllTimers, scheduleTimeout]);
+
+  const handleFinishStudio = async () => {
+    if (photos.length < TOTAL_PHOTOS || renderingFinal) return;
+    clearAllTimers();
+    revealTriggeredRef.current = false;
+    setRenderingFinal(true);
+    setRenderError(null);
+    setNotice(null);
+    setRevealStarted(false);
+    setRevealSecondsLeft(10);
+
+    try {
+      const result = await renderCabinePolaroid(format, photos, edits);
+      setFinalResult(result);
+      setScreen('reveal');
+    } catch {
+      setRenderError('Não foi possível montar a foto no aparelho. Tente ajustar e concluir novamente.');
+      setScreen('ready');
+    } finally {
+      setRenderingFinal(false);
+    }
+  };
+
+  // Auto-reveal after 10 seconds if user doesn't tap
+  useEffect(() => {
+    if (screen !== 'reveal' || revealStarted) return;
+
+    const autoTimer = window.setTimeout(() => {
+      triggerRevealNow();
+    }, AUTO_REVEAL_MS);
+
+    const countdownInterval = window.setInterval(() => {
+      setRevealSecondsLeft((prev) => (prev > 1 ? prev - 1 : 0));
+    }, 1000);
+
+    return () => {
+      window.clearTimeout(autoTimer);
+      window.clearInterval(countdownInterval);
+    };
+  }, [screen, revealStarted, triggerRevealNow]);
+
+  // Ready Actions
   const handleSavePhoto = () => {
     const result = finalResultRef.current;
     if (!result) return;
     setNotice(null);
 
-    // Invoke synchronously on tap so iOS Safari preserves user gesture for Fotos
     void savePreparedImageFiles([result.file]).then((outcome) => {
       if (outcome === 'cancelled') return;
       if (outcome === 'ios_hold_fallback') {
@@ -443,7 +1082,7 @@ export const PublicNatalPhotoPage: React.FC = () => {
     const sharePayload: ShareData = {
       files: [result.file],
       title: '2027 Cabine da Virada',
-      text: `${CABINE_VERSE_TEXT} · ${CABINE_VERSE_REF} — ${CABINE_CHURCH_NAME}`,
+      text: `${CABINE_VERSE_LEAD} ${CABINE_VERSE_TEXT} · ${CABINE_VERSE_REF} — ${CABINE_CHURCH_NAME}`,
     };
 
     try {
@@ -482,8 +1121,10 @@ export const PublicNatalPhotoPage: React.FC = () => {
     }
   };
 
-  const handleRetake = () => {
-    void startCameraFlow();
+  const handleReturnToStudioFromReady = () => {
+    setNotice(null);
+    setRenderError(null);
+    setScreen('studio');
   };
 
   const getCameraErrorContent = (kind: CameraErrorKind) => {
@@ -491,7 +1132,7 @@ export const PublicNatalPhotoPage: React.FC = () => {
       case 'denied':
         return {
           title: 'Permissão da câmera bloqueada',
-          body: 'Para tirar suas 4 fotos, libere o acesso à câmera nas configurações do navegador:',
+          body: 'Libere o acesso à câmera nas configurações do navegador ou envie 4 fotos do celular:',
           steps: [
             'No iPhone (Safari): toque em "AA" na barra de endereço → Ajustes do Site → Câmera → Permitir. Ou em Ajustes → Safari → Câmera.',
             'No Android (Chrome): toque no ícone de cadeado ou configurações ao lado do endereço → Permissões → Câmera → Permitir.',
@@ -500,25 +1141,25 @@ export const PublicNatalPhotoPage: React.FC = () => {
       case 'not_found':
         return {
           title: 'Câmera frontal não encontrada',
-          body: 'Não encontramos uma câmera disponível neste aparelho. Verifique se a câmera está conectada e tente novamente.',
+          body: 'Não encontramos uma câmera disponível neste aparelho. Você pode enviar 4 fotos da galeria.',
           steps: [],
         };
       case 'busy':
         return {
           title: 'Câmera em uso por outro app',
-          body: 'Feche outros aplicativos ou abas que estejam usando a câmera e tente novamente.',
+          body: 'Feche outros aplicativos usando a câmera e tente de novo, ou envie suas fotos do celular.',
           steps: [],
         };
       case 'unsupported':
         return {
           title: 'Câmera indisponível neste navegador',
-          body: 'Abra este link pelo Safari (iPhone) ou Chrome (Android) em conexão segura (HTTPS) para ativar a câmera frontal.',
+          body: 'Abra pelo Safari (iPhone) ou Chrome (Android) em HTTPS, ou envie 4 fotos direto do celular.',
           steps: [],
         };
       default:
         return {
           title: 'Não foi possível abrir a câmera',
-          body: 'Verifique a permissão de câmera do navegador e tente novamente.',
+          body: 'Confira a permissão da câmera ou envie 4 fotos do celular.',
           steps: [],
         };
     }
@@ -533,13 +1174,36 @@ export const PublicNatalPhotoPage: React.FC = () => {
         color: screen === 'camera' ? '#FFFFFF' : '#231E18',
       }}
     >
-      {/* Print-only full-page output: prints ONLY the 1080x1920 photo */}
+      {/* Hidden File Inputs */}
+      <input
+        ref={uploadInputRef}
+        type="file"
+        accept="image/*,.heic,.heif"
+        multiple
+        onChange={(e) => void handleUploadFilesChange(e)}
+        className="hidden"
+      />
+      <input
+        ref={studioReplaceInputRef}
+        type="file"
+        accept="image/*,.heic,.heif"
+        onChange={(e) => void handleStudioReplaceFile(e)}
+        className="hidden"
+      />
+
+      {/* Print-only exact 10×15 cm output:
+          - Quadro: full 10×15 cm (1200×1800)
+          - Fita:   2 copies side by side on 10×15 cm (1200×1800) with dashed center cut line */}
       {finalResult && (
-        <div className="hidden print:flex print:fixed print:inset-0 print:bg-white print:items-center print:justify-center print:z-[999]">
+        <div className="hidden print:block print:fixed print:inset-0 print:bg-white print:w-[10cm] print:h-[15cm] print:z-[999]">
           <img
-            src={finalResult.dataUrl}
-            alt="2027 Cabine da Virada — IEADAM Petrópolis B"
-            className="w-full h-full object-contain"
+            src={finalResult.printDataUrl}
+            alt={
+              finalResult.format === 'fita'
+                ? '2027 Cabine da Virada — duas fitas lado a lado 10x15 cm'
+                : '2027 Cabine da Virada — quadro 10x15 cm'
+            }
+            className="w-[10cm] h-[15cm] object-contain block"
           />
         </div>
       )}
@@ -550,44 +1214,52 @@ export const PublicNatalPhotoPage: React.FC = () => {
             TELA 1: INÍCIO
            ============================================================ */}
         {screen === 'start' && (
-          <main className="flex-1 flex flex-col items-center justify-center px-6 py-12 text-center">
+          <main className="flex-1 flex flex-col items-center justify-center px-6 py-10 text-center">
             <div className="w-full max-w-md flex flex-col items-center">
               <h1 className="flex flex-col items-center leading-none select-none">
                 <span
-                  className="text-[76px] sm:text-[92px] font-normal tracking-tight tabular-nums"
+                  className="text-[76px] sm:text-[90px] font-normal tracking-tight tabular-nums"
                   style={{ fontFamily: SERIF_FONT, color: '#B38326' }}
                 >
                   2027
                 </span>
                 <span
-                  className="mt-1.5 text-[30px] sm:text-[36px] font-bold tracking-[0.06em] uppercase"
+                  className="mt-1 text-[30px] sm:text-[35px] font-bold tracking-[0.06em] uppercase"
                   style={{ fontFamily: SANS_FONT, color: '#B38326' }}
                 >
                   Cabine
                 </span>
                 <span
-                  className="mt-1 text-[26px] sm:text-[30px] italic font-normal"
+                  className="mt-1 text-[25px] sm:text-[29px] italic font-normal"
                   style={{ fontFamily: SERIF_FONT, color: '#B38326' }}
                 >
                   da virada
                 </span>
               </h1>
 
-              <p className="mt-8 text-[15px] sm:text-base font-medium text-[#231E18] leading-snug max-w-[300px]">
-                Faça a pose e leve sua foto de 2027.
-              </p>
+              {/* Layered Quadro + Fita Polaroid Preview */}
+              <div className="mt-7 flex items-end justify-center gap-3 select-none">
+                <PolaroidMockCard variant="quadro" size="hero" />
+                <PolaroidMockCard variant="fita" size="hero" />
+              </div>
 
-              <p className="mt-3 text-[13px] text-[#63584A] tabular-nums">
-                4 fotos · contagem de 3 segundos
-              </p>
+              <div className="mt-8 w-full max-w-[320px] space-y-3">
+                <button
+                  type="button"
+                  onClick={() => handleChooseMode('camera')}
+                  className="w-full min-h-[52px] px-7 rounded-full bg-[#9B6E19] hover:bg-[#875F15] active:scale-[0.985] text-white font-semibold text-[15px] tracking-wide transition-all cursor-pointer whitespace-nowrap shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#9B6E19]"
+                >
+                  Tirar fotos
+                </button>
 
-              <button
-                type="button"
-                onClick={() => void startCameraFlow()}
-                className="mt-9 w-full max-w-[320px] min-h-[54px] px-7 rounded-full bg-[#9B6E19] hover:bg-[#875F15] active:scale-[0.985] text-white font-semibold text-[15px] tracking-wide transition-all cursor-pointer whitespace-nowrap shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#9B6E19]"
-              >
-                Tirar minhas fotos
-              </button>
+                <button
+                  type="button"
+                  onClick={() => handleChooseMode('upload')}
+                  className="w-full min-h-[52px] px-7 rounded-full bg-transparent hover:bg-[#F3E9D6]/60 border-[1.5px] border-[#9B6E19] text-[#875E12] font-semibold text-[15px] transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#9B6E19]"
+                >
+                  Enviar do celular
+                </button>
+              </div>
 
               <p className="mt-6 text-xs text-[#63584A]">
                 PTB Mídia · {CABINE_CHURCH_NAME}
@@ -597,16 +1269,72 @@ export const PublicNatalPhotoPage: React.FC = () => {
         )}
 
         {/* ============================================================
-            TELA 2: CÂMERA FRONTAL (4 FOTOS · CONTAGEM 3s)
+            TELA 2: FORMATO (Quadro 2×2 ou Fita vertical)
            ============================================================ */}
-        {screen === 'camera' && (
-          <main className="flex-1 flex flex-col items-center justify-between px-4 sm:px-6 pt-4 pb-6 min-h-[100dvh]">
-            {/* Top Bar Indicator */}
-            <div className="w-full max-w-md flex items-center justify-between gap-2 min-h-[44px]">
+        {screen === 'format' && (
+          <main className="flex-1 flex flex-col items-center px-5 pt-4 pb-10 text-center">
+            <div className="w-full max-w-md flex items-center justify-between min-h-[44px]">
               <button
                 type="button"
                 onClick={handleBackToStart}
                 aria-label="Voltar ao início"
+                className="min-h-[44px] min-w-[44px] -ml-2 rounded-full flex items-center justify-center text-[#5C4A2E] hover:bg-[#EFE4D1] transition-colors cursor-pointer"
+              >
+                <ArrowLeft className="w-5 h-5" />
+              </button>
+              <h2 className="text-[19px] sm:text-[21px] font-bold text-[#231E18]">
+                Escolha o formato
+              </h2>
+              <div className="w-[44px]" aria-hidden="true" />
+            </div>
+
+            <div className="mt-5 w-full max-w-md flex flex-col items-center gap-6">
+              <button
+                type="button"
+                onClick={() => handleChooseFormat('quadro')}
+                className="group flex flex-col items-center gap-2.5 p-2 rounded-2xl transition-transform active:scale-[0.985] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#9B6E19]"
+              >
+                <div className="transition-transform group-hover:-translate-y-0.5">
+                  <PolaroidMockCard variant="quadro" size="picker" />
+                </div>
+                <div className="space-y-0.5">
+                  <div className="text-[15px] font-semibold text-[#231E18]">Quadro</div>
+                  <div className="text-xs text-[#6E6355]">Grade 2×2 · 10×15 cm</div>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleChooseFormat('fita')}
+                className="group flex flex-col items-center gap-2.5 p-2 rounded-2xl transition-transform active:scale-[0.985] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#9B6E19]"
+              >
+                <div className="transition-transform group-hover:-translate-y-0.5">
+                  <PolaroidMockCard variant="fita" size="picker" />
+                </div>
+                <div className="space-y-0.5">
+                  <div className="text-[15px] font-semibold text-[#231E18]">Fita</div>
+                  <div className="text-xs text-[#6E6355]">
+                    4 fotos na vertical · imprime 2 lado a lado em 10×15 cm
+                  </div>
+                </div>
+              </button>
+            </div>
+          </main>
+        )}
+
+        {/* ============================================================
+            TELA 3A: CÂMERA FRONTAL (4 FOTOS · CONTAGEM DE 8 SEGUNDOS)
+           ============================================================ */}
+        {screen === 'camera' && (
+          <main className="flex-1 flex flex-col items-center justify-between px-4 sm:px-6 pt-4 pb-6 min-h-[100dvh]">
+            <div className="w-full max-w-md flex items-center justify-between gap-2 min-h-[44px]">
+              <button
+                type="button"
+                onClick={() => {
+                  stopCamera();
+                  setScreen('format');
+                }}
+                aria-label="Voltar para escolha de formato"
                 className="min-h-[44px] min-w-[44px] -ml-2 rounded-full flex items-center justify-center text-white/80 hover:text-white hover:bg-white/10 transition-colors cursor-pointer shrink-0"
               >
                 <ArrowLeft className="w-5 h-5" />
@@ -617,13 +1345,12 @@ export const PublicNatalPhotoPage: React.FC = () => {
                   ? 'Acesso à câmera'
                   : !cameraReady
                   ? 'Abrindo câmera...'
-                  : `Foto ${Math.min(currentShotIndex + 1, TOTAL_PHOTOS)} de ${TOTAL_PHOTOS} · Sorria!`}
+                  : `Foto ${Math.min(currentShotIndex + 1, TOTAL_PHOTOS)} de ${TOTAL_PHOTOS} · faça a pose!`}
               </div>
 
               <div className="w-[44px] shrink-0" aria-hidden="true" />
             </div>
 
-            {/* Camera Viewport or Denial Instructions */}
             {cameraError ? (
               <div className="w-full max-w-sm my-auto rounded-[24px] bg-[#221D16] border border-white/10 p-6 space-y-4 text-center">
                 {(() => {
@@ -649,15 +1376,22 @@ export const PublicNatalPhotoPage: React.FC = () => {
                       <div className="pt-2 space-y-2.5">
                         <button
                           type="button"
-                          onClick={() => void startCameraFlow()}
+                          onClick={handleSwitchToUploadFromCamera}
                           className="w-full min-h-[50px] px-6 rounded-full bg-[#B38326] hover:bg-[#9C711F] text-white font-semibold text-sm transition-colors cursor-pointer whitespace-nowrap"
+                        >
+                          Enviar do celular
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void startCameraFlow()}
+                          className="w-full min-h-[46px] px-6 rounded-full border border-white/25 hover:bg-white/10 text-white font-medium text-sm transition-colors cursor-pointer whitespace-nowrap"
                         >
                           Tentar novamente
                         </button>
                         <button
                           type="button"
                           onClick={handleBackToStart}
-                          className="w-full min-h-[44px] px-5 rounded-full text-[#D6CEC2] hover:text-white text-xs font-medium transition-colors cursor-pointer"
+                          className="w-full min-h-[40px] px-5 rounded-full text-[#C8BEB0] hover:text-white text-xs font-medium transition-colors cursor-pointer"
                         >
                           Voltar ao início
                         </button>
@@ -678,11 +1412,10 @@ export const PublicNatalPhotoPage: React.FC = () => {
                       className="w-full h-full object-cover scale-x-[-1]"
                     />
 
-                    {/* Subtle warm center scrim while counting down so numeral is effortless to read */}
                     {countdown !== null && (
                       <div className="absolute inset-0 flex items-center justify-center bg-black/25 pointer-events-none">
                         <span
-                          className="text-[120px] sm:text-[138px] font-normal text-white leading-none select-none tabular-nums drop-shadow-[0_6px_24px_rgba(0,0,0,0.45)]"
+                          className="text-[126px] sm:text-[144px] font-normal text-white leading-none select-none tabular-nums drop-shadow-[0_6px_24px_rgba(0,0,0,0.45)]"
                           style={{ fontFamily: SERIF_FONT }}
                         >
                           {countdown}
@@ -690,14 +1423,12 @@ export const PublicNatalPhotoPage: React.FC = () => {
                       </div>
                     )}
 
-                    {/* Loading indicator before camera stream paints */}
                     {!cameraReady && (
                       <div className="absolute inset-0 flex flex-col items-center justify-center bg-[#26211A] text-[#E6DDD0] text-sm gap-2 px-6 text-center">
                         <span>Permitir acesso à câmera frontal...</span>
                       </div>
                     )}
 
-                    {/* Shutter flash */}
                     <div
                       aria-hidden="true"
                       className={`absolute inset-0 bg-white pointer-events-none transition-opacity duration-150 ${
@@ -711,11 +1442,11 @@ export const PublicNatalPhotoPage: React.FC = () => {
                 <div
                   className="flex items-center justify-center gap-3 pt-2"
                   role="status"
-                  aria-label={`${capturedPhotos.length} de ${TOTAL_PHOTOS} fotos tiradas`}
+                  aria-label={`${photos.length} de ${TOTAL_PHOTOS} fotos tiradas`}
                 >
                   {Array.from({ length: TOTAL_PHOTOS }).map((_, idx) => {
-                    const isCaptured = idx < capturedPhotos.length;
-                    const isActive = idx === capturedPhotos.length && cameraReady;
+                    const isCaptured = idx < photos.length;
+                    const isActive = idx === photos.length && cameraReady;
                     return (
                       <span
                         key={idx}
@@ -732,79 +1463,448 @@ export const PublicNatalPhotoPage: React.FC = () => {
         )}
 
         {/* ============================================================
-            TELA 3: REVELANDO (máx. 3 segundos)
+            TELA 3B: ENVIO DO CELULAR (ESCOLHER 4 FOTOS)
            ============================================================ */}
-        {screen === 'revealing' && (
-          <main className="flex-1 flex flex-col items-center justify-center px-6 py-10 text-center">
-            <div className="w-full max-w-[360px] flex flex-col items-center">
-              <h2
-                className="text-[34px] sm:text-[38px] italic font-normal leading-tight"
-                style={{ fontFamily: SERIF_FONT, color: '#B38326' }}
+        {screen === 'upload' && (
+          <main className="flex-1 flex flex-col items-center px-5 pt-4 pb-10 text-center">
+            <div className="w-full max-w-md flex items-center justify-between min-h-[44px]">
+              <button
+                type="button"
+                onClick={() => setScreen('format')}
+                aria-label="Voltar para escolha de formato"
+                className="min-h-[44px] min-w-[44px] -ml-2 rounded-full flex items-center justify-center text-[#5C4A2E] hover:bg-[#EFE4D1] transition-colors cursor-pointer"
               >
-                Revelando...
+                <ArrowLeft className="w-5 h-5" />
+              </button>
+              <h2 className="text-[19px] font-bold text-[#231E18]">
+                Escolha 4 fotos
               </h2>
+              <div className="w-[44px]" aria-hidden="true" />
+            </div>
 
-              {/* Smooth <=3s progress bar */}
-              <div className="mt-5 w-full h-1.5 rounded-full bg-[#E8DAC0] overflow-hidden">
-                <div className="h-full w-full rounded-full bg-[#B38326] animate-cabine-reveal-bar" />
+            <p className="mt-1 text-xs text-[#6E6355] max-w-xs leading-relaxed">
+              Formato <strong>{format === 'quadro' ? 'Quadro' : 'Fita'}</strong> · aceita fotos do iPhone e Android. Nada é enviado ao servidor.
+            </p>
+
+            {uploadWarning && (
+              <div
+                role="alert"
+                className="mt-4 w-full max-w-sm rounded-2xl bg-[#FDECEA] border border-[#E5B3AC] px-4 py-3 text-xs text-[#6D251D] flex items-start gap-2.5 text-left"
+              >
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                <span className="flex-1 leading-relaxed">{uploadWarning}</span>
+                <button
+                  type="button"
+                  onClick={() => setUploadWarning(null)}
+                  aria-label="Fechar aviso"
+                  className="p-0.5 text-[#6D251D] cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
               </div>
+            )}
 
-              {/* White Polaroid Developing Card */}
-              <div className="mt-7 w-full bg-white rounded-[20px] p-3.5 sm:p-4 shadow-[0_14px_38px_rgba(92,68,26,0.12)]">
-                <div className="grid grid-cols-2 gap-2">
-                  {Array.from({ length: TOTAL_PHOTOS }).map((_, idx) => {
-                    const src = capturedPhotos[idx];
-                    return (
-                      <div
-                        key={idx}
-                        className="aspect-[479/668] rounded-[10px] overflow-hidden bg-[#E5DDD2] relative"
-                      >
-                        {src && (
-                          <img
-                            src={src}
-                            alt={`Foto ${idx + 1}`}
-                            className={`w-full h-full object-cover object-center transition-all duration-[2100ms] ease-out ${
-                              revealProgressVisible
-                                ? 'opacity-100 saturate-100'
-                                : 'opacity-25 saturate-0'
-                            }`}
-                          />
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-
-                <div className="pt-4 pb-2 text-center opacity-70">
-                  <div
-                    className="text-[28px] leading-none"
-                    style={{ fontFamily: SERIF_FONT, color: '#B38326' }}
+            <div className="mt-6 w-full max-w-sm grid grid-cols-2 gap-3">
+              {uploadSlots.map((src, idx) => (
+                <div key={idx} className="relative">
+                  <button
+                    type="button"
+                    disabled={uploadBusy}
+                    onClick={() => triggerUploadPicker(src ? idx : null)}
+                    className={`w-full aspect-[4/5] rounded-2xl overflow-hidden border-2 transition-all flex flex-col items-center justify-center gap-2 cursor-pointer ${
+                      src
+                        ? 'border-[#B38326] bg-white shadow-sm'
+                        : 'border-dashed border-[#C7B089] bg-[#F6EFE2] hover:bg-[#EFE5D1]'
+                    }`}
                   >
-                    2027
-                  </div>
-                  <div className="mt-1.5 text-[11px] font-semibold text-[#1F1A14]">
-                    {CABINE_VERSE_TEXT}
-                  </div>
-                  <div className="mt-0.5 text-[10px] text-[#6E6355]">
-                    {CABINE_VERSE_REF} · {CABINE_CHURCH_NAME}
-                  </div>
+                    {src ? (
+                      <img
+                        src={src}
+                        alt={`Foto ${idx + 1} escolhida`}
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <>
+                        <ImagePlus className="w-6 h-6 text-[#9B6E19]" />
+                        <span className="text-xs font-semibold text-[#5C4A2E]">
+                          Foto {idx + 1}
+                        </span>
+                      </>
+                    )}
+                  </button>
+
+                  {src && (
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveUploadSlot(idx)}
+                      aria-label={`Remover foto ${idx + 1}`}
+                      className="absolute top-2 right-2 w-7 h-7 rounded-full bg-black/65 text-white flex items-center justify-center hover:bg-black/80 cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+
+                  {src && (
+                    <span className="absolute bottom-2 left-2 w-6 h-6 rounded-full bg-[#9B6E19] text-white text-[11px] font-bold flex items-center justify-center shadow">
+                      {idx + 1}
+                    </span>
+                  )}
                 </div>
-              </div>
+              ))}
+            </div>
+
+            <div className="mt-6 w-full max-w-sm space-y-2.5">
+              {uploadCount < TOTAL_PHOTOS && (
+                <button
+                  type="button"
+                  disabled={uploadBusy}
+                  onClick={() => triggerUploadPicker(null)}
+                  className="w-full min-h-[52px] px-6 rounded-full bg-[#9B6E19] hover:bg-[#875F15] disabled:opacity-60 text-white font-semibold text-[15px] transition-colors cursor-pointer"
+                >
+                  {uploadBusy
+                    ? 'Abrindo fotos...'
+                    : uploadCount === 0
+                    ? 'Selecionar fotos'
+                    : `Escolher mais (${uploadCount}/${TOTAL_PHOTOS})`}
+                </button>
+              )}
+
+              {uploadCount === TOTAL_PHOTOS && (
+                <>
+                  <button
+                    type="button"
+                    disabled={uploadBusy}
+                    onClick={handleProceedFromUpload}
+                    className="w-full min-h-[52px] px-6 rounded-full bg-[#9B6E19] hover:bg-[#875F15] text-white font-semibold text-[15px] transition-colors cursor-pointer shadow-sm"
+                  >
+                    Ajustar fotos
+                  </button>
+                  <button
+                    type="button"
+                    disabled={uploadBusy}
+                    onClick={() => triggerUploadPicker(null)}
+                    className="w-full min-h-[44px] px-6 rounded-full border border-[#9B6E19] text-[#875E12] font-medium text-sm cursor-pointer"
+                  >
+                    Trocar todas
+                  </button>
+                </>
+              )}
             </div>
           </main>
         )}
 
         {/* ============================================================
-            TELA 4: PRONTA (SALVAR, COMPARTILHAR, IMPRIMIR, TIRAR OUTRA)
+            TELA 4: ESTÚDIO (cortar, mover, zoom, girar, brilho, contraste, filtros, trocar, reordenar, desfazer)
+           ============================================================ */}
+        {screen === 'studio' && (
+          <main className="flex-1 flex flex-col items-center px-4 sm:px-5 pt-3 pb-8">
+            <div className="w-full max-w-md flex items-center justify-between min-h-[44px]">
+              <button
+                type="button"
+                onClick={() => setScreen(captureMode === 'upload' ? 'upload' : 'format')}
+                aria-label="Voltar"
+                className="min-h-[44px] min-w-[44px] -ml-2 rounded-full flex items-center justify-center text-[#5C4A2E] hover:bg-[#EFE4D1] transition-colors cursor-pointer"
+              >
+                <ArrowLeft className="w-5 h-5" />
+              </button>
+              <h2 className="text-[19px] font-bold text-[#231E18]">Ajuste sua foto</h2>
+              <div className="w-[44px]" aria-hidden="true" />
+            </div>
+
+            <div className="mt-2 w-full max-w-[360px] flex flex-col items-center gap-4">
+              {/* Interactive Canvas Preview matching exact final crop aspect ratio */}
+              <div className="w-full flex flex-col items-center gap-1.5">
+                <div
+                  className={`relative border-2 border-[#B38326] bg-[#E8DFD2] overflow-hidden shadow-[0_10px_28px_rgba(92,68,26,0.12)] ${
+                    format === 'fita' ? 'w-full max-w-[320px]' : 'w-full max-w-[260px]'
+                  }`}
+                  style={{ aspectRatio: String(cellAspectRatio) }}
+                >
+                  <canvas
+                    ref={previewCanvasRef}
+                    onPointerDown={handleCanvasPointerDown}
+                    onPointerMove={handleCanvasPointerMove}
+                    onPointerUp={handleCanvasPointerUp}
+                    onPointerCancel={handleCanvasPointerUp}
+                    onTouchStart={handleCanvasTouchStart}
+                    onTouchMove={handleCanvasTouchMove}
+                    onTouchEnd={handleCanvasTouchEnd}
+                    className="w-full h-full block touch-none cursor-grab active:cursor-grabbing select-none"
+                    aria-label={`Prévia da foto ${activeSlot + 1}. Arraste para mover e enquadrar.`}
+                  />
+                </div>
+                <span className="text-[11px] text-[#7A6C56]">
+                  Arraste para mover e enquadrar
+                </span>
+              </div>
+
+              {/* Photo Slot Selector Pills + Reorder Controls */}
+              <div className="w-full flex flex-col items-center gap-2">
+                <div className="flex items-center justify-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => handleMoveSlotOrder(-1)}
+                    disabled={activeSlot === 0}
+                    aria-label="Mover foto para antes"
+                    title="Mover para antes"
+                    className="w-9 h-9 rounded-full border border-[#C9A86A] text-[#875E12] disabled:opacity-35 hover:bg-[#F3E9D6] flex items-center justify-center cursor-pointer transition-colors"
+                  >
+                    <ArrowLeft className="w-4 h-4" />
+                  </button>
+
+                  {Array.from({ length: TOTAL_PHOTOS }).map((_, idx) => {
+                    const selected = idx === activeSlot;
+                    return (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() => setActiveSlot(idx)}
+                        aria-label={`Editar foto ${idx + 1}`}
+                        aria-pressed={selected}
+                        className={`w-9 h-9 rounded-full text-sm font-semibold tabular-nums transition-colors cursor-pointer ${
+                          selected
+                            ? 'bg-[#B38326] text-white border border-[#B38326]'
+                            : 'bg-transparent text-[#875E12] border border-[#C9A86A] hover:bg-[#F3E9D6]'
+                        }`}
+                      >
+                        {idx + 1}
+                      </button>
+                    );
+                  })}
+
+                  <button
+                    type="button"
+                    onClick={() => handleMoveSlotOrder(1)}
+                    disabled={activeSlot === TOTAL_PHOTOS - 1}
+                    aria-label="Mover foto para depois"
+                    title="Mover para depois"
+                    className="w-9 h-9 rounded-full border border-[#C9A86A] text-[#875E12] disabled:opacity-35 hover:bg-[#F3E9D6] flex items-center justify-center cursor-pointer transition-colors"
+                  >
+                    <ArrowRight className="w-4 h-4" />
+                  </button>
+                </div>
+
+                {/* Compact Reorder Filmstrip */}
+                <div className="flex items-center justify-center gap-1.5">
+                  {photos.map((src, idx) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() => setActiveSlot(idx)}
+                      className={`w-10 h-10 rounded-lg overflow-hidden border-2 transition-all cursor-pointer ${
+                        idx === activeSlot
+                          ? 'border-[#B38326] scale-105 shadow-sm'
+                          : 'border-[#E2D4BC] opacity-75 hover:opacity-100'
+                      }`}
+                    >
+                      <img src={src} alt={`Miniatura ${idx + 1}`} className="w-full h-full object-cover" />
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Filter Preset Pills */}
+              <div className="w-full flex items-center justify-center gap-2 flex-wrap">
+                {CABINE_FILTER_OPTIONS.map((opt) => {
+                  const active = activeEdit.filter === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => handleFilterSelect(opt.id)}
+                      aria-pressed={active}
+                      className={`min-h-[36px] px-4 rounded-full text-[13px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                        active
+                          ? 'bg-[#B38326] text-white border border-[#B38326]'
+                          : 'bg-transparent text-[#875E12] border border-[#C9A86A] hover:bg-[#F3E9D6]'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Brightness, Contrast & Zoom Sliders */}
+              <div
+                className="w-full space-y-2.5 pt-0.5"
+                onPointerUp={handleSliderEnd}
+                onTouchEnd={handleSliderEnd}
+              >
+                <GoldSlider
+                  id="cabine-brightness"
+                  label="Brilho"
+                  min={-50}
+                  max={50}
+                  value={activeEdit.brightness}
+                  displayValue={activeEdit.brightness > 0 ? `+${activeEdit.brightness}` : `${activeEdit.brightness}`}
+                  onStartAdjust={handleSliderStart}
+                  onChange={(v) => handleSliderChange({ brightness: v })}
+                />
+
+                <GoldSlider
+                  id="cabine-contrast"
+                  label="Contraste"
+                  min={-50}
+                  max={50}
+                  value={activeEdit.contrast}
+                  displayValue={activeEdit.contrast > 0 ? `+${activeEdit.contrast}` : `${activeEdit.contrast}`}
+                  onStartAdjust={handleSliderStart}
+                  onChange={(v) => handleSliderChange({ contrast: v })}
+                />
+
+                <GoldSlider
+                  id="cabine-zoom"
+                  label="Zoom"
+                  min={1}
+                  max={3}
+                  step={0.02}
+                  value={activeEdit.zoom}
+                  displayValue={`${activeEdit.zoom.toFixed(1)}×`}
+                  onStartAdjust={handleSliderStart}
+                  onChange={(v) => handleSliderChange({ zoom: v })}
+                />
+              </div>
+
+              {/* Action Pills: Girar, Trocar, Desfazer */}
+              <div className="w-full flex items-center justify-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={handleRotateActive}
+                  className="min-h-[38px] px-4 rounded-full border border-[#C9A86A] text-[#875E12] hover:bg-[#F3E9D6] text-[13px] font-medium flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                >
+                  <RotateCw className="w-3.5 h-3.5" />
+                  <span>Girar</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => studioReplaceInputRef.current?.click()}
+                  className="min-h-[38px] px-4 rounded-full border border-[#C9A86A] text-[#875E12] hover:bg-[#F3E9D6] text-[13px] font-medium flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  <span>Trocar</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleUndo}
+                  disabled={historyCount === 0}
+                  className="min-h-[38px] px-4 rounded-full border border-[#C9A86A] text-[#875E12] disabled:opacity-40 hover:bg-[#F3E9D6] text-[13px] font-medium flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                >
+                  <Undo2 className="w-3.5 h-3.5" />
+                  <span>Desfazer</span>
+                </button>
+              </div>
+
+              {notice && (
+                <div
+                  role="status"
+                  className="w-full rounded-2xl bg-[#F3E9D6] border border-[#D8C299] px-3.5 py-2.5 text-xs text-[#3A2F1E] flex items-center justify-between gap-2 text-left"
+                >
+                  <span>{notice}</span>
+                  <button
+                    type="button"
+                    onClick={() => setNotice(null)}
+                    aria-label="Fechar aviso"
+                    className="p-0.5 text-[#63584A] cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
+
+              {/* Primary CTA: Concluir */}
+              <button
+                type="button"
+                disabled={renderingFinal}
+                onClick={() => void handleFinishStudio()}
+                className="w-full min-h-[52px] px-6 rounded-full bg-[#9B6E19] hover:bg-[#875F15] disabled:opacity-60 active:scale-[0.985] text-white font-semibold text-[15px] transition-all cursor-pointer shadow-sm"
+              >
+                {renderingFinal ? 'Montando foto...' : 'Concluir'}
+              </button>
+            </div>
+          </main>
+        )}
+
+        {/* ============================================================
+            TELA 5A: REVELAÇÃO POLAROID (toque para revelar ou auto em 10s)
+           ============================================================ */}
+        {screen === 'reveal' && finalResult && (
+          <main
+            onClick={triggerRevealNow}
+            role="button"
+            tabIndex={0}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                triggerRevealNow();
+              }
+            }}
+            aria-label="Toque para revelar sua foto Polaroid"
+            className="flex-1 flex flex-col items-center justify-center px-6 py-10 text-center cursor-pointer select-none focus-visible:outline-none"
+          >
+            <div className="w-full flex flex-col items-center">
+              <div
+                className={`relative bg-white shadow-[0_18px_46px_rgba(92,68,26,0.18)] border border-[#EFE6D7] transition-transform duration-700 ease-out ${
+                  revealStarted ? 'scale-100' : 'scale-[0.97]'
+                } ${
+                  finalResult.format === 'fita'
+                    ? 'w-full max-w-[186px]'
+                    : 'w-full max-w-[330px]'
+                }`}
+              >
+                {/* Exact High-Res Polaroid underneath */}
+                <img
+                  src={finalResult.dataUrl}
+                  alt="Foto Polaroid revelando"
+                  className="w-full h-auto block pointer-events-none"
+                />
+
+                {/* Developing film chemical overlay that dissolves cleanly upon tap or after 10s */}
+                <div
+                  aria-hidden="true"
+                  className={`absolute inset-0 bg-[#1B1712] transition-opacity duration-[900ms] ease-out pointer-events-none ${
+                    revealStarted ? 'opacity-0' : 'opacity-[0.88]'
+                  }`}
+                />
+
+                {/* Subtle Polaroid white paper frame shimmer visible even before developing */}
+                <div
+                  aria-hidden="true"
+                  className={`absolute inset-0 pointer-events-none transition-opacity duration-[700ms] ${
+                    revealStarted ? 'opacity-0' : 'opacity-100'
+                  } border-[12px] border-white ${
+                    finalResult.format === 'fita' ? 'border-b-[38px]' : 'border-b-[68px]'
+                  }`}
+                />
+              </div>
+
+              {!revealStarted && (
+                <div className="mt-6 space-y-1">
+                  <p className="text-[13px] font-medium text-[#875E12] tracking-wide animate-cabine-hint">
+                    toque para revelar
+                  </p>
+                  <p className="text-[11px] text-[#8E816E] tabular-nums">
+                    revelação automática em {revealSecondsLeft}s
+                  </p>
+                </div>
+              )}
+            </div>
+          </main>
+        )}
+
+        {/* ============================================================
+            TELA 5B: PRONTA ("Sua foto está pronta!")
            ============================================================ */}
         {screen === 'ready' && (
           <main className="flex-1 flex flex-col items-center justify-center px-5 py-8 sm:py-10 text-center">
             <div className="w-full max-w-[360px] flex flex-col items-center">
               <h2
-                className="text-[34px] sm:text-[38px] italic font-normal leading-tight"
+                className="text-[30px] sm:text-[34px] italic font-normal leading-tight"
                 style={{ fontFamily: SERIF_FONT, color: '#B38326' }}
               >
-                {renderError ? 'Ops!' : 'Ficou linda!'}
+                {renderError ? 'Ops!' : 'Sua foto está pronta!'}
               </h2>
 
               {renderError ? (
@@ -812,20 +1912,25 @@ export const PublicNatalPhotoPage: React.FC = () => {
                   <p className="text-sm text-[#231E18] leading-relaxed">{renderError}</p>
                   <button
                     type="button"
-                    onClick={handleRetake}
+                    onClick={handleReturnToStudioFromReady}
                     className="w-full min-h-[50px] px-6 rounded-full bg-[#9B6E19] hover:bg-[#875F15] text-white font-semibold text-sm cursor-pointer"
                   >
-                    Tirar outra
+                    Voltar ao estúdio
                   </button>
                 </div>
               ) : (
                 <>
-                  {/* Final 1080x1920 image inside soft white card (also allows long-press saving on iOS) */}
                   {finalResult && (
-                    <div className="mt-5 w-full rounded-[20px] overflow-hidden bg-white shadow-[0_16px_42px_rgba(92,68,26,0.15)]">
+                    <div
+                      className={`mt-5 bg-white shadow-[0_18px_44px_rgba(92,68,26,0.16)] border border-[#EFE6D7] ${
+                        finalResult.format === 'fita'
+                          ? 'w-full max-w-[186px]'
+                          : 'w-full max-w-[330px]'
+                      }`}
+                    >
                       <img
                         src={finalResult.dataUrl}
-                        alt="2027 Cabine da Virada — Até aqui nos ajudou o Senhor — IEADAM Petrópolis B"
+                        alt="2027 Cabine da Virada — Até aqui nos ajudou o Senhor — 1 Samuel 7:12"
                         className="w-full h-auto block select-none"
                       />
                     </div>
@@ -848,12 +1953,12 @@ export const PublicNatalPhotoPage: React.FC = () => {
                     </div>
                   )}
 
-                  <div className="mt-5 w-full space-y-3">
+                  <div className="mt-5 w-full space-y-2.5">
                     <button
                       type="button"
                       onClick={handleSavePhoto}
                       disabled={!finalResult}
-                      className="w-full min-h-[52px] px-6 rounded-full bg-[#9B6E19] hover:bg-[#875F15] disabled:opacity-50 active:scale-[0.985] text-white font-semibold text-[15px] transition-all cursor-pointer whitespace-nowrap shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#9B6E19]"
+                      className="w-full min-h-[52px] px-6 rounded-full bg-[#9B6E19] hover:bg-[#875F15] disabled:opacity-50 active:scale-[0.985] text-white font-semibold text-[15px] transition-all cursor-pointer whitespace-nowrap shadow-sm"
                     >
                       Salvar foto
                     </button>
@@ -862,29 +1967,43 @@ export const PublicNatalPhotoPage: React.FC = () => {
                       type="button"
                       onClick={handleSharePhoto}
                       disabled={!finalResult || sharingBusy}
-                      className="w-full min-h-[52px] px-6 rounded-full bg-transparent hover:bg-[#F3E9D6]/60 disabled:opacity-50 border-[1.5px] border-[#9B6E19] text-[#875E12] font-semibold text-[15px] transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#9B6E19]"
+                      className="w-full min-h-[50px] px-6 rounded-full bg-transparent hover:bg-[#F3E9D6]/60 disabled:opacity-50 border-[1.5px] border-[#9B6E19] text-[#875E12] font-semibold text-[15px] transition-colors cursor-pointer whitespace-nowrap"
                     >
                       Compartilhar
                     </button>
                   </div>
 
-                  <div className="mt-2.5 flex items-center justify-center gap-2 text-[13px] text-[#63584A]">
+                  <div className="mt-2.5 flex items-center justify-center gap-1.5 text-[13px] text-[#63584A] flex-wrap">
+                    <button
+                      type="button"
+                      onClick={handleReturnToStudioFromReady}
+                      className="min-h-[42px] px-2.5 hover:text-[#231E18] font-medium transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      Editar
+                    </button>
+                    <span aria-hidden="true">·</span>
                     <button
                       type="button"
                       onClick={handlePrintPhoto}
-                      className="min-h-[44px] px-3 hover:text-[#231E18] font-medium transition-colors cursor-pointer whitespace-nowrap"
+                      className="min-h-[42px] px-2.5 hover:text-[#231E18] font-medium transition-colors cursor-pointer whitespace-nowrap"
                     >
                       Imprimir
                     </button>
                     <span aria-hidden="true">·</span>
                     <button
                       type="button"
-                      onClick={handleRetake}
-                      className="min-h-[44px] px-3 hover:text-[#231E18] font-medium transition-colors cursor-pointer whitespace-nowrap"
+                      onClick={handleBackToStart}
+                      className="min-h-[42px] px-2.5 hover:text-[#231E18] font-medium transition-colors cursor-pointer whitespace-nowrap"
                     >
                       Tirar outra
                     </button>
                   </div>
+
+                  {finalResult?.format === 'fita' && (
+                    <p className="mt-1 text-[11px] text-[#8E816E]">
+                      Ao imprimir, saem 2 fitas lado a lado em 10×15 cm para cortar.
+                    </p>
+                  )}
                 </>
               )}
             </div>
@@ -892,7 +2011,7 @@ export const PublicNatalPhotoPage: React.FC = () => {
         )}
       </div>
 
-      {/* iPhone fallback save modal (if native share sheet is blocked) */}
+      {/* iPhone fallback save modal */}
       {iosSaveModalOpen && finalResult && (
         <div
           className="print:hidden fixed inset-0 z-50 bg-black/92 backdrop-blur-sm flex flex-col items-center justify-center p-5 gap-4 text-center"
@@ -905,7 +2024,7 @@ export const PublicNatalPhotoPage: React.FC = () => {
             src={finalResult.dataUrl}
             alt="2027 Cabine da Virada pronta para salvar"
             onClick={(e) => e.stopPropagation()}
-            className="max-h-[68dvh] w-auto rounded-2xl shadow-2xl"
+            className="max-h-[68dvh] w-auto shadow-2xl"
           />
           <button
             type="button"
