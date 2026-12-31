@@ -120,6 +120,7 @@ import {
   AlbumStatus,
   StudioAlbumRecord,
 } from '../types.js';
+import { MIDIA_FIRE_PIX_KEY } from '../utils/midiaFireBridge.js';
 import { createFileThumbnail } from '../utils/thumbnail.js';
 import {
   buildFolderAncestorChain,
@@ -7399,7 +7400,8 @@ export const api = {
   },
 
   // ==========================================
-  // LOJA DE ANO NOVO 2027 — SERVER-CALCULATED ORDERS & ADMIN CONFIRMATION
+  // LOJA DE ANO NOVO 2027 — ORDERS & ADMIN CONFIRMATION
+  // Works on both Express (server.ts) and static Vercel hosting (via Firestore rules)
   // ==========================================
   async submitLojaFireOrder(input: {
     productSlug: 'combo_quadro_5_fotos' | 'fotos_5_reveladas' | 'quadro_moldura';
@@ -7408,23 +7410,239 @@ export const api = {
     polaroidPhotos: { filename: string; dataUrl: string }[];
     quadroPhotos: { filename: string; dataUrl: string }[];
   }): Promise<LojaFireOrder> {
-    const res = await fetch('/api/loja-fire/orders', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        productSlug: input.productSlug,
-        customerName: input.customerName.trim(),
-        customerPhone: input.customerPhone.trim(),
-        polaroidPhotos: input.polaroidPhotos,
-        quadroPhotos: input.quadroPhotos,
-      }),
-    });
+    const cleanName = input.customerName.trim().slice(0, 140);
+    const cleanPhone = input.customerPhone.trim().slice(0, 40);
+    const phoneDigits = cleanPhone.replace(/\D/g, '');
 
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok || !data?.order) {
-      throw new Error(data?.error || 'Não foi possível enviar o pedido. Tente novamente.');
+    if (cleanName.length < 3) {
+      throw new Error('Informe seu nome completo (mínimo 3 letras).');
     }
-    return data.order as LojaFireOrder;
+    if (phoneDigits.length < 10) {
+      throw new Error('Informe um WhatsApp válido com DDD.');
+    }
+
+    // Try Express server route first when available (AI Studio / Node deployment)
+    let shouldFallbackToFirestore = false;
+    try {
+      const res = await fetch('/api/loja-fire/orders', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          productSlug: input.productSlug,
+          customerName: cleanName,
+          customerPhone: cleanPhone,
+          polaroidPhotos: input.polaroidPhotos,
+          quadroPhotos: input.quadroPhotos,
+        }),
+      });
+
+      const contentType = res.headers.get('content-type') || '';
+      const isJson = contentType.includes('application/json');
+
+      if (res.ok && isJson) {
+        const data = await res.json().catch(() => ({}));
+        if (data?.order) {
+          return data.order as LojaFireOrder;
+        }
+        shouldFallbackToFirestore = true;
+      } else if (
+        res.status === 404 ||
+        res.status === 405 ||
+        res.status === 413 ||
+        res.status === 502 ||
+        res.status === 503 ||
+        res.status === 504 ||
+        !isJson
+      ) {
+        // Static hosting (e.g., Vercel without /api/loja-fire) or serverless body limit -> direct Firestore writes
+        shouldFallbackToFirestore = true;
+      } else {
+        const data = await res.json().catch(() => ({}));
+        if (res.status >= 400 && res.status < 500 && data?.error) {
+          throw new Error(data.error);
+        }
+        shouldFallbackToFirestore = true;
+      }
+    } catch (err: any) {
+      // Preserve explicit 4xx validation errors thrown above
+      if (err instanceof Error && !/fetch|network|failed|load/i.test(err.message) && !shouldFallbackToFirestore) {
+        throw err;
+      }
+      shouldFallbackToFirestore = true;
+    }
+
+    // Direct Firestore path (each photo saved as its own doc <= 950KB, bypassing serverless payload limits)
+    const catalog: Record<
+      'combo_quadro_5_fotos' | 'fotos_5_reveladas' | 'quadro_moldura',
+      { name: string; includesFrame: boolean; includesRevealed: boolean }
+    > = {
+      combo_quadro_5_fotos: {
+        name: 'Quadro + 5 fotos reveladas',
+        includesFrame: true,
+        includesRevealed: true,
+      },
+      fotos_5_reveladas: {
+        name: '5 fotos reveladas',
+        includesFrame: false,
+        includesRevealed: true,
+      },
+      quadro_moldura: {
+        name: 'Quadro com moldura',
+        includesFrame: true,
+        includesRevealed: false,
+      },
+    };
+
+    const product = catalog[input.productSlug];
+    if (!product) {
+      throw new Error('Produto inválido. Escolha uma opção da Loja de Ano Novo 2027.');
+    }
+
+    const rawFramePhotos = Array.isArray(input.quadroPhotos) ? input.quadroPhotos : [];
+    const rawRevealedPhotos = Array.isArray(input.polaroidPhotos) ? input.polaroidPhotos : [];
+
+    if (product.includesFrame && rawFramePhotos.length !== 1) {
+      throw new Error('Este produto exige exatamente 1 foto para o quadro.');
+    }
+    if (!product.includesFrame && rawFramePhotos.length > 0) {
+      throw new Error('Este produto não inclui quadro com moldura.');
+    }
+    if (product.includesRevealed && rawRevealedPhotos.length < 5) {
+      throw new Error('Adicione pelo menos 5 fotos para revelar.');
+    }
+    if (product.includesRevealed && rawRevealedPhotos.length > 20) {
+      throw new Error('Limite máximo de 20 fotos para revelar por pedido.');
+    }
+    if (!product.includesRevealed && rawRevealedPhotos.length > 0) {
+      throw new Error('Este produto inclui apenas o quadro com 1 foto.');
+    }
+
+    const sanitizePhotoUrl = (val: unknown, label: string): string => {
+      const s = String(val || '').trim();
+      if (s.length < 32 || s.length > 945000 || !/^data:image\/(jpeg|jpg|png|webp);base64,/i.test(s)) {
+        throw new Error(`${label} está inválida ou muito grande. Tente escolher outra foto em JPG ou PNG.`);
+      }
+      return s;
+    };
+
+    const sanitizeName = (raw: unknown, fallback: string): string => {
+      const clean = String(raw || '').trim().replace(/[^a-zA-Z0-9._-]/g, '_');
+      return (clean || fallback).slice(0, 140);
+    };
+
+    const now = new Date().toISOString();
+    const randBytes = new Uint8Array(3);
+    if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
+      crypto.getRandomValues(randBytes);
+    } else {
+      for (let i = 0; i < 3; i++) randBytes[i] = Math.floor(Math.random() * 256);
+    }
+    const randHex = Array.from(randBytes, (b) => b.toString(16).padStart(2, '0')).join('').toUpperCase();
+    const ts = Date.now();
+    const orderId = `an27_${ts}_${randHex.toLowerCase()}`;
+    const orderCode = `AN27-${String(ts).slice(-4)}${randHex.slice(0, 2)}`;
+
+    const hasQuadro = product.includesFrame;
+    const hasPolaroid = product.includesRevealed;
+    const polaroidCount = hasPolaroid ? rawRevealedPhotos.length : 0;
+    const quadroCount = hasQuadro ? 1 : 0;
+    const extraPhotoCount = hasPolaroid ? Math.max(0, polaroidCount - 5) : 0;
+    const totalAmount =
+      (hasPolaroid ? 10 + extraPhotoCount * 2 : 0) + (hasQuadro ? 10 : 0);
+
+    const polaroidPhotoIds: string[] = [];
+    const quadroPhotoIds: string[] = [];
+    const photoDocs: LojaFireOrderPhoto[] = [];
+
+    if (hasPolaroid) {
+      rawRevealedPhotos.forEach((p, idx) => {
+        const photoId = `${orderId}_polaroid_${idx + 1}`;
+        const isExtra = idx >= 5;
+        const fallbackName = `${isExtra ? 'Revelada_Extra' : 'Revelada_Inclusa'}__Upload__foto_${idx + 1}.jpg`;
+        photoDocs.push({
+          id: photoId,
+          orderId,
+          productType: 'polaroid',
+          index: idx,
+          filename: sanitizeName(p.filename, fallbackName),
+          dataUrl: sanitizePhotoUrl(p.dataUrl, `A foto ${idx + 1} para revelar`),
+          createdAt: now,
+        });
+        polaroidPhotoIds.push(photoId);
+      });
+    }
+
+    if (hasQuadro) {
+      const p = rawFramePhotos[0];
+      const photoId = `${orderId}_quadro_1`;
+      photoDocs.push({
+        id: photoId,
+        orderId,
+        productType: 'quadro',
+        index: 0,
+        filename: sanitizeName(p.filename, 'Quadro_A4_Moldura_Branca__Upload__foto_quadro.jpg'),
+        dataUrl: sanitizePhotoUrl(p.dataUrl, 'A foto do quadro'),
+        createdAt: now,
+      });
+      quadroPhotoIds.push(photoId);
+    }
+
+    const deliveryNote = (() => {
+      if (input.productSlug === 'combo_quadro_5_fotos') {
+        return extraPhotoCount > 0
+          ? `Ano Novo 2027 · Quadro + ${polaroidCount} fotos reveladas (${extraPhotoCount} extra${extraPhotoCount > 1 ? 's' : ''})`
+          : 'Ano Novo 2027 · Quadro + 5 fotos reveladas';
+      }
+      if (input.productSlug === 'fotos_5_reveladas') {
+        return extraPhotoCount > 0
+          ? `Ano Novo 2027 · ${polaroidCount} fotos reveladas (5 + ${extraPhotoCount} extra${extraPhotoCount > 1 ? 's' : ''})`
+          : 'Ano Novo 2027 · 5 fotos reveladas';
+      }
+      return 'Ano Novo 2027 · Quadro com moldura (papel cartão branco · 1 foto)';
+    })().slice(0, 200);
+
+    const orderRecord: Record<string, any> = {
+      id: orderId,
+      orderCode,
+      customerName: cleanName,
+      customerPhone: cleanPhone,
+      storeCampaign: 'ano_novo_2027',
+      productSlug: input.productSlug,
+      productName: product.name,
+      hasPolaroid,
+      polaroidCount,
+      polaroidPhotoIds,
+      extraPhotoCount,
+      hasQuadro,
+      quadroCount,
+      quadroPhotoIds,
+      isRecommendedCombo: input.productSlug === 'combo_quadro_5_fotos',
+      totalAmount,
+      paymentStatus: 'pending',
+      paidAmount: 0,
+      paidConfirmedAt: null,
+      confirmedByAdminUid: null,
+      confirmedByAdminName: null,
+      orderStatus: 'anotado',
+      pixKey: MIDIA_FIRE_PIX_KEY,
+      deliveryNote,
+      createdAt: now,
+      updatedAt: now,
+    };
+    if (hasQuadro) {
+      orderRecord.framePhotoIndex = 0;
+    }
+
+    // Upload photos sequentially in small batches of 3 for stable mobile connections
+    for (let i = 0; i < photoDocs.length; i += 3) {
+      const batch = photoDocs.slice(i, i + 3);
+      await Promise.all(
+        batch.map((photo) => setDoc(doc(db, 'loja_fire_order_photos', photo.id), photo))
+      );
+    }
+
+    await setDoc(doc(db, 'loja_fire_orders', orderId), orderRecord);
+    return orderRecord as LojaFireOrder;
   },
 
   subscribeLojaFireOrders(callback: (orders: LojaFireOrder[]) => void): () => void {
@@ -7468,94 +7686,192 @@ export const api = {
   },
 
   async confirmLojaFireOrderPayment(orderId: string): Promise<LojaFireOrder> {
-    const res = await fetch(`/api/loja-fire/orders/${encodeURIComponent(orderId)}/confirm-payment`, {
-      method: 'POST',
-      credentials: 'include',
-      headers: { 'Content-Type': 'application/json' },
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok || !data?.order) {
-      throw new Error(data?.error || 'Não foi possível confirmar o pagamento.');
-    }
-    const updated = data.order as LojaFireOrder;
+    let fallbackToFirestore = false;
     try {
-      await updateDocById('loja_fire_orders', orderId, {
-        paymentStatus: 'paid',
-        paidAmount: updated.paidAmount,
-        paidConfirmedAt: updated.paidConfirmedAt ?? null,
-        confirmedByAdminUid: updated.confirmedByAdminUid ?? null,
-        confirmedByAdminName: updated.confirmedByAdminName ?? null,
-        updatedAt: updated.updatedAt,
+      const res = await fetch(`/api/loja-fire/orders/${encodeURIComponent(orderId)}/confirm-payment`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
       });
-    } catch {}
-    return updated;
+      const isJson = (res.headers.get('content-type') || '').includes('application/json');
+      if (res.ok && isJson) {
+        const data = await res.json().catch(() => ({}));
+        if (data?.order) {
+          const updated = data.order as LojaFireOrder;
+          try {
+            await updateDocById('loja_fire_orders', orderId, {
+              paymentStatus: 'paid',
+              paidAmount: updated.paidAmount,
+              paidConfirmedAt: updated.paidConfirmedAt ?? null,
+              confirmedByAdminUid: updated.confirmedByAdminUid ?? null,
+              confirmedByAdminName: updated.confirmedByAdminName ?? null,
+              updatedAt: updated.updatedAt,
+            });
+          } catch {}
+          return updated;
+        }
+        fallbackToFirestore = true;
+      } else if (res.status === 404 || res.status === 405 || res.status >= 500 || !isJson) {
+        fallbackToFirestore = true;
+      } else {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data?.error || 'Não foi possível confirmar o pagamento.');
+      }
+    } catch (err: any) {
+      if (err instanceof Error && !/fetch|network|failed|load/i.test(err.message) && !fallbackToFirestore) {
+        throw err;
+      }
+      fallbackToFirestore = true;
+    }
+
+    const existing = await getDocById<LojaFireOrder>('loja_fire_orders', orderId);
+    if (!existing) throw new Error('Pedido não encontrado.');
+    const now = new Date().toISOString();
+    const currentUser = auth.currentUser;
+    const updates = {
+      paymentStatus: 'paid' as const,
+      paidAmount: Number(existing.totalAmount || 0),
+      paidConfirmedAt: now,
+      confirmedByAdminUid: currentUser?.uid || null,
+      confirmedByAdminName: currentUser?.displayName || currentUser?.email || 'Administrador',
+      updatedAt: now,
+    };
+    await updateDoc(doc(db, 'loja_fire_orders', orderId), updates);
+    return { ...existing, ...updates };
   },
 
   async revertLojaFireOrderPayment(orderId: string): Promise<LojaFireOrder> {
-    const res = await fetch(`/api/loja-fire/orders/${encodeURIComponent(orderId)}/revert-payment`, {
-      method: 'POST',
-      credentials: 'include',
-      headers: { 'Content-Type': 'application/json' },
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok || !data?.order) {
-      throw new Error(data?.error || 'Não foi possível desfazer o pagamento.');
-    }
-    const updated = data.order as LojaFireOrder;
+    let fallbackToFirestore = false;
     try {
-      await updateDocById('loja_fire_orders', orderId, {
-        paymentStatus: 'pending',
-        paidAmount: 0,
-        paidConfirmedAt: null,
-        confirmedByAdminUid: null,
-        confirmedByAdminName: null,
-        updatedAt: updated.updatedAt,
+      const res = await fetch(`/api/loja-fire/orders/${encodeURIComponent(orderId)}/revert-payment`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
       });
-    } catch {}
-    return updated;
+      const isJson = (res.headers.get('content-type') || '').includes('application/json');
+      if (res.ok && isJson) {
+        const data = await res.json().catch(() => ({}));
+        if (data?.order) {
+          const updated = data.order as LojaFireOrder;
+          try {
+            await updateDocById('loja_fire_orders', orderId, {
+              paymentStatus: 'pending',
+              paidAmount: 0,
+              paidConfirmedAt: null,
+              confirmedByAdminUid: null,
+              confirmedByAdminName: null,
+              updatedAt: updated.updatedAt,
+            });
+          } catch {}
+          return updated;
+        }
+        fallbackToFirestore = true;
+      } else if (res.status === 404 || res.status === 405 || res.status >= 500 || !isJson) {
+        fallbackToFirestore = true;
+      } else {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data?.error || 'Não foi possível desfazer o pagamento.');
+      }
+    } catch (err: any) {
+      if (err instanceof Error && !/fetch|network|failed|load/i.test(err.message) && !fallbackToFirestore) {
+        throw err;
+      }
+      fallbackToFirestore = true;
+    }
+
+    const existing = await getDocById<LojaFireOrder>('loja_fire_orders', orderId);
+    if (!existing) throw new Error('Pedido não encontrado.');
+    const now = new Date().toISOString();
+    const updates = {
+      paymentStatus: 'pending' as const,
+      paidAmount: 0,
+      paidConfirmedAt: null,
+      confirmedByAdminUid: null,
+      confirmedByAdminName: null,
+      updatedAt: now,
+    };
+    await updateDoc(doc(db, 'loja_fire_orders', orderId), updates);
+    return { ...existing, ...updates };
   },
 
   async updateLojaFireOrderStatus(
     orderId: string,
     orderStatus: LojaFireOrderStatus
   ): Promise<LojaFireOrder> {
-    const res = await fetch(`/api/loja-fire/orders/${encodeURIComponent(orderId)}/status`, {
-      method: 'POST',
-      credentials: 'include',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ orderStatus }),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok || !data?.order) {
-      throw new Error(data?.error || 'Não foi possível atualizar o status do pedido.');
-    }
-    const updated = data.order as LojaFireOrder;
+    let fallbackToFirestore = false;
     try {
-      await updateDocById('loja_fire_orders', orderId, {
-        orderStatus: updated.orderStatus,
-        updatedAt: updated.updatedAt,
+      const res = await fetch(`/api/loja-fire/orders/${encodeURIComponent(orderId)}/status`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ orderStatus }),
       });
-    } catch {}
-    return updated;
+      const isJson = (res.headers.get('content-type') || '').includes('application/json');
+      if (res.ok && isJson) {
+        const data = await res.json().catch(() => ({}));
+        if (data?.order) {
+          const updated = data.order as LojaFireOrder;
+          try {
+            await updateDocById('loja_fire_orders', orderId, {
+              orderStatus: updated.orderStatus,
+              updatedAt: updated.updatedAt,
+            });
+          } catch {}
+          return updated;
+        }
+        fallbackToFirestore = true;
+      } else if (res.status === 404 || res.status === 405 || res.status >= 500 || !isJson) {
+        fallbackToFirestore = true;
+      } else {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data?.error || 'Não foi possível atualizar o status do pedido.');
+      }
+    } catch (err: any) {
+      if (err instanceof Error && !/fetch|network|failed|load/i.test(err.message) && !fallbackToFirestore) {
+        throw err;
+      }
+      fallbackToFirestore = true;
+    }
+
+    const existing = await getDocById<LojaFireOrder>('loja_fire_orders', orderId);
+    if (!existing) throw new Error('Pedido não encontrado.');
+    const now = new Date().toISOString();
+    const updates = { orderStatus, updatedAt: now };
+    await updateDoc(doc(db, 'loja_fire_orders', orderId), updates);
+    return { ...existing, ...updates };
   },
 
   async deleteLojaFireOrder(order: LojaFireOrder): Promise<void> {
-    const res = await fetch(`/api/loja-fire/orders/${encodeURIComponent(order.id)}`, {
-      method: 'DELETE',
-      credentials: 'include',
-    });
-    if (!res.ok) {
-      const data = await res.json().catch(() => ({}));
-      throw new Error(data?.error || 'Não foi possível excluir o pedido.');
+    let fallbackToFirestore = false;
+    try {
+      const res = await fetch(`/api/loja-fire/orders/${encodeURIComponent(order.id)}`, {
+        method: 'DELETE',
+        credentials: 'include',
+      });
+      if (!res.ok) {
+        const isJson = (res.headers.get('content-type') || '').includes('application/json');
+        if (res.status === 404 || res.status === 405 || res.status >= 500 || !isJson) {
+          fallbackToFirestore = true;
+        } else {
+          const data = await res.json().catch(() => ({}));
+          throw new Error(data?.error || 'Não foi possível excluir o pedido.');
+        }
+      }
+    } catch (err: any) {
+      if (err instanceof Error && !/fetch|network|failed|load/i.test(err.message) && !fallbackToFirestore) {
+        throw err;
+      }
+      fallbackToFirestore = true;
     }
+
     const allPhotoIds = [
       ...(order.polaroidPhotoIds || []),
       ...(order.quadroPhotoIds || []),
     ];
     await Promise.all(
-      allPhotoIds.map((pid) => deleteDocById('loja_fire_order_photos', pid).catch(() => {}))
+      allPhotoIds.map((pid) => deleteDoc(doc(db, 'loja_fire_order_photos', pid)).catch(() => {}))
     );
-    await deleteDocById('loja_fire_orders', order.id).catch(() => {});
+    await deleteDoc(doc(db, 'loja_fire_orders', order.id));
   },
 
   // ==========================================

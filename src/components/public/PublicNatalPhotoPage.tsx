@@ -7,16 +7,15 @@ import {
   RefreshCw,
   RotateCw,
   ShoppingBag,
+  SlidersHorizontal,
   Undo2,
   X,
 } from 'lucide-react';
 import {
   CABINE_CHURCH_NAME,
-  CABINE_FILTER_OPTIONS,
   CABINE_VERSE_LEAD,
   CABINE_VERSE_REF,
   CABINE_VERSE_TEXT,
-  CabineFilter,
   CabineFormat,
   CabinePhotoEdit,
   CabineRotation,
@@ -807,14 +806,45 @@ export const PublicNatalPhotoPage: React.FC = () => {
       copy[idx] = null;
       return copy;
     });
+    setPhotos((prev) => {
+      const copy = [...prev];
+      copy[idx] = '';
+      return copy;
+    });
+    setEdits((prev) => {
+      const copy = cloneEdits(prev);
+      copy[idx] = { ...DEFAULT_PHOTO_EDIT };
+      return copy;
+    });
   };
 
   const uploadCount = uploadSlots.filter(Boolean).length;
 
+  const handleOpenUploadSlotInStudio = (slotIdx: number) => {
+    const syncedPhotos = Array.from({ length: TOTAL_PHOTOS }, (_, i) => uploadSlots[i] || '');
+    if (!syncedPhotos[slotIdx]) return;
+    historyRef.current = [];
+    setHistoryCount(0);
+    setPhotos(syncedPhotos);
+    setActiveSlot(slotIdx);
+    setNotice(null);
+    setRenderError(null);
+    setFinalResult(null);
+    setScreen('studio');
+  };
+
   const handleProceedFromUpload = () => {
     const complete = uploadSlots.filter((s): s is string => Boolean(s));
     if (complete.length < TOTAL_PHOTOS) return;
-    openStudioWithPhotos(complete);
+    const syncedPhotos = Array.from({ length: TOTAL_PHOTOS }, (_, i) => uploadSlots[i] || '');
+    historyRef.current = [];
+    setHistoryCount(0);
+    setPhotos(syncedPhotos);
+    setActiveSlot(0);
+    setNotice(null);
+    setRenderError(null);
+    setFinalResult(null);
+    setScreen('studio');
   };
 
   // Studio Editing Helpers
@@ -862,12 +892,6 @@ export const PublicNatalPhotoPage: React.FC = () => {
     });
   };
 
-  const handleFilterSelect = (filter: CabineFilter) => {
-    if (activeEdit.filter === filter) return;
-    pushUndoSnapshot(photos, edits);
-    updateActiveEdit({ filter }, false);
-  };
-
   const handleMoveSlotOrder = (direction: -1 | 1) => {
     const targetIdx = activeSlot + direction;
     if (targetIdx < 0 || targetIdx >= TOTAL_PHOTOS) return;
@@ -888,6 +912,16 @@ export const PublicNatalPhotoPage: React.FC = () => {
       next[targetIdx] = temp;
       return next;
     });
+
+    if (captureMode === 'upload') {
+      setUploadSlots((prev) => {
+        const next = [...prev];
+        const temp = next[activeSlot];
+        next[activeSlot] = next[targetIdx];
+        next[targetIdx] = temp;
+        return next;
+      });
+    }
 
     setActiveSlot(targetIdx);
   };
@@ -910,6 +944,13 @@ export const PublicNatalPhotoPage: React.FC = () => {
         next[activeSlot] = { ...DEFAULT_PHOTO_EDIT };
         return next;
       });
+      if (captureMode === 'upload') {
+        setUploadSlots((prev) => {
+          const next = [...prev];
+          next[activeSlot] = decoded;
+          return next;
+        });
+      }
     } catch (err: any) {
       setNotice(err?.message || 'Não foi possível abrir esta foto.');
     }
@@ -1049,7 +1090,12 @@ export const PublicNatalPhotoPage: React.FC = () => {
   }, [clearAllTimers, scheduleTimeout]);
 
   const handleFinishStudio = async () => {
-    if (photos.length < TOTAL_PHOTOS || renderingFinal) return;
+    const readyCount = photos.filter(Boolean).length;
+    if (readyCount < TOTAL_PHOTOS) {
+      setScreen('upload');
+      return;
+    }
+    if (renderingFinal) return;
     clearAllTimers();
     revealTriggeredRef.current = false;
     setRenderingFinal(true);
@@ -1597,6 +1643,18 @@ export const PublicNatalPhotoPage: React.FC = () => {
                   )}
 
                   {src && (
+                    <button
+                      type="button"
+                      onClick={() => handleOpenUploadSlotInStudio(idx)}
+                      aria-label={`Ajustar foto ${idx + 1}`}
+                      className="absolute bottom-2 right-2 min-h-[28px] px-2.5 rounded-full bg-white/95 hover:bg-white text-[#5C4A2E] text-[11px] font-semibold flex items-center gap-1 shadow-md border border-[#D4B883] cursor-pointer"
+                    >
+                      <SlidersHorizontal className="w-3 h-3 text-[#9B6E19]" />
+                      <span>Ajustar</span>
+                    </button>
+                  )}
+
+                  {src && (
                     <span className="absolute bottom-2 left-2 w-6 h-6 rounded-full bg-[#9B6E19] text-white text-[11px] font-bold flex items-center justify-center shadow">
                       {idx + 1}
                     </span>
@@ -1706,17 +1764,21 @@ export const PublicNatalPhotoPage: React.FC = () => {
 
                   {Array.from({ length: TOTAL_PHOTOS }).map((_, idx) => {
                     const selected = idx === activeSlot;
+                    const hasPhoto = Boolean(photos[idx]);
                     return (
                       <button
                         key={idx}
                         type="button"
+                        disabled={!hasPhoto}
                         onClick={() => setActiveSlot(idx)}
                         aria-label={`Editar foto ${idx + 1}`}
                         aria-pressed={selected}
-                        className={`w-9 h-9 rounded-full text-sm font-semibold tabular-nums transition-colors cursor-pointer ${
-                          selected
-                            ? 'bg-[#B38326] text-white border border-[#B38326]'
-                            : 'bg-transparent text-[#875E12] border border-[#C9A86A] hover:bg-[#F3E9D6]'
+                        className={`w-9 h-9 rounded-full text-sm font-semibold tabular-nums transition-colors ${
+                          !hasPhoto
+                            ? 'bg-[#F5EDE0] text-[#B3A38B] border border-dashed border-[#D8C7AB] cursor-not-allowed'
+                            : selected
+                            ? 'bg-[#B38326] text-white border border-[#B38326] cursor-pointer'
+                            : 'bg-transparent text-[#875E12] border border-[#C9A86A] hover:bg-[#F3E9D6] cursor-pointer'
                         }`}
                       >
                         {idx + 1}
@@ -1738,73 +1800,39 @@ export const PublicNatalPhotoPage: React.FC = () => {
 
                 {/* Compact Reorder Filmstrip */}
                 <div className="flex items-center justify-center gap-1.5">
-                  {photos.map((src, idx) => (
-                    <button
-                      key={idx}
-                      type="button"
-                      onClick={() => setActiveSlot(idx)}
-                      className={`w-10 h-10 rounded-lg overflow-hidden border-2 transition-all cursor-pointer ${
-                        idx === activeSlot
-                          ? 'border-[#B38326] scale-105 shadow-sm'
-                          : 'border-[#E2D4BC] opacity-75 hover:opacity-100'
-                      }`}
-                    >
-                      <img src={src} alt={`Miniatura ${idx + 1}`} className="w-full h-full object-cover" />
-                    </button>
-                  ))}
+                  {Array.from({ length: TOTAL_PHOTOS }).map((_, idx) => {
+                    const src = photos[idx];
+                    return (
+                      <button
+                        key={idx}
+                        type="button"
+                        disabled={!src}
+                        onClick={() => setActiveSlot(idx)}
+                        className={`w-10 h-10 rounded-lg overflow-hidden border-2 transition-all flex items-center justify-center ${
+                          !src
+                            ? 'border-dashed border-[#D8C7AB] bg-[#F5EDE0] text-[11px] text-[#9B8970] cursor-not-allowed'
+                            : idx === activeSlot
+                            ? 'border-[#B38326] scale-105 shadow-sm cursor-pointer'
+                            : 'border-[#E2D4BC] opacity-75 hover:opacity-100 cursor-pointer'
+                        }`}
+                      >
+                        {src ? (
+                          <img src={src} alt={`Miniatura ${idx + 1}`} className="w-full h-full object-cover" />
+                        ) : (
+                          <span>{idx + 1}</span>
+                        )}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
-              {/* Filter Preset Pills */}
-              <div className="w-full flex items-center justify-center gap-2 flex-wrap">
-                {CABINE_FILTER_OPTIONS.map((opt) => {
-                  const active = activeEdit.filter === opt.id;
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => handleFilterSelect(opt.id)}
-                      aria-pressed={active}
-                      className={`min-h-[36px] px-4 rounded-full text-[13px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
-                        active
-                          ? 'bg-[#B38326] text-white border border-[#B38326]'
-                          : 'bg-transparent text-[#875E12] border border-[#C9A86A] hover:bg-[#F3E9D6]'
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  );
-                })}
-              </div>
-
-              {/* Brightness, Contrast & Zoom Sliders */}
+              {/* Zoom Slider only (framing adjustment — no brightness/contrast/filters) */}
               <div
                 className="w-full space-y-2.5 pt-0.5"
                 onPointerUp={handleSliderEnd}
                 onTouchEnd={handleSliderEnd}
               >
-                <GoldSlider
-                  id="cabine-brightness"
-                  label="Brilho"
-                  min={-50}
-                  max={50}
-                  value={activeEdit.brightness}
-                  displayValue={activeEdit.brightness > 0 ? `+${activeEdit.brightness}` : `${activeEdit.brightness}`}
-                  onStartAdjust={handleSliderStart}
-                  onChange={(v) => handleSliderChange({ brightness: v })}
-                />
-
-                <GoldSlider
-                  id="cabine-contrast"
-                  label="Contraste"
-                  min={-50}
-                  max={50}
-                  value={activeEdit.contrast}
-                  displayValue={activeEdit.contrast > 0 ? `+${activeEdit.contrast}` : `${activeEdit.contrast}`}
-                  onStartAdjust={handleSliderStart}
-                  onChange={(v) => handleSliderChange({ contrast: v })}
-                />
-
                 <GoldSlider
                   id="cabine-zoom"
                   label="Zoom"
@@ -1866,14 +1894,18 @@ export const PublicNatalPhotoPage: React.FC = () => {
                 </div>
               )}
 
-              {/* Primary CTA: Concluir */}
+              {/* Primary CTA: Concluir (or Voltar para fotos when <4 uploaded) */}
               <button
                 type="button"
                 disabled={renderingFinal}
                 onClick={() => void handleFinishStudio()}
                 className="w-full min-h-[52px] px-6 rounded-full bg-[#9B6E19] hover:bg-[#875F15] disabled:opacity-60 active:scale-[0.985] text-white font-semibold text-[15px] transition-all cursor-pointer shadow-sm"
               >
-                {renderingFinal ? 'Montando foto...' : 'Concluir'}
+                {renderingFinal
+                  ? 'Montando foto...'
+                  : photos.filter(Boolean).length < TOTAL_PHOTOS
+                  ? `Voltar para fotos (${photos.filter(Boolean).length}/${TOTAL_PHOTOS})`
+                  : 'Concluir'}
               </button>
             </div>
           </main>
