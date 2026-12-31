@@ -830,7 +830,7 @@ export const PublicMidiaFireStorePage: React.FC = () => {
                 <span className="text-xs font-bold text-[#231E18]">
                   Chave Pix · {MIDIA_FIRE_PIX_BENEFICIARY}
                 </span>
-                <span className="text-[11px] font-mono text-[#6E6355]">E-mail</span>
+                <span className="text-[11px] font-mono text-[#6E6355]">Chave aleatória</span>
               </div>
 
               <div className="bg-[#FAF4EA] border border-[#E6D7BC] rounded-xl px-3.5 py-3 font-mono text-sm font-semibold text-[#231E18] break-all select-all text-center">

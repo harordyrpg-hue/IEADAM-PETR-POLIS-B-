@@ -6,6 +6,7 @@ import {
   ImagePlus,
   RefreshCw,
   RotateCw,
+  ShoppingBag,
   Undo2,
   X,
 } from 'lucide-react';
@@ -34,6 +35,11 @@ import {
   loadImageElement,
   savePreparedImageFiles,
 } from '../../utils/confraPhotoRenderer.js';
+import {
+  MidiaFireBoothPhoto,
+  saveBoothPhotosForStore,
+} from '../../utils/midiaFireBridge.js';
+import { navigateToPublicRoute } from '../../utils/publicUrl.js';
 
 type BoothScreen = 'start' | 'format' | 'camera' | 'upload' | 'studio' | 'reveal' | 'ready';
 type CaptureMode = 'camera' | 'upload';
@@ -692,6 +698,43 @@ export const PublicNatalPhotoPage: React.FC = () => {
     setScreen('start');
   };
 
+  const handleOpenStore = () => {
+    const boothPhotos: MidiaFireBoothPhoto[] = [];
+    const preselectedIds: string[] = [];
+    const now = Date.now();
+
+    if (finalResult?.dataUrl) {
+      const id = `cabine_2027_${finalResult.format}_${now}`;
+      boothPhotos.push({
+        id,
+        label: finalResult.format === 'fita' ? 'Fita Cabine 2027' : 'Quadro Cabine 2027',
+        source: finalResult.format === 'fita' ? 'cabine_story' : 'cabine_post',
+        designName: finalResult.format === 'fita' ? 'Fita Polaroid' : 'Quadro Polaroid',
+        dataUrl: finalResult.dataUrl,
+        createdAt: now,
+      });
+      preselectedIds.push(id);
+    }
+
+    photos.slice(0, TOTAL_PHOTOS).forEach((dataUrl, idx) => {
+      if (!dataUrl) return;
+      boothPhotos.push({
+        id: `cabine_2027_foto_${idx + 1}_${now}`,
+        label: `Foto ${idx + 1} da cabine`,
+        source: 'cabine_post',
+        designName: `Foto ${idx + 1}`,
+        dataUrl,
+        createdAt: now + idx + 1,
+      });
+    });
+
+    if (boothPhotos.length > 0) {
+      saveBoothPhotosForStore(boothPhotos, preselectedIds);
+    }
+
+    navigateToPublicRoute('loja-midia-fire');
+  };
+
   // Upload handlers (supports iPhone HEIC/JPG/PNG/WebP with clear Portuguese error messages)
   const triggerUploadPicker = (targetSlot: number | null) => {
     uploadReplaceTargetRef.current = targetSlot;
@@ -1258,6 +1301,15 @@ export const PublicNatalPhotoPage: React.FC = () => {
                   className="w-full min-h-[52px] px-7 rounded-full bg-transparent hover:bg-[#F3E9D6]/60 border-[1.5px] border-[#9B6E19] text-[#875E12] font-semibold text-[15px] transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#9B6E19]"
                 >
                   Enviar do celular
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleOpenStore}
+                  className="w-full min-h-[46px] px-5 rounded-full bg-[#F3E9D6]/75 hover:bg-[#EADBC0] border border-[#D4B883] text-[#5C4A2E] font-semibold text-[13px] transition-colors cursor-pointer flex items-center justify-center gap-2 whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#9B6E19]"
+                >
+                  <ShoppingBag className="w-4 h-4 text-[#9B6E19] shrink-0" />
+                  <span>Comprar fotos e quadros na loja</span>
                 </button>
               </div>
 
@@ -1970,6 +2022,15 @@ export const PublicNatalPhotoPage: React.FC = () => {
                       className="w-full min-h-[50px] px-6 rounded-full bg-transparent hover:bg-[#F3E9D6]/60 disabled:opacity-50 border-[1.5px] border-[#9B6E19] text-[#875E12] font-semibold text-[15px] transition-colors cursor-pointer whitespace-nowrap"
                     >
                       Compartilhar
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={handleOpenStore}
+                      className="w-full min-h-[50px] px-5 rounded-full bg-[#F3E9D6] hover:bg-[#EADBC0] border border-[#C9A86A] text-[#5C4A2E] font-semibold text-[14px] transition-colors cursor-pointer flex items-center justify-center gap-2 whitespace-nowrap"
+                    >
+                      <ShoppingBag className="w-4 h-4 text-[#9B6E19] shrink-0" />
+                      <span>Comprar fotos e quadros na loja</span>
                     </button>
                   </div>
 

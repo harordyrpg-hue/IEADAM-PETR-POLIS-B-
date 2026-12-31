@@ -3266,7 +3266,7 @@ app.delete('/api/studio-albums/:id', requireAuth, async (req, res) => {
 // ==========================================
 // LOJA DE ANO NOVO 2027 — SERVER-SIDE PRICING & ADMIN CONFIRMATION
 // ==========================================
-const LOJA_PIX_KEY_CANONICAL = 'fireegeracao@gmail.com';
+const LOJA_PIX_KEY_CANONICAL = 'a11624f4-9db8-49e4-9e8c-370c2a9793ed';
 const LOJA_REVEALED_INCLUDED = 5;
 const LOJA_REVEALED_BASE_PRICE = 10;
 const LOJA_REVEALED_EXTRA_PRICE = 2;

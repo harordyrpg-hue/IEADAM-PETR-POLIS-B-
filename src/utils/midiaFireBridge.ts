@@ -10,7 +10,7 @@ export interface MidiaFireBoothPhoto {
   createdAt: number;
 }
 
-export const MIDIA_FIRE_PIX_KEY = 'fireegeracao@gmail.com';
+export const MIDIA_FIRE_PIX_KEY = 'a11624f4-9db8-49e4-9e8c-370c2a9793ed';
 export const MIDIA_FIRE_PIX_BENEFICIARY = 'Geração Fire';
 export const MIDIA_FIRE_WHATSAPP_NUMBER = '559281968573';
 export const MIDIA_FIRE_WHATSAPP_DISPLAY = '+55 92 8196-8573';
