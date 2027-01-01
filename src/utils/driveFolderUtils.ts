@@ -301,7 +301,7 @@ export interface PublicGalleryAlbum {
   ownerUid?: string | null;
   createdByUid?: string | null;
   eventDate?: string; // ISO YYYY-MM-DD
-  themeColor?: 'default' | 'soft-yellow';
+  themeColor?: 'default' | 'soft-yellow' | 'ano-novo-2027';
   isDefault?: boolean;
   isStudioAlbum?: boolean;
   status?: AlbumStatus;
@@ -312,6 +312,7 @@ export interface PublicGalleryAlbum {
 
 export const DEFAULT_ALBUM_SLUG = 'fire-midia';
 export const CULTO_FAMILIA_ALBUM_SLUG = 'culto-da-familia-27-12';
+export const FELIZ_2027_ALBUM_SLUG = 'feliz-2027';
 
 export const STATIC_PUBLIC_GALLERY_ALBUMS: PublicGalleryAlbum[] = [
   {
@@ -354,6 +355,39 @@ export const STATIC_PUBLIC_GALLERY_ALBUMS: PublicGalleryAlbum[] = [
         folderId: '1nVeBfz7XOQul09hGkgciw6zrmVIOhiUb',
         url: 'https://drive.google.com/drive/folders/1nVeBfz7XOQul09hGkgciw6zrmVIOhiUb?usp=sharing',
         createdAt: '2026-12-27T23:10:02.000Z',
+      },
+    ],
+  },
+  {
+    id: FELIZ_2027_ALBUM_SLUG,
+    slug: FELIZ_2027_ALBUM_SLUG,
+    title: 'Feliz 2027 · Culto da Virada',
+    subtitle: 'Fotos e vídeos oficiais · 31/12',
+    responsible: 'Francirema',
+    eventDate: '2026-12-31',
+    themeColor: 'ano-novo-2027',
+    createdAt: '2026-12-31T23:59:00.000Z',
+    driveFolders: [
+      {
+        id: 'drv_v27_fotos_1',
+        name: 'FOTOS (parte 1)',
+        folderId: '105cfue6HrxymslXPNimGfxjFV14tz-3f',
+        url: 'https://drive.google.com/drive/folders/105cfue6HrxymslXPNimGfxjFV14tz-3f?usp=sharing',
+        createdAt: '2027-01-01T00:00:00.000Z',
+      },
+      {
+        id: 'drv_v27_fotos_2',
+        name: 'FOTOS (parte 2)',
+        folderId: '1mAjSEiZ-QT_69F_Fb7ORLhdFSvQyoCW5',
+        url: 'https://drive.google.com/drive/folders/1mAjSEiZ-QT_69F_Fb7ORLhdFSvQyoCW5?usp=sharing',
+        createdAt: '2027-01-01T00:00:01.000Z',
+      },
+      {
+        id: 'drv_v27_videos',
+        name: 'VIDEOS',
+        folderId: '1_yLJAXDyeOxy_FyaFdToKHS9274H5M2y',
+        url: 'https://drive.google.com/drive/folders/1_yLJAXDyeOxy_FyaFdToKHS9274H5M2y?usp=sharing',
+        createdAt: '2027-01-01T00:00:02.000Z',
       },
     ],
   },
@@ -514,7 +548,9 @@ function sanitizeAlbums(raw: unknown): PublicGalleryAlbum[] {
     const eventDate = /^\d{4}-\d{2}-\d{2}$/.test(eventDateRaw) ? eventDateRaw : undefined;
     const rawTheme = (item as any).themeColor;
     const themeColor =
-      rawTheme === 'soft-yellow'
+      rawTheme === 'ano-novo-2027'
+        ? ('ano-novo-2027' as const)
+        : rawTheme === 'soft-yellow'
         ? ('soft-yellow' as const)
         : rawTheme === 'default'
         ? ('default' as const)
@@ -569,7 +605,9 @@ function mergeStaticAndServerAlbums(serverAlbums: PublicGalleryAlbum[]): PublicG
       const seenFolders = new Set<string>();
       const mergedFolders: GalleryDriveFolder[] = [];
       const baseList =
-        existing.isDefault || existing.slug === CULTO_FAMILIA_ALBUM_SLUG
+        existing.isDefault ||
+        existing.slug === CULTO_FAMILIA_ALBUM_SLUG ||
+        existing.slug === FELIZ_2027_ALBUM_SLUG
           ? [...existing.driveFolders, ...srv.driveFolders]
           : [...srv.driveFolders];
       for (const f of baseList) {

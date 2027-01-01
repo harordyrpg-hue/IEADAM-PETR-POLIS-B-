@@ -74,6 +74,7 @@ const PUBLIC_ROUTE_KEYS = [
   'publico',
   'pesquisa',
   'galeria',
+  'album',
   'inscricao',
   'evento',
 ];

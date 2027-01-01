@@ -34,6 +34,7 @@ import {
 } from '../../utils/galleryImageUtils.js';
 import {
   DEFAULT_ALBUM_SLUG,
+  FELIZ_2027_ALBUM_SLUG,
   PublicGalleryAlbum,
   STATIC_PUBLIC_GALLERY_ALBUMS,
   buildAlbumPublicPath,
@@ -50,6 +51,7 @@ import {
 } from '../../utils/driveFolderUtils.js';
 import { NativeDriveVideoPlayer } from './NativeDriveVideoPlayer.js';
 import { PublicAlbumsHubPage } from './PublicAlbumsHubPage.js';
+import { PublicFeliz2027AlbumView } from './PublicFeliz2027AlbumView.js';
 import { AlbumPublicRenderer, UnavailableAlbumScreen } from '../studio/AlbumPublicRenderer.js';
 
 function resolveRequestedAlbumSlug(): string | null {
@@ -134,6 +136,14 @@ const DEFAULT_FOLDER_COVERS: Record<string, { primary: string; secondary?: strin
   },
   '1nVeBfz7XOQul09hGkgciw6zrmVIOhiUb': {
     primary: buildDirectDriveThumbUrl('1bKazGLFuhB3ZR5Ovb8p07GKGMShqsHG4', 'video'),
+    isVideo: true,
+  },
+  '105cfue6HrxymslXPNimGfxjFV14tz-3f': {
+    primary: buildDirectDriveThumbUrl('1FRAF0tEK7baC4n3PcPqJj4EWQv9j8J5I', 'photo'),
+    secondary: buildDirectDriveThumbUrl('1d1K4lOzsEEmb80N9aHUq4_hMB_jKuWqW', 'photo'),
+  },
+  '1_yLJAXDyeOxy_FyaFdToKHS9274H5M2y': {
+    primary: buildDirectDriveThumbUrl('1xp_WSHhQdUa237rN0kzHCSKIPPAdLe2K', 'video'),
     isVideo: true,
   },
 };
@@ -301,6 +311,8 @@ export const PublicConfraGalleryPage: React.FC = () => {
   );
   const isDefaultAlbum = activeAlbum.slug === DEFAULT_ALBUM_SLUG;
   const isSoftYellowAlbum = activeAlbum.themeColor === 'soft-yellow';
+  const isFeliz2027Album =
+    activeAlbum.slug === FELIZ_2027_ALBUM_SLUG || activeAlbum.themeColor === 'ano-novo-2027';
   const driveFolders = activeAlbum.driveFolders;
   const otherAlbums = useMemo(
     () =>
@@ -1433,6 +1445,29 @@ export const PublicConfraGalleryPage: React.FC = () => {
         <Loader2 className="w-6 h-6 animate-spin text-amber-400 mb-3" />
         <p className="text-xs text-zinc-400">Carregando álbum...</p>
       </div>
+    );
+  }
+
+  if (!activeFolderId && isFeliz2027Album) {
+    return (
+      <>
+        {statusNotice && (
+          <div className="fixed top-20 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full text-xs font-semibold shadow-xl whitespace-nowrap bg-[#F6DC6B] text-[#1D1504]">
+            {statusNotice}
+          </div>
+        )}
+        <PublicFeliz2027AlbumView
+          album={activeAlbum}
+          driveFolders={driveFolders}
+          mediaByFolder={driveMediaByFolder}
+          totalPhotos={totalCounts.photos}
+          totalVideos={totalCounts.videos}
+          loading={activeAlbumLoading}
+          onBackToHub={goToAlbumsHub}
+          onOpenFolder={(folderId, filter) => openFolder(folderId, filter || 'all')}
+          onNotify={(msg) => setStatusNotice(msg)}
+        />
+      </>
     );
   }
 

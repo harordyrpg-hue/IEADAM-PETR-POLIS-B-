@@ -2580,6 +2580,7 @@ app.delete('/api/media-drives/:id/items/:itemId', requireAuth, async (req, res) 
 const RESERVED_STATIC_ALBUM_SLUGS = new Set([
   'fire-midia',
   'culto-da-familia-27-12',
+  'feliz-2027',
 ]);
 const STUDIO_VALID_FONTS = new Set(['Poppins', 'Lora', 'Work Sans', 'Caladea']);
 const STUDIO_VALID_TEMPLATES = new Set([
@@ -5003,7 +5004,7 @@ function sanitizeServerGalleryAlbums(raw: unknown) {
     ownerUid?: string | null;
     createdByUid?: string | null;
     eventDate?: string;
-    themeColor?: 'default' | 'soft-yellow';
+    themeColor?: 'default' | 'soft-yellow' | 'ano-novo-2027';
     isDefault?: boolean;
     createdAt: string;
     driveFolders: Array<{ id: string; name: string; folderId: string; url: string; createdAt: string }>;
@@ -5037,7 +5038,9 @@ function sanitizeServerGalleryAlbums(raw: unknown) {
     const eventDate = /^\d{4}-\d{2}-\d{2}$/.test(eventDateRaw) ? eventDateRaw : undefined;
     const rawTheme = (item as any).themeColor;
     const themeColor =
-      rawTheme === 'soft-yellow'
+      rawTheme === 'ano-novo-2027'
+        ? ('ano-novo-2027' as const)
+        : rawTheme === 'soft-yellow'
         ? ('soft-yellow' as const)
         : rawTheme === 'default'
         ? ('default' as const)

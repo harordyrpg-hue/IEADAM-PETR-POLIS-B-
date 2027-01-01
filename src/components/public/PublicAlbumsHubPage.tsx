@@ -55,6 +55,10 @@ const KNOWN_ALBUM_COVERS: Record<string, string> = {
     '1ya2z-g3GbAa3XHGjifXqYYMroKcztCFG',
     'photo'
   ),
+  'feliz-2027': buildDirectDriveThumbUrl(
+    '1FRAF0tEK7baC4n3PcPqJj4EWQv9j8J5I',
+    'photo'
+  ),
 };
 
 function formatShortDayPtBr(isoDate: string): string {
@@ -81,8 +85,9 @@ const HubCoverImage: React.FC<{
   src: string;
   alt: string;
   variant?: 'featured' | 'card';
+  themeColor?: 'default' | 'soft-yellow' | 'ano-novo-2027';
   className?: string;
-}> = ({ src, alt, variant = 'card', className = '' }) => {
+}> = ({ src, alt, variant = 'card', themeColor, className = '' }) => {
   const candidates = useMemo(() => {
     const list: string[] = [];
     if (src) list.push(src);
@@ -101,6 +106,36 @@ const HubCoverImage: React.FC<{
   const url = candidates[idx] || '';
 
   if (!url) {
+    if (themeColor === 'ano-novo-2027') {
+      return (
+        <div
+          aria-label={alt}
+          className="relative w-full h-full flex items-center justify-center overflow-hidden"
+          style={{
+            background:
+              'linear-gradient(145deg, #0D1025 0%, #24174E 50%, #4E2276 88%, #1A133D 100%)',
+          }}
+        >
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 pointer-events-none"
+            style={{
+              background:
+                'radial-gradient(ellipse 65% 50% at 50% 38%, rgba(246, 220, 107, 0.18) 0%, transparent 72%)',
+            }}
+          />
+          <span
+            aria-hidden="true"
+            className={`font-bold text-[#F6DC6B]/95 tracking-tight -translate-y-6 select-none ${
+              variant === 'featured' ? 'text-5xl sm:text-6xl' : 'text-2xl'
+            }`}
+            style={{ fontFamily: "'Lora', Georgia, serif" }}
+          >
+            2027
+          </span>
+        </div>
+      );
+    }
     if (variant === 'featured') {
       return (
         <div
@@ -586,6 +621,7 @@ export const PublicAlbumsHubPage: React.FC<PublicAlbumsHubPageProps> = ({
                   src={getAlbumCover(featuredEntry.album)}
                   alt={featuredEntry.album.title}
                   variant="featured"
+                  themeColor={featuredEntry.album.themeColor}
                   className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
                 />
 
@@ -601,15 +637,24 @@ export const PublicAlbumsHubPage: React.FC<PublicAlbumsHubPageProps> = ({
                       {featuredEntry.album.title}
                     </h2>
                     <p className="text-xs sm:text-sm text-white/85 truncate">
-                      {featuredEntry.album.driveFolders.length}{' '}
-                      {featuredEntry.album.driveFolders.length === 1 ? 'pasta' : 'pastas'}
+                      {featuredEntry.album.driveFolders.length > 0
+                        ? `${featuredEntry.album.driveFolders.length} ${
+                            featuredEntry.album.driveFolders.length === 1 ? 'pasta' : 'pastas'
+                          }`
+                        : 'Em breve'}
                       {featuredEntry.album.responsible
                         ? ` · Por ${featuredEntry.album.responsible}`
                         : ''}
                     </p>
                   </div>
 
-                  <span className="shrink-0 inline-flex items-center gap-1 px-4 py-2 rounded-full bg-[#8c2444] group-hover:bg-[#751d38] text-white text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap">
+                  <span
+                    className={`shrink-0 inline-flex items-center gap-1 px-4 py-2 rounded-full text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap ${
+                      featuredEntry.album.themeColor === 'ano-novo-2027'
+                        ? 'bg-[#F6DC6B] group-hover:bg-[#F2D14F] text-[#1D1504]'
+                        : 'bg-[#8c2444] group-hover:bg-[#751d38] text-white'
+                    }`}
+                  >
                     <span>Abrir</span>
                     <ChevronRight className="w-4 h-4" />
                   </span>
@@ -644,6 +689,7 @@ export const PublicAlbumsHubPage: React.FC<PublicAlbumsHubPageProps> = ({
                           src={getAlbumCover(album)}
                           alt={album.title}
                           variant="card"
+                          themeColor={album.themeColor}
                           className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
                         />
                       </div>
@@ -653,8 +699,12 @@ export const PublicAlbumsHubPage: React.FC<PublicAlbumsHubPageProps> = ({
                           {album.title}
                         </h3>
                         <p className="text-[11px] sm:text-xs text-[#776c70] truncate tabular-nums">
-                          {formatShortDayPtBr(isoDate)} · {album.driveFolders.length}{' '}
-                          {album.driveFolders.length === 1 ? 'pasta' : 'pastas'}
+                          {formatShortDayPtBr(isoDate)} ·{' '}
+                          {album.driveFolders.length > 0
+                            ? `${album.driveFolders.length} ${
+                                album.driveFolders.length === 1 ? 'pasta' : 'pastas'
+                              }`
+                            : 'Em breve'}
                           {album.responsible ? ` · Por ${album.responsible}` : ''}
                         </p>
                       </div>
@@ -715,6 +765,7 @@ export const PublicAlbumsHubPage: React.FC<PublicAlbumsHubPageProps> = ({
                         src={getAlbumCover(album)}
                         alt={album.title}
                         variant="card"
+                        themeColor={album.themeColor}
                         className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
                       />
                     </div>
@@ -724,8 +775,12 @@ export const PublicAlbumsHubPage: React.FC<PublicAlbumsHubPageProps> = ({
                         {album.title}
                       </h3>
                       <p className="text-[11px] sm:text-xs text-[#776c70] truncate tabular-nums">
-                        {formatShortDayPtBr(isoDate)} · {album.driveFolders.length}{' '}
-                        {album.driveFolders.length === 1 ? 'pasta' : 'pastas'}
+                        {formatShortDayPtBr(isoDate)} ·{' '}
+                        {album.driveFolders.length > 0
+                          ? `${album.driveFolders.length} ${
+                              album.driveFolders.length === 1 ? 'pasta' : 'pastas'
+                            }`
+                          : 'Em breve'}
                         {album.responsible ? ` · Por ${album.responsible}` : ''}
                       </p>
                     </div>
