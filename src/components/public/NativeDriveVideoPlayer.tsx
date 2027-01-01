@@ -1,9 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Download, Loader2, RefreshCw, Video } from 'lucide-react';
-import {
-  buildProxyDriveMediaUrl,
-  fetchCompleteVideoBlob,
-} from '../../utils/driveFolderUtils.js';
+import { buildProxyDriveMediaUrl } from '../../utils/driveFolderUtils.js';
 
 interface NativeDriveVideoPlayerProps {
   mediaUrl: string;
@@ -18,61 +15,40 @@ interface NativeDriveVideoPlayerProps {
   onDownload: () => void;
 }
 
-function isQuickTimeMovVideo(filename: string, mimeType?: string): boolean {
-  const cleanMime = (mimeType || '').toLowerCase();
-  if (cleanMime === 'video/quicktime') return true;
-  return /\.mov$/i.test((filename || '').trim());
-}
-
-function formatMb(bytes: number): string {
-  return (bytes / (1024 * 1024)).toFixed(0);
-}
-
 /**
  * Fully responsive native HTML5 <video> player strictly contained inside the viewport.
- * - Keeps 100% original video quality and plays entirely inside the site (no Drive redirects, no iframe clipping).
- * - Heavy iPhone .MOV/4K files (~49 Mbps HEVC with moov atom at EOF) are pre-buffered using 4 parallel
- *   Range connections into a local Blob URL, eliminating Vercel chunked stop-and-go stuttering and enabling
- *   instant seeking and instant replay from cache.
- * - Lighter MP4/WebM files stream directly with preload="auto".
+ * Streams the original file directly through our same-origin /api/gallery/drive/media/:fileId
+ * proxy with proper MIME type and preload="auto" (no Drive redirect, no clipped iframe).
  */
 export const NativeDriveVideoPlayer: React.FC<NativeDriveVideoPlayerProps> = ({
   mediaUrl,
   poster,
   title,
   filename,
-  mimeType,
   driveFileId,
   fullscreen,
   cachedBlobUrl,
-  onVideoReady,
   onDownload,
 }) => {
-  const baseProxyUrl = mediaUrl.startsWith('/api/gallery/drive/media/')
-    ? mediaUrl
-    : driveFileId
-    ? buildProxyDriveMediaUrl(driveFileId)
-    : mediaUrl;
+  const baseProxyUrl =
+    mediaUrl.startsWith('/videos/') || mediaUrl.startsWith('/api/gallery/drive/media/')
+      ? mediaUrl
+      : driveFileId
+      ? buildProxyDriveMediaUrl(driveFileId)
+      : mediaUrl;
 
   const streamUrl =
-    baseProxyUrl && baseProxyUrl.startsWith('/api/gallery/drive/media/') && filename && !baseProxyUrl.includes('name=')
+    baseProxyUrl &&
+    baseProxyUrl.startsWith('/api/gallery/drive/media/') &&
+    filename &&
+    !baseProxyUrl.includes('name=')
       ? `${baseProxyUrl}${baseProxyUrl.includes('?') ? '&' : '?'}name=${encodeURIComponent(filename)}`
       : baseProxyUrl;
 
-  const isMovFile = isQuickTimeMovVideo(filename, mimeType);
-  const shouldPrebuffer = Boolean(
-    isMovFile && !cachedBlobUrl && streamUrl.startsWith('/api/gallery/drive/media/')
-  );
+  const resolvedSrc = cachedBlobUrl || streamUrl;
 
-  const [readyBlobUrl, setReadyBlobUrl] = useState<string | null>(cachedBlobUrl);
-  const [prebufferFailed, setPrebufferFailed] = useState(false);
-  const [progress, setProgress] = useState<{ pct: number; loaded: number; total: number }>({
-    pct: 0,
-    loaded: 0,
-    total: 0,
-  });
   const [streamKey, setStreamKey] = useState(0);
-  const [buffering, setBuffering] = useState(true);
+  const [buffering, setBuffering] = useState(!cachedBlobUrl);
   const [hasError, setHasError] = useState(false);
   const [posterFailed, setPosterFailed] = useState(false);
 
@@ -81,57 +57,9 @@ export const NativeDriveVideoPlayer: React.FC<NativeDriveVideoPlayerProps> = ({
   }, [poster]);
 
   useEffect(() => {
-    setReadyBlobUrl(cachedBlobUrl);
-    setPrebufferFailed(false);
-    setProgress({ pct: 0, loaded: 0, total: 0 });
-    setHasError(false);
     setBuffering(!cachedBlobUrl);
-  }, [cachedBlobUrl, streamUrl, streamKey]);
-
-  useEffect(() => {
-    if (!shouldPrebuffer || readyBlobUrl || prebufferFailed) return;
-
-    const controller = new AbortController();
-    let active = true;
-
-    fetchCompleteVideoBlob(streamUrl, {
-      signal: controller.signal,
-      concurrency: 4,
-      mimeTypeHint: mimeType || 'video/quicktime',
-      onProgress: (pct, loadedBytes, totalBytes) => {
-        if (!active) return;
-        setProgress({
-          pct,
-          loaded: loadedBytes || 0,
-          total: totalBytes || 0,
-        });
-      },
-    })
-      .then((blob) => {
-        if (!active) return;
-        const blobUrl = URL.createObjectURL(blob);
-        const file = new File(
-          [blob],
-          filename || `${title || 'video'}.mov`,
-          { type: blob.type || mimeType || 'video/quicktime' }
-        );
-        onVideoReady(blobUrl, file);
-        setReadyBlobUrl(blobUrl);
-      })
-      .catch((err: any) => {
-        if (!active || err?.name === 'AbortError') return;
-        // Gracefully fall back to direct native streaming inside the site
-        setPrebufferFailed(true);
-      });
-
-    return () => {
-      active = false;
-      controller.abort();
-    };
-  }, [shouldPrebuffer, readyBlobUrl, prebufferFailed, streamUrl, mimeType, filename, title, onVideoReady]);
-
-  const resolvedSrc = readyBlobUrl || streamUrl;
-  const isPreparingOriginal = shouldPrebuffer && !readyBlobUrl && !prebufferFailed;
+    setHasError(false);
+  }, [resolvedSrc, cachedBlobUrl, streamKey]);
 
   if (!resolvedSrc || hasError) {
     return (
@@ -167,48 +95,6 @@ export const NativeDriveVideoPlayer: React.FC<NativeDriveVideoPlayerProps> = ({
     );
   }
 
-  if (isPreparingOriginal) {
-    return (
-      <div className="relative w-full h-full min-h-0 min-w-0 flex items-center justify-center overflow-hidden bg-black">
-        {poster && !posterFailed && (
-          <img
-            src={poster}
-            alt={title || 'Vídeo'}
-            onError={() => setPosterFailed(true)}
-            className={`block max-w-full max-h-full w-auto h-auto min-h-0 min-w-0 object-contain opacity-45 blur-[1px] ${
-              fullscreen ? '' : 'rounded-lg sm:rounded-xl'
-            }`}
-          />
-        )}
-
-        <div
-          aria-live="polite"
-          className="absolute inset-0 flex items-center justify-center px-6"
-        >
-          <div className="w-full max-w-[270px] flex flex-col items-center gap-3 px-5 py-4 rounded-2xl bg-black/78 backdrop-blur-md border border-white/15 shadow-2xl">
-            <Loader2 className="w-6 h-6 text-amber-400 animate-spin" />
-            <div className="text-center space-y-0.5">
-              <p className="text-xs font-semibold text-white">
-                Carregando vídeo original
-              </p>
-              <p className="text-[11px] text-zinc-400 tabular-nums font-mono">
-                {progress.total > 0
-                  ? `${progress.pct}% · ${formatMb(progress.loaded)} / ${formatMb(progress.total)} MB`
-                  : 'Preparando reprodução sem travar...'}
-              </p>
-            </div>
-            <div className="w-full h-1.5 rounded-full bg-white/12 overflow-hidden">
-              <div
-                className="h-full rounded-full bg-amber-400 transition-[width] duration-200 ease-out"
-                style={{ width: `${Math.max(4, progress.pct)}%` }}
-              />
-            </div>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
   return (
     <div className="relative w-full h-full min-h-0 min-w-0 flex items-center justify-center overflow-hidden bg-black">
       <video
@@ -220,8 +106,8 @@ export const NativeDriveVideoPlayer: React.FC<NativeDriveVideoPlayerProps> = ({
         autoPlay
         preload="auto"
         controlsList="nodownload"
-        onLoadStart={() => setBuffering(!readyBlobUrl)}
-        onWaiting={() => setBuffering(!readyBlobUrl)}
+        onLoadStart={() => setBuffering(!cachedBlobUrl)}
+        onWaiting={() => setBuffering(true)}
         onLoadedData={() => setBuffering(false)}
         onCanPlay={() => setBuffering(false)}
         onPlaying={() => setBuffering(false)}

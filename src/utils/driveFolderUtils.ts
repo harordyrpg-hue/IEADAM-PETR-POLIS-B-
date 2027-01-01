@@ -1042,6 +1042,27 @@ function loadStaticManifest(): Promise<StaticManifest | null> {
   return cachedManifestPromise;
 }
 
+// Optimized Full HD 1080p H.264 (+faststart) copies of the 4 Feliz 2027 iPhone 4K60 HEVC .MOV videos
+// so they play instantaneously and smoothly inside the site on every Android and iPhone (both streaming & download).
+const OPTIMIZED_VIRADA_VIDEO_URLS: Record<string, { url: string; filename: string }> = {
+  '1xp_WSHhQdUa237rN0kzHCSKIPPAdLe2K': {
+    url: '/videos/virada-2027/1xp_WSHhQdUa237rN0kzHCSKIPPAdLe2K.mp4',
+    filename: 'IMG_9498.mp4',
+  },
+  '1f4XbziHQIxWP3ThB-5lELCMFACMgOqG-': {
+    url: '/videos/virada-2027/1f4XbziHQIxWP3ThB-5lELCMFACMgOqG-.mp4',
+    filename: 'IMG_9501.mp4',
+  },
+  '14rMtm6dghIWcnjplqye1W1KaDA10m0Ue': {
+    url: '/videos/virada-2027/14rMtm6dghIWcnjplqye1W1KaDA10m0Ue.mp4',
+    filename: 'IMG_9507.mp4',
+  },
+  '1H7WCcnB7V5EV5GQVLl1cvR7EIZDZEif1': {
+    url: '/videos/virada-2027/1H7WCcnB7V5EV5GQVLl1cvR7EIZDZEif1.mp4',
+    filename: 'IMG_9545.mp4',
+  },
+};
+
 function mapManifestEntries(
   entries: { f: string; n: string; t: 'p' | 'v' }[]
 ): DriveFolderMediaItem[] {
@@ -1049,23 +1070,30 @@ function mapManifestEntries(
   for (const e of entries) {
     if (!e || !SAFE_DRIVE_ID_RE.test(e.f)) continue;
     const isVid = e.t === 'v';
+    const optVid = isVid ? OPTIMIZED_VIRADA_VIDEO_URLS[e.f] : undefined;
     const mediaType: 'photo' | 'video' = isVid ? 'video' : 'photo';
-    const filename = String(e.n || `${isVid ? 'video' : 'foto'}.${isVid ? 'mp4' : 'jpg'}`);
+    const filename = optVid
+      ? optVid.filename
+      : String(e.n || `${isVid ? 'video' : 'foto'}.${isVid ? 'mp4' : 'jpg'}`);
     out.push({
       id: `drv_${e.f}`,
       fileId: e.f,
       title: cleanMediaTitle(filename),
       filename,
       mediaType,
-      mimeType: guessMimeType(filename, mediaType),
+      mimeType: optVid ? 'video/mp4' : guessMimeType(filename, mediaType),
       // - Crisp w1000 thumbnails for fast high-DPI grids
       // - Full original =s0 for photos in lightbox & download
       // - Same-origin /api/gallery/drive/media proxy for videos (prevents Google Sec-Fetch-Site 403 on real browsers)
       thumbnailUrl: buildDirectDriveThumbUrl(e.f, mediaType),
-      mediaUrl: isVid
+      mediaUrl: optVid
+        ? optVid.url
+        : isVid
         ? buildProxyDriveMediaUrl(e.f)
         : buildDirectDrivePhotoFullUrl(e.f),
-      downloadUrl: isVid
+      downloadUrl: optVid
+        ? optVid.url
+        : isVid
         ? buildProxyDriveMediaUrl(e.f)
         : buildDirectDriveDownloadUrl(e.f),
     });
@@ -1119,22 +1147,33 @@ export async function fetchDriveFolderMedia(
         const normalized: DriveFolderMediaItem[] = rawItems.map((item) => {
           const fileId = String(item.fileId || extractDriveFileIdFromRecordId(item.id) || '');
           const isVid = item.mediaType === 'video';
+          const optVid = isVid ? OPTIMIZED_VIRADA_VIDEO_URLS[fileId] : undefined;
           const mediaType: 'photo' | 'video' = isVid ? 'video' : 'photo';
           return {
             id: String(item.id || `drv_${fileId}`),
             fileId,
             title: String(item.title || 'PTB Mídia'),
-            filename: String(item.filename || `${fileId}.${isVid ? 'mp4' : 'jpg'}`),
+            filename: optVid
+              ? optVid.filename
+              : String(item.filename || `${fileId}.${isVid ? 'mp4' : 'jpg'}`),
             mediaType,
-            mimeType: String(item.mimeType || guessMimeType(item.filename || '', mediaType)),
+            mimeType: optVid
+              ? 'video/mp4'
+              : String(item.mimeType || guessMimeType(item.filename || '', mediaType)),
             width: item.width,
             height: item.height,
             durationSec: item.durationSec,
             fileSize: item.fileSize,
-            // Use fast direct CDN URLs for photos/thumbnails and same-origin proxy for videos
+            // Use fast direct CDN URLs for photos/thumbnails and same-origin URLs for videos
             thumbnailUrl: fileId ? buildDirectDriveThumbUrl(fileId, mediaType) : item.thumbnailUrl,
-            mediaUrl: isVid && fileId ? buildProxyDriveMediaUrl(fileId) : item.mediaUrl,
-            downloadUrl: fileId
+            mediaUrl: optVid
+              ? optVid.url
+              : isVid && fileId
+              ? buildProxyDriveMediaUrl(fileId)
+              : item.mediaUrl,
+            downloadUrl: optVid
+              ? optVid.url
+              : fileId
               ? isVid
                 ? buildProxyDriveMediaUrl(fileId)
                 : buildDirectDriveDownloadUrl(fileId)

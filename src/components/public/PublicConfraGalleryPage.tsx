@@ -966,12 +966,16 @@ export const PublicConfraGalleryPage: React.FC = () => {
           .replace(/[^a-z0-9]/g, '');
         const downloadName = `${sanitizeDownloadBase(photo.title, photo.id)}.${ext || 'mp4'}`;
         const driveFileId = extractDriveFileIdFromRecordId(photo.id);
-        const proxyUrl = src.startsWith('/api/gallery/drive/media/')
+        const isStaticVideo = src.startsWith('/videos/');
+        const proxyUrl =
+          isStaticVideo || src.startsWith('/api/gallery/drive/media/')
+            ? src
+            : driveFileId
+            ? buildProxyDriveMediaUrl(driveFileId)
+            : '';
+        const directFallbackUrl = isStaticVideo
           ? src
           : driveFileId
-          ? buildProxyDriveMediaUrl(driveFileId)
-          : '';
-        const directFallbackUrl = driveFileId
           ? buildDirectDriveDownloadUrl(driveFileId)
           : src;
 
@@ -1077,11 +1081,13 @@ export const PublicConfraGalleryPage: React.FC = () => {
           .replace(/[^a-z0-9]/g, '');
         const downloadName = `${sanitizeDownloadBase(vid.title, vid.id)}.${ext || 'mp4'}`;
         const driveFileId = extractDriveFileIdFromRecordId(vid.id);
-        const proxyUrl = src.startsWith('/api/gallery/drive/media/')
-          ? src
-          : driveFileId
-          ? buildProxyDriveMediaUrl(driveFileId)
-          : '';
+        const isStaticVideo = src.startsWith('/videos/');
+        const proxyUrl =
+          isStaticVideo || src.startsWith('/api/gallery/drive/media/')
+            ? src
+            : driveFileId
+            ? buildProxyDriveMediaUrl(driveFileId)
+            : '';
         if (proxyUrl) {
           try {
             const blob = await fetchCompleteVideoBlob(proxyUrl);
@@ -1091,7 +1097,9 @@ export const PublicConfraGalleryPage: React.FC = () => {
             continue;
           } catch {}
         }
-        const directUrl = proxyUrl
+        const directUrl = isStaticVideo
+          ? src
+          : proxyUrl
           ? `${proxyUrl}?download=1&name=${encodeURIComponent(downloadName)}`
           : driveFileId
           ? buildDirectDriveDownloadUrl(driveFileId)
