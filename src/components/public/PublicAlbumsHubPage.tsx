@@ -113,7 +113,7 @@ const HubCoverImage: React.FC<{
           className="relative w-full h-full flex items-center justify-center overflow-hidden"
           style={{
             background:
-              'linear-gradient(145deg, #0D1025 0%, #24174E 50%, #4E2276 88%, #1A133D 100%)',
+              'linear-gradient(155deg, #060912 0%, #0B1124 55%, #111830 100%)',
           }}
         >
           <div
@@ -121,12 +121,12 @@ const HubCoverImage: React.FC<{
             className="absolute inset-0 pointer-events-none"
             style={{
               background:
-                'radial-gradient(ellipse 65% 50% at 50% 38%, rgba(246, 220, 107, 0.18) 0%, transparent 72%)',
+                'radial-gradient(ellipse 65% 50% at 50% 38%, rgba(223, 191, 114, 0.16) 0%, transparent 72%)',
             }}
           />
           <span
             aria-hidden="true"
-            className={`font-bold text-[#F6DC6B]/95 tracking-tight -translate-y-6 select-none ${
+            className={`font-semibold text-[#DFBF72] tracking-tight -translate-y-6 select-none ${
               variant === 'featured' ? 'text-5xl sm:text-6xl' : 'text-2xl'
             }`}
             style={{ fontFamily: "'Lora', Georgia, serif" }}

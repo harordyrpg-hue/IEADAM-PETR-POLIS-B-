@@ -370,24 +370,17 @@ export const STATIC_PUBLIC_GALLERY_ALBUMS: PublicGalleryAlbum[] = [
     driveFolders: [
       {
         id: 'drv_v27_fotos_1',
-        name: 'FOTOS (parte 1)',
+        name: 'FOTOS',
         folderId: '105cfue6HrxymslXPNimGfxjFV14tz-3f',
         url: 'https://drive.google.com/drive/folders/105cfue6HrxymslXPNimGfxjFV14tz-3f?usp=sharing',
         createdAt: '2027-01-01T00:00:00.000Z',
-      },
-      {
-        id: 'drv_v27_fotos_2',
-        name: 'FOTOS (parte 2)',
-        folderId: '1mAjSEiZ-QT_69F_Fb7ORLhdFSvQyoCW5',
-        url: 'https://drive.google.com/drive/folders/1mAjSEiZ-QT_69F_Fb7ORLhdFSvQyoCW5?usp=sharing',
-        createdAt: '2027-01-01T00:00:01.000Z',
       },
       {
         id: 'drv_v27_videos',
         name: 'VIDEOS',
         folderId: '1_yLJAXDyeOxy_FyaFdToKHS9274H5M2y',
         url: 'https://drive.google.com/drive/folders/1_yLJAXDyeOxy_FyaFdToKHS9274H5M2y?usp=sharing',
-        createdAt: '2027-01-01T00:00:02.000Z',
+        createdAt: '2027-01-01T00:00:01.000Z',
       },
     ],
   },
@@ -612,6 +605,12 @@ function mergeStaticAndServerAlbums(serverAlbums: PublicGalleryAlbum[]): PublicG
           : [...srv.driveFolders];
       for (const f of baseList) {
         if (!SAFE_DRIVE_ID_RE.test(f.folderId) || seenFolders.has(f.folderId)) continue;
+        if (
+          existing.slug === FELIZ_2027_ALBUM_SLUG &&
+          f.folderId === '1mAjSEiZ-QT_69F_Fb7ORLhdFSvQyoCW5'
+        ) {
+          continue;
+        }
         seenFolders.add(f.folderId);
         mergedFolders.push(f);
       }
