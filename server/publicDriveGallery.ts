@@ -554,17 +554,42 @@ export async function streamPublicDriveMedia(
     return;
   }
 
-  const finalCt = (response.headers.get('content-type') || 'application/octet-stream').toLowerCase();
-  if (finalCt.includes('text/html')) {
+  const rawCt = (response.headers.get('content-type') || 'application/octet-stream').toLowerCase();
+  if (rawCt.includes('text/html')) {
     res.status(403).json({
       error: 'Não foi possível reproduzir este arquivo diretamente.',
     });
     return;
   }
 
+  const safeName = sanitizeDownloadFilename(
+    options.filename || '',
+    `midia_fire_${fileId.slice(-6)}`
+  );
+  const lowerName = safeName.toLowerCase();
+  const finalCt =
+    rawCt && rawCt !== 'application/octet-stream'
+      ? rawCt
+      : lowerName.endsWith('.mov')
+      ? 'video/quicktime'
+      : lowerName.endsWith('.mp4') || lowerName.endsWith('.m4v')
+      ? 'video/mp4'
+      : lowerName.endsWith('.webm')
+      ? 'video/webm'
+      : lowerName.endsWith('.3gp')
+      ? 'video/3gpp'
+      : lowerName.endsWith('.jpg') || lowerName.endsWith('.jpeg')
+      ? 'image/jpeg'
+      : lowerName.endsWith('.png')
+      ? 'image/png'
+      : lowerName.endsWith('.webp')
+      ? 'image/webp'
+      : rawCt;
+
   res.status(response.status);
   res.setHeader('Content-Type', finalCt);
   res.setHeader('Accept-Ranges', response.headers.get('accept-ranges') || 'bytes');
+  res.setHeader('Vary', 'Range');
   res.setHeader('Cache-Control', 'public, max-age=3600');
   res.setHeader('X-Content-Type-Options', 'nosniff');
 
@@ -573,10 +598,6 @@ export async function streamPublicDriveMedia(
   const cr = response.headers.get('content-range');
   if (cr) res.setHeader('Content-Range', cr);
 
-  const safeName = sanitizeDownloadFilename(
-    options.filename || '',
-    `midia_fire_${fileId.slice(-6)}`
-  );
   res.setHeader(
     'Content-Disposition',
     `${options.download ? 'attachment' : 'inline'}; filename="${safeName}"`

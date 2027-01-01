@@ -3,7 +3,21 @@ import { Readable } from 'node:stream';
 const SAFE_DRIVE_ID_RE = /^[a-zA-Z0-9_-]{10,120}$/;
 const RANGE_HEADER_RE = /^bytes=(\d*)-(\d*)$/;
 // Keep each serverless 206 chunk safely below Vercel Hobby's 4.5 MB response payload limit
-const MAX_RANGE_CHUNK_BYTES = 3 * 1024 * 1024;
+const MAX_RANGE_CHUNK_BYTES = 4 * 1024 * 1024;
+
+function inferMediaMimeType(upstreamCt: string, filename: string): string {
+  const clean = (upstreamCt || '').split(';')[0].trim().toLowerCase();
+  if (clean && clean !== 'application/octet-stream') return clean;
+  const lower = (filename || '').trim().toLowerCase();
+  if (lower.endsWith('.mov')) return 'video/quicktime';
+  if (lower.endsWith('.mp4') || lower.endsWith('.m4v')) return 'video/mp4';
+  if (lower.endsWith('.webm')) return 'video/webm';
+  if (lower.endsWith('.3gp')) return 'video/3gpp';
+  if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) return 'image/jpeg';
+  if (lower.endsWith('.png')) return 'image/png';
+  if (lower.endsWith('.webp')) return 'image/webp';
+  return clean || 'video/mp4';
+}
 
 function isSafeDriveId(id: string): boolean {
   return SAFE_DRIVE_ID_RE.test((id || '').trim());
@@ -202,8 +216,9 @@ export default async function handler(req: any, res: any) {
     }
 
     res.status(upstream.status);
-    res.setHeader('Content-Type', finalCt || 'video/mp4');
+    res.setHeader('Content-Type', inferMediaMimeType(finalCt, safeName));
     res.setHeader('Accept-Ranges', upstream.headers.get('accept-ranges') || 'bytes');
+    res.setHeader('Vary', 'Range');
     res.setHeader('Cache-Control', 'public, max-age=3600, s-maxage=86400');
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader(
@@ -218,12 +233,6 @@ export default async function handler(req: any, res: any) {
 
     if (method === 'HEAD') {
       return res.end();
-    }
-
-    if (clampedRange) {
-      const buf = Buffer.from(await upstream.arrayBuffer());
-      res.setHeader('Content-Length', String(buf.byteLength));
-      return res.send(buf);
     }
 
     if (!upstream.body) {

@@ -3130,8 +3130,11 @@ export const PublicConfraGalleryPage: React.FC = () => {
                   title={activePhoto.title}
                   filename={
                     activePhoto.filename ||
-                    `${sanitizeDownloadBase(activePhoto.title, activePhoto.id)}.mp4`
+                    `${sanitizeDownloadBase(activePhoto.title, activePhoto.id)}.${
+                      activePhoto.mimeType === 'video/quicktime' ? 'mov' : 'mp4'
+                    }`
                   }
+                  mimeType={activePhoto.mimeType}
                   driveFileId={extractDriveFileIdFromRecordId(activePhoto.id)}
                   fullscreen={lightboxFullscreen}
                   cachedBlobUrl={videoBlobCacheRef.current.get(activePhoto.id) || null}
