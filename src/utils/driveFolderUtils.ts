@@ -124,66 +124,155 @@ export function buildProxyDriveMediaUrl(fileId: string): string {
   return `/api/gallery/drive/media/${encodeURIComponent(fileId)}`;
 }
 
-const VIDEO_DOWNLOAD_CHUNK_BYTES = 2 * 1024 * 1024; // 2 MB chunks (safely below Vercel 4.5 MB cap)
+const VIDEO_DOWNLOAD_CHUNK_BYTES = Math.floor(3.5 * 1024 * 1024); // 3.5 MB chunks (safely below Vercel 4.5 MB cap)
+
+async function fetchRangeChunkWithRetry(
+  proxyUrl: string,
+  start: number,
+  end: number,
+  signal?: AbortSignal,
+  maxAttempts = 3
+): Promise<Response> {
+  let lastErr: unknown = null;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    if (signal?.aborted) {
+      throw new DOMException('Aborted', 'AbortError');
+    }
+    try {
+      const res = await fetch(proxyUrl, {
+        credentials: 'same-origin',
+        headers: { Range: `bytes=${start}-${end}` },
+        signal,
+      });
+      const ct = (res.headers.get('content-type') || '').toLowerCase();
+      if ((res.ok || res.status === 206) && !ct.includes('text/html')) {
+        return res;
+      }
+      lastErr = new Error('Não foi possível carregar parte do vídeo.');
+    } catch (err: any) {
+      if (err?.name === 'AbortError' || signal?.aborted) throw err;
+      lastErr = err;
+    }
+    if (attempt < maxAttempts) {
+      await new Promise((r) => setTimeout(r, 250 * attempt));
+    }
+  }
+  throw lastErr instanceof Error ? lastErr : new Error('Não foi possível baixar o vídeo agora.');
+}
 
 export async function fetchCompleteVideoBlob(
   proxyUrl: string,
-  options: { signal?: AbortSignal; onProgress?: (percent: number) => void } = {}
+  options: {
+    signal?: AbortSignal;
+    concurrency?: number;
+    mimeTypeHint?: string;
+    onProgress?: (percent: number, loadedBytes?: number, totalBytes?: number) => void;
+  } = {}
 ): Promise<Blob> {
-  const chunks: Uint8Array[] = [];
-  let start = 0;
-  let total = Infinity;
-  let mimeType = 'video/mp4';
+  const concurrency = Math.max(1, Math.min(6, options.concurrency ?? 4));
+  let mimeType = options.mimeTypeHint || 'video/mp4';
 
-  for (let i = 0; i < 120; i++) {
-    const end =
-      total !== Infinity
-        ? Math.min(start + VIDEO_DOWNLOAD_CHUNK_BYTES - 1, total - 1)
-        : start + VIDEO_DOWNLOAD_CHUNK_BYTES - 1;
+  // Fetch chunk 0 first to discover total file size, MIME type, and handle non-Range 200 responses
+  const firstRes = await fetchRangeChunkWithRetry(
+    proxyUrl,
+    0,
+    VIDEO_DOWNLOAD_CHUNK_BYTES - 1,
+    options.signal
+  );
 
-    const res = await fetch(proxyUrl, {
-      credentials: 'same-origin',
-      headers: { Range: `bytes=${start}-${end}` },
-      signal: options.signal,
-    });
-
-    const ct = (res.headers.get('content-type') || '').toLowerCase();
-    if ((!res.ok && res.status !== 206) || ct.includes('text/html')) {
-      throw new Error('Não foi possível baixar o vídeo agora.');
-    }
-
-    if (i === 0 && ct.startsWith('video/')) {
-      mimeType = ct.split(';')[0];
-    }
-
-    const buf = new Uint8Array(await res.arrayBuffer());
-    if (buf.byteLength === 0) break;
-    chunks.push(buf);
-
-    const cr = res.headers.get('content-range') || '';
-    const crMatch = /bytes\s+(\d+)-(\d+)\/(\d+|\*)/i.exec(cr);
-    if (crMatch) {
-      const rangeEnd = Number(crMatch[2]);
-      const parsedTotal = crMatch[3] === '*' ? Infinity : Number(crMatch[3]);
-      if (Number.isFinite(parsedTotal)) total = parsedTotal;
-      start = rangeEnd + 1;
-      if (total !== Infinity) {
-        options.onProgress?.(Math.min(99, Math.round((start / total) * 100)));
-        if (start >= total) break;
-      }
-    } else {
-      // Server returned full 200 response
-      break;
-    }
-
-    if (res.status === 200) break;
+  const firstCt = (firstRes.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+  if (firstCt && firstCt.startsWith('video/')) {
+    mimeType = firstCt;
   }
 
-  if (chunks.length === 0) {
+  const cr = firstRes.headers.get('content-range') || '';
+  const crMatch = /bytes\s+(\d+)-(\d+)\/(\d+|\*)/i.exec(cr);
+
+  // Full 200 response or unknown total size -> read single blob or fall back sequentially
+  if (firstRes.status === 200 || !crMatch || crMatch[3] === '*') {
+    const firstBlob = await firstRes.blob();
+    if (firstBlob.size === 0) {
+      throw new Error('Vídeo vazio ou indisponível.');
+    }
+    if (firstRes.status === 200) {
+      options.onProgress?.(100, firstBlob.size, firstBlob.size);
+      return firstBlob.type && firstBlob.type !== 'application/octet-stream'
+        ? firstBlob
+        : new Blob([firstBlob], { type: mimeType });
+    }
+    // Partial response with unknown total: fetch remaining sequentially without artificial chunk cap
+    const parts: Blob[] = [firstBlob];
+    let offset = firstBlob.size;
+    while (!options.signal?.aborted) {
+      const res = await fetchRangeChunkWithRetry(
+        proxyUrl,
+        offset,
+        offset + VIDEO_DOWNLOAD_CHUNK_BYTES - 1,
+        options.signal
+      );
+      const blob = await res.blob();
+      if (blob.size === 0) break;
+      parts.push(blob);
+      offset += blob.size;
+      if (blob.size < VIDEO_DOWNLOAD_CHUNK_BYTES || res.status === 200) break;
+    }
+    options.onProgress?.(100, offset, offset);
+    return new Blob(parts, { type: mimeType });
+  }
+
+  const firstEnd = Number(crMatch[2]);
+  const totalBytes = Number(crMatch[3]);
+  const firstBlob = await firstRes.blob();
+  if (firstBlob.size === 0 || !Number.isFinite(totalBytes) || totalBytes <= 0) {
     throw new Error('Vídeo vazio ou indisponível.');
   }
-  options.onProgress?.(100);
-  return new Blob(chunks as BlobPart[], { type: mimeType });
+
+  if (firstEnd + 1 >= totalBytes) {
+    options.onProgress?.(100, totalBytes, totalBytes);
+    return new Blob([firstBlob], { type: mimeType });
+  }
+
+  const remainingStart = firstEnd + 1;
+  const remainingCount = Math.ceil((totalBytes - remainingStart) / VIDEO_DOWNLOAD_CHUNK_BYTES);
+  const parts: Blob[] = new Array(remainingCount + 1);
+  parts[0] = firstBlob;
+
+  let loadedBytes = firstBlob.size;
+  let lastPercent = Math.min(99, Math.round((loadedBytes / totalBytes) * 100));
+  options.onProgress?.(lastPercent, loadedBytes, totalBytes);
+
+  let nextIdx = 0;
+  const runWorker = async () => {
+    while (true) {
+      if (options.signal?.aborted) {
+        throw new DOMException('Aborted', 'AbortError');
+      }
+      const idx = nextIdx++;
+      if (idx >= remainingCount) return;
+
+      const start = remainingStart + idx * VIDEO_DOWNLOAD_CHUNK_BYTES;
+      const end = Math.min(start + VIDEO_DOWNLOAD_CHUNK_BYTES - 1, totalBytes - 1);
+      const res = await fetchRangeChunkWithRetry(proxyUrl, start, end, options.signal);
+      const chunkBlob = await res.blob();
+      if (chunkBlob.size === 0) {
+        throw new Error('Parte do vídeo retornou vazia.');
+      }
+      parts[idx + 1] = chunkBlob;
+      loadedBytes += chunkBlob.size;
+      const pct = Math.min(99, Math.round((loadedBytes / totalBytes) * 100));
+      if (pct !== lastPercent) {
+        lastPercent = pct;
+      }
+      options.onProgress?.(pct, Math.min(loadedBytes, totalBytes), totalBytes);
+    }
+  };
+
+  await Promise.all(
+    Array.from({ length: Math.min(concurrency, remainingCount) }, () => runWorker())
+  );
+
+  options.onProgress?.(100, totalBytes, totalBytes);
+  return new Blob(parts, { type: mimeType });
 }
 
 export function extractDriveFileIdFromRecordId(recordId: string): string | null {

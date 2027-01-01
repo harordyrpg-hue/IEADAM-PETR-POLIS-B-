@@ -1220,7 +1220,7 @@ export const PublicConfraGalleryPage: React.FC = () => {
         cache.delete(photoId);
       }
       cache.set(photoId, blobUrl);
-      while (cache.size > 6) {
+      while (cache.size > 3) {
         const oldestKey = cache.keys().next().value;
         if (!oldestKey) break;
         const oldestUrl = cache.get(oldestKey);
@@ -1230,6 +1230,7 @@ export const PublicConfraGalleryPage: React.FC = () => {
           } catch {}
         }
         cache.delete(oldestKey);
+        preparedFilesRef.current.delete(oldestKey);
       }
       preparedFilesRef.current.set(photoId, file);
     },

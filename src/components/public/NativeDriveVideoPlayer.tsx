@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { Download, ExternalLink, Loader2, RefreshCw, Video } from 'lucide-react';
+import { Download, Loader2, RefreshCw, Video } from 'lucide-react';
 import {
-  buildDirectDriveVideoPreviewUrl,
   buildProxyDriveMediaUrl,
+  fetchCompleteVideoBlob,
 } from '../../utils/driveFolderUtils.js';
 
 interface NativeDriveVideoPlayerProps {
@@ -24,12 +24,17 @@ function isQuickTimeMovVideo(filename: string, mimeType?: string): boolean {
   return /\.mov$/i.test((filename || '').trim());
 }
 
+function formatMb(bytes: number): string {
+  return (bytes / (1024 * 1024)).toFixed(0);
+}
+
 /**
- * Fully responsive native HTML5 <video> player strictly contained inside the viewport
- * (zero Google Drive iframe clipping on mobile/portrait screens).
- * Uses preload="auto" and same-origin streaming with proper MIME type.
- * For heavy iPhone .MOV (HEVC) files or slow connections, displays a discreet non-overlapping
- * link below the player to open Google Drive's adaptive viewer natively.
+ * Fully responsive native HTML5 <video> player strictly contained inside the viewport.
+ * - Keeps 100% original video quality and plays entirely inside the site (no Drive redirects, no iframe clipping).
+ * - Heavy iPhone .MOV/4K files (~49 Mbps HEVC with moov atom at EOF) are pre-buffered using 4 parallel
+ *   Range connections into a local Blob URL, eliminating Vercel chunked stop-and-go stuttering and enabling
+ *   instant seeking and instant replay from cache.
+ * - Lighter MP4/WebM files stream directly with preload="auto".
  */
 export const NativeDriveVideoPlayer: React.FC<NativeDriveVideoPlayerProps> = ({
   mediaUrl,
@@ -40,20 +45,34 @@ export const NativeDriveVideoPlayer: React.FC<NativeDriveVideoPlayerProps> = ({
   driveFileId,
   fullscreen,
   cachedBlobUrl,
+  onVideoReady,
   onDownload,
 }) => {
-  const resolvedSrc =
-    cachedBlobUrl ||
-    (mediaUrl.startsWith('/api/gallery/drive/media/')
-      ? mediaUrl
-      : driveFileId
-      ? buildProxyDriveMediaUrl(driveFileId)
-      : mediaUrl);
+  const baseProxyUrl = mediaUrl.startsWith('/api/gallery/drive/media/')
+    ? mediaUrl
+    : driveFileId
+    ? buildProxyDriveMediaUrl(driveFileId)
+    : mediaUrl;
+
+  const streamUrl =
+    baseProxyUrl && baseProxyUrl.startsWith('/api/gallery/drive/media/') && filename && !baseProxyUrl.includes('name=')
+      ? `${baseProxyUrl}${baseProxyUrl.includes('?') ? '&' : '?'}name=${encodeURIComponent(filename)}`
+      : baseProxyUrl;
 
   const isMovFile = isQuickTimeMovVideo(filename, mimeType);
+  const shouldPrebuffer = Boolean(
+    isMovFile && !cachedBlobUrl && streamUrl.startsWith('/api/gallery/drive/media/')
+  );
+
+  const [readyBlobUrl, setReadyBlobUrl] = useState<string | null>(cachedBlobUrl);
+  const [prebufferFailed, setPrebufferFailed] = useState(false);
+  const [progress, setProgress] = useState<{ pct: number; loaded: number; total: number }>({
+    pct: 0,
+    loaded: 0,
+    total: 0,
+  });
   const [streamKey, setStreamKey] = useState(0);
   const [buffering, setBuffering] = useState(true);
-  const [slowBuffering, setSlowBuffering] = useState(false);
   const [hasError, setHasError] = useState(false);
   const [posterFailed, setPosterFailed] = useState(false);
 
@@ -62,23 +81,57 @@ export const NativeDriveVideoPlayer: React.FC<NativeDriveVideoPlayerProps> = ({
   }, [poster]);
 
   useEffect(() => {
-    setBuffering(true);
-    setSlowBuffering(false);
+    setReadyBlobUrl(cachedBlobUrl);
+    setPrebufferFailed(false);
+    setProgress({ pct: 0, loaded: 0, total: 0 });
     setHasError(false);
-  }, [resolvedSrc, streamKey]);
+    setBuffering(!cachedBlobUrl);
+  }, [cachedBlobUrl, streamUrl, streamKey]);
 
   useEffect(() => {
-    if (!buffering || hasError) {
-      setSlowBuffering(false);
-      return;
-    }
-    const timer = window.setTimeout(() => setSlowBuffering(true), 3500);
-    return () => window.clearTimeout(timer);
-  }, [buffering, hasError]);
+    if (!shouldPrebuffer || readyBlobUrl || prebufferFailed) return;
 
-  const driveOpenUrl = driveFileId
-    ? buildDirectDriveVideoPreviewUrl(driveFileId).replace(/\/preview$/, '/view?usp=sharing')
-    : null;
+    const controller = new AbortController();
+    let active = true;
+
+    fetchCompleteVideoBlob(streamUrl, {
+      signal: controller.signal,
+      concurrency: 4,
+      mimeTypeHint: mimeType || 'video/quicktime',
+      onProgress: (pct, loadedBytes, totalBytes) => {
+        if (!active) return;
+        setProgress({
+          pct,
+          loaded: loadedBytes || 0,
+          total: totalBytes || 0,
+        });
+      },
+    })
+      .then((blob) => {
+        if (!active) return;
+        const blobUrl = URL.createObjectURL(blob);
+        const file = new File(
+          [blob],
+          filename || `${title || 'video'}.mov`,
+          { type: blob.type || mimeType || 'video/quicktime' }
+        );
+        onVideoReady(blobUrl, file);
+        setReadyBlobUrl(blobUrl);
+      })
+      .catch((err: any) => {
+        if (!active || err?.name === 'AbortError') return;
+        // Gracefully fall back to direct native streaming inside the site
+        setPrebufferFailed(true);
+      });
+
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [shouldPrebuffer, readyBlobUrl, prebufferFailed, streamUrl, mimeType, filename, title, onVideoReady]);
+
+  const resolvedSrc = readyBlobUrl || streamUrl;
+  const isPreparingOriginal = shouldPrebuffer && !readyBlobUrl && !prebufferFailed;
 
   if (!resolvedSrc || hasError) {
     return (
@@ -90,7 +143,7 @@ export const NativeDriveVideoPlayer: React.FC<NativeDriveVideoPlayerProps> = ({
           Não foi possível carregar este vídeo agora.
         </p>
         <p className="text-xs text-zinc-400">
-          Verifique sua conexão e tente novamente, ou abra o vídeo diretamente no Google Drive.
+          Verifique sua conexão e tente novamente, ou baixe o vídeo em qualidade original.
         </p>
         <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
           <button
@@ -110,72 +163,89 @@ export const NativeDriveVideoPlayer: React.FC<NativeDriveVideoPlayerProps> = ({
             <span>Baixar</span>
           </button>
         </div>
-        {driveOpenUrl && (
-          <a
-            href={driveOpenUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-xs text-zinc-300 hover:text-amber-300 underline underline-offset-4 mt-1 inline-flex items-center gap-1"
-          >
-            <span>Abrir no Google Drive</span>
-            <ExternalLink className="w-3 h-3" />
-          </a>
+      </div>
+    );
+  }
+
+  if (isPreparingOriginal) {
+    return (
+      <div className="relative w-full h-full min-h-0 min-w-0 flex items-center justify-center overflow-hidden bg-black">
+        {poster && !posterFailed && (
+          <img
+            src={poster}
+            alt={title || 'Vídeo'}
+            onError={() => setPosterFailed(true)}
+            className={`block max-w-full max-h-full w-auto h-auto min-h-0 min-w-0 object-contain opacity-45 blur-[1px] ${
+              fullscreen ? '' : 'rounded-lg sm:rounded-xl'
+            }`}
+          />
         )}
+
+        <div
+          aria-live="polite"
+          className="absolute inset-0 flex items-center justify-center px-6"
+        >
+          <div className="w-full max-w-[270px] flex flex-col items-center gap-3 px-5 py-4 rounded-2xl bg-black/78 backdrop-blur-md border border-white/15 shadow-2xl">
+            <Loader2 className="w-6 h-6 text-amber-400 animate-spin" />
+            <div className="text-center space-y-0.5">
+              <p className="text-xs font-semibold text-white">
+                Carregando vídeo original
+              </p>
+              <p className="text-[11px] text-zinc-400 tabular-nums font-mono">
+                {progress.total > 0
+                  ? `${progress.pct}% · ${formatMb(progress.loaded)} / ${formatMb(progress.total)} MB`
+                  : 'Preparando reprodução sem travar...'}
+              </p>
+            </div>
+            <div className="w-full h-1.5 rounded-full bg-white/12 overflow-hidden">
+              <div
+                className="h-full rounded-full bg-amber-400 transition-[width] duration-200 ease-out"
+                style={{ width: `${Math.max(4, progress.pct)}%` }}
+              />
+            </div>
+          </div>
+        </div>
       </div>
     );
   }
 
   return (
-    <div className="relative w-full h-full min-h-0 min-w-0 flex flex-col items-center justify-center gap-2.5 overflow-hidden bg-black">
-      <div className="relative flex-1 min-h-0 min-w-0 w-full flex items-center justify-center overflow-hidden">
-        <video
-          key={`${resolvedSrc}_${streamKey}`}
-          src={resolvedSrc}
-          poster={posterFailed ? undefined : poster}
-          controls
-          playsInline
-          autoPlay
-          preload="auto"
-          controlsList="nodownload"
-          onLoadStart={() => setBuffering(true)}
-          onWaiting={() => setBuffering(true)}
-          onLoadedData={() => setBuffering(false)}
-          onCanPlay={() => setBuffering(false)}
-          onPlaying={() => setBuffering(false)}
-          onError={() => {
-            setBuffering(false);
-            setHasError(true);
-          }}
-          className={`block max-w-full max-h-full w-auto h-auto min-h-0 min-w-0 object-contain bg-black ${
-            fullscreen ? '' : 'rounded-lg sm:rounded-xl'
-          }`}
-        />
+    <div className="relative w-full h-full min-h-0 min-w-0 flex items-center justify-center overflow-hidden bg-black">
+      <video
+        key={`${resolvedSrc}_${streamKey}`}
+        src={resolvedSrc}
+        poster={posterFailed ? undefined : poster}
+        controls
+        playsInline
+        autoPlay
+        preload="auto"
+        controlsList="nodownload"
+        onLoadStart={() => setBuffering(!readyBlobUrl)}
+        onWaiting={() => setBuffering(!readyBlobUrl)}
+        onLoadedData={() => setBuffering(false)}
+        onCanPlay={() => setBuffering(false)}
+        onPlaying={() => setBuffering(false)}
+        onError={() => {
+          setBuffering(false);
+          setHasError(true);
+        }}
+        className={`block max-w-full max-h-full w-auto h-auto min-h-0 min-w-0 object-contain bg-black ${
+          fullscreen ? '' : 'rounded-lg sm:rounded-xl'
+        }`}
+      />
 
-        {buffering && (
-          <div
-            aria-live="polite"
-            className="pointer-events-none absolute inset-0 flex items-center justify-center"
-          >
-            <div className="flex flex-col items-center gap-2 px-4 py-3 rounded-2xl bg-black/70 backdrop-blur-md border border-white/15">
-              <Loader2 className="w-6 h-6 text-amber-400 animate-spin" />
-              <span className="text-xs font-medium text-zinc-100">
-                {title ? 'Carregando vídeo...' : 'Carregando...'}
-              </span>
-            </div>
-          </div>
-        )}
-      </div>
-
-      {driveOpenUrl && (isMovFile || slowBuffering) && (
-        <a
-          href={driveOpenUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="shrink-0 mb-[env(safe-area-inset-bottom)] min-h-[34px] px-3.5 rounded-full bg-white/10 hover:bg-white/18 border border-white/15 text-[11px] font-medium text-zinc-200 hover:text-amber-300 inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+      {buffering && (
+        <div
+          aria-live="polite"
+          className="pointer-events-none absolute inset-0 flex items-center justify-center"
         >
-          <span>Travando? Assistir no Drive</span>
-          <ExternalLink className="w-3 h-3 shrink-0" />
-        </a>
+          <div className="flex flex-col items-center gap-2 px-4 py-3 rounded-2xl bg-black/70 backdrop-blur-md border border-white/15">
+            <Loader2 className="w-6 h-6 text-amber-400 animate-spin" />
+            <span className="text-xs font-medium text-zinc-100">
+              {title ? 'Carregando vídeo...' : 'Carregando...'}
+            </span>
+          </div>
+        </div>
       )}
     </div>
   );
