@@ -216,7 +216,10 @@ async function listViaPublicEmbeddedView(folderId: string, folderName?: string, 
       mediaType: f.mediaType,
       mimeType: guessMimeType(safeName, f.mediaType),
       thumbnailUrl: `/api/gallery/drive/thumb/${encodeURIComponent(f.id)}`,
-      mediaUrl: `/api/gallery/drive/media/${encodeURIComponent(f.id)}`,
+      mediaUrl:
+        f.mediaType === 'photo'
+          ? `https://lh3.googleusercontent.com/d/${encodeURIComponent(f.id)}=s0`
+          : `/api/gallery/drive/media/${encodeURIComponent(f.id)}`,
       downloadUrl: `/api/gallery/drive/media/${encodeURIComponent(
         f.id
       )}?download=1&name=${encodeURIComponent(safeName)}`,

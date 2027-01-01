@@ -3194,6 +3194,21 @@ export const PublicConfraGalleryPage: React.FC = () => {
                       alt={activePhoto.title}
                       draggable={false}
                       referrerPolicy="no-referrer"
+                      onError={(e) => {
+                        const img = e.currentTarget;
+                        const thumb = activePhoto.thumbnailDataUrl;
+                        const driveId = extractDriveFileIdFromRecordId(activePhoto.id);
+                        const proxyThumb = driveId
+                          ? `/api/gallery/drive/thumb/${encodeURIComponent(driveId)}`
+                          : '';
+                        if (thumb && img.src !== thumb && !img.dataset.triedThumb) {
+                          img.dataset.triedThumb = '1';
+                          img.src = thumb;
+                        } else if (proxyThumb && !img.dataset.triedProxyThumb) {
+                          img.dataset.triedProxyThumb = '1';
+                          img.src = proxyThumb;
+                        }
+                      }}
                       style={{
                         transform:
                           pinchScale > 1

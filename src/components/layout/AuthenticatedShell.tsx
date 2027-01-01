@@ -1,40 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { Suspense, lazy, useState, useEffect } from 'react';
 import { AppProvider, useApp } from '../../context/AppContext.js';
 import { Header } from './Header.js';
 import { Sidebar } from './Sidebar.js';
-import { UploadModal } from '../upload/UploadModal.js';
-import { FileDetailModal } from '../files/FileDetailModal.js';
-import { PhotoLightbox } from '../files/PhotoLightbox.js';
-import { VideoPlayerModal } from '../files/VideoPlayerModal.js';
-import { AudioPlayerModal } from '../files/AudioPlayerModal.js';
-import { ShareModal } from '../files/ShareModal.js';
 import { ScreenTransmissionWidget } from './ScreenTransmissionWidget.js';
-import { DashboardView } from '../views/DashboardView.js';
-import { CentralFilesView } from '../views/CentralFilesView.js';
-import { PhotoAlbumsView } from '../views/PhotoAlbumsView.js';
-import { AlbumStudioView } from '../studio/AlbumStudioView.js';
-import { PhotoBoothView } from '../views/PhotoBoothView.js';
-import { StoreView } from '../views/StoreView.js';
-import { EventsView } from '../views/EventsView.js';
-import { ScheduleView } from '../views/ScheduleView.js';
-import { RecentsView } from '../views/RecentsView.js';
-import { FavoritesView } from '../views/FavoritesView.js';
-import { SharesView } from '../views/SharesView.js';
-import { TrashView } from '../views/TrashView.js';
-import { UsersView } from '../views/UsersView.js';
-import { AdminView } from '../views/AdminView.js';
-import { HistoryView } from '../views/HistoryView.js';
-import { SettingsView } from '../views/SettingsView.js';
-import { SharedResourceView } from '../views/SharedResourceView.js';
-import { ChurchAdminView } from '../views/ChurchAdminView.js';
-import { StorageView } from '../views/StorageView.js';
-import { TransmissionView } from '../views/TransmissionView.js';
-import { ProfileView } from '../views/ProfileView.js';
-import { PublicEventsAdminView } from '../views/PublicEventsAdminView.js';
-import { SecretariatView } from '../views/SecretariatView.js';
-import { FinancialView } from '../views/FinancialView.js';
-import { SurveysAndProjectsView } from '../views/SurveysAndProjectsView.js';
-import { PublicEventRegistrationPage } from '../public/PublicEventRegistrationPage.js';
 import { LoginView } from '../auth/LoginView.js';
 import { isSecretariaRole, sanitizeTabForUser } from '../../utils/accessControl.js';
 import {
@@ -50,6 +18,114 @@ import {
   RefreshCw,
   LogOut,
 } from 'lucide-react';
+
+const UploadModal = lazy(() =>
+  import('../upload/UploadModal.js').then((m) => ({ default: m.UploadModal }))
+);
+const FileDetailModal = lazy(() =>
+  import('../files/FileDetailModal.js').then((m) => ({ default: m.FileDetailModal }))
+);
+const PhotoLightbox = lazy(() =>
+  import('../files/PhotoLightbox.js').then((m) => ({ default: m.PhotoLightbox }))
+);
+const VideoPlayerModal = lazy(() =>
+  import('../files/VideoPlayerModal.js').then((m) => ({ default: m.VideoPlayerModal }))
+);
+const AudioPlayerModal = lazy(() =>
+  import('../files/AudioPlayerModal.js').then((m) => ({ default: m.AudioPlayerModal }))
+);
+const ShareModal = lazy(() =>
+  import('../files/ShareModal.js').then((m) => ({ default: m.ShareModal }))
+);
+const DashboardView = lazy(() =>
+  import('../views/DashboardView.js').then((m) => ({ default: m.DashboardView }))
+);
+const CentralFilesView = lazy(() =>
+  import('../views/CentralFilesView.js').then((m) => ({ default: m.CentralFilesView }))
+);
+const PhotoAlbumsView = lazy(() =>
+  import('../views/PhotoAlbumsView.js').then((m) => ({ default: m.PhotoAlbumsView }))
+);
+const AlbumStudioView = lazy(() =>
+  import('../studio/AlbumStudioView.js').then((m) => ({ default: m.AlbumStudioView }))
+);
+const PhotoBoothView = lazy(() =>
+  import('../views/PhotoBoothView.js').then((m) => ({ default: m.PhotoBoothView }))
+);
+const StoreView = lazy(() =>
+  import('../views/StoreView.js').then((m) => ({ default: m.StoreView }))
+);
+const EventsView = lazy(() =>
+  import('../views/EventsView.js').then((m) => ({ default: m.EventsView }))
+);
+const ScheduleView = lazy(() =>
+  import('../views/ScheduleView.js').then((m) => ({ default: m.ScheduleView }))
+);
+const RecentsView = lazy(() =>
+  import('../views/RecentsView.js').then((m) => ({ default: m.RecentsView }))
+);
+const FavoritesView = lazy(() =>
+  import('../views/FavoritesView.js').then((m) => ({ default: m.FavoritesView }))
+);
+const SharesView = lazy(() =>
+  import('../views/SharesView.js').then((m) => ({ default: m.SharesView }))
+);
+const TrashView = lazy(() =>
+  import('../views/TrashView.js').then((m) => ({ default: m.TrashView }))
+);
+const UsersView = lazy(() =>
+  import('../views/UsersView.js').then((m) => ({ default: m.UsersView }))
+);
+const AdminView = lazy(() =>
+  import('../views/AdminView.js').then((m) => ({ default: m.AdminView }))
+);
+const HistoryView = lazy(() =>
+  import('../views/HistoryView.js').then((m) => ({ default: m.HistoryView }))
+);
+const SettingsView = lazy(() =>
+  import('../views/SettingsView.js').then((m) => ({ default: m.SettingsView }))
+);
+const SharedResourceView = lazy(() =>
+  import('../views/SharedResourceView.js').then((m) => ({ default: m.SharedResourceView }))
+);
+const ChurchAdminView = lazy(() =>
+  import('../views/ChurchAdminView.js').then((m) => ({ default: m.ChurchAdminView }))
+);
+const StorageView = lazy(() =>
+  import('../views/StorageView.js').then((m) => ({ default: m.StorageView }))
+);
+const TransmissionView = lazy(() =>
+  import('../views/TransmissionView.js').then((m) => ({ default: m.TransmissionView }))
+);
+const ProfileView = lazy(() =>
+  import('../views/ProfileView.js').then((m) => ({ default: m.ProfileView }))
+);
+const PublicEventsAdminView = lazy(() =>
+  import('../views/PublicEventsAdminView.js').then((m) => ({ default: m.PublicEventsAdminView }))
+);
+const SecretariatView = lazy(() =>
+  import('../views/SecretariatView.js').then((m) => ({ default: m.SecretariatView }))
+);
+const FinancialView = lazy(() =>
+  import('../views/FinancialView.js').then((m) => ({ default: m.FinancialView }))
+);
+const SurveysAndProjectsView = lazy(() =>
+  import('../views/SurveysAndProjectsView.js').then((m) => ({ default: m.SurveysAndProjectsView }))
+);
+const PublicEventRegistrationPage = lazy(() =>
+  import('../public/PublicEventRegistrationPage.js').then((m) => ({
+    default: m.PublicEventRegistrationPage,
+  }))
+);
+
+const ViewLoadingFallback: React.FC = () => (
+  <div className="min-h-[240px] flex flex-col items-center justify-center p-6 text-ptb-text-secondary">
+    <div className="w-10 h-10 rounded-xl ptb-icon-gold font-bold text-sm tracking-wider animate-pulse flex items-center justify-center mb-2">
+      PTB
+    </div>
+    <p className="text-xs">Carregando...</p>
+  </div>
+);
 
 const MainLayout: React.FC = () => {
   const {
@@ -123,29 +199,33 @@ const MainLayout: React.FC = () => {
 
   if (publicEventId) {
     return (
-      <PublicEventRegistrationPage
-        eventId={publicEventId}
-        onExit={() => {
-          const url = new URL(window.location.href);
-          url.searchParams.delete('inscricao');
-          url.searchParams.delete('evento');
-          url.hash = '';
-          window.history.replaceState({}, '', url.pathname);
-          setPublicEventId(null);
-        }}
-      />
+      <Suspense fallback={<ViewLoadingFallback />}>
+        <PublicEventRegistrationPage
+          eventId={publicEventId}
+          onExit={() => {
+            const url = new URL(window.location.href);
+            url.searchParams.delete('inscricao');
+            url.searchParams.delete('evento');
+            url.hash = '';
+            window.history.replaceState({}, '', url.pathname);
+            setPublicEventId(null);
+          }}
+        />
+      </Suspense>
     );
   }
 
   if (sharedToken) {
     return (
-      <SharedResourceView
-        token={sharedToken}
-        onExit={() => {
-          window.location.hash = '';
-          setSharedToken(null);
-        }}
-      />
+      <Suspense fallback={<ViewLoadingFallback />}>
+        <SharedResourceView
+          token={sharedToken}
+          onExit={() => {
+            window.location.hash = '';
+            setSharedToken(null);
+          }}
+        />
+      </Suspense>
     );
   }
 
@@ -337,19 +417,21 @@ const MainLayout: React.FC = () => {
         <Sidebar />
 
         <main className="flex-1 md:pl-64 min-w-0 pb-10 md:pb-12">
-          <div className="max-w-7xl w-full mx-auto p-3.5 sm:p-6 lg:p-8">{renderActiveView()}</div>
+          <div className="max-w-7xl w-full mx-auto p-3.5 sm:p-6 lg:p-8">
+            <Suspense fallback={<ViewLoadingFallback />}>{renderActiveView()}</Suspense>
+          </div>
         </main>
       </div>
 
       {!isSecretaria && (
-        <>
+        <Suspense fallback={null}>
           <UploadModal />
           <FileDetailModal />
           <PhotoLightbox />
           <VideoPlayerModal />
           <AudioPlayerModal />
           <ShareModal />
-        </>
+        </Suspense>
       )}
       <ScreenTransmissionWidget />
 

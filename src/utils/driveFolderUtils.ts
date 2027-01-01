@@ -1164,12 +1164,14 @@ export async function fetchDriveFolderMedia(
             height: item.height,
             durationSec: item.durationSec,
             fileSize: item.fileSize,
-            // Use fast direct CDN URLs for photos/thumbnails and same-origin URLs for videos
+            // Use fast direct CDN URLs (=s0 JPEG, auto-converts HEIC) for photos and same-origin URLs for videos
             thumbnailUrl: fileId ? buildDirectDriveThumbUrl(fileId, mediaType) : item.thumbnailUrl,
             mediaUrl: optVid
               ? optVid.url
               : isVid && fileId
               ? buildProxyDriveMediaUrl(fileId)
+              : !isVid && fileId
+              ? buildDirectDrivePhotoFullUrl(fileId)
               : item.mediaUrl,
             downloadUrl: optVid
               ? optVid.url

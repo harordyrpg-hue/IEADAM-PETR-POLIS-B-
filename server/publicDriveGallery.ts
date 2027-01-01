@@ -130,7 +130,10 @@ function buildItem(params: {
     ...(params.durationSec ? { durationSec: params.durationSec } : {}),
     ...(params.fileSize ? { fileSize: params.fileSize } : {}),
     thumbnailUrl: `/api/gallery/drive/thumb/${encodeURIComponent(params.fileId)}`,
-    mediaUrl: `/api/gallery/drive/media/${encodeURIComponent(params.fileId)}`,
+    mediaUrl:
+      params.mediaType === 'photo'
+        ? `https://lh3.googleusercontent.com/d/${encodeURIComponent(params.fileId)}=s0`
+        : `/api/gallery/drive/media/${encodeURIComponent(params.fileId)}`,
     downloadUrl: `/api/gallery/drive/media/${encodeURIComponent(
       params.fileId
     )}?download=1&name=${encodeURIComponent(safeName)}`,

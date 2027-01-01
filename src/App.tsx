@@ -5,55 +5,93 @@
 
 import React, { Component, Suspense, lazy, useEffect, useState } from 'react';
 
-const PublicChurchPage = lazy(() =>
+const CHUNK_RELOAD_KEY = 'ptb_chunk_reload_once';
+
+function isDynamicImportError(error: unknown): boolean {
+  const msg = String((error as any)?.message || error || '');
+  return (
+    msg.includes('Failed to fetch dynamically imported module') ||
+    msg.includes('Importing a module script failed') ||
+    msg.includes('Loading chunk')
+  );
+}
+
+function lazyWithRetry<T extends React.ComponentType<any>>(
+  loader: () => Promise<{ default: T }>
+) {
+  return lazy(async () => {
+    try {
+      const mod = await loader();
+      try {
+        sessionStorage.removeItem(CHUNK_RELOAD_KEY);
+      } catch {}
+      return mod;
+    } catch (err) {
+      if (isDynamicImportError(err)) {
+        try {
+          if (!sessionStorage.getItem(CHUNK_RELOAD_KEY)) {
+            sessionStorage.setItem(CHUNK_RELOAD_KEY, '1');
+            window.location.reload();
+            return new Promise<{ default: T }>(() => {});
+          }
+        } catch {}
+        // One in-place retry before surfacing error boundary
+        return loader();
+      }
+      throw err;
+    }
+  });
+}
+
+const PublicChurchPage = lazyWithRetry(() =>
   import('./components/public/PublicChurchPage.js').then((m) => ({
     default: m.PublicChurchPage,
   }))
 );
 
-const PublicEventRegistrationPage = lazy(() =>
+const PublicEventRegistrationPage = lazyWithRetry(() =>
   import('./components/public/PublicEventRegistrationPage.js').then((m) => ({
     default: m.PublicEventRegistrationPage,
   }))
 );
 
-const PublicMediaSurveyPage = lazy(() =>
+const PublicMediaSurveyPage = lazyWithRetry(() =>
   import('./components/public/PublicMediaSurveyPage.js').then((m) => ({
     default: m.PublicMediaSurveyPage,
   }))
 );
 
-const PublicFutureProjectsSurveyPage = lazy(() =>
+const PublicFutureProjectsSurveyPage = lazyWithRetry(() =>
   import('./components/public/PublicFutureProjectsSurveyPage.js').then((m) => ({
     default: m.PublicFutureProjectsSurveyPage,
   }))
 );
 
-const PublicConfraGalleryPage = lazy(() =>
+const PublicConfraGalleryPage = lazyWithRetry(() =>
   import('./components/public/PublicConfraGalleryPage.js').then((m) => ({
     default: m.PublicConfraGalleryPage,
   }))
 );
 
-const PublicNatalPhotoPage = lazy(() =>
+const PublicNatalPhotoPage = lazyWithRetry(() =>
   import('./components/public/PublicNatalPhotoPage.js').then((m) => ({
     default: m.PublicNatalPhotoPage,
   }))
 );
 
-const PublicMidiaFireStorePage = lazy(() =>
+const PublicMidiaFireStorePage = lazyWithRetry(() =>
   import('./components/public/PublicMidiaFireStorePage.js').then((m) => ({
     default: m.PublicMidiaFireStorePage,
   }))
 );
 
-const PublicSchedulePage = lazy(() =>
+const PublicSchedulePage = lazyWithRetry(() =>
   import('./components/public/PublicSchedulePage.js').then((m) => ({
     default: m.PublicSchedulePage,
   }))
 );
 
-const AuthenticatedShell = lazy(() => import('./components/layout/AuthenticatedShell.js'));
+const AuthenticatedShell = lazyWithRetry(() => import('./components/layout/AuthenticatedShell.js'));
 
 const PageLoadingFallback: React.FC = () => (
   <div className="min-h-screen min-h-[100dvh] bg-neutral-950 flex flex-col items-center justify-center p-6 text-neutral-100">
@@ -96,7 +134,12 @@ class AppErrorBoundary extends Component<{ children: React.ReactNode }, ErrorBou
             </p>
             <button
               type="button"
-              onClick={() => window.location.reload()}
+              onClick={() => {
+                try {
+                  sessionStorage.removeItem(CHUNK_RELOAD_KEY);
+                } catch {}
+                window.location.reload();
+              }}
               className="w-full min-h-[44px] py-3 px-4 rounded-2xl bg-amber-400 hover:bg-amber-300 text-neutral-950 font-bold text-xs cursor-pointer"
             >
               Recarregar Página
