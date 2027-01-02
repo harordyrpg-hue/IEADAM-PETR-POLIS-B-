@@ -77,12 +77,16 @@ const PUBLIC_ROUTE_KEYS = [
   'album',
   'inscricao',
   'evento',
+  'bingo',
 ];
 
 export type PublicRouteTarget =
   | 'cabine-natal'
   | 'loja-midia-fire'
   | 'projetos-futuros'
+  | 'bingo'
+  | 'bingo-sorteio'
+  | 'bingo-cartelas'
   | 'home';
 
 /**
@@ -106,6 +110,12 @@ export function navigateToPublicRoute(target: PublicRouteTarget): void {
       url.searchParams.set('loja', 'midia-fire');
     } else if (target === 'projetos-futuros') {
       url.searchParams.set('pesquisa', 'louvor');
+    } else if (target === 'bingo') {
+      url.searchParams.set('bingo', '1');
+    } else if (target === 'bingo-sorteio') {
+      url.searchParams.set('bingo', 'sorteio');
+    } else if (target === 'bingo-cartelas') {
+      url.searchParams.set('bingo', 'cartelas');
     }
 
     const nextUrl = `${url.pathname}${url.search}${url.hash}`;
@@ -120,6 +130,12 @@ export function navigateToPublicRoute(target: PublicRouteTarget): void {
         ? '#loja-midia-fire'
         : target === 'projetos-futuros'
         ? '#projetos-futuros'
+        : target === 'bingo'
+        ? '#bingo'
+        : target === 'bingo-sorteio'
+        ? '#bingo-sorteio'
+        : target === 'bingo-cartelas'
+        ? '#bingo-cartelas'
         : '';
   }
 }

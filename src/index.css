@@ -372,6 +372,78 @@ input[type='range'].studio-range::-moz-range-thumb {
     margin: 0 !important;
     padding: 0 !important;
   }
+  body.bingo-print-mode {
+    width: auto !important;
+    height: auto !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+}
+
+@keyframes bingo-book-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.68) translateY(18px);
+  }
+  55% {
+    opacity: 1;
+    transform: scale(1.12) translateY(-4px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes bingo-confetti-fall {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, -10px, 0) rotate(0deg) scale(1);
+  }
+  85% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--confetti-dx, 0px), var(--confetti-dy, 360px), 0) rotate(var(--confetti-rot, 540deg)) scale(0.75);
+  }
+}
+
+@keyframes bingo-wheel-aura {
+  0%, 100% {
+    filter: drop-shadow(0 0 18px rgba(242, 201, 76, 0.32)) drop-shadow(0 12px 26px rgba(14, 5, 34, 0.55));
+  }
+  50% {
+    filter: drop-shadow(0 0 32px rgba(242, 201, 76, 0.58)) drop-shadow(0 16px 32px rgba(14, 5, 34, 0.65));
+  }
+}
+
+@keyframes bingo-banner-pulse {
+  0%, 100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.03);
+  }
+}
+
+.animate-bingo-pop {
+  animation: bingo-book-pop 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-bingo-confetti {
+  animation: bingo-confetti-fall var(--confetti-dur, 1.9s) cubic-bezier(0.18, 0.65, 0.35, 1) var(--confetti-delay, 0s) forwards;
+  will-change: transform, opacity;
+}
+
+.animate-bingo-aura {
+  animation: bingo-wheel-aura 3.6s ease-in-out infinite;
+}
+
+.animate-bingo-banner {
+  animation: bingo-banner-pulse 1.5s ease-in-out infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -383,7 +455,11 @@ input[type='range'].studio-range::-moz-range-thumb {
   .animate-studio-strip,
   .animate-david-breathe,
   .animate-qr-beam,
-  .animate-cabine-hint {
-    animation: none;
+  .animate-cabine-hint,
+  .animate-bingo-pop,
+  .animate-bingo-confetti,
+  .animate-bingo-aura,
+  .animate-bingo-banner {
+    animation: none !important;
   }
 }

@@ -222,7 +222,8 @@ export type ViewTab =
   | 'attendance'
   | 'secretariat'
   | 'survey'
-  | 'future_projects';
+  | 'future_projects'
+  | 'bingo';
 
 export interface ChurchLeadershipMember {
   id: string;

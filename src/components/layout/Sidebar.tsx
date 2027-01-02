@@ -31,6 +31,7 @@ import {
   Camera,
   ShoppingBag,
   Tv,
+  Dices,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext.js';
 import { ViewTab } from '../../types.js';
@@ -106,6 +107,7 @@ export const Sidebar: React.FC = () => {
         { id: 'finances', label: 'Tesouraria', icon: DollarSign, financeAdminOnly: true },
         { id: 'registrations', label: 'Eventos & Inscrições', icon: QrCode },
         { id: 'photo_booth', label: 'Cabine de Fotos', icon: Camera },
+        { id: 'bingo', label: 'Bingo Bíblico', icon: Dices },
         { id: 'store', label: 'Loja MIDIA FIRE', icon: ShoppingBag },
         { id: 'survey', label: 'Pesquisas e Projetos', icon: ClipboardList },
         { id: 'church', label: 'Página da Igreja', icon: Church, churchAdminOnly: true },

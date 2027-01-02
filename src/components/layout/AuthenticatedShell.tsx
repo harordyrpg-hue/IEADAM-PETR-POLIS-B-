@@ -52,6 +52,9 @@ const AlbumStudioView = lazy(() =>
 const PhotoBoothView = lazy(() =>
   import('../views/PhotoBoothView.js').then((m) => ({ default: m.PhotoBoothView }))
 );
+const BibleBingoAdminView = lazy(() =>
+  import('../views/BibleBingoAdminView.js').then((m) => ({ default: m.BibleBingoAdminView }))
+);
 const StoreView = lazy(() =>
   import('../views/StoreView.js').then((m) => ({ default: m.StoreView }))
 );
@@ -291,6 +294,8 @@ const MainLayout: React.FC = () => {
         return <AlbumStudioView />;
       case 'photo_booth':
         return <PhotoBoothView />;
+      case 'bingo':
+        return <BibleBingoAdminView />;
       case 'store':
         return <StoreView />;
       case 'events':

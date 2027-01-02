@@ -91,6 +91,12 @@ const PublicSchedulePage = lazyWithRetry(() =>
   }))
 );
 
+const PublicBibleBingoPage = lazyWithRetry(() =>
+  import('./components/public/PublicBibleBingoPage.js').then((m) => ({
+    default: m.PublicBibleBingoPage,
+  }))
+);
+
 const AuthenticatedShell = lazyWithRetry(() => import('./components/layout/AuthenticatedShell.js'));
 
 const PageLoadingFallback: React.FC = () => (
@@ -161,6 +167,7 @@ type ActiveRouteState =
   | { kind: 'natal_photo' }
   | { kind: 'midia_fire_store' }
   | { kind: 'public_schedule' }
+  | { kind: 'bible_bingo'; mode: 'hub' | 'sorteio' | 'cartelas' }
   | { kind: 'public_event'; eventId: string };
 
 function resolvePublicRoute(): ActiveRouteState {
@@ -194,6 +201,20 @@ function resolvePublicRoute(): ActiveRouteState {
         hash.startsWith('#natalfotos')
       ) {
         return { kind: 'natal_photo' };
+      }
+      if (hash === '#bingo-sorteio' || hash.startsWith('#bingo/sorteio')) {
+        return { kind: 'bible_bingo', mode: 'sorteio' };
+      }
+      if (
+        hash === '#bingo-cartelas' ||
+        hash === '#bingo-cartela' ||
+        hash.startsWith('#bingo/cartelas') ||
+        hash.startsWith('#bingo/cartela')
+      ) {
+        return { kind: 'bible_bingo', mode: 'cartelas' };
+      }
+      if (hash === '#bingo' || hash.startsWith('#bingo')) {
+        return { kind: 'bible_bingo', mode: 'hub' };
       }
       if (hash === '#escala' || hash.startsWith('#escala')) {
         return { kind: 'public_schedule' };
@@ -251,6 +272,21 @@ function resolvePublicRoute(): ActiveRouteState {
       sp.get('tab') === 'cabine-natal'
     ) {
       return { kind: 'natal_photo' };
+    }
+    if (
+      sp.has('bingo') ||
+      sp.get('tab') === 'bingo' ||
+      sp.get('view') === 'bingo' ||
+      sp.get('page') === 'bingo'
+    ) {
+      const bingoVal = (sp.get('bingo') || '').toLowerCase();
+      if (bingoVal === 'sorteio' || bingoVal === 'roleta') {
+        return { kind: 'bible_bingo', mode: 'sorteio' };
+      }
+      if (bingoVal === 'cartelas' || bingoVal === 'cartela' || bingoVal === 'participar') {
+        return { kind: 'bible_bingo', mode: 'cartelas' };
+      }
+      return { kind: 'bible_bingo', mode: 'hub' };
     }
     if (
       sp.has('escala') ||
@@ -327,6 +363,20 @@ function resolvePublicRoute(): ActiveRouteState {
     ) {
       return { kind: 'natal_photo' };
     }
+    if (path === '/bingo/sorteio' || path.startsWith('/bingo/sorteio') || path === '/bingo-sorteio') {
+      return { kind: 'bible_bingo', mode: 'sorteio' };
+    }
+    if (
+      path === '/bingo/cartelas' ||
+      path.startsWith('/bingo/cartelas') ||
+      path === '/bingo/cartela' ||
+      path === '/bingo-cartelas'
+    ) {
+      return { kind: 'bible_bingo', mode: 'cartelas' };
+    }
+    if (path === '/bingo' || path.startsWith('/bingo')) {
+      return { kind: 'bible_bingo', mode: 'hub' };
+    }
     if (path === '/escala' || path.startsWith('/escala')) {
       return { kind: 'public_schedule' };
     }
@@ -378,6 +428,8 @@ export default function App() {
       <Suspense fallback={<PageLoadingFallback />}>
         {route.kind === 'midia_fire_store' ? (
           <PublicMidiaFireStorePage />
+        ) : route.kind === 'bible_bingo' ? (
+          <PublicBibleBingoPage initialMode={route.mode} />
         ) : route.kind === 'public_schedule' ? (
           <PublicSchedulePage />
         ) : route.kind === 'natal_photo' ? (
