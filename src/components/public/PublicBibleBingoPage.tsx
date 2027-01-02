@@ -24,14 +24,20 @@ import {
   BINGO_LETTERS,
   checkCardAgainstDrawn,
   evaluateBingoIndices,
+  formatCallLabel,
+  formatSpokenCall,
   generateCardByCode,
   generateRandomCardCode,
   generateUniqueCardCodes,
+  getLetterForBook,
+  getSectionForBook,
   loadDrawState,
   loadPlayerState,
+  loadVoiceEnabled,
   normalizeCardCode,
   saveDrawState,
   savePlayerState,
+  saveVoiceEnabled,
 } from '../../utils/bibleBingo.js';
 import { navigateToPublicRoute } from '../../utils/publicUrl.js';
 
@@ -247,6 +253,7 @@ export const PublicBibleBingoPage: React.FC<PublicBibleBingoPageProps> = ({
   const prefersReducedMotion = usePrefersReducedMotion();
   const [mode, setMode] = useState<BibleBingoMode>(initialMode);
   const [soundEnabled, setSoundEnabled] = useState(true);
+  const [voiceEnabled, setVoiceEnabled] = useState<boolean>(() => loadVoiceEnabled());
 
   // Sync mode when parent route changes
   useEffect(() => {
@@ -302,6 +309,44 @@ export const PublicBibleBingoPage: React.FC<PublicBibleBingoPageProps> = ({
       return null;
     }
   }, [soundEnabled]);
+
+  useEffect(() => {
+    saveVoiceEnabled(voiceEnabled);
+    if (!voiceEnabled && typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {}
+    }
+  }, [voiceEnabled]);
+
+  const speakBookCall = useCallback(
+    (book: string, force = false) => {
+      if (!force && !voiceEnabled) return;
+      if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+      try {
+        window.speechSynthesis.cancel();
+        const utterance = new SpeechSynthesisUtterance(formatSpokenCall(book));
+        utterance.lang = 'pt-BR';
+        utterance.rate = 0.96;
+        utterance.pitch = 1;
+        window.speechSynthesis.speak(utterance);
+      } catch {
+        // Ignore speech synthesis errors on unsupported devices
+      }
+    },
+    [voiceEnabled]
+  );
+
+  // Stop any queued speech on unmount
+  useEffect(() => {
+    return () => {
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        try {
+          window.speechSynthesis.cancel();
+        } catch {}
+      }
+    };
+  }, []);
 
   // Confetti state
   const [confettiPieces, setConfettiPieces] = useState<ConfettiPiece[]>([]);
@@ -417,6 +462,7 @@ export const PublicBibleBingoPage: React.FC<PublicBibleBingoPageProps> = ({
       playTone(ctx, 523.25, 0.16, 0, 0.09);
       playTone(ctx, 659.25, 0.18, 0.09, 0.09);
       playTone(ctx, 783.99, 0.28, 0.18, 0.1);
+      speakBookCall(selectedBook);
     };
 
     if (prefersReducedMotion) {
@@ -425,8 +471,8 @@ export const PublicBibleBingoPage: React.FC<PublicBibleBingoPageProps> = ({
     }
 
     if (spinTimerRef.current) window.clearTimeout(spinTimerRef.current);
-    spinTimerRef.current = window.setTimeout(finishDraw, 4250);
-  }, [ensureAudioContext, isSpinning, prefersReducedMotion, remainingBooks, triggerConfetti, wheelRotation]);
+    spinTimerRef.current = window.setTimeout(finishDraw, 3550);
+  }, [ensureAudioContext, isSpinning, prefersReducedMotion, remainingBooks, speakBookCall, triggerConfetti, wheelRotation]);
 
   const handleUndoLast = useCallback(() => {
     if (isSpinning || drawnOrder.length === 0) return;
@@ -463,8 +509,8 @@ export const PublicBibleBingoPage: React.FC<PublicBibleBingoPageProps> = ({
     (e: React.FormEvent) => {
       e.preventDefault();
       const normalized = normalizeCardCode(checkCodeInput);
-      if (normalized.length < 3) {
-        setCheckError('Digite o código da cartela (ex: XHZCP).');
+      if (normalized.length !== 5) {
+        setCheckError('Digite os 5 caracteres do código da cartela.');
         setCheckedResult(null);
         return;
       }
@@ -541,7 +587,7 @@ export const PublicBibleBingoPage: React.FC<PublicBibleBingoPageProps> = ({
   const performSwapCard = useCallback(() => {
     setPlayerState((prev) => ({
       ...prev,
-      code: generateRandomCardCode(5),
+      code: generateRandomCardCode(),
       markedIndices: [],
     }));
     prevPlayerBingoRef.current = false;
@@ -558,7 +604,7 @@ export const PublicBibleBingoPage: React.FC<PublicBibleBingoPageProps> = ({
 
   const handleGeneratePrintCards = useCallback(() => {
     const parsed = Math.floor(Number(printCountInput));
-    const safeCount = Number.isFinite(parsed) ? Math.max(1, Math.min(100, parsed)) : 20;
+    const safeCount = Number.isFinite(parsed) ? Math.max(1, Math.min(200, parsed)) : 20;
     setPrintCountInput(String(safeCount));
     const codes = generateUniqueCardCodes(safeCount, [playerState.code]);
     setPlayerState((prev) => ({
@@ -653,7 +699,7 @@ export const PublicBibleBingoPage: React.FC<PublicBibleBingoPageProps> = ({
           </div>
         </header>
 
-        <main className="flex-1 w-full max-w-5xl mx-auto px-4 pt-3 pb-14">
+        <main className="flex-1 w-full max-w-5xl mx-auto px-2 sm:px-4 pt-3 pb-14">
           {/* ==================== HUB SCREEN ==================== */}
           {mode === 'hub' && (
             <div className="max-w-xl mx-auto py-8 sm:py-14 text-center space-y-8">
@@ -746,7 +792,7 @@ export const PublicBibleBingoPage: React.FC<PublicBibleBingoPageProps> = ({
                       style={{
                         transform: `rotate(${wheelRotation}deg)`,
                         transition: isSpinning && !prefersReducedMotion
-                          ? 'transform 4.2s cubic-bezier(0.16, 0.88, 0.22, 1)'
+                          ? 'transform 3.5s cubic-bezier(0.16, 0.88, 0.22, 1)'
                           : 'none',
                       }}
                       role="img"
@@ -811,32 +857,50 @@ export const PublicBibleBingoPage: React.FC<PublicBibleBingoPageProps> = ({
                   </div>
                 </div>
 
-                {/* Drawn book pop-in readout */}
-                <div className="min-h-[72px] flex flex-col items-center justify-center text-center mt-2">
+                {/* Drawn book pop-in readout (Letter, Book) */}
+                <div
+                  className="min-h-[82px] flex flex-col items-center justify-center text-center mt-2 px-2"
+                  aria-live="polite"
+                >
                   {lastDrawnBook ? (
-                    <div key={`${lastDrawnBook}-${popKey}`} className="animate-bingo-pop">
-                      <span className="block text-[11px] font-semibold uppercase tracking-[0.18em] text-[#f3c94c]">
-                        Último sorteado
+                    <div key={`${lastDrawnBook}-${popKey}`} className="animate-bingo-pop space-y-1">
+                      <span className="block text-[11px] font-semibold uppercase tracking-[0.16em] text-[#ffd54a]">
+                        Último sorteado · {getSectionForBook(lastDrawnBook).title}
                       </span>
-                      <div className="font-editorial text-4xl sm:text-5xl font-bold text-white leading-tight drop-shadow-[0_3px_14px_rgba(0,0,0,0.35)]">
-                        {lastDrawnBook}
+                      <div className="flex items-center justify-center gap-2.5 flex-wrap">
+                        <span className="inline-flex items-center justify-center min-w-[44px] h-[44px] px-2.5 rounded-xl bg-[#ffd54a] text-[#3a1055] font-editorial text-3xl sm:text-4xl font-bold leading-none shadow-lg">
+                          {getLetterForBook(lastDrawnBook)}
+                        </span>
+                        <span className="font-editorial text-3xl sm:text-5xl font-bold text-white leading-tight drop-shadow-[0_3px_14px_rgba(0,0,0,0.35)]">
+                          {formatCallLabel(lastDrawnBook).replace(/^[BINGO], /, '')}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => speakBookCall(lastDrawnBook, true)}
+                          title={`Ouvir novamente: ${formatCallLabel(lastDrawnBook)}`}
+                          aria-label={`Ouvir novamente: ${formatCallLabel(lastDrawnBook)}`}
+                          className="min-w-[38px] min-h-[38px] rounded-xl bg-white/15 hover:bg-white/25 text-white flex items-center justify-center transition-colors cursor-pointer"
+                        >
+                          <Volume2 className="w-4 h-4" />
+                        </button>
                       </div>
+                      <span className="sr-only">{formatCallLabel(lastDrawnBook)}</span>
                     </div>
                   ) : (
-                    <div className="text-white/80 text-sm sm:text-base font-medium">
-                      {isSpinning ? 'Sorteando...' : 'Toque em Girar a roleta para começar'}
+                    <div className="text-white/85 text-sm sm:text-base font-medium">
+                      {isSpinning ? 'Girando…' : 'Pronto para sortear'}
                     </div>
                   )}
                 </div>
 
                 {/* Action Buttons */}
-                <div className="w-full max-w-md flex flex-col items-center gap-3 mt-4">
-                  <div className="flex flex-wrap items-center justify-center gap-3">
+                <div className="w-full max-w-xl flex flex-col items-center gap-3 mt-4 px-2">
+                  <div className="flex flex-wrap items-center justify-center gap-2.5 sm:gap-3">
                     <button
                       type="button"
                       onClick={handleSpinWheel}
                       disabled={isSpinning || remainingBooks.length === 0}
-                      className="min-h-[48px] px-7 py-3 rounded-2xl bg-[#f2c33d] hover:bg-[#f7cf59] disabled:opacity-55 disabled:cursor-not-allowed text-[#1a1f36] text-base font-bold shadow-lg transition-transform active:scale-[0.97] cursor-pointer"
+                      className="min-h-[48px] px-6 sm:px-7 py-3 rounded-2xl bg-[#f2c33d] hover:bg-[#f7cf59] disabled:opacity-55 disabled:cursor-not-allowed text-[#1a1f36] text-sm sm:text-base font-bold shadow-lg transition-transform active:scale-[0.97] cursor-pointer"
                     >
                       {isSpinning
                         ? 'Girando...'
@@ -849,31 +913,49 @@ export const PublicBibleBingoPage: React.FC<PublicBibleBingoPageProps> = ({
                       type="button"
                       onClick={handleUndoLast}
                       disabled={isSpinning || drawnOrder.length === 0}
-                      className="min-h-[48px] px-5 py-3 rounded-2xl bg-white hover:bg-neutral-100 disabled:opacity-50 disabled:cursor-not-allowed text-[#1a1f36] text-base font-bold shadow-lg transition-transform active:scale-[0.97] inline-flex items-center gap-2 cursor-pointer"
+                      className="min-h-[48px] px-4 sm:px-5 py-3 rounded-2xl bg-white hover:bg-neutral-100 disabled:opacity-50 disabled:cursor-not-allowed text-[#1a1f36] text-sm sm:text-base font-bold shadow-lg transition-transform active:scale-[0.97] inline-flex items-center gap-2 cursor-pointer"
                     >
                       <Undo2 className="w-4 h-4" />
                       <span>Desfazer último</span>
                     </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setResetModalOpen(true)}
+                      disabled={isSpinning || drawnOrder.length === 0}
+                      className="min-h-[48px] px-4 sm:px-5 py-3 rounded-2xl bg-white hover:bg-neutral-100 disabled:opacity-50 disabled:cursor-not-allowed text-[#1a1f36] text-sm sm:text-base font-bold shadow-lg transition-transform active:scale-[0.97] inline-flex items-center gap-2 cursor-pointer"
+                    >
+                      <RotateCcw className="w-4 h-4" />
+                      <span>Reiniciar</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setVoiceEnabled((v) => !v)}
+                      aria-pressed={voiceEnabled}
+                      className={`min-h-[48px] px-4 sm:px-5 py-3 rounded-2xl text-sm sm:text-base font-bold shadow-lg transition-transform active:scale-[0.97] inline-flex items-center gap-2 cursor-pointer ${
+                        voiceEnabled
+                          ? 'bg-[#ffd54a] hover:bg-[#ffe073] text-[#3a1055]'
+                          : 'bg-white hover:bg-neutral-100 text-[#1a1f36]'
+                      }`}
+                    >
+                      {voiceEnabled ? (
+                        <Volume2 className="w-4 h-4 shrink-0" />
+                      ) : (
+                        <VolumeX className="w-4 h-4 shrink-0" />
+                      )}
+                      <span>{voiceEnabled ? 'Voz ligada' : 'Voz desligada'}</span>
+                    </button>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => setResetModalOpen(true)}
-                    disabled={isSpinning || drawnOrder.length === 0}
-                    className="min-h-[44px] px-6 py-2.5 rounded-2xl bg-white hover:bg-neutral-100 disabled:opacity-50 disabled:cursor-not-allowed text-[#1a1f36] text-base font-bold shadow-md transition-transform active:scale-[0.97] inline-flex items-center gap-2 cursor-pointer"
-                  >
-                    <RotateCcw className="w-4 h-4" />
-                    <span>Reiniciar</span>
-                  </button>
-
-                  <p className="text-sm sm:text-base font-medium text-white/95 tabular-nums pt-1">
+                  <p className="text-sm sm:text-base font-medium text-white/95 tabular-nums pt-0.5">
                     {drawnOrder.length} de {SLICE_COUNT} sorteados
                   </p>
                 </div>
               </div>
 
               {/* Card Verification Section */}
-              <section className="max-w-2xl mx-auto space-y-3 pt-2">
+              <section className="max-w-2xl mx-auto space-y-3 pt-2 px-2">
                 <h2 className="font-editorial text-xl sm:text-2xl font-bold text-white">
                   Conferir cartela
                 </h2>
@@ -887,7 +969,7 @@ export const PublicBibleBingoPage: React.FC<PublicBibleBingoPageProps> = ({
                     onChange={(e) => setCheckCodeInput(e.target.value.toUpperCase())}
                     placeholder="CÓDIGO DA CARTELA"
                     aria-label="Código da cartela"
-                    maxLength={12}
+                    maxLength={5}
                     className="flex-1 min-h-[48px] px-4 rounded-2xl bg-white text-[#1a1f36] placeholder:text-neutral-400 font-mono text-base font-bold tracking-wider uppercase outline-none focus:ring-4 focus:ring-[#f2c33d]/60"
                   />
                   <button
@@ -981,31 +1063,40 @@ export const PublicBibleBingoPage: React.FC<PublicBibleBingoPageProps> = ({
                 )}
               </section>
 
-              {/* Interactive 66-book table */}
-              <section className="max-w-3xl mx-auto space-y-5 pt-2">
-                <div className="space-y-1">
+              {/* Interactive 66-book table: EXACT 5 side-by-side B-I-N-G-O columns, no horizontal scroll */}
+              <section className="max-w-3xl mx-auto space-y-3 pt-2">
+                <div className="space-y-1 px-2">
                   <h2 className="font-editorial text-xl sm:text-2xl font-bold text-white">
                     Tabela de sorteados
                   </h2>
                   <p className="text-sm sm:text-base text-white/90">
                     Toque em um livro para marcar ou desmarcar.
                   </p>
+                  <p className="text-[11px] sm:text-xs text-white/80 leading-relaxed">
+                    {BIBLE_BOOK_SECTIONS.map((s) => `${s.letter}: ${s.title}`).join(' · ')}
+                  </p>
                 </div>
 
-                {BIBLE_BOOK_SECTIONS.map((section) => {
-                  const sectionDrawnCount = section.books.filter((b) => drawnSet.has(b)).length;
-                  return (
-                    <div key={section.id} className="space-y-2.5">
-                      <div className="flex items-baseline justify-between gap-2">
-                        <h3 className="font-editorial text-lg sm:text-xl font-bold text-white">
-                          {section.title}
-                        </h3>
-                        <span className="text-xs font-semibold text-white/75 tabular-nums">
-                          {sectionDrawnCount}/{section.books.length}
-                        </span>
-                      </div>
+                <div className="grid grid-cols-5 gap-1 sm:gap-1.5 items-start w-full">
+                  {BIBLE_BOOK_SECTIONS.map((section) => {
+                    const sectionDrawnCount = section.books.filter((b) => drawnSet.has(b)).length;
+                    return (
+                      <div key={section.id} className="grid gap-1 sm:gap-1.5 min-w-0">
+                        <div
+                          title={`${section.letter} · ${section.title} (${sectionDrawnCount}/${section.books.length})`}
+                          className="rounded-lg sm:rounded-xl bg-[#ffd54a] text-[#3a1055] text-center py-1.5 sm:py-2 px-0.5 shadow-sm select-none"
+                        >
+                          <div className="font-editorial text-2xl sm:text-4xl font-bold leading-none">
+                            {section.letter}
+                          </div>
+                          <div className="hidden sm:block text-[9px] font-semibold leading-tight mt-1 px-1 opacity-85 truncate">
+                            {section.title}
+                          </div>
+                          <div className="sr-only">
+                            {section.title}: {sectionDrawnCount} de {section.books.length} sorteados
+                          </div>
+                        </div>
 
-                      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5">
                         {section.books.map((book) => {
                           const isDrawn = drawnSet.has(book);
                           const isLast = lastDrawnBook === book;
@@ -1015,23 +1106,23 @@ export const PublicBibleBingoPage: React.FC<PublicBibleBingoPageProps> = ({
                               type="button"
                               onClick={() => handleToggleBook(book)}
                               aria-pressed={isDrawn}
-                              className={`min-h-[46px] px-3 py-2.5 rounded-2xl text-sm font-bold transition-all active:scale-[0.97] flex items-center justify-center gap-1.5 cursor-pointer shadow-sm ${
+                              aria-label={`${section.letter}, ${book}${isDrawn ? ' (sorteado)' : ''}`}
+                              className={`w-full min-h-[42px] sm:min-h-[46px] px-0.5 sm:px-1.5 py-1 rounded-lg sm:rounded-xl font-bold transition-all active:scale-[0.96] flex items-center justify-center text-center leading-[1.12] tracking-[-0.02em] cursor-pointer shadow-sm [overflow-wrap:anywhere] text-[clamp(8.5px,2.25vw,13px)] ${
                                 isDrawn
-                                  ? `bg-[#f2c33d] text-[#1a1f36] ${
-                                      isLast ? 'ring-2 ring-white shadow-lg' : ''
+                                  ? `bg-[#e0a82e] text-[#14213d] ${
+                                      isLast ? 'ring-2 ring-white shadow-md' : ''
                                     }`
-                                  : 'bg-white hover:bg-neutral-100 text-[#1a1f36]'
+                                  : 'bg-white hover:bg-neutral-100 text-[#14213d]'
                               }`}
                             >
-                              {isDrawn && <Check className="w-3.5 h-3.5 shrink-0" />}
-                              <span className="leading-tight text-center">{book}</span>
+                              {book}
                             </button>
                           );
                         })}
                       </div>
-                    </div>
-                  );
-                })}
+                    );
+                  })}
+                </div>
               </section>
             </div>
           )}
@@ -1147,7 +1238,7 @@ export const PublicBibleBingoPage: React.FC<PublicBibleBingoPageProps> = ({
                   <input
                     type="number"
                     min={1}
-                    max={100}
+                    max={200}
                     inputMode="numeric"
                     value={printCountInput}
                     onChange={(e) => setPrintCountInput(e.target.value)}
